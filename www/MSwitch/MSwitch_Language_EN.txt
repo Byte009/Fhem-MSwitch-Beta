@@ -1,0 +1,1129 @@
+# MSwitch language and help file: EN
+# UTF-8. Keep section names, keys, topic delimiters and technical identifiers unchanged.
+# [help] must be the last section.
+
+
+[ui]
+view_mobile->Mobile view
+view_desktop->Desktop view
+branches_unavailable->First select and save at least one device under Manage devices. Command branches will then be available.
+branches_unavailable_dummy->In Dummy mode, command branches are available once the self-trigger is enabled.
+triggerdetails_unavailable->First select and save a trigger device under Device and time control. Trigger details will then be available.
+triggerdetails_unavailable_dummy->In Dummy mode, trigger details are available once the self-trigger is enabled.
+disclosure_expand_all->Expand all
+disclosure_collapse_all->Collapse all
+statistics_heading->Statistics
+statistics_loading->Loading statistics ...
+statistics_error->Unable to load statistics.
+filter_aria->Filter command branches by ID
+filter_all->all
+filter_clear->Clear ID filter (empty branches remain visible)
+filter_none->No ID
+event_heading->Event trigger
+time_hint->Click a time field to edit the schedule.
+condition_heading->Condition
+devices_add->Add
+devices_remove->Remove
+timing_mode->Timing mode
+timing_value->Time value
+reading_ident->Readingname (ident)
+command_label->Command
+condition_label->Condition
+log_heading->Debug log
+autoscroll->Autoscroll
+debug2->Debug 2
+debug3->Debug 3
+log_delete->Clear the stored log
+log_clear->Clear the displayed log
+expert->Expert mode
+normal->Normal mode
+tab_trigger->Triggers
+tab_distributor->Event routing
+tab_lock->Double-click: keep this section open
+tab_unlock->Double-click: unlock and close this section
+tab_all->All
+tab_lock_all->Open and lock all available sections
+tab_unlock_all->Unlock all sections
+tab_actions->Actions
+tab_diagnosis->Diagnostics
+development->Development layout
+style_modern->Modern view
+module->Module
+branches->Command branches
+routes->Event mappings
+section_trigger->Device and schedule
+section_events->Incoming events
+section_distributor->Map events to ID and CMD
+section_triggerdetails->Trigger details
+section_devices->Manage devices
+diagnosis_heading->Status at page load
+device_controls->Device controls
+branch_collapse->Collapse command branch
+branch_expand->Expand command branch
+route_title->Show command branches for selected ID
+edited->Edited since page load
+sort_none->None
+sort_priority->Field Priority
+sort_show->Field Show
+execute_id->execute ID
+trigger_source->Trigger
+trigger_or_self->or MSwitch_Self
+toggle_cmd->toggle %DEVICE% and execute cmd1/cmd2
+reset_warning->Confirming "Reset" will reset the device including readings and attributes and delete all data!
+js_help_missing->This help text is not available
+js_events_live->Incoming events:
+js_var_1->Only on weekends / weekdays
+js_var_2->Day / not day
+js_var_3->Year
+js_var_4->Month (1–12)
+js_var_5->Day of month (1–30/31)
+js_var_6->Day of week (1–7)
+js_var_7->Day of year (1–366)
+js_var_8->Current time (hh:mm:ss)
+js_var_9->Current time as Unix timestamp
+js_var_10->Contains the device name
+js_var_11->Contains an argument (ARG) passed by timers
+js_var_12->Switches only within the given time range
+js_var_13->Switches only in the given time range on the specified days
+js_var_14->Switches only outside the given time range
+js_var_15->Contains the last incoming event
+js_var_16->Contains the corresponding parts of the last event
+js_var_17->Contains previous events; * is the number, 0 is the latest
+js_var_18->Returns the value of a Reading
+js_var_19->Returns the numeric value of a Reading
+js_var_20->Accesses a Reading
+js_var_21->Accesses a Reading (numeric)
+js_var_22->Accesses the age of a Reading
+js_var_23->Accesses an attribute
+js_var_24->Accesses an Internal
+js_vars->Available variables and expressions
+js_show->show
+js_hide->hide
+help_topic_eventdistributor->Event routing
+help_topic_whitelist->Restrict trigger devices (GLOBAL)
+help_topic_cmd2on->Switch MSwitch on and execute CMD1
+help_topic_cmd2off->Switch MSwitch off and execute CMD2
+help_topic_cmd2ononly->Execute CMD1 only
+help_topic_cmd2offonly->Execute CMD2 only
+help_topic_eventmonitor->Event monitor
+help_topic_repeats->Command repetitions
+help_topic_execcmd->Stop after execution
+help_topic_saveevent->Store incoming events
+help_topic_addevent->Add events manually
+help_topic_priority->Priority, ID and display order
+help_topic_timer->Delay and timing
+help_topic_condition->Command conditions
+help_topic_onoff->Command and arguments
+help_topic_affected->Manage devices
+help_topic_triggercondition->Trigger conditions
+help_topic_trigger->Device and schedule
+help_topic_attr->Attributes
+help_topic_get->Get commands
+help_topic_set->Set commands
+js_help->Help
+js_help_link->Help for MSwitch
+js_forum_link->Copy for forum.fhem.de
+js_rawdef->Raw definition
+js_reset->Reset device
+js_icon->Select icon
+js_dsi->Extend devStateIcon
+js_delete->Delete
+js_help_text->Help text
+js_help_enable->MSwitch has integrated help.<br><br>Set the MSwitch_Help attribute to 1.<br>Enable it now?
+js_yes->Yes
+js_help_enabled->Help has been enabled.
+js_reload_page->Reload page
+js_widget_error->The widget cannot be displayed with the specified values
+js_trigger_on->The two CMD1 triggers must not be identical!
+js_trigger_off->The two CMD2 triggers must not be identical!
+js_trigger_same->The on and off triggers must not be identical!
+js_condition1->Condition 1:
+js_condition2->Condition 2:
+js_delay1->Delay 1:
+js_delay2->Delay 2:
+js_repeats->Repeats:
+js_repeatdelay->Repeat interval (s):
+js_truncated->... (truncated)
+js_doubleclick->Double-click to execute
+js_restore->on – restore last save
+js_undo->on – undo last change
+js_openconf->installed – open device
+js_installconf->not installed (click to install)
+KLAMMERFEHLER->Mismatched parentheses: the number of opening and closing parentheses differs.
+CONDTRUE->Condition is true and will be executed
+CONDTRUE1->Condition is not true and will not be executed
+KLARZEITEN->Perl if statement (resolved times):
+READINGSTATE->States of the checked readings:
+NOREADING->Reading not available!
+INHALT->content:
+INCOMMINGSTRING->Incoming string:
+STATEMENTPERL->If statement Perl:
+SYNTAXERROR->Syntax error:
+DELAYDELETE->INFO: All pending timers have been recalculated, all delays have been deleted
+NOTIMER->Timers are not running
+SYSTEMZEIT->system time:
+SCHALTZEIT->Switching times (at - commands)
+EXECUTEDCMD->Executed command
+WARNINGS->errors
+WARNINGSOUT->no errors
+DUMMYMODE->Device is in passive dummy mode, for the active dummy mode the attribute 'MSwitch_Selftrigger_always' must be set to '1'.
+MSDISTRIBUTORTEXT->Event to ID distributor
+MSDISTRIBUTOREVENT->Incoming event:
+LOOPTEXT->ATTENTION: The safe mode has detected an endless loop, which could lead to a crash.<br> This device has been deactivated automatically ( ATTR 'disable') !<br>&nbsp;
+ATERROR->AT commands can not be executed!
+PROTOKOLL2->The device is in Debug 2 mode, no commands are executed, only logged.
+PROTOKOLL3->The device is in debug 3 mode. All actions are logged.
+CLEARLOG->clear log
+CLEARWINDOW->clear window
+STOPLOG->Live
+WRONGSPEC1->Format HH: MM <br> HH must be less than 24 <br> MM must be <60 <br> Timers are not executed
+WRONGSPEC2->Format HH: MM <br> HH must be <24 <br> MM must be <60 <br> Condition is always considered FALSE
+HELPNEEDED->Intervention required !
+WRONGCONFIG->Importing the Configfile not possible! <br> wrong version number:
+VERSIONCONFLICT->Version conflict detected! <br> The device is currently not executing any actions. Please update the device. <br> Expected Structure Version Number: %EXPECTED% <br> Existing Structure Version Number: %ACTUAL%
+INACTIVE->Device is inactive
+OFFLINE->Device is disabled; configuration is available
+NOCONDITION->No condition is defined, the command is always executed
+NOSPACE->Command can not be tested. The last character can not be a space.
+EXECCMD->executed command:
+RELOADBUTTON->reload
+RENAMEBUTTON->rename
+EDITEVENT->edit selected event
+MSDELETE->delete
+MSADDDISTRI->add distributor
+MSSAVEDISTRI->modify distributor
+reset_button->Reset
+save_changes->save changes
+required_version->Required version
+try_update->try update to
+
+[branches]
+long code - press info for more details->long code - press info for more details
+action unsaved - save all actions->action unsaved - save all actions
+info->info
+edit action->edit action
+close action->close action
+Set->Set
+Hidden command branches are available->Hidden command branches are available
+condition:->condition:
+show hidden cmds->show hidden cmds
+show IDs->show IDs
+execute and exit if applies->execute and exit if applies
+Repeats:->Repeats:
+Repeatdelay in sec:->Repeatdelay in sec:
+delay with Cond-check immediately and delayed:->delay with Cond-check immediately and delayed:
+delay with Cond-check immediately only:->delay with Cond-check immediately only:
+delay with Cond-check delayed only:->delay with Cond-check delayed only:
+readingname(ident)->readingname(ident)
+at with Cond-check immediately and delayed:->at with Cond-check immediately and delayed:
+at with Cond-check immediately only:->at with Cond-check immediately only:
+at with Cond-check delayed only->at with Cond-check delayed only
+with Cond-check->with Cond-check
+check condition->check condition
+with->with
+modify Actions->Save actions
+device actions sortby:->device actions sortby:
+add action->add action
+delete action->delete action
+edit all->edit all
+close all->close all
+priority:->priority:
+displaysequence:->displaysequence:
+hide display->hide display
+test comand->Test command
+Info->Info
+hide display:->hide display:
+readingname(ident):->readingname(ident):
+at with Cond-check delayed only:->at with Cond-check delayed only:
+None->None
+Field Priority->Field Priority
+Field Show->Field Show
+showdevices->Show devices
+umbenennen->Rename
+Widget/Text->Widget/Text
+
+[trigger]
+search devices->search devices
+trigger device/time->trigger device/time
+trigger device->trigger device
+trigger time->trigger time
+modify Trigger Device->Save trigger device
+switch MSwitch on and execute CMD1 at->switch MSwitch on and execute CMD1 at
+switch MSwitch off and execute CMD2 at->switch MSwitch off and execute CMD2 at
+execute CMD1 only->execute CMD1 only
+execute CMD2 only->execute CMD2 only
+execute CMD1 and CMD2 only->execute CMD1 and CMD2 only
+Trigger Device Global Whitelist->Trigger Device Global Whitelist
+Trigger condition->Trigger condition
+time&events->time&events
+events only->events only
+check condition->check condition
+Trigger condition (events only)->Trigger condition (events only)
+Trigger condition (time&events)->Trigger condition (time&events)
+
+[events]
+Save incomming events permanently->Save incoming events permanently
+Add event manually->Add event manually
+event details:->event details:
+test event->test event
+add event->add event
+clear saved events->clear saved events
+event monitor->event monitor
+
+[triggerdetails]
+execute only cmd1->execute only cmd1
+execute only cmd2->execute only cmd2
+switch $Name on and execute cmd1->switch $Name on and execute cmd1
+switch $Name off and execute cmd2->switch $Name off and execute cmd2
+trigger details:->trigger details:
+modify Trigger->Save trigger details
+toggle $Name and execute cmd1/cmd2->toggle $Name and execute cmd1/cmd2
+
+[devices]
+selected devices->selected devices
+available devices->available devices
+search devices->search devices
+edit list->edit list
+filter->filter
+all devicecomands saved->All device commands saved
+modify Devices->Save devices
+reload->reload
+affected devices->affected devices
+filter (TYPE)->filter (TYPE)
+
+[wizard]
+title->Device setup assistant
+nameTitle->Configure MSwitch
+nameHint->Choose the operating mode and configure two triggers with command branches CMD1 and CMD2.
+name->Device name
+triggerTitle1->CMD1: Configure trigger
+triggerTitle2->CMD2: Configure trigger
+actionTitle1->CMD1: Select action
+actionTitle2->CMD2: Select action
+sharedSource->When trigger devices differ, the MSwitch whitelist is set automatically.
+kind->Trigger type
+kindEvent->Device event
+kindTime->Scheduled time
+source->Trigger device
+events->Recorded MSwitch events
+eventHint->Refresh from existing MSwitch event stores. Only events already received and stored by an MSwitch are listed.
+readings->Suggestions from current readings (not confirmed events)
+refresh->Refresh events
+event->Event (reading:value)
+matchHint->An exact event, e.g. state:on. No regular expressions in this draft.
+clock->Time
+days->Repeat
+daily->Every day
+weekdays->Monday to Friday
+weekend->Saturday and Sunday
+timeHint->The corresponding command branch runs at the selected time. Choose 00:01 to 23:59 in FHEM system time.
+actionTitle->Select action
+target->Target device
+command->Set command
+argument->Argument
+review->Review setup
+safeHint->After applying, the device stays disabled. To activate it, set disable to 0 later and save the FHEM configuration.
+openDevice->Reload device
+cancel->Cancel
+back->Back
+next->Next
+create->Apply configuration
+choose->Please select
+none->No entries
+loading->Loading...
+step->Step
+invalidEvent->Select a trigger device and an event in reading:value format.
+invalidTime->Select a time between 00:01 and 23:59.
+invalidAction->Select a target device and an available command.
+requestError->FHEM request failed: 
+created->Device configured (disabled).
+range->Range / step
+noCommands->No simple set commands available.
+creating->Applying configuration...
+mode->Operating mode
+modeNotify->Notify: Executes CMD1 and CMD2 without changing its own on/off state.
+modeFull->Full: The on trigger switches MSwitch on and executes CMD1. The off trigger switches it off and executes CMD2.
+confirmReplace->I want to replace the previous triggers, times, conditions, event distributor and command branches with this simple configuration.
+restricted->This special or locked MSwitch device can be previewed, but not overwritten.
+stale->Configuration changed since preview. Go back and review it again.
+kindBoth->Event or scheduled time
+kindManual->Manual control only
+manualHint->No automatic trigger. CMD1/CMD2 can be executed manually later.
+exact->Exact event
+anyReading->On every event for this reading
+match->Event matching
+readingName->Reading
+anyHint->Runs on every reported value of this reading, not only on a value change.
+schedule->Schedule
+fixed->Fixed time(s)
+intervalSchedule->Repeat within a time window
+randomSchedule->Once at a random time within a window
+moreTimes->Additional times (optional)
+clock2->Second time
+clock3->Third time
+from->From
+to->To
+intervalMinutes->Interval in minutes
+rangeHint->The window must start and end on the same day. The interval schedule excludes the end.
+customDays->Custom weekdays
+day1->Mon
+day2->Tue
+day3->Wed
+day4->Thu
+day5->Fri
+day6->Sat
+day7->Sun
+extra->Additional options (optional)
+logging->Record events in the MSwitch event monitor
+globalWindowHint->Optional: allow automatic triggers only within this time window. Leave both empty for any time.
+windowFrom->Allowed from
+windowTo->Allowed until
+action1->Action 1
+action2->Action 2
+action3->Action 3
+actionOptions->Delay, conditions and more options
+delayHint->0 seconds = immediate. An action condition must be satisfied.
+delaySeconds->Delay in seconds
+checkCondition->When to check a delayed action condition
+checkBefore->At the trigger
+checkBoth->At trigger and execution
+checkAfter->Only at execution
+conditionEnabled->Run only when a reading satisfies a condition
+condDevice->Condition device
+comparison->Comparison
+opEq->Text equals
+opNe->Text differs
+opNumEq->Number equals
+opNumNe->Number differs
+opLt->Number less than
+opLe->Number at most
+opGt->Number greater than
+opGe->Number at least
+comparisonValue->Comparison value
+actionWindowHint->Optional: run this action only during this window. Does not affect Full on/off state.
+repeatCount->Additional repetitions (0 = none)
+repeatSeconds->Distance in seconds
+repeatCheck->Recheck condition for repetitions
+repeatHint->Repeats are available only without an initial delay. MSwitch Expert is enabled automatically.
+stopFollowing->Stop remaining branch actions when this condition is met (immediate action only, Expert)
+addAction->Add another action
+removeAction->Remove last action
+globalCondition->Global time window
+expertHint->Expert mode will be enabled for repeats/stop.
+logEnabled->Event recording enabled
+random->random
+anyValue->any value
+seconds->seconds
+delayLabel->Delay
+conditionLabel->Condition
+repeatLabel->Repeats
+stopLabel->Stop remaining actions
+invalidDays->Select weekdays.
+invalidWindow->Choose a valid time window.
+manual->Manual
+invalidReading->Select a reading.
+checkLabel->Check
+repeatCheckLabel->Recheck condition
+disabled->disabled
+fullOn->On
+fullOff->Off
+minutesAbbr->min
+transportUnavailable->FHEMWEB unavailable.
+transportTimeout->FHEM request timed out.
+invalidResponse->Invalid response from FHEM.
+invalidConfiguration->Invalid configuration.
+errMissingTrigger->Missing trigger.
+errTriggerType->Invalid trigger type.
+errTriggerDevice->Trigger device not found.
+errEventMatch->Invalid event match.
+errReading->Select a valid reading.
+errEvent->Invalid event: use reading:value.
+errDays->Select at least one valid weekday.
+errSchedule->Invalid schedule.
+errTimesCount->Select one to three times.
+errTime->Invalid time: use 00:01 to 23:59.
+errDuplicateTime->Duplicate time.
+errTimeWindow->Choose a time window within the same day (start before end, from 00:01).
+errInterval->Repeat interval must be 5 to 240 minutes.
+errWindow->Choose both times for the allowed time window.
+errMissingAction->Missing action.
+errTarget->Invalid target device.
+errCommand->Invalid command.
+errUnavailableCommand->Command not available on target.
+errArgument->Invalid command argument.
+errNoArgument->This command needs no argument.
+errChooseArgument->Choose an available argument.
+errNumericArgument->Invalid numeric argument.
+errSliderStep->Value does not match the slider step.
+errEnterArgument->Enter a command argument.
+errDelay->Delay must be 0 to 86400 seconds.
+errDelayCheck->Invalid delay condition check.
+errRepeatCount->Repeat count must be 0 to 5.
+errRepeatInterval->Repeat distance must be 10 to 3600 seconds.
+errRepeatCheck->Invalid repeat condition check.
+errStop->Invalid stop option.
+errRepeatDelay->A repeated action must have no initial delay.
+errStopDelayRepeat->Stop following actions is available only for immediate, non-repeating actions.
+errReadingCondition->Invalid reading condition.
+errConditionDevice->Select an existing condition device and reading.
+errComparison->Invalid comparison.
+errComparisonValue->Invalid comparison value.
+errTextComparison->Use a simple text value for comparison.
+errNumericComparison->Use a number for this comparison.
+errDevice->Invalid MSwitch device.
+errRequest->Invalid request.
+errName->Invalid device name.
+errMode->Invalid MSwitch mode.
+errBothBranches->Both CMD1 and CMD2 are required.
+errLogging->Invalid logging option.
+errActionCount->Each branch needs one to three actions.
+errFeedback->A target must not also be an event source.
+errEventOverlap->CMD1 and CMD2 have overlapping event triggers.
+errTimeOverlap->CMD1 and CMD2 have overlapping scheduled times.
+errConfirmation->Explicit confirmation required.
+errPreview->Invalid or missing preview.
+errRestricted->This special MSwitch device can only be previewed.
+errStale->Configuration changed since preview. Please go back and review again.
+errDisable->Could not disable the device.
+errChangeMode->Could not change the mode.
+errExpert->Could not enable expert mode.
+errNotFound->Device not found.
+errUnknownRequest->Unknown generator request.
+errGeneratorRequest->Invalid generator request.
+
+manualOpen->Open setup assistant
+manualRefresh->The assistant opens on the next detail view. Refresh the page if necessary.
+errAssistantUnavailable->The assistant is unavailable for this device or style.
+errLegacyWizardBlank->The previous wizard with event capture requires an unchanged device. The import options remain available.
+importOptions->Use an existing configuration or template (optional)
+importHint->Instead of setting up from scratch, you can use the existing import functions.
+importChoice->Setup method
+importAt->Import AT
+importNotify->Import Notify
+importConfig->Import MSwitch configuration
+importWizard->Previous wizard / templates
+importWarning->The source AT and Notify remain unchanged. Import configuration files only from trusted sources. The previous wizard with event capture requires a blank device.
+importOpen->Open option
+importConfirm->Open the selected import view? The current configuration is replaced only when you save.
+returnAssistant->Back to setup assistant
+legacyPageHint->This optional view uses the existing import functions. Review the data before saving. AT and Notify source devices remain unchanged.
+legacySaveConfirm->Replace the existing configuration with the import now? The previous importer does not fully validate configurations. Ensure you have a valid backup and avoid duplicate automation.
+
+importExpired->This import view has expired. Close it and open the option again.
+errImportAlreadyOpen->An import view is already open for this device. Close it first.
+importFrameFailed->The import view could not finish loading. Close it and try again.
+importHexRequired->Before saving, the configuration must be in valid HEX format.
+importSaving->Saving import …
+importSaveUncertain->The save response is missing. Check the device configuration before retrying the import.
+importSaved->Import command completed. Refreshing the device.
+importClosing->Closing import view …
+importDialogUnsupported->This browser does not support the integrated import window.
+importLoading->Loading import view …
+errImportSession->The import session expired or has already been saved. Check the device.
+errImportFormat->The configuration is missing required MSwitch fields.
+
+modernImportTitle->Import configuration
+modernImportTabAt->AT
+modernImportTabNotify->Notify
+modernImportTabConfig->Configuration
+modernImportSwitchConfirm->Switch import type? Entries in this import form will be discarded.
+modernImportIntroAt->Import an existing recurring AT as a scheduled action. Seconds are not taken into account.
+modernImportIntroNotify->Import an existing Notify with its trigger and action.
+modernImportIntroConfig->Paste an existing MSwitch configuration. The default configuration is shown as a starting point.
+modernImportChooseAt->Select AT
+modernImportChooseNotify->Select Notify
+modernImportSelect->Please select …
+modernImportCommand->Action command
+modernImportTimespec->Schedule (Timespec)
+modernImportTriggerTime->Trigger time
+modernImportDetails->Technical details and configuration
+modernImportDefinition->Original definition
+modernImportDefFlag->Definition flag
+modernImportRaw->MSwitch raw configuration
+modernImportTriggerDevice->Trigger device
+modernImportTriggerEvent->Trigger event
+modernImportControl->Global trigger condition
+modernImportMappedCommand->Converted command
+modernImportConfigLabel->Configuration (text or HEX)
+modernImportToHex->Convert to HEX
+modernImportToText->Convert to text
+modernImportHex->Format: HEX
+modernImportText->Format: text · convert to HEX before importing
+modernImportWarningTitle->Please note
+modernImportWarnAt->The original AT remains unchanged and may still be active. Avoid duplicate execution.
+modernImportWarnNotify->The original Notify remains unchanged and may still be active. Avoid duplicate execution.
+modernImportWarnConfig->Only import trusted configurations. Invalid content can disrupt FHEM. Check devices, triggers and actions, and create a backup first.
+modernImportSourceLoading->Loading source data …
+modernImportSourceError->The source data could not be read or parsed. Please select the device again.
+modernImportConversionError->The HEX data could not be read as UTF-8 text. The input is unchanged.
+
+modernImportSwitchNotice->Switching import type discards unsaved entries.
+modernImportApplyNotice->Importing replaces the current MSwitch configuration.
+
+[help]
+
+#################################################################################################
+<- eventdistributor-
+<hr>
+Routes incoming events directly to a command branch identified by an ID, independently of the ordinary command branches. It is intended for additional, specially defined actions in response to specific events and is an expert feature, rarely needed in normal operation.
+The syntax specifies the incoming triggering event, execute CMD1|2 (the command channel cmd1/cmd2), and ID x (the ID assigned in the action branch). Events redirected in this way are not processed further by the normal trigger details.
+<hr>
+->
+
+#################################################################################################
+<- whitelist-
+<hr>
+When GLOBAL is selected as the trigger, this field restricts the triggering devices and directly affects NOTIFYDEF.
+Specify device names separated by "|", e.g. Gerät1|Gerät2|Gerät3; a regular expression such as Rollo (all device names containing Rollo); or a devspec such as TYPE=echodevice:FILTER=mute=off.
+A reading of the MSwitch itself can also contain the device selection. Populate it using a setList entry such as thermometer:textField or with setreading. Refer to it as [$SELF:READING], e.g. [$SELF:thermometer]. The reading must belong to this MSwitch so that NOTIFYDEF is updated automatically when it changes. Multiple reading references can be separated by commas.
+<hr>
+->
+
+#################################################################################################
+<- cmd2on-
+<hr>
+Select the event that executes this command channel and switches the MSwitch state to on (or off for the corresponding switching channel). Enter the event manually or capture it with the event monitor beforehand. The event consists of device, reading and value.
+An optional condition can be appended: NAME:READING:ZUSTAND[BEDINGUNG]. The branch executes only if the condition is true. Wildcards are supported: NAME:pct:.*[*>30] executes only when the pct reading exceeds 30.
+<hr>
+->
+
+#################################################################################################
+<- cmd2ononly-
+<hr>
+Select the event that executes this command channel without changing the state of MSwitch. Enter it manually or capture it with the event monitor beforehand. The event consists of device, reading and value.
+An optional condition can be appended: NAME:READING:ZUSTAND[BEDINGUNG]. The branch executes only if the condition is true. Wildcards are supported: NAME:pct:.*[*>30] executes only when the pct reading exceeds 30.
+<hr>
+->
+
+#################################################################################################
+<- cmd2off-
+<hr>
+Select the event that executes this command channel and switches the MSwitch state to off (or on for the corresponding switching channel). Enter it manually or capture it with the event monitor beforehand. The event consists of device, reading and value.
+An optional condition can be appended: NAME:READING:ZUSTAND[BEDINGUNG]. The branch executes only if the condition is true. Wildcards are supported: NAME:pct:.*[*>30] executes only when the pct reading exceeds 30.
+<hr>
+->
+
+#################################################################################################
+<- cmd2offonly-
+<hr>
+Select the event that executes this command channel without changing the state of MSwitch. Enter it manually or capture it with the event monitor beforehand. The event consists of device, reading and value.
+An optional condition can be appended: NAME:READING:ZUSTAND[BEDINGUNG]. The branch executes only if the condition is true. Wildcards are supported: NAME:pct:.*[*>30] executes only when the pct reading exceeds 30.
+<hr>
+->
+
+#################################################################################################
+<- eventmonitor-
+<hr>
+Displays incoming events <u>after</u> applying the trigger condition filter. Selected events can be copied into the manual event entry field, edited and saved with the Add event button for later use.
+<hr>
+->
+
+#################################################################################################
+<- repeats-
+<hr>
+Repeats the command the number of times specified in Repeats, with the interval in Repeatdelay in sec. Both fields can reference a reading: [Device:Reading].
+<hr>
+->
+
+#################################################################################################
+<- execcmd-
+<hr>
+Execute and stop: if enabled, stops the command chain after this command; subsequent commands are not executed. If a condition is specified, the stop applies only when the condition is met. Combine with priority as needed to ensure the correct execution order.
+<hr>
+->
+
+#################################################################################################
+<- saveevent-
+<hr>
+When enabled, permanently saves all incoming events from the selected trigger device for the cmd1/cmd2 selection and test fields. Disable this option once setup is complete to conserve resources: some trigger devices generate large amounts of data.
+<hr>
+->
+
+#################################################################################################
+<- addevent-
+<hr>
+Manually enter events for the selection lists and for triggering. In normal mode use reading and value, e.g. "state:on"; in GLOBAL mode add the device name, e.g. "device:state:on".
+"*" alone matches all incoming events. Other examples: device:state:*, device:*:*, *:state:*. Alternative values: "device:state:(on/off)" reacts to either on or off. Separate multiple events by commas.
+Optional conditions go in square brackets: PCT:.*[* >50] triggers only for pct > 50. The wildcard is replaced by the corresponding incoming value. Perl code can be used in braces, e.g. [{perlcode} =>< x]. Standard regular expressions have been supported since V1.7.
+<hr>
+->
+
+#################################################################################################
+<- priority-
+<hr>
+Priority determines execution order: number 1 first, highest number last. Commands with equal priority execute in the <u>displayed</u> order.
+<hr>
+ID: branches with an ID are excluded from normal command processing. Execute them explicitly with set DEVICE ID NR on/off or an Event to ID assignment. This is useful in special cases when the two channels cmd1/cmd2 are insufficient for different actions under different conditions.
+<hr>
+Display sequence changes only the frontend order, not execution order.
+<hr>
+Hide display hides a branch in the frontend only. Hidden branches can be shown again using the appropriate button.
+<hr>
+->
+
+#################################################################################################
+<- timer-
+<hr>
+Executes commands after a delay or at a later time. Use HH:MM:SS or S (seconds), a reading such as [NAME:reading] containing a valid time, [random] (see FHEM Wiki), or {perl} returning seconds or hh:mm:ss.
+Condition checking can occur immediately and again before execution, immediately only, or only before execution.
+The readingname(ident) field is available in expert mode. It names the delay and generates these readings when triggered:
+lastsetting_delay_cmd – triggering branch (e.g. cmd_1)
+lastsetting_delay_ident – delay identifier
+lastsetting_delay_time – delay duration
+Depending on MSwitch_Delay_Count, a reading with the delay identifier displays the remaining time in real time. MSwitch_Format_Lastdelay controls the output format.
+<hr>
+->
+
+#################################################################################################
+<- condition-
+<hr>
+Conditions must be true before the switching command executes; they are essentially if expressions.
+Time window: [19.10-23:00]. Reading comparisons: [Devicename:Reading] =/>/< X or [Devicename:Reading] eq "x". For numeric values use [ReadingsNum:Devicename:Reading:0], where 0 is the fallback. Depending on attributes, historical readings are accessible as [Devicename:Reading:h<x>] (1 denotes the last reading in this example). For string comparisons such as on/off, use eq rather than "=" and quote the string.
+Combine with AND or OR, for example [19.10-23:00] AND [Devicename:Reading] = 10 (both) or [19.10-23:00] OR [Devicename:Reading] = 10 (at least one). Sunset times use braces, e.g. [{ sunset() }-23:00].
+Restrict weekdays with |, e.g. [10:00-11:00|13] for Monday and Wednesday, 10–11 a.m. Weekdays 1–7 mean Monday–Sunday. If a window crosses midnight, the selected day remains applicable until the window ends.
+Available variables and expressions: isday (!isday), $we / !$we, $min, $hour, $month, $year, $EVENT, $EVTFULL, $EVTPART1, $EVTPART2, $EVTPART3, $SELF, $hms, $ARG. Depending on attributes, historical events are accessible using [EVENT:h(x)] and [EVTPART:h(x)]. $hms is the current system time as a string HH:MM:SS (compare with eq).
+$EVENT contains the triggering event: [$EVENT] eq "state:on" executes only for that trigger, especially useful when the trigger details match all events (*) or all values of a reading (state:*).
+For delays, conditions can be tested immediately, before execution, or both. Example: turn on a bathroom fan two minutes after the light goes on only if the light is still on. A fixed execution time can be used instead of a delay.
+Special functions for tendency, difference, average and increase: see the Wiki and the corresponding function attribute descriptions.
+<hr>
+->
+
+#################################################################################################
+<- onoff-
+<hr>
+Defines the command to execute for the triggering event. Additional argument fields accept a value or a reference to a reading of another device, e.g. [Device:Reading].
+[Device:Reading:i] resolves at command processing time; [Device:Reading] resolves at actual execution time. This matters for delayed commands.
+$NAME is replaced with the triggering device name; $ALIAS with its alias, or the name if no alias is defined.
+FreeCmd accepts either pure FHEM code or pure Perl code. Perl must start and end with braces ({PELCODE}). [FREECMD] allows a complete command, using known system variables, e.g. set DEVICE [FREECMD] pct [$SELF:EVENTPART3].
+<u>Do not mix the two types of code.</u>
+<hr>
+->
+
+#################################################################################################
+<- affected-
+<hr>
+Selects the devices that should react to an event or scheduled time. FreeCmd allows device-independent FHEM or Perl code. Use Ctrl+click for multiple selections.
+Add or remove devices using the selection list. Review changes before saving.
+<hr>
+->
+
+#################################################################################################
+<- triggercondition-
+<hr>
+Additional conditions that must be met before triggering. By default they apply only to events from other devices; enable MSwitch_Condition_Time =1 to apply them to scheduled triggers as well. $SELF is replaced by the MSwitch device name.
+Time window: [19:10-23:00]. Reading comparison: [Devicename:Reading] =/>/< X or [Devicename:Reading] eq "x". Use eq and quotation marks for strings such as on/off. A regular expression such as $EVENT =~ m/(state:closed|state:open|state:tilted)/ prefilters incoming events before further processing, useful for historical events. Normally this field can be left empty.
+Combine with AND or OR: [19.10-23:00] AND [Devicename:Reading] = 10 (both); [19.10-23:00] OR [Devicename:Reading] = 10 (either). Sunset: [{ sunset() }-23:00].
+isday / !isday and $we / !$we may be entered alone; formatting is automatic. Use $year, $month, $day, $min and $hour in comparisons, e.g. $year == 2020, $day == 1, $month == 1, $min == 1 or $hour == 1. [YEAR] [MONTH] [DAY] [MIN] [HOUR] are also available.
+Access other FHEM data:
+[AttrVal:DEVICENAME:ATTRIBUTNAME:UNDEF]
+[InternalVal:DEVICENAME:INTERNAL:UNDEF]
+[ReadingsAge:DEVICENAME:READINGNAME:UNDEF]
+[ReadingsNum:DEVICENAME:DEVICEREADING:UNDEF]
+[ReadingsVal:DEVICENAME:DEVICEREADING:UNDEF]
+Use in context, e.g. [AttrVal:DEVICENAME:ATTRIBUTNAME:UNDEF] = 1 or [AttrVal:DEVICENAME:ATTRIBUTNAME:UNDEF] eq "test".
+Additional device data: [EVT_CMD1_COUNT], [EVT_CMD2_COUNT], [DIFFDIRECTION], [DIFFERENCE], [TENDENCY], [INCREASE], [AVERAGE], [SEQUENCE_Number], [SEQUENCE].
+<hr>
+->
+
+#################################################################################################
+<- trigger-
+<hr>
+The trigger device generates the events to which MSwitch reacts. Selecting a device reveals further options. To trigger on multiple devices, set MSwitch_Expert to 1 and select GLOBAL; use it selectively, because initially every event triggers processing.
+<hr>
+Time triggers:
+1. switch MSwitch on + execute 'cmd1' at – sets state to on and executes cmd1.
+2. switch MSwitch off + execute 'cmd2' at – sets state to off and executes cmd2.
+3. execute 'cmd1' only at – executes cmd1 without changing state.
+4. execute 'cmd2' only at – executes cmd2 without changing state.
+Enter one schedule per line:
+<strong>
+REPEAT=00:02*04:10-06:30
+RANDOM=20:00-21:00
+TIME=17:00
+</strong>
+REPEAT runs periodically within the window; RANDOM selects a random time in the window; TIME runs at the specified time. Only the first schedule specification on each line is evaluated. Append conditions separated by |, e.g. TIME=17:00|Bedingung=X|Bedingung2=X. All must be fulfilled.
+ID=x,y — execute branches with the specified IDs.
+WDAY=1,2,3,4,5,6,7 — weekdays, 1 means Monday.
+WEEKEND=0,1 — restrict weekdays/weekends (0/1); holiday data is taken into account.
+WEEK=10,11 — calendar weeks.
+CMONTH=1,2,3,4,5,6,7,8,9,10,11,12 — calendar months.
+CDAY=1,2,3,lastday  (1-31,lastday) — calendar days; lastday means the last day of the month.
+DATE=10.10.2020 — date; wildcard example DATE=01.01.* (each year on 1 January).
+ARG=text,zahl etc. — passed to the timer and accessible as $ARG in commands and conditions.
+Time specifications can use Perl in braces returning HH:MM or HH:MM:SS, e.g. TIME={sunset()}. Conditions for scheduling timers are evaluated when settings change and daily at 00:00:01. They must be true at those times for a timer to be created. View pending timers with get DEVICE active_timer show; recalculate with set DEVICE reload_timer.
+<hr>
+->
+
+#################################################################################################
+<- attr-
+<hr>
+
+<strong>MSwitch_Device_Groups</strong>
+Creates device groups, available in Affected Devices. Only commands common to every group member are displayed; use [FREECMD] if necessary.
+GRUPPENNAME-&gt;devicename,decicename ....
+GRUPPENNAME1-&gt;devicename1,decicename2 ....
+One group per line; regular expressions can replace device names.
+
+<strong>MSwitch_ExtraktHTTPMapping</strong>
+Maps readings produced by loadHTTP and MSwitch_ExtraktfromHTTP to replacement values. Format: Readinginhalt-&gt;neuerInhalt. Example °C-&gt; Grad Celsius replaces every occurrence of °C with Grad Celsius, useful for speech output. Regular expressions are supported in the search pattern; one mapping per line.
+
+<strong>MSwitch_ExtraktfromHTTP</strong>
+Controls reading extraction from a loaded HTML file. Each line defines a reading if a match exists: Readingname-&gt;RegEx. Multiple matches are combined in the reading, comma-separated, and additional readings containing individual matches are numbered (e.g. Readingname_01, Readingname_02).
+
+<strong>MSwitch_Language</strong>
+Selects the frontend language.
+
+<strong>MSwitch_Comments</strong>
+Enables a comment field before each command field for notes.
+
+<strong>MSwitch_Delay_Count</strong>
+Controls the real-time delay counter update interval. 0 disables the countdown. Frequent updates may put considerable load on the system; the counter may fluctuate slightly to compensate for system delays. Default if unset: 10 seconds.
+
+<strong>MSwitch_Comment_to_Room</strong>
+Displays the comment attribute in the room view as well.
+
+<strong>MSwitch_INIT</strong>
+Controls data storage: save stores relevant data in fhem.save (recommended); cfg stores all data in fhem.cfg.
+
+<strong>MSwitch_Format_Lastdelay</strong>
+Formats delay timer output: HH = hours, MM = minutes, SS = remaining seconds, ss = total seconds. Default HH:MM:SS. Examples: HH MM SS, ss, HH:MM:SS, or free text such as "Remaining time: ss seconds".
+
+<strong>MSwitch_Read_Log</strong>
+Enables the logfile as a trigger. The trigger device selector offers LOGFILE. Every log entry becomes an internal event. With GLOBAL, all events and log entries trigger; with a specific device, only its events and log entries trigger. The device name must be present in the log entry.
+
+<strong>MSwitch_Hidecmds</strong>
+Hides command branches with specified IDs in the frontend.
+
+<strong>MSwitch_Help</strong>
+Enables or disables frontend help buttons and functions.
+
+<strong>MSwitch_Debug</strong>
+Debugging options: 0 off; 1 enables condition test fields; 2 simulates and logs outgoing commands without execution (log shown in the device); 3 logs all actions to a separate file displayed in the device; 4 extended developer debugging with changing functions.
+
+<strong>MSwitch_Expert</strong>
+Expert mode enables dynamic set lists without attribute changes, GLOBAL triggers on multiple devices, command repetition with intervals, priority-based execution, more than two branches via Event-to-ID routing, and real-time delay counters.
+
+<strong>MSwitch_Delete_Delays</strong>
+0 retains pending delays until execution. 1 deletes pending delays of the same switching branch when it is executed again; delays from other branches remain. 2 deletes all delays associated with the same triggering event when it occurs again. Recommended: 1.
+
+<strong>MSwitch_Include_Devicecmds</strong>
+Includes devices that supply commands for set DEVICE ? in Affected Devices; 0 excludes them. Recommended: 1.
+
+<strong>MSwitch_Include_Webcmds</strong>
+Includes devices with commands defined in webCmd; those commands are offered in the selectors. 0 excludes them unless they provide commands via set DEVICE ?. Recommended: 0, as needed.
+
+<strong>MSwitch_generate_Events</strong>
+1 reduces events generated by MSwitch to the necessary minimum. Particularly recommended with MSwitch_Read_Log.
+
+<strong>MSwitch_Include_MSwitchcmds</strong>
+Includes devices with commands defined in MSwitchcmds; those commands are offered in the selectors. 0 excludes them unless they also supply commands through set DEVICE ?. Recommended: 0, as needed.
+
+<strong>MSwitch_Activate_MSwitchcmds</strong>
+Adds the MSwitchcmd attribute to existing devices.
+
+<strong>MSwitch_Ignore_Types</strong>
+Space-separated list of device types not intended or suitable for switching. These are omitted from selection lists. Default:
+notify allowed at watchdog doif fhem2fhem telnet FileLog readingsGroup FHEMWEB autocreate eventtypes readingsproxy svg cul
+Devspec is supported, e.g. "TYPE=watchdog": when specifying a devspec instead of a type, devices that do <u>not</u> match it are included in the ignore list. Enclose devspec in quotation marks.
+
+<strong>MSwitch_DeleteCMDs</strong>
+Preloading commands of all devices can slow the frontend in large installations. manually: loads and caches on first access until manually refreshed after device changes. automatic: caches for 10 minutes, then regenerates on demand; manual refresh remains available. nosave: regenerates on every page access. Choose a caching mode if page loading is noticeably slow.
+
+<strong>MSwitch_Mode</strong>
+Notify: no manual switching; two command channels execute cmd1/cmd2, state active, similar to FHEM Notify.
+Full: all functions available.
+Toggle: simplified, no separate selectable branches; manually switchable, toggles with each defined event and executes cmd1 or cmd2 accordingly.
+Dummy: combines a dummy with notify functionality. Can only be activated on a newly created, unchanged empty MSwitch and cannot be left again. Changing an MSwitch (e.g. modify trigger) makes mode switching unavailable.
+
+<strong>MSwitch_Extensions</strong>
+Adds MSwitchToggle to devices lacking native toggle functionality; cycles through any number of states.
+Syntax: (optional):[Trennzeichen][befehl1,befehl2,befehlx]:(optional)[suchmuster1,suchmuster2,suchmusterx]:(optional)[reading]
+The optional separator must be a single character, e.g. [|], when commands themselves contain commas. Use it throughout the lists, e.g. [befehl1|befehl2|befehlx]. Commands are executed cyclically in order; search patterns represent corresponding reading values if different from command values and the state is not affected. The final field identifies the reading. If the device has no suitable state reading, specify MSwitch_self and MSwitch tracks the state through last_toggle_state.
+Simple on/off toggle: [on,off].
+
+<strong>MSwitch_Safemode</strong>
+Protects against some configuration-induced infinite loops. When 1, MSwitch stops detected loops, logs the event, disables the device and generates a final event such as 2018-05-31 09:39:21 MSwitch &lt;NAME&gt; Safemode: on. A warning appears in the device frontend. Not set by default; recommended initially for new or complex devices.
+
+<strong>MSwitch_Wait</strong>
+After executing a command branch, ignores incoming events and commands during the configured interval.
+
+<strong>MSwitch_Event_Wait</strong>
+Sets individual blocking periods (seconds) for incoming trigger events. Each matching event is blocked for its specified interval after it occurs; other events are unaffected.
+Event1->sekunden
+Event2->sekunden2
+Wildcards and conditions are possible:
+DEVICE:READING:.*->10 (all matching values for 10 seconds)
+DEVICE:READING:.*[*>30]->10 (values greater than 30 for 10 seconds)
+One entry per line.
+
+<strong>MSwitch_Condition_Time</strong>
+0 (default): trigger conditions are checked for incoming events, not scheduled switching. 1 also checks them for scheduled switching.
+
+<strong>MSwitch_SysExtension</strong>
+This entry was not documented in the original attribute section; see the SysExtension help below.
+
+<strong>MSwitch_use_WebWidgets</strong>
+Enables the widget view in command configuration.
+
+<strong>MSwitch_State_Counter</strong>
+Enables last_ON_OFF_switch, off_time and on_time, recording the accumulated duration in each state and the last transition timestamp.
+24 hours: reset at midnight. manually: reset manually. after_switch: reset after each state transition, after processing the command chain; the previous off_time is available while executing ON and vice versa.
+
+<strong>MSwitch_lastState</strong>
+Saves selected readings of other devices <u>before</u> cmd1/on or cmd2/off executes. Restore them with restore_lastStates cmd1(cmd2).
+Stored reading: lastState_DEVICENAME_READINGSNAME:X (X is the reading value).
+Format: x:devicename:devicereading:(optional mapping)
+Separate multiple devices with commas. x = 1 for on, 2 for off; devicename and readingname identify the source.
+Normally the saved value is restored using a set command. If the reading cannot be set with that command, use a mapping such as /Readingszustand->Befehl/Readingszustand1->Befehl1/. Example: the all_on reading is 1 or 0, but the device accepts on/off: /1->on/0->off/. For the reading state, restoration omits "state": set DEVICENAME state on becomes set DEVICENAME on.
+
+<strong>MSwitch_Startdelay</strong>
+Startup delay in seconds after FHEM starts; MSwitch ignores events during this interval. If unset, the source help specifies 10 seconds.
+
+<strong>MSwitch_Selftrigger_always</strong>
+1 or 2 generates internal events for local set actions (without affecting the FHEM event system), in addition to existing triggers. Format: MSwitch_Self:aktion:wert, e.g. MSwitch_Self:pct:100. Only actions in setlist or Dynsetlist generate these events. wait does not apply to them.
+0 = disabled (default); 1 = self-trigger enabled, trigger condition checked; 2 = enabled, trigger condition ignored.
+
+<strong>MSwitch_Eventhistory_to_Reading</strong>
+Saves incoming events chronologically in readings with suffix _hx. MSwitch_Eventhistory determines their number. Access in conditions via [$SELF:reading:hx]; [$SELF:reading_h0::5] requires the last five readings to satisfy the condition.
+
+<strong>MSwitch_Eventhistory_timestamp_to_Reading</strong>
+Saves timestamps of incoming events chronologically in readings with suffix _hx_time. Access via [$SELF:reading:hx_time]; [$SELF:reading_h0::5_time] requires the last five timestamp readings to satisfy the condition.
+
+<strong>MSwitch_Eventhistory</strong>
+Stores the last X incoming events (0 is newest). Access historical events in conditions via [EVENT:hx], [EVTPART1:hx], [EVTPART2:hx], [EVTPART3:hx], where x is the event number.
+
+<strong>MSwitch_Snippet</strong>
+Stores reusable text, code or condition fragments:
+[Snippet:1]
+text or code or condition
+[Snippet:2]
+text or code or condition
+Reference them anywhere in the device as [Snippet:x].
+
+<strong>MSwitch_Modul_Mode</strong>
+Changes frontend display: hides editor fields and displays only readings explicitly defined in readingList.
+
+<strong>MSwitch_ExtraktHTTP_max</strong>
+Sets the maximum number of readings extracted from a loaded file.
+
+<strong>MSwitch_Event_Id_Distributor</strong>
+Removed as an attribute since Version 6. Redirects incoming events to ID branches:
+state:on=>cmd1 ID 1
+state:off=>cmd2 ID 2,3
+First executes cmd1 in ID 1; second executes cmd2 in IDs 2 and 3. One entry per line, including a final newline.
+
+<strong>MSwitch_Sequenz</strong>
+Matches event sequences using space-separated events and multiple patterns separated by ' /' (note space).
+Device1:reading1:event1 Device1:reading1:event1-2 Device1:reading1:event1-3 /.... /....
+Example: Dummy:state:on Dummy:state:off Dummy:state:on
+When detected, SEQUENCE becomes match and SEQUENCE_NUMBER contains the matched pattern number. Both are available in conditions. The command branch must be triggered, e.g. by any event (.*) or by match-sequenz, available once the attribute is set.
+
+<strong>MSwitch_Sequenz_time</strong>
+Maximum time (seconds) in which all events of a sequence must arrive for MSwitch_Sequenz recognition. At 5, all specified events must occur within five seconds.
+
+<strong>MSwitch_RandomTime</strong>
+Format HH:MM:SS-HH:MM:SS. Generates a random delay within this interval before each delayed command. Use [random] in place of a fixed delay. If unset, [random] returns 00:00:00.
+
+<strong>MSwitch_RandomNumber</strong>
+Format X (integer). Creates RandomNr and RandomNr1 with values from zero to n. RandomNr is regenerated before every command, including different devices in a chain; RandomNr1 remains fixed after initialization. A condition comparing the random reading to a particular value makes execution probabilistic, e.g. [$NAME:ReadingNr1] = 1 (example from original help).
+
+<strong>MSwitch_Reset_EVT_CMD1(CMD2)_COUNT</strong>
+Enables EVT_CMD1_COUNT / EVT_CMD2_COUNT. Each valid event increments the corresponding counter; use it in conditions to act on every nth trigger. Attribute value 0 counts indefinitely; positive values reset the counter to 0 at the threshold. Removing the attribute removes the associated readings.
+
+<strong>MSwitch_Trigger_Filter</strong>
+Comma-separated list of events ignored and not stored. Wildcards such as * are supported. Recommended default: none.
+
+<strong>MSwitch_CMD_processing</strong>
+Controls SetMagic evaluation in commands, especially multi-command FreeCmd. block: resolves all SetMagic expressions before executing the whole block. line: splits commands into individual lines and resolves each line immediately before execution.
+Example, initial Wert4 = 1:
+set testdev Wert4 5;
+set $SELF Wert4 {[$SELF:Wert4] + 1};
+set $SELF Wert4 {[$SELF:Wert4] + 20};
+In line mode, the second and third commands see 5 and 6; final value 26. In block mode, both see the original 1; final value 21. Use line only for dependent command chains. Perl FreeCmd is always processed as a block; use direct FHEM functions such as ReadingsVal if needed.
+
+<strong>MSwitch_setList</strong>
+Dynamic setList, used alone or with setList.
+Version 1:
+[TYPE=dummy]:on,off
+[TYPE=dummy]:slider,1,1,100
+[TYPE=dummy]:noArg
+[TYPE=dummy]:Arg
+Creates a dropdown, slider, no argument or free argument for matching dummies; a reading of the same name is created for each.
+Version 2: status:[TYPE=dummy] creates status with all dummy devices as selectable values. Add status to readingList, otherwise the selected value is stored in state.
+
+<strong>MSwitch_Switching_once</strong>
+1 suppresses repeated execution of the same command chain, useful for periodically reporting sensors. Executing a different chain clears the previous lock and sets it for the new chain. Clear manually with set DEVICE reset_Switching_once. Default 0.
+
+<strong>MSwitch_Reset_EVT_CMD1_COUNT</strong>
+Creates EVT_CMD1_COUNT, incremented on every cmd1 trigger and reset to 0 when the attribute value is reached. Available in conditions.
+
+<strong>MSwitch_Reset_EVT_CMD2_COUNT</strong>
+Creates EVT_CMD2_COUNT, incremented on every cmd2 trigger and reset to 0 when the attribute value is reached. Available in conditions.
+
+<strong></strong>
+<hr>
+->
+
+#################################################################################################
+<- get-
+<hr>
+Available get commands depend on the selected mode and base configuration.
+<hr>
+
+<strong>get DEVICE sysextension</strong>
+Integrates HTML/JavaScript code in the device and potentially its detail view. MSwitch widgets can be used if available.
+
+<strong>get DEVICE active_timer show,delete</strong>
+show: displays all pending timers from scheduled or delayed switching. delete: deletes all pending timers; purely scheduled commands are recalculated and scheduled again.
+
+<strong>get DEVICE HTTPresponse</strong>
+Displays the content of an HTML file previously loaded via loadHTTP.
+
+<strong>get DEVICE config</strong>
+Displays the MSwitch device configuration. Since Version 6 it can no longer be edited here; use the Wizard to import the configuration, for example.
+
+<strong>get DEVICE support_info</strong>
+Displays a formatted view of all device settings for troubleshooting. Include it with support requests.
+
+<strong>get DEVICE restore_MSwitch_Data</strong>
+Restores a device from a previous set DEVICE backup_MSwitch backup when the device is found. Restarting FHEM afterwards is recommended.
+
+<strong>get DEVICE Eventlog sequenzformated,timeline,clear</strong>
+timeline: displays incoming events chronologically, depending on attribute settings. sequenzformated: formats saved events for sequence matching. clear: deletes saved events.
+
+<strong>get DEVICE statistics</strong>
+Displays device statistics, available only when MSwitch_Statistic is enabled.
+
+<strong></strong>
+<hr>
+->
+
+#################################################################################################
+<- set-
+<hr>
+Available set commands depend on mode and base configuration.
+<hr>
+
+<strong>set DEVICE restore_lastStates</strong>
+Restores saved reading states; see MSwitch_lastState.
+
+<strong>set DEVICE Dynsetlist</strong>
+Creates readings dynamically using setlist format. Each new assignment removes previously specified readings and creates the new ones.
+
+<strong>set DEVICE Dynsetlist_clear</strong>
+Deletes Dynsetlist and removes its readings from the device.
+
+<strong>set DEVICE Dynsetlist_add</strong>
+Adds a reading to the existing Dynsetlist without affecting the other readings.
+
+<strong>set DEVICE Dynsetlist_delete</strong>
+Removes one reading from the existing Dynsetlist; other readings remain unchanged.
+
+<strong>set DEVICE wizard</strong>
+Switches to Wizard mode to import at, notify or preconfigured devices, or create devices with a Wizard. Available only for newly created, unchanged devices.
+
+<strong>set DEVICE loadHTTP</strong>
+Loads HTML content for extracting readings. MSwitch_ExtraktfromHTTP and MSwitch_ExtraktHTTPMapping control processing. get HTTPresponse displays the full input.
+Examples:
+loadHTTP http://www.myhost.com/directory/
+loadHTTP https://www.myhost.com/
+loadHTTP http://www.myhost.com:8080/
+loadHTTP http://user:password@www.myhost.com/
+
+<strong>set DEVICE reset_device</strong>
+Deletes all device data and resets MSwitch to its newly created state. Warning: this cannot be undone.
+
+<strong>set DEVICE del_function_data</strong>
+Deletes all data and readings generated by functions.
+
+<strong>set DEVICE reload_timer</strong>
+Deletes and recalculates all pending scheduled timers.
+
+<strong>set DEVICE del_delays</strong>
+Format: set DEVICE del_delays &lt;INDIKATOR&gt;
+Deletes pending delayed commands. The optional indicator identifies the triggering event, restricting deletion to its delays. Find it with get device active_timer show.
+
+<strong>set DEVICE on|off [parameter]</strong>
+Sets state to on or off and executes the corresponding channel. An optional parameter is stored in the Parameter reading and is immediately available in FreeCmd and conditions.
+
+<strong>set DEVICE off [parameter]</strong>
+Sets state to off and executes the corresponding channel. An optional parameter is stored in the Parameter reading and is immediately available in FreeCmd and conditions.
+
+<strong>set DEVICE active</strong>
+Sets the MSwitch state to active.
+
+<strong>set DEVICE inactive</strong>
+Sets state to inactive; no commands execute. Similar to the disable attribute but does not produce the red unsaved-config question mark.
+
+<strong>set DEVICE change_renamed oldname newname</strong>
+Format: set DEVICE change_renamed oldname newname. Updates a renamed device throughout the executable configuration, including affected devices and conditions.
+
+<strong>set DEVICE exec_cmd_1 ID [ID]</strong>
+Executes command branch 1 immediately; when an ID is supplied, only commands with that ID execute.
+
+<strong>set DEVICE exec_cmd_2 ID [ID]</strong>
+Executes command branch 2 immediately; when an ID is supplied, only commands with that ID execute.
+
+<strong>set DEVICE backup_MSwitch</strong>
+Backs up this or all MSwitch devices. Backups can restore individual or all devices. Default directory /opt/fhem/restoreDir/MSwitch; if global backupdir is set, uses that location.
+
+<strong>set DEVICE reset_cmd_count: 1|2</strong>
+Resets the corresponding EVT_CMD_COUNT reading to 0.
+
+<strong>set DEVICE fakeevent [device]:reading:arg</strong>
+Simulates an incoming event as though it had been generated by the trigger device. Example: fakeevent testdevice.state:on.
+
+<strong>set DEVICE reset_status_counter</strong>
+Resets off_time, on_time and last_ON_OFF_switch.
+
+<strong>set DEVICE writelog</strong>
+Format: set DEVICE writelog LOGLEVEL TEXT. Writes to the current log file.
+
+<strong>set DEVICE del_repeats</strong>
+Deletes all pending command repetitions defined in command branches.
+
+<strong>set DEVICE wait ss</strong>
+Ignores events for the specified interval in seconds.
+
+<strong>set DEVICE reset_Switching_once</strong>
+Clears a command-chain lock set by MSwitch_Switching_once = 1.
+
+<strong>MSwitch_Func_AVG</strong>
+Enables the integrated average calculation for incoming reading values. The relevant reading must already be defined as a trigger of a command branch, e.g. DEVICE:pct:.*.
+pct->2->AVG_pct
+&lt;reading&gt; -> &lt;number of values&gt; -> &lt;new reading name&gt;
+pct is the source reading, 2 the number of values in the average, AVG_pct the generated reading. Separate multiple calculations by commas. Use directly in conditions as [$SELF:AVG_pct]. Restarting FHEM clears historical data; until enough values have arrived, the average is calculated from available values.
+
+<strong>MSwitch_Func_DIFF</strong>
+Enables the difference calculation for incoming reading values. The source must already be a command-branch trigger, e.g. DEVICE:pct:.*.
+pct->1->DIFF_pct
+&lt;reading&gt; -> &lt;position of comparison value&gt; -> &lt;new reading name&gt;
+pct is the source; 1 compares with the previous reading, 2 with the one before that, etc.; DIFF_pct is the generated reading. Use [$SELF:DIFF_pct] directly in conditions. Restarting clears historical data; the reading is updated only when the required comparison value exists.
+
+<strong>MSwitch_Func_TEND</strong>
+Enables trend monitoring for incoming values; the reading must already be a command-branch trigger. The first number defines the size of two compared groups: 1 compares the current and previous value; 2 compares the mean of the last two values with the mean of the preceding two, etc. The second number is the reversal threshold. A difference exceeding it in the opposite direction indicates a changed trend, and related readings are updated.
+The optional third numerical value (0/1) additionally compares the entire recorded trend: minima and maxima are stored. If group comparison has not triggered a change, exceeding the threshold relative to a recorded extreme also indicates reversal.
+Syntax: pct->1->2->TEND_pct->1
+&lt;reading&gt; -> &lt;group size&gt; -> &lt;reversal threshold&gt; -> &lt;new reading prefix&gt; -> &lt;optional 0/1, include overall trend&gt;
+Generated readings, accessible in conditions via [$SELF:reading]:
+- (NAME)_pct_change: changed on a direction reversal exceeding the threshold; otherwise no_change (the original description also mentions not_changed).
+- (NAME)_pct_direction_real: up or down, actual direction of current incoming value.
+- (NAME)_pct_direction_tendenz: up or down, evaluated trend depending on group size and threshold.
+- (NAME)_pct_direction_value: calculated difference between current and previous value/group.
+
+<strong>MSwitch_Readings</strong>
+Analogous to FHEM userReadings in syntax and functionality, but calculated immediately on incoming events and/or switching before commands execute. Use them directly in commands or conditions during the same execution. System variables such as $NAME and $EVENT are available.
+
+<strong>MSwitch_EventMap</strong>
+Similar to FHEM eventMap, but affects incoming events only; outgoing events and state remain unchanged. A third field selects the event part: EVENT or omitted applies to each part separately; EVTPART1(2)(3) applies to that part; EVENTFULL maps the entire incoming event as a single string. Empty fields after mapping become undef.
+Format: /REGEX:ERSETZT_DURCH:EVENT/
+The first character is the mapping separator. Multiple mappings: /REGEX:ERSETZT_DURCH:EVENT/REGEX1:ERSETZT_DURCH1:EVENT/ ....
+EVENT_ORG stores the original event, generates no event itself, and is available during the current processing cycle. All internal actions and conditions must use the mapped event.
+
+<strong>MSwitch_Statistic</strong>
+Temporarily records device statistics for analysis through get DEVICE statistics. They help reduce system load by adjusting event-on-... attributes on triggers or narrowing the triggers. Statistics themselves consume extra CPU and memory; they are lost when FHEM restarts.
+
+<strong>MSwitch_SysExtension</strong>
+Embeds HTML/JavaScript including available MSwitch widgets. Option 1 displays only in the detail view; option 2 in both room and detail views.
+<hr>
+->

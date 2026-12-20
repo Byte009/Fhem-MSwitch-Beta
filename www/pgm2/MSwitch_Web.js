@@ -1,2610 +1,3159 @@
-// MSwitch_Web.js
-// Autor:Byte09
-// #########################
-// ##############################################
-// gesetzt aus perl
-	// var logging ='off';
-	// var devices = " . $devstring . ";
-	// var cmds = " . $cmds . ";
-	// var i;
-	// var len = devices.length;
-	// var o = new Object();
-	// var devicename= '" . $Name . "';
-	// var mVersion= '" . $version . "';
-	// var MSDATAVERSION = '" . $vupdate . "';
-	// var MSDATAVERSIONDIGIT = " . $vupdatedigit . ";
-	// var notify = " . $notify . ";
-	// var at = " . $at . ";
-	// var templatesel ='" . $hash->{helper}{template} . "';
-// ###############################################
+/**
+ * MSwitch_Web.js
+ * JavaScript-Zusatzdatei für die MSwitch-Detailansicht in FHEMWEB.
+ * Autor: Byte09
+ *
+ * Abhängigkeiten: MSwitch-Perl-Modul, FHEMWEB und jQuery.
+ * Sprachtexte werden zentral vom Perl-Modul bereitgestellt.
+ * Bestehende Funktionsnamen, Schnittstellen und Befehlsformate bleiben
+ * aus Gründen der Kompatibilität unverändert.
+ */
 
-	var version = '6.62';
-	var info = '';
-	var debug ='off';
-	var datatarget ='undef';
-	
+// >>> MSW_UI_I18N BEGIN: Sprachschnittstelle zum MSwitch-Perl-Modul.
+// Das Perl-Modul lädt die externen Sprachdateien und stellt die Texte für
+// JavaScript bereit. Fehlende Schlüssel bleiben sichtbar.
+function MSwitch_UI_Text(key) {
+    var table = window.MSwitch_UI_Texts;
+    return table && Object.prototype.hasOwnProperty.call(table, key) ? table[key] : "[" + key + "]";
+}
+
+function MSwitch_UI_TextAttr(key) {
+    return MSwitch_UI_Text(key)
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+}
+// <<< MSW_UI_I18N END
+
+// -----------------------------------------------------------------------------
+// Vom Perl-Modul bereitgestellte Variablen (historische Referenz):
+// var logging ='off';
+// var devices = " . $devstring . ";
+// var cmds = " . $cmds . ";
+// var i;
+// var len = devices.length;
+// var o = new Object();
+// var devicename= '" . $Name . "';
+// var mVersion= '" . $version . "';
+// var MSDATAVERSION = '" . $vupdate . "';
+// var MSDATAVERSIONDIGIT = " . $vupdatedigit . ";
+// var notify = " . $notify . ";
+// var at = " . $at . ";
+// var templatesel ='" . $hash->{helper}{template} . "';
+// -----------------------------------------------------------------------------
+
+var version = '6.62';
+var info = '';
+var debug = 'off';
+var datatarget = 'undef';
+
 //var innerset = $( "div[cmd='set']" ).html();
-//####################################################################################################
-	var checkfield ='';
-// speichern von originalcodes für not avaible
+// -----------------------------------------------------------------------------
+var checkfield = '';
+// Ursprünglichen HTML-Code für nicht verfügbare Einträge sichern (historische Referenz).
 // var ORGdistricode = $( "#Distributor" ).html();
 
-	var globaldetails2 = 'start';
-	var globallock='';
-	var t=$("#MSwitchWebTR"), ip=$(t).attr("ip"), ts=$(t).attr("ts");
-	FW_replaceWidget("[name=aw_ts]", "aw_ts", ["time"], "12:00");
-	$("[name=aw_ts] input[type=text]").attr("id", "aw_ts");  
-	
-	var randomdev=[];
-	var globalaffected;
-	var auswfirst=document.getElementById('devices');
-	var target = document.querySelector('div[informid="'+devicename+'-Debug"]'); // logging
-	var config = { attributes: true, childList: true, characterData: true };  // logging
-	
-	$(function(){
-				$( "<p style='text-align: left;' name='sethelp'>Hilfe</p>" ).appendTo( "div[cmd='get']" );
-				$("[name=sethelp]").css("display","none");
-				
-				
-				$( "<p style='text-align: left;' name='attrhelp'>Hilfe</p>" ).appendTo( "div[cmd='attr']" );
-				$("[name=attrhelp]").css("display","none");
-				
-	});
-
-$('#sel_set'+devicename).change(function(){
-	if( HELPMODE =="0"){ return; }
-	var inhalt = document.getElementById("sel_set"+devicename).value;
-	$("[name=attrhelp]").css("display","none");
-	$("[name=sethelp]").css("display","");		
-	var text = HELP;
-	text = text.replace(/#\[LINE\]/gi,"<br>");
-	text = text.replace(/#\[A\]/gi,"'");
-	text = text.replace(/#\[DA\]/gi,"\"");
-	var myRegEx = new RegExp('<strong>set DEVICE '+inhalt+'(.*?)</strong>(.*?)(<strong)');  
-	treffer = text.match(myRegEx);
-	if( treffer == null){
-	out = "dieser Hilfetext ist nicht vorhanden";
-	}else{
-	out = treffer[2];	
-	}
-	$( "[name=sethelp]" ).html(out);
-	return;
-	}); 
-	
-$('#sel_get'+devicename).change(function(){
-	if( HELPMODE =="0"){ return; }
-	var inhalt = document.getElementById("sel_get"+devicename).value;
-	$("[name=attrhelp]").css("display","none");
-	$("[name=sethelp]").css("display","");		
-	var text = HELP;
-	text = text.replace(/#\[LINE\]/gi,"<br>");
-	text = text.replace(/#\[A\]/gi,"'");
-	text = text.replace(/#\[DA\]/gi,"\"");
-	var myRegEx = new RegExp('<strong>get DEVICE '+inhalt+'(.*?)</strong>(.*?)(<strong)');  
-	treffer = text.match(myRegEx);
-	if( treffer == null){
-	out = "dieser Hilfetext ist nicht vorhanden";
-	}else{
-	out = treffer[2];	
-	}
-	$( "[name=sethelp]" ).html(out);
-	return;
-	}); 
-
-
-$('#sel_attr'+devicename).change(function(){
-	if( HELPMODE =="0"){ return; }
-	var inhalt = document.getElementById("sel_attr"+devicename).value;
-	$("[name=sethelp]").css("display","none");
-	$("[name=attrhelp]").css("display","");	
-	
-	var text = HELP;
-	text = text.replace(/#\[LINE\]/gi,"<br>");
-	text = text.replace(/#\[A\]/gi,"'");
-	text = text.replace(/#\[DA\]/gi,"\"");
-	//var myRegEx = new RegExp('<strong>'+inhalt+'[^_](.*?)</strong>(.*?)(<strong)');  
-	var myRegEx = new RegExp('<strong>'+inhalt+'</strong>(.*?)(<strong)');  
-	
-	
-	treffer = text.match(myRegEx);
-	
-	//alert (inhalt);
-	//alert (treffer[1]);
-	
-	if( treffer == null){
-	out = inhalt+" - dieser Hilfetext ist nicht vorhanden";
-	}else{
-	out = treffer[1];	
-	}
-	$( "[name=attrhelp]" ).html(out);
-	return;
-	}); 
-
-
-
-
-
-
-function teststart(){
-// alle startfunktionen ausführen 
-
-
-
-const shortarray1 = ['.Device_Affected_Details_new', '.sysconf', '.AttrList', '.Trigger_condition' , '.Device_Events'];
-
-for (const element of shortarray1) {
-  //alert(element);
-  
-  if ($('div[informid="'+devicename+'-'+element+'"]').length > 0) {
-	var disp = $('div[informid="'+devicename+'-'+element+'"]').html();
-	var res;
-	if(disp.length > 35)
-		{
-		res = disp.substring(0,35);
-		$('div[informid="'+devicename+'-'+element+'"]').html(res+'... (gekürzt)');
-		}
-		/* else
-		{
-			res = disp;
-			$('div[informid="'+devicename+'-'+element+'"]').html(res);
-		} */
-	
-	}
- 
-}
-
-if ($('#disp').length > 0) {
-	var disp = $('#disp').html();
-	var res;
-	if(disp.length > 15){
-		res = disp.substring(0,15);
-		}
-	$('#disp').html(res+'... (gekürzt)');
-	}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-var confdevice = devicename+"-MSwitch_Experimental_mode";
-var confinhalt = $('div[informid="'+confdevice+'"]').html();
-
-if (confinhalt == "on backup exists"){
-		
-var cn ="<input title ='doubleclick to execute' ondblclick='javascript:restoreexperimental();' style='text-align: center; background-color: Transparent; border-color: green; font-size: 0.6em; height: 18px; width: 150px;' type='input' value='on -> restore last save' />";
-
-confinhalt = confinhalt+" "+cn;
-$('div[informid="'+confdevice+'"]').html(cn);
-
-}
-
-
-
-
-
-
-
-var confdevice = devicename+"-MSwitch_Undo_mode";
-var confinhalt = $('div[informid="'+confdevice+'"]').html();
-
-if (confinhalt == "on backup exists"){
-		
-var cn ="<input title='doubleclick to execute' ondblclick='javascript:undo();' style='text-align: center; background-color: Transparent; border-color: green; font-size: 0.6em; height: 18px; width: 150px;' type='input' value='on -> undo last change' />";
-
-confinhalt = confinhalt+" "+cn;
-$('div[informid="'+confdevice+'"]').html(cn);
-
-}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-var confdevice = devicename+"-MSwitch_Configdevice";
-var confinhalt = $('div[informid="'+confdevice+'"]').html();
-
-if (confinhalt == "installed"){
-var cn ="<input onClick='javascript:openconf();' style='text-align: center; background-color: Transparent; border-color: green; font-size: 0.6em; height: 18px; width: 150px;' type='input' value='installed -> open device' />";
-//confinhalt = confinhalt+" "+cn;
-//$('div[informid="'+confdevice+'"]').html(cn);
-}
-
-if (confinhalt == "not installed"){
-var cn ="<input onClick='javascript:instconf();' style='text-align: center; background-color: Transparent; border-color: red; font-size: 0.6em; height: 18px; width: 150px;' type='input' value='not installed ( click to install )' />";
-//confinhalt = confinhalt+" "+cn;
-//$('div[informid="'+confdevice+'"]').html(cn);
-}
-
-confinhalt = confinhalt+" "+cn;
-$('div[informid="'+confdevice+'"]').html(cn);
-
-
-
-
-// eventmonitor init
-	$( "#log2" ).text( "" );
-	$( "#log1" ).text( "" );
-	$( "#log3" ).text( "" );
-	//var field = $('<br><select style="width: 30em;" size="5" id ="lf" multiple="multiple" name="lf" size="6"  onclick="javascript:transferevent()" ></select>');
-	//$(field).appendTo('#log2');
-	
-	events = new Array;
-	
-// funktion rename aktivieren
-if (debug == 'on'){ alert(devicename+' Debug MSwitchweb an') };
-
-
-  ALLDEVICESALIAS.unshift("");
-  
-  // doubletten entfernen
-   const ACTIVEMOD = ALLDEVICESTYPE.filter(function(ele , pos)
-		{
-		return ALLDEVICESTYPE.indexOf(ele) == pos;
-		})  		
-	ACTIVEMOD.unshift(".*");	
-	var selectElement = document.getElementById('modtype');
-	for (var key in ACTIVEMOD) {
-	if (ACTIVEMOD[key] == ""){continue;}	
-	var option = new Option(ACTIVEMOD[key], ACTIVEMOD[key]);
-    selectElement.options[key] = option;
-	}
-		
-
-	var selectElement = document.getElementById('affected_third_devices');
-	for (var key in ALLDEVICESSELECTED) {
-	if (ALLDEVICESSELECTED[key] == ""){continue;}	
-	var option = new Option(ALLDEVICESSELECTED[key], ALLDEVICESSELECTED[key]);
-    selectElement.options[key] = option;
-	}
-
-	var selectElement = document.getElementById('affected_second_devices');
-	for (var key in ALLDEVICES) {
- 
-	if (ALLDEVICESALIAS[key]!=""){
-	var option = new Option(ALLDEVICES[key]+" (a:"+ALLDEVICESALIAS[key]+")", ALLDEVICES[key]);
-	}
-	else{
-		var option = new Option(ALLDEVICES[key], ALLDEVICES[key]);
-	}
-
-    selectElement.options[key] = option;
-	}
-	var select = document.getElementById('affected_third_devices');	
-	var length = select.options.length;	
-		if (length < 1)
-		{
-			$(affected_third_devices).css("width","175px");	
-		}
-		
-	
-
-//alert(DEVICETOTRIGGERSELECT);
-var selectElement = document.getElementById('trigdevnew');
-	for (var key in ALLDEVICESTOTRIGGER) {
-	if (ALLDEVICESTOTRIGGER[key] == ""){continue;}	
-	var option = new Option(ALLDEVICESTOTRIGGERZUSATZ[key], ALLDEVICESTOTRIGGER[key]);
-    selectElement.options[key] = option;
-	if (ALLDEVICESTOTRIGGER[key] == DEVICETOTRIGGERSELECT){
-	selectElement.options[key].selected = true;}
-	}
-
-
-
-// devicerename
-if (RENAME == 'on'){
-	//alert("RENAME");
-	
-	var r1 = $('<input type="button" value="'+RENAMEBUTTON+'" onclick=" javascript: newname() "/>');
-	var r2 = $('<input type="button" value="'+RELOADBUTTON+'" onclick=" javascript: reload() \"/>');
-	var r3 = $('<input type="text" id = "newname" value="'+devicename+'"/>');
-	$( ".col1" ).text( "" );
-	$(r3).appendTo('.col1');
-	$(r2).appendTo('.col1');
-	$(r1).appendTo('.col1');
-}
-
-
-// definiere hilfe fürbigwindow
-
-	varinf = '<table id="t1" width="100%">';
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td><small>Verfügbare Variablen und Ausdrücke <input type="button" value="show" onclick="javascript: showvars()"></td>';
-	varinf = varinf+'</tr>';
-	varinf = varinf+'</table>';
-	
-	varinf = varinf+'<table id="t2" width="100%" style="display:none">';
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td><small>Verfügbare Variablen und Ausdrücke <input type="button" value="hide" onclick="javascript: hidevars()"></td>';
-	varinf = varinf+'</tr>';
-	varinf = varinf+'</table>';
-	
-	varinf = varinf+'<table  id="vars" border ="0" width="100%" style="display:none">';
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td>';
-	
-	varinf = varinf+'<table border ="1">';
-
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td><small>\$we / !\$we </td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small>nur an Wochenenden / Wochentagen</td>';
-	varinf = varinf+'</tr>';
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td nowrap><small>isday / !isday </td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small>Tag / nicht Tag</td>';
-	varinf = varinf+'</tr>';
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td><small>\$year </td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small>Jahr</td>';
-	varinf = varinf+'</tr>';
-	
-	varinf = varinf+'<tr >';
-	varinf = varinf+'<td><small>\$month </td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small>Monat (1-12)</td>';
-	varinf = varinf+'</tr>';
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td><small>\$day </td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small>Tag des Monats (1-30/31)</td>';
-	varinf = varinf+'</tr>';
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td><small>\$wday </td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small>Wochentag (1-7)</td>';
-	varinf = varinf+'</tr>';
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td><small>\$yday </td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small>Kalendertag (1-356)</td>';
-	varinf = varinf+'</tr>';
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td><small>\$hms </td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small>aktuelle Zeit (hh:mm:ss)</td>';
-	varinf = varinf+'</tr>';
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td><small>\$timestamp </td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small>aktuelle Zeit als Zeitstempel (unix)</td>';
-	varinf = varinf+'</tr>';
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td><small>\$SELF </td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small>enthält den eigenen Namen</td>';
-	varinf = varinf+'</tr>';
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td><small>\$ARG </td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small>enthält ein uebergebenes Argument (ARG) aus Timern</td>';
-	varinf = varinf+'</tr>';
-	
-	varinf = varinf+'</table>';
-
-	varinf = varinf+'</td>';
-	varinf = varinf+'<td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td>';
-	varinf = varinf+'<td>';
-
-	varinf = varinf+'<table border ="1">';
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td nowrap><small>[HH:MM-HH:MM] </td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small>schaltet nur in angegebenem Zeitraum</td>';
-	varinf = varinf+'</tr>';
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td nowrap><small>[HH:MM-HH:MM|1234567] </td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small>schaltet nur in angegebenem Zeitraum an agegebenen Tagen</td>';
-	varinf = varinf+'</tr>';
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td nowrap><small>[!HH:MM-HH:MM] </td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small>schaltet nur ausserhalb des angegebenem Zeitraumes</td>';
-	varinf = varinf+'</tr>';
-	
-	varinf = varinf+'</table>';
-	
-	varinf = varinf+'<br>';
-	
-	varinf = varinf+'<table border ="1">';
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td nowrap><small>$EVENT</td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small>Enthält das zuletzt eingegangene Event </td>';
-	varinf = varinf+'</tr>';
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td nowrap><small>$EVTFULL</td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small>Enthält das zuletzt eingegangene Event </td>';
-	varinf = varinf+'</tr>';
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td nowrap><small>$EVTPART* (1,2,3)</td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small>Enthält entsprechende Teile des zuletzt eingegangenen Events </td>';
-	varinf = varinf+'</tr>';
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td nowrap><small>[EV(ENT/TFULL/TPART1,2,3):h*]</td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small>Enthält historisch eingegangene Events * -> Nummer, 0 ist das letzte Event </td>';
-	varinf = varinf+'</tr>';
-	
-	varinf = varinf+'</table>';
-	varinf = varinf+'</td>';
-	varinf = varinf+'<td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td>';
-	varinf = varinf+'<td>';
-
-	varinf = varinf+'<table border ="1">';
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td><small>\[Device:Reading\] </td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small> liefert Inhalt eines Readings</td>';
-	varinf = varinf+'</tr>';	
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td><small>\[Device:Reading:d\] </td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small> liefert numerischen Inhalt eines Readings</td>';
-	varinf = varinf+'</tr>';	
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td><small>\[ReadingsVal:Device:Reading:Standard\] </td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small> Zugriff auf Reading</td>';
-	varinf = varinf+'</tr>';	
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td><small>\[ReadingsNum:Device:Reading:Standard\] </td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small> Zugriff auf Reading (numerisch)</td>';
-	varinf = varinf+'</tr>';	
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td><small>\[ReadingsAge:Device:Reading:Standard\] </td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small> Zugriff auf Readingsalter</td>';
-	varinf = varinf+'</tr>';	
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td><small>\[AttrVal:Device:Attr:Standard\] </td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small> Zugriff auf Attribut</td>';
-	varinf = varinf+'</tr>';	
-	
-	varinf = varinf+'<tr>';
-	varinf = varinf+'<td><small>\[InternalVal:Device:Reading:Standard\] </td>';
-	varinf = varinf+'<td><small>&nbsp;-&nbsp;</td>';
-	varinf = varinf+'<td><small> Zugriff auf Internal</td>';
-	varinf = varinf+'</tr>';	
-	
-	varinf = varinf+'</table>';
-
-	varinf = varinf+'</td>';
-	varinf = varinf+'</tr>';
-	varinf = varinf+'</table>';	
-
-
-// devhelp ersetzen
-
-
-$.each( $(".detLink"), function (test) {
-	var htmlString = $( this ).html();
-	if (htmlString == '<a href="#">Help for MSwitch</a>'){
-	$( this ).html( '<a href=\"javascript: fullhelp()\">Help for MSwitch</a>' );
-  }
-    if (htmlString == '<a href="#">Copy for forum.fhem.de</a>'){
-    $( this ).html( '<a href=\"javascript: forum()\">Copy for forum.fhem.de</a>' );
-  }
+var globaldetails2 = 'start';
+var globallock = '';
+var t = $("#MSwitchWebTR"), ip = $(t).attr("ip"), ts = $(t).attr("ts");
+FW_replaceWidget("[name=aw_ts]", "aw_ts", ["time"], "12:00");
+$("[name=aw_ts] input[type=text]").attr("id", "aw_ts");
+
+var randomdev = [];
+var globalaffected;
+var auswfirst = document.getElementById('devices');
+var target = document.querySelector('div[informid="' + devicename + '-Debug"]'); // Debug-Log
+var config = { attributes: true, childList: true, characterData: true }; // Debug-Log
+
+$(function () {
+    $("<p style='text-align: left;' name='sethelp'>" + MSwitch_UI_Text("js_help") + "</p>").appendTo("div[cmd='get']");
+    $("[name=sethelp]").css("display", "none");
+
+    $("<p style='text-align: left;' name='attrhelp'>" + MSwitch_UI_Text("js_help") + "</p>").appendTo("div[cmd='attr']");
+    $("[name=attrhelp]").css("display", "none");
 });
 
+$('#sel_set' + devicename).change(function () {
+    if (HELPMODE == "0") {
+        return;
+    }
+    var inhalt = document.getElementById("sel_set" + devicename).value;
+    $("[name=attrhelp]").css("display", "none");
+    $("[name=sethelp]").css("display", "");
+    var text = HELP;
+    text = text.replace(/#\[LINE\]/gi, "<br>");
+    text = text.replace(/#\[A\]/gi, "'");
+    text = text.replace(/#\[DA\]/gi, "\"");
+    var myRegEx = new RegExp('<strong>set DEVICE ' + inhalt + '(.*?)</strong>(.*?)(<strong)');
+    treffer = text.match(myRegEx);
+    if (treffer == null) {
+        out = MSwitch_UI_Text("js_help_missing");
+    } else {
+        out = treffer[2];
+    }
+    $("[name=sethelp]").html(out);
+    return;
+});
 
-// &nbsp;<a href=\"javascript: raw()\">Raw definition</a>
-// <a href=\"javascript: reset(\'check\')\">Reset this device ('+devicename+')</a>&nbsp;&nbsp;
+$('#sel_get' + devicename).change(function () {
+    if (HELPMODE == "0") {
+        return;
+    }
+    var inhalt = document.getElementById("sel_get" + devicename).value;
+    $("[name=attrhelp]").css("display", "none");
+    $("[name=sethelp]").css("display", "");
+    var text = HELP;
+    text = text.replace(/#\[LINE\]/gi, "<br>");
+    text = text.replace(/#\[A\]/gi, "'");
+    text = text.replace(/#\[DA\]/gi, "\"");
+    var myRegEx = new RegExp('<strong>get DEVICE ' + inhalt + '(.*?)</strong>(.*?)(<strong)');
+    treffer = text.match(myRegEx);
+    if (treffer == null) {
+        out = MSwitch_UI_Text("js_help_missing");
+    } else {
+        out = treffer[2];
+    }
+    $("[name=sethelp]").html(out);
+    return;
+});
 
-var $el = $("#moreCmds");
-$el.empty();
-// dropdown neu anlegen
-$el.append($("<option></option>").attr("new-cmd", "...").text("..."));
-$el.append($("<option></option>").attr("new-cmd", "rawDef").text("Raw definition"));
-$el.append($("<option></option>").attr("new-cmd", "reset").text("Reset device"));
-$el.append($("<option></option>").attr("data-cmd", "style iconFor "+devicename).text("Select icon"));
-$el.append($("<option></option>").attr("data-cmd", "style showDSI "+devicename).text("Extend devStateIcon"));
-$el.append($("<option></option>").attr("data-cmd", "delete "+devicename).text("Delete "+devicename));
+$('#sel_attr' + devicename).change(function () {
+    if (HELPMODE == "0") {
+        return;
+    }
+    var inhalt = document.getElementById("sel_attr" + devicename).value;
+    $("[name=sethelp]").css("display", "none");
+    $("[name=attrhelp]").css("display", "");
 
+    var text = HELP;
+    text = text.replace(/#\[LINE\]/gi, "<br>");
+    text = text.replace(/#\[A\]/gi, "'");
+    text = text.replace(/#\[DA\]/gi, "\"");
+    //var myRegEx = new RegExp('<strong>'+inhalt+'[^_](.*?)</strong>(.*?)(<strong)');
+    var myRegEx = new RegExp('<strong>' + inhalt + '</strong>(.*?)(<strong)');
 
-// zufügen des hilfebereichs
-r4 = $('<br><div id="helptext">Hilfetext<\div>');
-$(r4).appendTo("#content");
-$("#helptext").css("display","none");
+    treffer = text.match(myRegEx);
 
+    //alert (inhalt);
+    //alert (treffer[1]);
 
-// EXEC1   ##################################################
-	
-	if (EXEC1 == '1'){
-	//alert('aus java '+EXEC1);
-	if (debug == 'on'){ alert('EXEC1') };	
-	var affected = document.getElementById('affected').value ;
-	var devices = affected.split(",");
-	var i;
-	var len = devices.length;
-	for (i=0; i<len; i++)
-		{
-		testname = devices[i].split("-");
-		if (testname[0] == "FreeCmd") 
-			{
-			continue;
-			}
-		sel = devices[i] + '_on';
-		sel1 = devices[i] + '_on_sel';
-		sel2 = 'cmdonopt' +  devices[i] + '1';
-		sel3 = 'cmdseton' +  devices[i];
-		aktcmd = document.getElementById(sel).value;
-		aktset = document.getElementById(sel3).value;
-		
-		if (debug == 'on1')
-		{ 
-			alert('document: '+document.getElementById(sel).value+'\n sel: '+sel1+'\n aktset: '+aktset+'\n sel12: '+sel2) 
-		}
-		
-		activate(document.getElementById(sel).value,sel1,aktset,sel2);
-		sel = devices[i] + '_off';
-		sel1 = devices[i] + '_off_sel';
-		sel2 = 'cmdoffopt' +  devices[i] + '1';
-		sel3 = 'cmdsetoff' +  devices[i];
-		aktcmd = document.getElementById(sel).value;
-		aktset = document.getElementById(sel3).value;
-		
-		if (debug == 'on1')
-		{ 
-			alert(document.getElementById(sel).value+' '+sel1+' '+aktset+' '+sel2) 
-		}
-		
-		activate(document.getElementById(sel).value,sel1,aktset,sel2); 
-		}
-	}
-	
-	var x = document.getElementsByClassName('randomidclass');
-    for (var i = 0; i < x.length; i++) 
-		{
-		var t  = x[i].id;
-		randomdev.push(t);
-		} 
-	
-	// --------------------
-	
-	globaldetails2='undefined';
-	
-	var x = document.getElementsByClassName('devdetails2');
-    for (var i = 0; i < x.length; i++) 
-	{
-    var t  = x[i].id;
-	globaldetails2 +=document.getElementById(t).value;
-	}
+    if (treffer == null) {
+        out = inhalt + " - " + MSwitch_UI_Text("js_help_missing");
+    } else {
+        out = treffer[1];
+    }
+    $("[name=attrhelp]").html(out);
+    return;
+});
 
-	var globaldetails='undefined';
-	var x = document.getElementsByClassName('devdetails');
-    for (var i = 0; i < x.length; i++) 
-	{
-    var t  = x[i].id;
-	globaldetails +=document.getElementById(t).value;
-	
-	document.getElementById(t).onchange = function() 
-	{
-	var changedetails;
-	var y = document.getElementsByClassName('devdetails');
-    for (var i = 0; i < y.length; i++) 
-	{
-    var t  = y[i].id;
-	changedetails +=document.getElementById(t).value;
-	}
-	if( changedetails != globaldetails)
-		{
-		globallock =' unsaved device actions';
-		[ "aw_dist1","aw_dist2","aw_dist","aw_trig","aw_md20","aw_addevent","aw_dev"].forEach (lock,);
-		randomdev.forEach (lock);
-		}
-	if( changedetails == globaldetails)
-		{
-		[ "aw_dist1","aw_dist2","aw_dist","aw_trig","aw_md20","aw_addevent","aw_dev"].forEach (unlock,);
-			randomdev.forEach (unlock);
-		}
-	}
-	}
+// -----------------------------------------------------------------------------
+// Initialisierung der MSwitch-Detailansicht
+// -----------------------------------------------------------------------------
 
-// next   ##################################################
-	
+function teststart() {
+    // Startfunktionen der Detailansicht ausführen.
 
-if ( DEVICETYP != 'dummy')
-{
-	var triggerdetails = document.getElementById('MSwitchWebTRDT').innerHTML;
-	var saveddevice = TRIGGERDEVICEHTML;
-	var sel = document.getElementById('trigdevnew');
-	sel.onchange = function() 
-	{
-	trigdev = this.value;
-	if (trigdev != TRIGGERDEVICEHTML)
-		{
-		globallock =' unsaved trigger';
-		["aw_md20","aw_md","aw_dist1","aw_dist2","aw_dist","aw_dev", "aw_det"].forEach (lock);
-		randomdev.forEach (lock,);
-		}
-	else
-		{	
-		["aw_md20","aw_md","aw_dist1","aw_dist2","aw_dist","aw_dev", "aw_det"].forEach (lock);
-		randomdev.forEach (unlock);
-		document.getElementById('MSwitchWebTRDT').innerHTML = triggerdetails;	
-		}
-	
-	if (trigdev == 'all_events')
-		{
-		document.getElementById("triggerwhitelist").style.visibility = "visible"; 
-		}
-	else
-		{
-		document.getElementById("triggerwhitelist").style.visibility = "collapse"; 
-		}
-	}
+    const shortarray1 = ['.Device_Affected_Details_new', '.sysconf', '.AttrList', '.Trigger_condition', '.Device_Events'];
 
+    for (const element of shortarray1) {
+        //alert(element);
+
+        if ($('div[informid="' + devicename + '-' + element + '"]').length > 0) {
+            var disp = $('div[informid="' + devicename + '-' + element + '"]').html();
+            var res;
+            if (disp.length > 35) {
+                res = disp.substring(0, 35);
+                $('div[informid="' + devicename + '-' + element + '"]').html(res + MSwitch_UI_Text("js_truncated"));
+            }
+            /* else
+            {
+                res = disp;
+                $('div[informid="'+devicename+'-'+element+'"]').html(res);
+            } */
+
+        }
+    }
+
+    if ($('#disp').length > 0) {
+        var disp = $('#disp').html();
+        var res;
+        if (disp.length > 15) {
+            res = disp.substring(0, 15);
+        }
+        $('#disp').html(res + MSwitch_UI_Text("js_truncated"));
+    }
+
+    var confdevice = devicename + "-MSwitch_Experimental_mode";
+    var confinhalt = $('div[informid="' + confdevice + '"]').html();
+
+    if (confinhalt == "on backup exists") {
+        var cn = "<input title ='" + MSwitch_UI_TextAttr("js_doubleclick") + "' ondblclick='javascript:restoreexperimental();' style='text-align: center; background-color: Transparent; border-color: green; font-size: 0.6em; height: 18px; width: 150px;' type='input' value='" +
+            MSwitch_UI_TextAttr("js_restore") + "' />";
+
+        confinhalt = confinhalt + " " + cn;
+        $('div[informid="' + confdevice + '"]').html(cn);
+    }
+
+    var confdevice = devicename + "-MSwitch_Undo_mode";
+    var confinhalt = $('div[informid="' + confdevice + '"]').html();
+
+    if (confinhalt == "on backup exists") {
+        var cn = "<input title='" + MSwitch_UI_TextAttr("js_doubleclick") + "' ondblclick='javascript:undo();' style='text-align: center; background-color: Transparent; border-color: green; font-size: 0.6em; height: 18px; width: 150px;' type='input' value='" +
+            MSwitch_UI_TextAttr("js_undo") + "' />";
+
+        confinhalt = confinhalt + " " + cn;
+        $('div[informid="' + confdevice + '"]').html(cn);
+    }
+
+    var confdevice = devicename + "-MSwitch_Configdevice";
+    var confinhalt = $('div[informid="' + confdevice + '"]').html();
+
+    if (confinhalt == "installed") {
+        var cn = "<input onClick='javascript:openconf();' style='text-align: center; background-color: Transparent; border-color: green; font-size: 0.6em; height: 18px; width: 150px;' type='input' value='" +
+            MSwitch_UI_TextAttr("js_openconf") + "' />";
+        //confinhalt = confinhalt+" "+cn;
+        //$('div[informid="'+confdevice+'"]').html(cn);
+    }
+
+    if (confinhalt == "not installed") {
+        var cn = "<input onClick='javascript:instconf();' style='text-align: center; background-color: Transparent; border-color: red; font-size: 0.6em; height: 18px; width: 150px;' type='input' value='" +
+            MSwitch_UI_TextAttr("js_installconf") + "' />";
+        //confinhalt = confinhalt+" "+cn;
+        //$('div[informid="'+confdevice+'"]').html(cn);
+    }
+
+    confinhalt = confinhalt + " " + cn;
+    $('div[informid="' + confdevice + '"]').html(cn);
+
+    // Eventmonitor initialisieren.
+    $("#log2").text("");
+    $("#log1").text("");
+    $("#log3").text("");
+    //var field = $('<br><select style="width: 30em;" size="5" id ="lf" multiple="multiple" name="lf" size="6"  onclick="javascript:transferevent()" ></select>');
+    //$(field).appendTo('#log2');
+
+    events = new Array;
+
+    // Vorbereitung der Geräteauswahl und Umbenennungsfunktion.
+    if (debug == 'on') {
+        alert(devicename + ' Debug MSwitchweb an')
+    };
+
+    ALLDEVICESALIAS.unshift("");
+
+    // Dubletten aus der Gerätetyp-Liste entfernen.
+    const ACTIVEMOD = ALLDEVICESTYPE.filter(function (ele, pos) {
+        return ALLDEVICESTYPE.indexOf(ele) == pos;
+    })
+    ACTIVEMOD.unshift(".*");
+    var selectElement = document.getElementById('modtype');
+    for (var key in ACTIVEMOD) {
+        if (ACTIVEMOD[key] == "") {
+            continue;
+        }
+        var option = new Option(ACTIVEMOD[key], ACTIVEMOD[key]);
+        selectElement.options[key] = option;
+    }
+
+    var selectElement = document.getElementById('affected_third_devices');
+    for (var key in ALLDEVICESSELECTED) {
+        if (ALLDEVICESSELECTED[key] == "") {
+            continue;
+        }
+        var option = new Option(ALLDEVICESSELECTED[key], ALLDEVICESSELECTED[key]);
+        selectElement.options[key] = option;
+    }
+
+    var selectElement = document.getElementById('affected_second_devices');
+    for (var key in ALLDEVICES) {
+        if (ALLDEVICESALIAS[key] != "") {
+            var option = new Option(ALLDEVICES[key] + " (a:" + ALLDEVICESALIAS[key] + ")", ALLDEVICES[key]);
+        } else {
+            var option = new Option(ALLDEVICES[key], ALLDEVICES[key]);
+        }
+
+        selectElement.options[key] = option;
+    }
+    var select = document.getElementById('affected_third_devices');
+    var length = select.options.length;
+    if (length < 1) {
+        $(affected_third_devices).css("width", "175px");
+    }
+
+    //alert(DEVICETOTRIGGERSELECT);
+    var selectElement = document.getElementById('trigdevnew');
+    for (var key in ALLDEVICESTOTRIGGER) {
+        if (ALLDEVICESTOTRIGGER[key] == "") {
+            continue;
+        }
+        var option = new Option(ALLDEVICESTOTRIGGERZUSATZ[key], ALLDEVICESTOTRIGGER[key]);
+        selectElement.options[key] = option;
+        if (ALLDEVICESTOTRIGGER[key] == DEVICETOTRIGGERSELECT) {
+            selectElement.options[key].selected = true;
+        }
+    }
+
+    // Eingabefelder für die Geräteumbenennung bereitstellen.
+    if (RENAME == 'on') {
+        //alert("RENAME");
+
+        var r1 = $('<input type="button" value="' + RENAMEBUTTON + '" onclick=" javascript: newname() "/>');
+        var r2 = $('<input type="button" value="' + RELOADBUTTON + '" onclick=" javascript: reload() \"/>');
+        var r3 = $('<input type="text" id = "newname" value="' + devicename + '"/>');
+        $(".col1").text("");
+        $(r3).appendTo('.col1');
+        $(r2).appendTo('.col1');
+        $(r1).appendTo('.col1');
+    }
+
+    // Variablenhilfe für den erweiterten Eingabedialog aufbauen.
+
+    varinf = '<table id="t1" width="100%">';
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_vars") + ' <input type="button" value="' + MSwitch_UI_TextAttr("js_show") +
+        '" onclick="javascript: showvars()"></td>';
+    varinf = varinf + '</tr>';
+    varinf = varinf + '</table>';
+
+    varinf = varinf + '<table id="t2" width="100%" style="display:none">';
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_vars") + ' <input type="button" value="' + MSwitch_UI_TextAttr("js_hide") +
+        '" onclick="javascript: hidevars()"></td>';
+    varinf = varinf + '</tr>';
+    varinf = varinf + '</table>';
+
+    varinf = varinf + '<table  id="vars" border ="0" width="100%" style="display:none">';
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td>';
+
+    varinf = varinf + '<table border ="1">';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td><small>\$we / !\$we </td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_1") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td nowrap><small>isday / !isday </td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_2") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td><small>\$year </td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_3") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '<tr >';
+    varinf = varinf + '<td><small>\$month </td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_4") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td><small>\$day </td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_5") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td><small>\$wday </td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_6") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td><small>\$yday </td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_7") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td><small>\$hms </td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_8") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td><small>\$timestamp </td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_9") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td><small>\$SELF </td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_10") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td><small>\$ARG </td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_11") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '</table>';
+
+    varinf = varinf + '</td>';
+    varinf = varinf + '<td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td>';
+    varinf = varinf + '<td>';
+
+    varinf = varinf + '<table border ="1">';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td nowrap><small>[HH:MM-HH:MM] </td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_12") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td nowrap><small>[HH:MM-HH:MM|1234567] </td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_13") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td nowrap><small>[!HH:MM-HH:MM] </td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_14") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '</table>';
+
+    varinf = varinf + '<br>';
+
+    varinf = varinf + '<table border ="1">';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td nowrap><small>$EVENT</td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_15") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td nowrap><small>$EVTFULL</td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_15") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td nowrap><small>$EVTPART* (1,2,3)</td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_16") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td nowrap><small>[EV(ENT/TFULL/TPART1,2,3):h*]</td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_17") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '</table>';
+    varinf = varinf + '</td>';
+    varinf = varinf + '<td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td>';
+    varinf = varinf + '<td>';
+
+    varinf = varinf + '<table border ="1">';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td><small>\[Device:Reading\] </td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_18") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td><small>\[Device:Reading:d\] </td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_19") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td><small>\[ReadingsVal:Device:Reading:Standard\] </td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_20") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td><small>\[ReadingsNum:Device:Reading:Standard\] </td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_21") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td><small>\[ReadingsAge:Device:Reading:Standard\] </td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_22") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td><small>\[AttrVal:Device:Attr:Standard\] </td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_23") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '<tr>';
+    varinf = varinf + '<td><small>\[InternalVal:Device:Reading:Standard\] </td>';
+    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
+    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_24") + '</td>';
+    varinf = varinf + '</tr>';
+
+    varinf = varinf + '</table>';
+
+    varinf = varinf + '</td>';
+    varinf = varinf + '</tr>';
+    varinf = varinf + '</table>';
+
+    // Gerätehilfe und Forum-Link in FHEMWEB ersetzen.
+
+    $.each($(".detLink"), function (test) {
+        var htmlString = $(this).html();
+        if (htmlString == '<a href="#">Help for MSwitch</a>') {
+            $(this).html('<a href=\"javascript: fullhelp()\">' + MSwitch_UI_Text("js_help_link") + '</a>');
+        }
+        if (htmlString == '<a href="#">Copy for forum.fhem.de</a>') {
+            $(this).html('<a href=\"javascript: forum()\">' + MSwitch_UI_Text("js_forum_link") + '</a>');
+        }
+    });
+
+    // &nbsp;<a href=\"javascript: raw()\">Raw definition</a>
+    // <a href=\"javascript: reset(\'check\')\">Reset this device ('+devicename+')</a>&nbsp;&nbsp;
+
+    var $el = $("#moreCmds");
+    $el.empty();
+    // Zusätzliches Befehlsmenü neu aufbauen.
+    $el.append($("<option></option>").attr("new-cmd", "...").text("..."));
+    $el.append($("<option></option>").attr("new-cmd", "rawDef").attr("value", "Raw definition").text(MSwitch_UI_Text("js_rawdef")));
+    $el.append($("<option></option>").attr("new-cmd", "reset").attr("value", "Reset device").text(MSwitch_UI_Text("js_reset")));
+    $el.append($("<option></option>").attr("data-cmd", "style iconFor " + devicename).attr("value", "Select icon").text(MSwitch_UI_Text("js_icon")));
+    $el.append($("<option></option>").attr("data-cmd", "style showDSI " + devicename).attr("value", "Extend devStateIcon").text(MSwitch_UI_Text("js_dsi")));
+    $el.append($("<option></option>").attr("data-cmd", "delete " + devicename).attr("value", "Delete " + devicename).text(MSwitch_UI_Text("js_delete") +
+        " " + devicename));
+
+    // Hilfebereich zur Detailansicht hinzufügen.
+    r4 = $('<br><div id="helptext">' + MSwitch_UI_Text("js_help_text") + '<\div>');
+    $(r4).appendTo("#content");
+    $("#helptext").css("display", "none");
+
+    // EXEC1: übergebene Initialisierungsdaten verarbeiten.
+
+    if (EXEC1 == '1') {
+        //alert('aus java '+EXEC1);
+        if (debug == 'on') {
+            alert('EXEC1')
+        };
+        var affected = document.getElementById('affected').value;
+        var devices = affected.split(",");
+        var i;
+        var len = devices.length;
+        for (i = 0; i < len; i++) {
+            testname = devices[i].split("-");
+            if (testname[0] == "FreeCmd") {
+                continue;
+            }
+            sel = devices[i] + '_on';
+            sel1 = devices[i] + '_on_sel';
+            sel2 = 'cmdonopt' + devices[i] + '1';
+            sel3 = 'cmdseton' + devices[i];
+            aktcmd = document.getElementById(sel).value;
+            aktset = document.getElementById(sel3).value;
+
+            if (debug == 'on1') {
+                alert('document: ' + document.getElementById(sel).value + '\n sel: ' + sel1 + '\n aktset: ' + aktset +
+                    '\n sel12: ' + sel2)
+            }
+
+            activate(document.getElementById(sel).value, sel1, aktset, sel2);
+            sel = devices[i] + '_off';
+            sel1 = devices[i] + '_off_sel';
+            sel2 = 'cmdoffopt' + devices[i] + '1';
+            sel3 = 'cmdsetoff' + devices[i];
+            aktcmd = document.getElementById(sel).value;
+            aktset = document.getElementById(sel3).value;
+
+            if (debug == 'on1') {
+                alert(document.getElementById(sel).value + ' ' + sel1 + ' ' + aktset + ' ' + sel2)
+            }
+
+            activate(document.getElementById(sel).value, sel1, aktset, sel2);
+        }
+    }
+
+    var x = document.getElementsByClassName('randomidclass');
+    for (var i = 0; i < x.length; i++) {
+        var t = x[i].id;
+        randomdev.push(t);
+    }
+
+    // -----------------------------------------------------------------------------
+
+    globaldetails2 = 'undefined';
+
+    var x = document.getElementsByClassName('devdetails2');
+    for (var i = 0; i < x.length; i++) {
+        var t = x[i].id;
+        globaldetails2 += document.getElementById(t).value;
+    }
+
+    var globaldetails = 'undefined';
+    var x = document.getElementsByClassName('devdetails');
+    for (var i = 0; i < x.length; i++) {
+        var t = x[i].id;
+        globaldetails += document.getElementById(t).value;
+
+        document.getElementById(t).onchange = function () {
+            var changedetails;
+            var y = document.getElementsByClassName('devdetails');
+            for (var i = 0; i < y.length; i++) {
+                var t = y[i].id;
+                changedetails += document.getElementById(t).value;
+            }
+            if (changedetails != globaldetails) {
+                globallock = ' unsaved device actions';
+                ["aw_dist1", "aw_dist2", "aw_dist", "aw_trig", "aw_md20", "aw_addevent", "aw_dev"].forEach(lock,);
+                randomdev.forEach(lock);
+            }
+            if (changedetails == globaldetails) {
+                ["aw_dist1", "aw_dist2", "aw_dist", "aw_trig", "aw_md20", "aw_addevent", "aw_dev"].forEach(unlock,);
+                randomdev.forEach(unlock);
+            }
+        }
+    }
+
+    // Weitere Initialisierungsdaten verarbeiten.
+
+    if (DEVICETYP != 'dummy') {
+        var triggerdetails = document.getElementById('MSwitchWebTRDT').innerHTML;
+        var saveddevice = TRIGGERDEVICEHTML;
+        var sel = document.getElementById('trigdevnew');
+        sel.onchange = function () {
+            trigdev = this.value;
+            if (trigdev != TRIGGERDEVICEHTML) {
+                globallock = ' unsaved trigger';
+                ["aw_md20", "aw_md", "aw_dist1", "aw_dist2", "aw_dist", "aw_dev", "aw_det"].forEach(lock);
+                randomdev.forEach(lock,);
+            } else {
+                ["aw_md20", "aw_md", "aw_dist1", "aw_dist2", "aw_dist", "aw_dev", "aw_det"].forEach(lock);
+                randomdev.forEach(unlock);
+                document.getElementById('MSwitchWebTRDT').innerHTML = triggerdetails;
+            }
+
+            if (trigdev == 'all_events') {
+                document.getElementById("triggerwhitelist").style.visibility = "visible";
+            } else {
+                document.getElementById("triggerwhitelist").style.visibility = "collapse";
+            }
+        }
+    }
+
+    // Befehlszweige und Auswahlfelder initialisieren.
+
+    if (document.getElementById('trigon')) {
+        var trigonfirst = document.getElementById('trigon').value;
+        var sel2 = document.getElementById('trigon');
+        sel2.onchange = function () {
+            if (trigonfirst != document.getElementById('trigon').value) {
+                closetrigger();
+            } else {
+                opentrigger();
+            }
+        }
+    }
+
+    if (document.getElementById('trigoff')) {
+        var trigofffirst = document.getElementById('trigoff').value;
+        var sel3 = document.getElementById('trigoff');
+        sel3.onchange = function () {
+            if (trigofffirst != document.getElementById('trigoff').value) {
+                closetrigger();
+            } else {
+                opentrigger();
+            }
+        }
+    }
+
+    if (document.getElementById('trigcmdoff')) {
+        var trigcmdofffirst = document.getElementById('trigcmdoff').value;
+        var sel4 = document.getElementById('trigcmdoff');
+        sel4.onchange = function () {
+            if (trigcmdofffirst != document.getElementById('trigcmdoff').value) {
+                closetrigger();
+            } else {
+                opentrigger();
+            }
+        }
+    }
+
+    if (document.getElementById('trigcmdon')) {
+        var trigcmdonfirst = document.getElementById('trigcmdon').value;
+        var sel5 = document.getElementById('trigcmdon');
+        sel5.onchange = function () {
+            if (trigcmdonfirst != document.getElementById('trigcmdon').value) {
+                closetrigger();
+            } else {
+                opentrigger();
+            }
+        }
+    }
+
+    // Gespeicherten ID-Filter berücksichtigen.
+    var cookie = getCookieValue("Mswitch_ids_" + devicename);
+    if (cookie == "") {} else {
+        document.getElementById('aw_showid1').value = cookie;
+        $("[name=noshow]").css("display", "none");
+        allids = cookie.split(",");
+
+        for (i = 0; i < allids.length; i++) {
+            test = "[idnumber=" + allids[i] + "]";
+            $(test).css("display", "block");
+        }
+    }
+
+    return;
+} // Ende der Startfunktionen
+
+// -----------------------------------------------------------------------------
+// Eventmonitor und Debug-Ausgabe
+// -----------------------------------------------------------------------------
+
+// Fügt ein neues, noch nicht angezeigtes Event in den aktiven Eventmonitor ein.
+function writeevent(line) {
+    encodedline = decodeURIComponent(line);
+    var check = $("[name=eventmonitor]").prop("checked") ? "1" : "0";
+    if (check == 0) {
+        return;
+    }
+    index = events.indexOf(encodedline);
+    if (index > -1) {
+        return;
+    }
+    events.push(encodedline);
+    var newselect = $('<option value="' + encodedline + '">' + encodedline + '</option>');
+    $(newselect).appendTo('#lf');
+    return;
 }
 
-// next   ##################################################
-
-
-if (document.getElementById('trigon'))
-{
-	var trigonfirst = document.getElementById('trigon').value;
-	var sel2 = document.getElementById('trigon');
-	sel2.onchange = function() 
-		{
-		if (trigonfirst != document.getElementById('trigon').value)
-			{
-			closetrigger();
-			}
-			else{
-			opentrigger();
-			}
-		}
-	}
-	
-	if (document.getElementById('trigoff')){
-	var trigofffirst = document.getElementById('trigoff').value;
-	var sel3 = document.getElementById('trigoff');
-	sel3.onchange = function() 
-		{
-		if (trigofffirst != document.getElementById('trigoff').value)
-			{
-			closetrigger();
-			}
-			else{
-			opentrigger();
-			}
-		}
-	}
-	
-	if (document.getElementById('trigcmdoff')){
-	var trigcmdofffirst = document.getElementById('trigcmdoff').value;
-	var sel4 = document.getElementById('trigcmdoff');
-	sel4.onchange = function() 
-		{
-		if (trigcmdofffirst != document.getElementById('trigcmdoff').value)
-			{
-			closetrigger();
-			}
-			else{
-			opentrigger();
-			}
-		}
-	}
-	
-if (document.getElementById('trigcmdon'))
-	{
-		var trigcmdonfirst = document.getElementById('trigcmdon').value;
-		var sel5 = document.getElementById('trigcmdon');
-		sel5.onchange = function() 
-		{
-		if (trigcmdonfirst != document.getElementById('trigcmdon').value)
-				{
-				closetrigger();
-				}
-			else
-				{
-				opentrigger();
-				}
-		}
-	}
-
-
-	// teste auch showids
-    var cookie = getCookieValue("Mswitch_ids_"+devicename);
-	if (cookie == ""){
-	}
-	else{
-	document.getElementById('aw_showid1').value=cookie;
-	$("[name=noshow]").css("display","none");
-	allids = cookie.split(",");
-
-	for (i = 0; i < allids.length; i++) {
-	test ="[idnumber="+allids[i]+"]";
-	$(test).css("display","block");
-	}
-	}
-
-return;
-} // ende startfunktionen
-
-
-
-function writeevent(line){
-	
-	encodedline = decodeURIComponent(line);
-	var check = $("[name=eventmonitor]").prop("checked") ? "1":"0";
-	if (check == 0)
-		{
-		return;
-		}
-	index = events.indexOf(encodedline);
-	if (index > -1)
-	{
-		return;
-	}
-	events.push(encodedline);
-	var newselect = $('<option value="'+encodedline+'">'+encodedline+'</option>');
-	$(newselect).appendTo('#lf'); 
-	return;
+// Ergänzt das Debug-Log und berücksichtigt die Autoscroll-Einstellung.
+function writedebug(line) {
+    encodedline = decodeURIComponent(line);
+    var old = document.getElementById("log").value;
+    var textarea = document.getElementById('log');
+    document.getElementById("log").value = old + '\n' + encodedline;
+    testautoscroll = $("[name=autoscroll]").prop("checked") ? "ja" : "nein";
+    if (testautoscroll == 'ja') {
+        textarea.scrollTop = textarea.scrollHeight;
+    }
+    return;
 }
 
+// -----------------------------------------------------------------------------
+// Event-Verteiler: Einträge bearbeiten und speichern
+// -----------------------------------------------------------------------------
 
-function writedebug(line){
-	encodedline = decodeURIComponent(line);
-	var old = document.getElementById("log").value;
-	 var textarea = document.getElementById('log');
-	 document.getElementById("log").value=old+'\n'+encodedline;
-	 testautoscroll = $("[name=autoscroll]").prop("checked") ? "ja":"nein";
-	 if (testautoscroll == 'ja')
-		 {
-		 textarea.scrollTop = textarea.scrollHeight;
-	 }
-	return;
+function deletedistributor(line) {
+    //alert(line);
+    if (debug == 'on') {
+        alert('deletedistributor')
+    };
+
+    document.getElementById('aw_dist1').style.display = 'none';
+    document.getElementById('line1-' + line).innerHTML = '';
+    document.getElementById('line2-' + line).innerHTML = '';
+    checkdistricode()
+    return;
 }
 
+function adddistributor() {
+    if (debug == 'on') {
+        alert('adddistributor')
+    }; //alert('line');
 
-//#####################################################################################################
+    document.getElementById('aw_dist1').style.display = 'none';
 
-function deletedistributor(line){
-	//alert(line);
-	if (debug == 'on'){ alert('deletedistributor') };
-	
-	document.getElementById('aw_dist1').style.display='none';
-	document.getElementById('line1-'+line).innerHTML = '';
-	document.getElementById('line2-'+line).innerHTML = '';
-	checkdistricode()
-	return;
+    var add = $("#rawcode").html();
+    add = add.replace(/LINENUMBER/gi, DISTRIBUTLINES);
+    add = add.replace(/line1-/gi, "line1-" + DISTRIBUTLINES);
+    add = add.replace(/line2-/gi, "line2-" + DISTRIBUTLINES);
+    add = add.replace(/ideventNR/gi, "ideventNR" + DISTRIBUTLINES);
+    add = add.replace(/ideventCMD/gi, "ideventCMD" + DISTRIBUTLINES);
+    add = add.replace(/ideventID/gi, "ideventID" + DISTRIBUTLINES);
+    DISTRIBUTLINES++;
+    var old = $("#Distributor").html();
+    old = old.replace(/<!--newline-->/gi, add + "<!--newline-->");
+    $("#Distributor").html(old);
+    checkdistricode()
+    return;
 }
 
-function adddistributor(){
-	if (debug == 'on'){ alert('adddistributor') };	//alert('line');
-	
-	document.getElementById('aw_dist1').style.display='none';
-	
-	var add = $( "#rawcode" ).html();
-	add = add.replace(/LINENUMBER/gi,DISTRIBUTLINES);
-	add = add.replace(/line1-/gi,"line1-"+DISTRIBUTLINES);
-	add = add.replace(/line2-/gi,"line2-"+DISTRIBUTLINES);
-	add = add.replace(/ideventNR/gi,"ideventNR"+DISTRIBUTLINES);
-	add = add.replace(/ideventCMD/gi,"ideventCMD"+DISTRIBUTLINES);
-	add = add.replace(/ideventID/gi,"ideventID"+DISTRIBUTLINES);
-	DISTRIBUTLINES++;
-	var old = $( "#Distributor" ).html();
-	old = old.replace(/<!--newline-->/gi,add+"<!--newline-->");
-	$( "#Distributor" ).html(old);
-	checkdistricode()
-	return;
+// Überträgt die Zuordnungen von Events, IDs und Befehlszweigen an MSwitch.
+function savedistributor() {
+    if (debug == 'on') {
+        alert('savedistributor')
+    };
+
+    var newidfile = '';
+    for (i = 0; i < DISTRIBUTLINES; i++) {
+        aktline = $("#ideventNR" + i).val();
+        if (aktline === undefined) {
+            continue;
+        }
+        if (aktline == 'undefined') {
+            continue;
+        }
+        aktline = aktline.replace(/ /g, '[SP]');
+        aktcmd = $("#ideventCMD" + i).val();
+        aktid = $("#ideventID" + i).val();
+        newidfile += aktline + "=>cmd" + aktcmd + "[SP]ID[SP]" + aktid + "[NL]";
+    }
+    ["aw_md", "aw_trig", "aw_md20", "aw_addevent", "aw_dev"].forEach(unlock,);
+    randomdev.forEach(unlock);
+
+    var nm = $(t).attr("nm");
+    var def = nm + " setbridge " + newidfile;
+
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
 }
 
-function savedistributor(){
-	if (debug == 'on'){ alert('savedistributor') };
+function checkdistricode() {
 
-	var newidfile='';
-	for (i=0; i<DISTRIBUTLINES; i++)
-		{
-			aktline =  $("#ideventNR"+i).val();
-			if (aktline === undefined) { continue; }
-			if (aktline == 'undefined') { continue; }
-			aktline = aktline.replace(/ /g,'[SP]');
-			aktcmd=  $("#ideventCMD"+i).val();
-			aktid=  $("#ideventID"+i).val();
-			newidfile +=aktline+"=>cmd"+aktcmd+"[SP]ID[SP]"+aktid+"[NL]";		
-		}
-[ "aw_md","aw_trig","aw_md20","aw_addevent","aw_dev"].forEach (unlock,);
-	randomdev.forEach (unlock);
-
-	 var nm = $(t).attr("nm");
-	var def = nm + " setbridge "+newidfile;
-		
-		
-		location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
-	
+    // Bei Änderungen am Event-Verteiler die Sperrfunktion für weitere Bedienelemente aufrufen.
+    globallock = ' unsaved disributor ';
+    ["aw_md", "aw_trig", "aw_md20", "aw_addevent", "aw_dev"].forEach(lock,);
+    randomdev.forEach(lock);
+    return;
 }
 
+// -----------------------------------------------------------------------------
+// Hilfe und kontextbezogene Informationen
+// -----------------------------------------------------------------------------
 
-function checkdistricode(){
-	
-	// blockiert alles butttons wenn districode verändert
-				globallock =' unsaved disributor ';
-				[ "aw_md","aw_trig","aw_md20","aw_addevent","aw_dev"].forEach (lock,);
-				randomdev.forEach (lock);	
-	return;
+function fullhelp() {
+    $("#helptext").css("display", "block");
+
+    var text = MSwitch_UI_Text("js_help_enable") + " <input type='button' value='" + MSwitch_UI_TextAttr("js_yes") +
+        "' onclick='javascript: aktivatehelp()'><br><br><br>&nbsp;";
+
+    $("#helptext").html(text);
+    $('html, body').animate({
+        scrollTop: $("#helptext").offset().top - 80
+    }, 500);
+
+    return;
 }
 
+function aktivatehelp() {
+    FW_cmd(FW_root + '?cmd=attr ' + devicename + ' MSwitch_Help 1&XHR=1');
 
-function fullhelp(){
+    var text = "<br><br>" + MSwitch_UI_Text("js_help_enabled") + " <input type='button' value='" + MSwitch_UI_TextAttr("js_reload_page") +
+        "' onclick='javascript: reload()'><br><br><br><br>&nbsp;";
 
-$("#helptext").css("display","block");
+    $("#helptext").html(text);
+    $('html, body').animate({
+        scrollTop: $("#helptext").offset().top - 80
+    }, 500);
 
-var text ="Mswitch hat eine im Frontend integrierte Hilfe.<br><br>\
-Dafür bitte das Attribut MSwitch_Help auf 1 setzen.\n<br>\
-Soll dieses Attribut jetzt aktiviert werden ? \
-<input type='button' value='Ja' onclick='javascript: aktivatehelp()'>\
-<br>\
-<br>\
-<br>&nbsp;\
-";
-
-$("#helptext").html(text);
- $('html, body').animate({
-          scrollTop: $("#helptext").offset().top -80
-        }, 500);
-
-
-return;
+    return;
 }
 
-
-function aktivatehelp(){
-FW_cmd(FW_root+'?cmd=attr '+devicename+' MSwitch_Help 1&XHR=1');
-
-
-var text ="<br><br>Hilfe wurde aktiviert. \
-<input type='button' value='Seite neu laden' onclick='javascript: reload()'>\
-<br>\
-<br>\
-<br>\
-<br>\
-<br>&nbsp;\
-";
-
-
-$("#helptext").html(text);
- $('html, body').animate({
-          scrollTop: $("#helptext").offset().top -80
-        }, 500);
-
-
-return;
+// >>> RESET_MSWITCH_MODERN_HELP_20261219_1906 BEGIN
+// Nur Modern: Original-Hilfetexte als lesbare Abschnitte statt einer Folge von BRs.
+// Die komplette klassische Hilferoutine bleibt unterhalb dieses Blocks erhalten.
+function MSwitch_Modern_HelpTopic(source, field) {
+    var lines = String(source || '').replace(/#\[LINE\]/gi, '\n')
+        .replace(/#\[A\]/gi, "'").replace(/#\[DA\]/gi, '"').split(/\r?\n/);
+    var collecting = false, result = [];
+    for (var i = 0; i < lines.length; i++) {
+        var marker = lines[i].trim().match(/^<-\s*([\w-]+)-$/);
+        if (marker) {
+            if (collecting) break;
+            collecting = marker[1] === field;
+            continue;
+        }
+        if (!collecting) continue;
+        if (lines[i].trim() === '->') break;
+        result.push(lines[i]);
+    }
+    return collecting ? result.join('\n') : null;
 }
 
-
-function hilfe(field){
-
-	
-	if (debug == 'on'){ alert('hilfe') };
-	var text = HELP;
-	text = text.replace(/#\[LINE\]/gi,"<br>");
-	text = text.replace(/#\[A\]/gi,"'");
-	text = text.replace(/#\[DA\]/gi,"\"");
-	var myRegEx = new RegExp('<-.'+field+'-(.*?)(->)');  
-	// <strong>MSwitch_Expert</strong>
-	//alert(myRegEx);
-	//alert(HELP);
-	treffer = text.match(myRegEx);
-	
-	if( treffer == null){
-	out = "dieser Hilfetext ist nicht vorhanden";
-	}else{
-	out = treffer[1];	
-	}
-	var textfinal ="<div style ='font-size: small;'>Hilfe "+field+":<br>"+ out +"</div>";
-	FW_okDialog(textfinal);
-	return;
+function MSwitch_Modern_HelpEscape(value) {
+    // Vorhandene Entities bleiben Text; auch <X>, <NAME> und Vergleiche bleiben lesbar.
+    return String(value == null ? '' : value)
+        .replace(/&(?!(?:amp|lt|gt|quot|apos|nbsp|#\d+|#x[0-9a-f]+);)/gi, '&amp;')
+        .replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-
-function noarg(target,copytofield){
-	if (debug == 'on'){ alert('noarg') };
-	document.getElementById(copytofield).value = '';
-	document.getElementById(target).innerHTML = '';
-	return;
-	}
-
-
-
-function noaction(target,copytofield){
-	if (debug == 'on'){ alert('noaction') };
-	document.getElementById(copytofield).value = '';
-	document.getElementById(target).innerHTML = '';
-	return;}
-
-
-
-// widgets frontend
-
- function slider(first,step,last,target,copytofield){
-	if (debug == 'on'){ alert('slider') };
-	var selected =document.getElementById(copytofield).value;
-	var selectfield = "<div class='col3'><div class='fhemWidget' cmd='pct' reading='state' dev='webtestdummy' arg='slider,1,10,100' current='farbe test1'></div></div>";
-	document.getElementById(target).innerHTML = selectfield + '<br>';
-	FW_replaceWidgets();
-	return;
-	}  
-	
-
- function colorpicker(aktuell,target,copytofield){
-	if (debug == 'on'){ alert('slider') };
-	var selected =document.getElementById(copytofield).value;
-	var selectfield = "<input type='color' id='favcolor' name='favcolor' value='#ff0000'>";
-	document.getElementById(target).innerHTML = selectfield + '<br>';
-	return;
-	}  
-
-
-function textfieldlong(copytofield,target)
-	{
-	if (debug == 'on'){ alert('textfield') };
-		var selected =document.getElementById(copytofield).value;
-		var ID = Math.random();
-		var ID1 = Math.random();
-		var IDFinish =ID1+ID;
-		if (copytofield.indexOf('cmdonopt') != -1) {
-		var selectfield = "<input id='"+IDFinish+"' onClick='javascript:bigwindow(this.id);' type='text' size='30' value='" + selected +"' onfocus=\"javascript: showtextfield(this.value,'" + copytofield + "','" + target + "')\"     onchange=\"javascript: showtextfield(this.value,'" + copytofield + "','" + target + "')\"  >"  ;
-		document.getElementById(target).innerHTML = selectfield + '<br>';	
-		}
-		else{
-		var selectfield = "<input id='"+IDFinish+"' onClick='javascript:bigwindow(this.id);' type='text' size='30' value='" + selected +"' onfocus=\"javascript: showtextfield(this.value,'" + copytofield + "','" + target + "')\" onchange=\"javascript: showtextfield(this.value,'" + copytofield + "','" + target + "')\">"  ;
-		document.getElementById(target).innerHTML = selectfield + '<br>';
-		}
-		return;
-	}
-
-
-function setargument(argument1,argument2){
-document.getElementById(argument1).value=argument2;
-return;
+function MSwitch_Modern_HelpInline(value) {
+    // Nur die in den Sprachdateien verwendeten, attributlosen Format-Tags zulassen.
+    // Alle anderen Tags bzw. technischen Platzhalter werden wortwoertlich angezeigt.
+    var chunks = String(value).split(/(<\/?(?:strong|u|small|b|i|em)>)/gi);
+    var stack = [], out = '';
+    chunks.forEach(function (chunk) {
+        var tag = chunk.match(/^<(\/?)(strong|u|small|b|i|em)>$/i);
+        if (!tag) { out += MSwitch_Modern_HelpEscape(chunk); return; }
+        var name = tag[2].toLowerCase();
+        if (!tag[1]) { stack.push(name); out += '<' + name + '>'; }
+        else if (stack[stack.length - 1] === name) { stack.pop(); out += '</' + name + '>'; }
+    });
+    while (stack.length) out += '</' + stack.pop() + '>';
+    return out;
 }
 
-
-
-function changeinput(argument1,argument3,argument4,argument5){
-
-	var argument2 = argument1+"_widget";
-	var selected =document.getElementById(argument3).value;
-	var myRegEx = new RegExp('\\[|\\$|{|\s');  
-	treffer = selected.match(myRegEx);
-	if (treffer !== null)
-	{
-		var sel ="";
-		
-		
-		if (LANGUAGE == "DE"){sel = "Anzeige des Widgets ist mit angegebenen Werten nicht möglich ";}
-		if (LANGUAGE == "EN"){sel = "The widget cannot be displayed with the specified values";}
-		
-		FW_okDialog(sel) ;
-		return;
-	}
-	
-var test = document.getElementById(argument1).style.display;
-var test1 = document.getElementById(argument2).style.display;
-var oldval = document.getElementById(argument3).value;
-var tofield = argument3+"_oldval";
-
-
- if ( test1 == 'none'){
-	 
-	 activate(document.getElementById(argument5).value, argument1, argument4, argument3)
-	 
- }
- else{
- $("#"+argument2+"").css("display","none");
- }
-
-
-//textfeld wird an
-if ( test == 'none'){
-	
-	document.getElementById(tofield).value = oldval;
-	
-$("#"+argument1+"").css("display","table-cell");
-}
-else{
-$("#"+argument1+"").css("display","none");
-}
-
-return;
-}
-
-
-
-function makewidget(copytofield,target,werte){
-	
-	var selected =document.getElementById(copytofield).value;
-	
-	retoption1 ="<table border ='0'>";
-	retoption1 +="<tr>";
-	retoption1 +="<td>";
-	retoption1 +="<div class='fhemWidget' type='set "+devicename+" wizardcont1 "+copytofield+" ' cmd='' reading='container' dev='' arg='"+werte+"' current='"+selected+"'></div>";
-	retoption1 +="</td>";
-	retoption1 +="</tr>";
-	retoption1 +="</table>";
-
-	document.getElementById(target+"_widget").innerHTML = retoption1  + '';
-	
-	$("#"+target+"").css("display","none");
-
-	var datatarget =target;
-	return;
-}
-
-
-function textfield(copytofield,target)
-	{
-	if (debug == 'on'){ alert('textfield') };
-		var selected =document.getElementById(copytofield).value;
-	
-		if (copytofield.indexOf('cmdonopt') != -1) {
-		var selectfield = "<input id='"+copytofield+"_oldval' type='text' size='30' value='" + selected +"' onfocus=\"javascript: showtextfield(this.value,'" + copytofield + "','" + target + "')\"     onchange=\"javascript: showtextfield(this.value,'" + copytofield + "','" + target + "')\"    >"  ;
-		document.getElementById(target).innerHTML = selectfield + '';
-
-		
-		}
-		else
-		{
-		var selectfield = "<input id='"+copytofield+"_oldval'  type='text' size='30' value='" + selected +"' onfocus=\"javascript: showtextfield(this.value,'" + copytofield + "','" + target + "')\" onchange=\"javascript: showtextfield(this.value,'" + copytofield + "','" + target + "')\"  >"  ;
-		document.getElementById(target).innerHTML = selectfield + '';
-		}
-		return;
-	}
-
-function selectfield(args,target,copytofield){
-	if (debug == 'on'){ alert('selectfield') };
-	var cmdsatz = args.split(",");
-	var selectstart = "<select id=\"" +target +"1\" name=\"" +target +"1\" onchange=\"javascript: aktvalue('" + copytofield + "',document.getElementById('" +target +"1').value)\">"; 
-	var selectend = '<\select>';
-	var option ='<option value="noArg">noArg</option>'; 
-	var i;
-	var len = cmdsatz.length;
-	var selected =document.getElementById(copytofield).value;
-	for (i=0; i<len; i++){
-	if (selected == cmdsatz[i]){
-	option +=  '<option selected value="' + cmdsatz[i] + '">' + cmdsatz[i] + '</option>';
-	}
-	else{
-	option +=  '<option value="' + cmdsatz[i] + '">' + cmdsatz[i] + '</option>';
-	}
-	}
-	var selectfield = selectstart + option + selectend;
-	document.getElementById(target).innerHTML = selectfield + '<br>';	
-	return;
-	}
-	
-	
-function activate(state,target,options,copytofield){
-	////aufruf durch selctfield
-	if (debug == 'on'){ alert('activate') };
-	debug = 'state: '+state+'<br>';
-	debug += 'target: '+target+'<br>';
-	debug += 'options: '+options+'<br>';
-	debug += 'copytofield: '+copytofield+'<br>';
-	
-	var globaldetails3='undefined';
-	var x = document.getElementsByClassName('devdetails2');
-    for (var i = 0; i < x.length; i++) 
-		{
-		var t  = x[i].id;
-		globaldetails3 +=document.getElementById(t).value;
-		}
-	if ( globaldetails2 && globaldetails2 != 'start')
-		{
-		if (globaldetails3 != globaldetails2)
-			{
-			globallock =' unsaved device actions';
-				[ "aw_dist1","aw_dist2","aw_dist","aw_trig","aw_md20","aw_addevent","aw_dev"].forEach (lock,);
-				randomdev.forEach (lock);
-			}
-		else
-			{
-			[ "aw_dist1","aw_dist2","aw_dist","aw_trig","aw_md20","aw_addevent","aw_dev"].forEach (unlock,);
-					randomdev.forEach (unlock);
-			}
-		}
-	if (state == 'no_action')
-		{
-			
-	var but = target+"_but";
-	var widget = target+"_widget";
-
-	 $("#"+but+"").css("display","none");
-	 $("#"+widget+"").css("display","none");
-		return;
-		
-		}
-		
-	var optionarray = options.split(" ");
-	var werte = new Array();
-	for (var key in optionarray )
-	{
-		var satz = optionarray[key].split(":");
-		var wert1 = satz[0];
-		wert3 = satz[1];
-		satz.shift() ;
-		var wert2 = satz.join(":");
-		werte[wert1] = wert2;
-	}
-	var devicecmd = new Array();
-	if ( werte[state] == '') 
-		{
-		werte[state]='textField';
-		}	
-	devicecmd = werte[state].split(",");
-	
-	if (devicecmd[0] == 'noArg'){noarg(target,copytofield);}
-	else if (devicecmd[0] == 'no_Action')
-	{
-		noaction();
-	}
-	
-	else if (devicecmd[0] == 'textfieldLong'){textfieldlong(copytofield,target);}
-	else {textfield(copytofield,target);}
-	
-	if (webwidget == 1 && state != '[FREECMD]' && devicecmd[0] != "noArg" && devicecmd[0] != "textField" )
-	{
-
-	var selected =document.getElementById(copytofield).value;
-	var myRegEx = new RegExp('\\[|\\$|{|\s');  
-	treffer = selected.match(myRegEx);
-	
-	
-	if ( werte[state]  != "noArg" && treffer === null)
-	{
-	makewidget(copytofield,target,werte[state]);
-	
-	var r = $("head").attr("root");
-		if(r)
-		FW_root = r;
-		FW_replaceWidgets($("html"));
-		 
-	
-	var but = target+"_but"; 
-	$("#"+but+"").css("display","");
-	
-	var widget = target+"_widget";
-	 $("#"+widget+"").css("display","table-cell");
-	 return;
-	 
-	 
-	}
-	else if ( werte[state]  != "noArg"  && treffer !== null )
-	{
-		
-	makewidget(copytofield,target,werte[state]);
-	
-	var r = $("head").attr("root");
-		if(r)
-		FW_root = r;
-		FW_replaceWidgets($("html"));
-		 
-	
-	var but = target+"_but"; 
-	$("#"+but+"").css("display","");
-	
-	
-	$("#"+target+"").css("display","table-cell");
-	
-	var widget = target+"_widget";
-	 $("#"+widget+"").css("display","none");
-	 return;	
-
-	}
-	}
-	
-	var but = target+"_but";
-	var widget = target+"_widget";
-	$("#"+but+"").css("display","none");
-	$("#"+widget+"").css("display","none");
-	
-	return;
-	}
-	
-// ###############################################
-function testcmd(field,cmdname,opt,eventfield){
-	if (debug == 'on'){ alert('testcmd') };
-	comand = $("[name="+field+"]").val();
-	comand=comand.trim();
-	
- 	if (comand == 'no_action')
-		{
-		return;
-		}
-
-	if (cmdname != 'FreeCmd')
-		{
-		comand1 = $("[name="+opt+"]").val();
-		comand =comand+" "+comand1;
-		comand = comand.replace(/ /g,'#[sp]');
-		comand =comand+" "+eventfield;
-		cmd ='get '+devicename+' extcmd '+cmdname+' '+encodeURIComponent(comand);
-		FW_cmd(FW_root+'?cmd='+cmd+'&XHR=1', function(resp){FW_okDialog(resp);});
-		} 
-	else
-		{
-		comand = comand.replace(/ /g,'#[sp]')
-		comand = comand.replace(/;/g,'#[se]')
-		comand = comand.replace(/\n/g,'#[nl]')
-		comand =comand+" "+eventfield;
-		cmd ='get '+devicename+' extcmd '+cmdname+' '+encodeURIComponent(comand);
-		FW_cmd(FW_root+'?cmd='+cmd+'&XHR=1', function(resp){FW_okDialog(resp);});
-		} 
-	return;	
-	}
-
-
-function closetrigger(){
-	if (debug == 'on'){ alert('closetrigger') }
-			globallock =' unsaved trigger details';
-			["aw_dist1","aw_dist2","aw_dist","aw_dev", "aw_det","aw_trig","aw_md20","aw_addevent"].forEach (lock,);
-			randomdev.forEach (lock);
-	}
-	
-function opentrigger(){
-	if (debug == 'on'){ alert('opentrigger') }
-			["aw_dist1","aw_dist2","aw_dist", "aw_dev","aw_det","aw_trig","aw_md20","aw_addevent"].forEach (unlock,);
-			randomdev.forEach (unlock);
-	}
-
-
-function reload(){
-if (debug == 'on'){ alert('reload') }
-	window.location.href="/fhem?detail="+devicename;
-	}
-
-
-function newname(){
-if (debug == 'on'){ alert('newname') }
-	newname = document.getElementById('newname').value;
-	if (devicename == newname){return;}
-	if (newname == ''){return;}
-	comand = 'rename'+devicename+newname;
-	
-	cmd = comand;
-	
-	window.location.href="/fhem?cmd=rename "+devicename+" "+newname+"&detail="+newname+""+CSRF;
-	return;
-	} 
-	
-	
-	
-function rename(device){
-if (debug == 'on'){ alert('rename') }
-
-
-	newname = document.getElementById('ren2_'+device).value;
-	if (devicename == device){return;}
-	if (newname == ''){return;}
-	
-	conf=device+" "+newname;
-	var nm = $(t).attr("nm");
-	var  def = nm+" change_renamed "+encodeURIComponent(conf);
-	location = location.pathname+"?detail="+devicename+"&cmd=set "+addcsrf(def);
-	
-	return;
-	} 
-	
-
-// sperrt eingabefelder
-function lock(elem, text){
-	
-	return;
-	
-if (debug == 'on'){ alert('lock') }
-	if (document.getElementById(elem)){
-	document.getElementById(elem).style.backgroundColor = "#ADADAD";
-	document.getElementById(elem).disabled = true;
-	if (!document.getElementById(elem).model)
-	{
-	document.getElementById(elem).model=document.getElementById(elem).value;
-	}
-	document.getElementById(elem).value = 'N/A'+globallock;
-	}
-	}
-
-function unlock(elem, index){
-	
-	return;
-if (debug == 'on'){ alert('unlock') }
-	if (document.getElementById(elem)){
-	document.getElementById(elem).style.backgroundColor = "";
-	document.getElementById(elem).disabled = false;
-	if (document.getElementById(elem).model === undefined)
-	{
-		return;
-	}	
-	document.getElementById(elem).value=document.getElementById(elem).model;
-	
-	}
-}
-	
-function saveconfig(conf){
-	if (debug == 'on'){ alert('saveconfig') };
-	conf = conf.replace(/\n/g,'#[EOL]'); // !!!
-	conf = conf.replace(/:/g,'#c[dp]');
-	conf = conf.replace(/;/g,'#c[se]');
-	conf = conf.replace(/ /g,'#c[sp]');
-	var nm = $(t).attr("nm");
-	var  def = nm+" saveconfig "+encodeURIComponent(conf);
-	location = location.pathname+"?detail="+devicename+"&cmd=set "+addcsrf(def);
-	}
-
- 
-function vupdate(){
-	if (debug == 'on'){ alert('vupdate') };
-    conf='';
-	var nm = $(t).attr("nm");
-	var  def = nm+" VUpdate "+encodeURIComponent(conf);
-	location = location.pathname+"?detail="+devicename+"&cmd=set "+addcsrf(def);
-	}
-
-// Fenster für Schaltbedingungen	
-function bigwindow(targetid,fromsc,type){
-if (debug == 'on'){ alert('bigwindow') };
-
-
-
-if(typeof fromsc == 'undefined'){
-	fromsc = "noweb";
+function MSwitch_Modern_HelpMarkup(raw, reference) {
+    var lines = String(raw).replace(/<br\s*\/?>/gi,'\n')
+        .replace(/<hr\s*\/?>/gi,'\n<hr>\n').split(/\r?\n/);
+    var sections = [], blocks = [], paragraph = [], items = [], listType = '', strongBlock = [];
+    var inStrong = false;
+    function flushParagraph() {
+        if (!paragraph.length) return;
+        blocks.push('<p>' + paragraph.map(MSwitch_Modern_HelpInline).join('\n') + '</p>');
+        paragraph = [];
+    }
+    function flushList() {
+        if (!items.length) return;
+        var tag = listType === 'ol' ? 'ol' : 'ul';
+        blocks.push('<' + tag + '>' + items.join('') + '</' + tag + '>');
+        items = []; listType = '';
+    }
+    function flushStrong() {
+        if (!strongBlock.length) return;
+        blocks.push('<pre class="msw-help-code">' + strongBlock.map(MSwitch_Modern_HelpEscape).join('\n') + '</pre>');
+        strongBlock = [];
+    }
+    function flush() { flushParagraph(); flushList(); flushStrong(); }
+    function section() {
+        flush();
+        if (blocks.length) sections.push('<section class="msw-help-section">' + blocks.join('') + '</section>');
+        blocks = [];
+    }
+    lines.forEach(function (line) {
+        var s = line.trim();
+        if (inStrong) {
+            if (/<\/strong>/i.test(s)) {
+                var last = s.replace(/<\/strong>/i,'').trim();
+                if (last) strongBlock.push(last);
+                flushStrong(); inStrong = false;
+            } else strongBlock.push(s);
+            return;
+        }
+        if (!s) { flush(); return; }
+        if (s === '<hr>') { section(); return; }
+        if (/^<strong>\s*<\/strong>$/i.test(s)) return;
+        if (/^<strong>$/i.test(s)) { flush(); inStrong = true; return; }
+        var heading = s.match(/^<strong>(.+)<\/strong>$/i);
+        if (heading) {
+            if (reference) section(); else flush();
+            blocks.push('<h3>' + MSwitch_Modern_HelpInline(heading[1]) + '</h3>');
+            return;
+        }
+        var bullet = s.match(/^[-•]\s+(.+)$/);
+        var numbered = s.match(/^(\d+)\.\s+(.+)$/);
+        if (bullet || numbered) {
+            flushParagraph();
+            var type = numbered ? 'ol' : 'ul';
+            if (items.length && type !== listType) flushList();
+            listType = type;
+            items.push('<li' + (numbered ? ' value="' + Number(numbered[1]) + '"' : '') + '>' +
+                MSwitch_Modern_HelpInline(numbered ? numbered[2] : bullet[1]) + '</li>');
+            return;
+        }
+        flushList();
+        if (/^(?:Hinweis(?:e)?\b|Achtung\b|Wichtig\b|Note\b|Important\b|Warning\b)/i.test(s)) {
+            flushParagraph();
+            blocks.push('<p class="msw-help-note">' + MSwitch_Modern_HelpInline(s) + '</p>');
+            return;
+        }
+        if (/^(?:\[[^\]]+\]$|(?:TIME|REPEAT|RANDOM|ID|WDAY|WEEKEND|WEEK|CMONTH|CDAY|DATE|ARG)=|(?:set|attr|get|defmod)\s+|\$[A-Z_]+\s*[=~<>]|(?:Format|Syntax|Beispiel\d*|Example\d*)\s*:\s*\S)/i.test(s)) {
+            flushParagraph();
+            blocks.push('<pre class="msw-help-code">' + MSwitch_Modern_HelpInline(s) + '</pre>');
+            return;
+        }
+        if (s.length < 90 && /:$/.test(s) && !/[<>]/.test(s)) {
+            flushParagraph();
+            blocks.push('<h3>' + MSwitch_Modern_HelpInline(s.replace(/:$/, '')) + '</h3>');
+            return;
+        }
+        paragraph.push(s);
+    });
+    section();
+    return sections.join('');
 }
 
-if(typeof type == 'undefined'){
-	type = 0;
+function MSwitch_Modern_HelpDialog(root, field, raw) {
+    var reference = ['set','get','attr'].indexOf(field) !== -1;
+    var topicKey = 'help_topic_' + field;
+    var topic = MSwitch_UI_Text(topicKey);
+    if (!topic || topic === '[' + topicKey + ']') topic = field;
+    var title = MSwitch_UI_Text('js_help') + ' · ' + topic;
+    var formatted = raw == null ? '' : MSwitch_Modern_HelpMarkup(raw, reference);
+    if (!formatted) formatted = '<section class="msw-help-section"><p>' +
+        MSwitch_Modern_HelpEscape(MSwitch_UI_Text('js_help_missing')) + '</p></section>';
+
+    if (!document.getElementById('msw-modern-help-style')) {
+        var style = document.createElement('style');
+        style.id = 'msw-modern-help-style';
+        style.textContent = `
+.ui-dialog.msw-modern-help-dialog:has(#msw-modern-help-content) {
+    box-sizing:border-box; max-width:calc(100vw - 24px);
+    padding:0!important; border:1px solid var(--msw-border)!important;
+    border-radius:12px!important; background:var(--msw-card)!important;
+    color:var(--msw-ink)!important; box-shadow:0 12px 36px rgba(0,0,0,.24);
+    font:14px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+.msw-modern-help-dialog .ui-dialog-titlebar {
+    box-sizing:border-box; display:block!important; min-height:44px;
+    padding:10px 14px!important; background:var(--msw-soft)!important;
+    background-image:none!important; color:var(--msw-accent)!important;
+    border:0!important; border-bottom:1px solid var(--msw-border)!important;
+    border-radius:11px 11px 0 0!important;
+}
+.msw-modern-help-dialog .ui-dialog-titlebar .ui-dialog-title {
+    display:block!important; color:var(--msw-accent)!important;
+    font-weight:650; font-size:16px; white-space:normal; overflow-wrap:anywhere;
+}
+.msw-modern-help-dialog .ui-dialog-content {
+    box-sizing:border-box; padding:12px!important; min-width:0!important;
+    max-height:calc(100vh - 136px); max-height:calc(100dvh - 136px);
+    overflow:auto!important; overscroll-behavior:contain;
+    background:var(--msw-card)!important; color:var(--msw-ink)!important;
+}
+#msw-modern-help-content, #msw-modern-help-content * {box-sizing:border-box}
+#msw-modern-help-content {
+    display:grid; gap:9px; width:100%; min-width:0;
+    text-align:left; color:var(--msw-ink); white-space:normal;
+    font:14px/1.6 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    overflow-wrap:anywhere;
+}
+#msw-modern-help-content .msw-help-section {
+    min-width:0; margin:0; padding:13px;
+    border:1px solid var(--msw-border); border-radius:8px;
+    background:var(--msw-bg); color:var(--msw-ink);
+    display:flow-root;
+}
+#msw-modern-help-content .msw-help-section > :first-child {margin-top:0!important}
+#msw-modern-help-content .msw-help-section > :last-child {margin-bottom:0!important}
+#msw-modern-help-content p {margin:0 0 10px; white-space:pre-line}
+#msw-modern-help-content h3 {
+    margin:15px 0 7px; color:var(--msw-accent);
+    font:650 15px/1.4 system-ui,sans-serif; overflow-wrap:anywhere;
+}
+#msw-modern-help-content ul, #msw-modern-help-content ol {
+    margin:0 0 10px; padding-left:22px; list-style-position:outside;
+}
+#msw-modern-help-content ul {list-style-type:disc}
+#msw-modern-help-content ol {list-style-type:decimal}
+#msw-modern-help-content li {margin:0 0 5px}
+#msw-modern-help-content .msw-help-code {
+    display:block; min-width:0; max-width:100%; margin:0 0 10px; padding:9px 10px;
+    background:var(--msw-card); color:var(--msw-ink); border:1px solid var(--msw-border);
+    border-radius:5px; font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;
+    white-space:pre-wrap; overflow-wrap:anywhere; word-break:normal; overflow:visible;
+}
+#msw-modern-help-content .msw-help-note {
+    background:var(--msw-soft); padding:9px 11px; border-radius:6px;
+    border-inline-start:3px solid var(--msw-accent);
+}
+#msw-modern-help-content small {font-size:inherit}
+.msw-modern-help-dialog .ui-dialog-buttonpane {
+    margin:0!important; padding:10px 12px!important; border:0!important;
+    border-top:1px solid var(--msw-border)!important; border-radius:0 0 11px 11px;
+    background:var(--msw-card)!important;
+}
+.msw-modern-help-dialog .ui-dialog-buttonpane button {
+    min-width:88px; min-height:36px; margin:0!important; padding:8px 18px!important;
+    border:1px solid var(--msw-accent)!important; border-radius:6px!important;
+    background:var(--msw-accent)!important; background-image:none!important;
+    color:var(--msw-bg)!important; font:inherit!important; font-weight:600!important;
+}
+.msw-modern-help-dialog .ui-dialog-buttonpane button:focus-visible {
+    outline:2px solid var(--msw-accent); outline-offset:2px;
+}
+.ui-widget-overlay.msw-modern-help-overlay {
+    background:rgba(0,0,0,.32)!important; background-image:none!important; opacity:1!important;
+}
+@media (max-width:720px) {
+    .msw-modern-help-dialog .ui-dialog-content {padding:9px!important}
+    #msw-modern-help-content .msw-help-section {padding:11px}
+    .msw-modern-help-dialog .ui-dialog-buttonpane .ui-dialog-buttonset {float:none!important; width:100%}
+    .msw-modern-help-dialog .ui-dialog-buttonpane button {width:100%; min-height:44px}
+}
+`;
+        document.head.appendChild(style);
+    }
+    var previousOverlays = Array.from(document.querySelectorAll('.ui-widget-overlay'));
+    FW_okDialog('<div id="msw-modern-help-content">' + formatted + '</div>');
+    function decorate() {
+        var help = document.getElementById('msw-modern-help-content');
+        var dialog = help && help.closest('.ui-dialog');
+        var content = help && help.closest('.ui-dialog-content');
+        if (!dialog || !content) return false;
+        if (typeof dialog.mswHelpCleanup === 'function') dialog.mswHelpCleanup();
+        dialog.classList.add('msw-modern-help-dialog');
+        var keys = ['--msw-bg','--msw-card','--msw-ink','--msw-muted','--msw-border','--msw-accent','--msw-soft'];
+        function theme() {
+            var palette = window.getComputedStyle(root);
+            keys.forEach(function (key) {
+                var value = palette.getPropertyValue(key).trim();
+                if (value) dialog.style.setProperty(key, value);
+            });
+        }
+        theme();
+        var overlays = Array.from(document.querySelectorAll('.ui-widget-overlay')).filter(function (overlay) {
+            return previousOverlays.indexOf(overlay) === -1;
+        });
+        var overlay = overlays.length === 1 ? overlays[0] : null;
+        if (overlay) overlay.classList.add('msw-modern-help-overlay');
+        var widget = $(content);
+        var observer = typeof MutationObserver !== 'undefined' ? new MutationObserver(theme) : null;
+        if (observer) observer.observe(root, {attributes:true, attributeFilter:['style']});
+        function fit() {
+            if (!dialog.isConnected || !dialog.contains(help)) { cleanup(); return; }
+            try {
+                widget.dialog('option', {
+                    title:title,
+                    width:Math.max(1, Math.min(reference ? 900 : 720, window.innerWidth - 24)),
+                    height:'auto',
+                    maxHeight:Math.max(120, window.innerHeight - 24),
+                    position:{my:'center', at:'center', of:window, collision:'fit'}
+                });
+            } catch (e) {
+                // Native FHEMWEB-Bedienung und CSS bleiben auch bei aelteren Versionen erhalten.
+            }
+        }
+        function cleanup() {
+            window.removeEventListener('resize', fit);
+            if (observer) observer.disconnect();
+            if (overlay) overlay.classList.remove('msw-modern-help-overlay');
+            dialog.classList.remove('msw-modern-help-dialog');
+            keys.forEach(function (key) { dialog.style.removeProperty(key); });
+            widget.off('dialogclose.mswHelp', cleanup);
+            delete dialog.mswHelpCleanup;
+        }
+        dialog.mswHelpCleanup = cleanup;
+        widget.one('dialogclose.mswHelp', cleanup);
+        window.addEventListener('resize', fit);
+        fit();
+        return true;
+    }
+    if (!decorate()) window.setTimeout(decorate, 0);
+}
+// <<< RESET_MSWITCH_MODERN_HELP_20261219_1906 END
+
+// Liest die passende Hilfe zum übergebenen Feld aus dem bereitgestellten Hilfetext.
+function hilfe(field) {
+    if (debug == 'on') {
+        alert('hilfe')
+    };
+    var modernRoot = document.getElementById('msw-modern-root');
+    if (modernRoot) {
+        MSwitch_Modern_HelpDialog(modernRoot, field, MSwitch_Modern_HelpTopic(HELP, field));
+        return;
+    }
+    var text = HELP;
+    text = text.replace(/#\[LINE\]/gi, "<br>");
+    text = text.replace(/#\[A\]/gi, "'");
+    text = text.replace(/#\[DA\]/gi, "\"");
+    var myRegEx = new RegExp('<-.' + field + '-(.*?)(->)');
+    // <strong>MSwitch_Expert</strong>
+    //alert(myRegEx);
+    //alert(HELP);
+    treffer = text.match(myRegEx);
+
+    if (treffer == null) {
+        out = MSwitch_UI_Text("js_help_missing");
+    } else {
+        out = treffer[1];
+    }
+    var textfinal = "<div style ='font-size: small;'>" + MSwitch_UI_Text("js_help") + " " + field + ":<br>" + out + "</div>";
+    FW_okDialog(textfinal);
+    return;
 }
 
-	targetval =document.getElementById(targetid).value;
-	targetval = targetval.replace(/\u2424/g,'\n');
-	sel ='<div style="white-space:nowrap;"><br>';
-	sel = sel+'<textarea id="valtrans" cols="130" name="TextArea1" rows="10" onChange="bigwindowformat(\''+targetid+'\',\''+fromsc+'\')">'+targetval+'</textarea>';
-	sel = sel+'</div>';
-	
-	if (type===1)
-	{
-	sel = sel+varinf;
-	}
-	
-	FW_okDialog(sel,''); 
-	}	
+// -----------------------------------------------------------------------------
+// Widgets und Befehlsargumente
+// -----------------------------------------------------------------------------
 
-
-function showvars(){
-
-$("#vars").css("display","block");
-$("#t1").css("display","none");
-$("#t2").css("display","block");
-return;
+// Leert das Argumentfeld und die zugehörige Widget-Ausgabe.
+function noarg(target, copytofield) {
+    if (debug == 'on') {
+        alert('noarg')
+    };
+    document.getElementById(copytofield).value = '';
+    document.getElementById(target).innerHTML = '';
+    return;
 }
 
-function hidevars(){
-
-$("#vars").css("display","none");
-$("#t1").css("display","block");
-$("#t2").css("display","none");
-return;
+// Leert die Felder, wenn keine Aktion ausgewählt ist.
+function noaction(target, copytofield) {
+    if (debug == 'on') {
+        alert('noaction')
+    };
+    document.getElementById(copytofield).value = '';
+    document.getElementById(target).innerHTML = '';
+    return;
 }
 
-function bigwindowformat(targetid,fromsc){
-	if (debug == 'on'){ alert('bigwindowformat') };
-	var value = document.getElementById('valtrans').value
-	
-	if (fromsc == "web"){
-	value = value.replace(/\n/g, '\u2424');
-	}
-	document.getElementById(targetid).value=value; 
- 
+// Frontend-Widgets für Gerätebefehle.
+
+function slider(first, step, last, target, copytofield) {
+    if (debug == 'on') {
+        alert('slider')
+    };
+    var selected = document.getElementById(copytofield).value;
+    var selectfield = "<div class='col3'><div class='fhemWidget' cmd='pct' reading='state' dev='webtestdummy' arg='slider,1,10,100' current='farbe test1'></div></div>";
+    document.getElementById(target).innerHTML = selectfield + '<br>';
+    FW_replaceWidgets();
+    return;
 }
 
+function colorpicker(aktuell, target, copytofield) {
+    if (debug == 'on') {
+        alert('slider')
+    };
+    var selected = document.getElementById(copytofield).value;
+    var selectfield = "<input type='color' id='favcolor' name='favcolor' value='#ff0000'>";
+    document.getElementById(target).innerHTML = selectfield + '<br>';
+    return;
+}
 
-	// gruppen anzeigen
-	function  showgroup(group){
-	cmd ='set '+devicename+' showgroup '+group;
-	FW_cmd(FW_root+'?cmd='+encodeURIComponent(cmd)+'&XHR=1');
-		 return;
-	 } 
-	  
-// lösche log
+function textfieldlong(copytofield, target) {
+    if (debug == 'on') {
+        alert('textfield')
+    };
+    var selected = document.getElementById(copytofield).value;
+    var ID = Math.random();
+    var ID1 = Math.random();
+    var IDFinish = ID1 + ID;
+    if (copytofield.indexOf('cmdonopt') != -1) {
+        var selectfield = "<input id='" + IDFinish + "' onClick='javascript:bigwindow(this.id);' type='text' size='30' value='" +
+            selected + "' onfocus=\"javascript: showtextfield(this.value,'" + copytofield + "','" + target +
+            "')\"     onchange=\"javascript: showtextfield(this.value,'" + copytofield + "','" + target + "')\"  >";
+        document.getElementById(target).innerHTML = selectfield + '<br>';
+    } else {
+        var selectfield = "<input id='" + IDFinish + "' onClick='javascript:bigwindow(this.id);' type='text' size='30' value='" +
+            selected + "' onfocus=\"javascript: showtextfield(this.value,'" + copytofield + "','" + target +
+            "')\" onchange=\"javascript: showtextfield(this.value,'" + copytofield + "','" + target + "')\">";
+        document.getElementById(target).innerHTML = selectfield + '<br>';
+    }
+    return;
+}
+
+function setargument(argument1, argument2) {
+    document.getElementById(argument1).value = argument2;
+    return;
+}
+
+// Wechselt zwischen Widget und direkter Texteingabe.
+function changeinput(argument1, argument3, argument4, argument5) {
+    var argument2 = argument1 + "_widget";
+    var selected = document.getElementById(argument3).value;
+    var myRegEx = new RegExp('\\[|\\$|{|\s');
+    treffer = selected.match(myRegEx);
+    if (treffer !== null) {
+        var sel = "";
+
+        sel = MSwitch_UI_Text("js_widget_error");
+
+        FW_okDialog(sel);
+        return;
+    }
+
+    var test = document.getElementById(argument1).style.display;
+    var test1 = document.getElementById(argument2).style.display;
+    var oldval = document.getElementById(argument3).value;
+    var tofield = argument3 + "_oldval";
+
+    if (test1 == 'none') {
+        activate(document.getElementById(argument5).value, argument1, argument4, argument3)
+    } else {
+        $("#" + argument2 + "").css("display", "none");
+    }
+
+    // Sichtbarkeit des Texteingabefelds umschalten.
+    if (test == 'none') {
+        document.getElementById(tofield).value = oldval;
+
+        $("#" + argument1 + "").css("display", "table-cell");
+    } else {
+        $("#" + argument1 + "").css("display", "none");
+    }
+
+    return;
+}
+
+// Erzeugt das FHEMWEB-Widget für das angegebene Eingabefeld.
+function makewidget(copytofield, target, werte) {
+    var selected = document.getElementById(copytofield).value;
+
+    retoption1 = "<table border ='0'>";
+    retoption1 += "<tr>";
+    retoption1 += "<td>";
+    retoption1 += "<div class='fhemWidget' type='set " + devicename + " wizardcont1 " + copytofield +
+        " ' cmd='' reading='container' dev='' arg='" + werte + "' current='" + selected + "'></div>";
+    retoption1 += "</td>";
+    retoption1 += "</tr>";
+    retoption1 += "</table>";
+
+    document.getElementById(target + "_widget").innerHTML = retoption1 + '';
+
+    $("#" + target + "").css("display", "none");
+
+    var datatarget = target;
+    return;
+}
+
+function textfield(copytofield, target) {
+    if (debug == 'on') {
+        alert('textfield')
+    };
+    var selected = document.getElementById(copytofield).value;
+
+    if (copytofield.indexOf('cmdonopt') != -1) {
+        var selectfield = "<input id='" + copytofield + "_oldval' type='text' size='30' value='" + selected +
+            "' onfocus=\"javascript: showtextfield(this.value,'" + copytofield + "','" + target +
+            "')\"     onchange=\"javascript: showtextfield(this.value,'" + copytofield + "','" + target + "')\"    >";
+        document.getElementById(target).innerHTML = selectfield + '';
+    } else {
+        var selectfield = "<input id='" + copytofield + "_oldval'  type='text' size='30' value='" + selected +
+            "' onfocus=\"javascript: showtextfield(this.value,'" + copytofield + "','" + target +
+            "')\" onchange=\"javascript: showtextfield(this.value,'" + copytofield + "','" + target + "')\"  >";
+        document.getElementById(target).innerHTML = selectfield + '';
+    }
+    return;
+}
+
+function selectfield(args, target, copytofield) {
+    if (debug == 'on') {
+        alert('selectfield')
+    };
+    var cmdsatz = args.split(",");
+    var selectstart = "<select id=\"" + target + "1\" name=\"" + target + "1\" onchange=\"javascript: aktvalue('" +
+        copytofield + "',document.getElementById('" + target + "1').value)\">";
+    var selectend = '<\select>';
+    var option = '<option value="noArg">noArg</option>';
+    var i;
+    var len = cmdsatz.length;
+    var selected = document.getElementById(copytofield).value;
+    for (i = 0; i < len; i++) {
+        if (selected == cmdsatz[i]) {
+            option += '<option selected value="' + cmdsatz[i] + '">' + cmdsatz[i] + '</option>';
+        } else {
+            option += '<option value="' + cmdsatz[i] + '">' + cmdsatz[i] + '</option>';
+        }
+    }
+    var selectfield = selectstart + option + selectend;
+    document.getElementById(target).innerHTML = selectfield + '<br>';
+    return;
+}
+
+// Wählt die zur Gerätespezifikation passende Eingabemöglichkeit aus.
+function activate(state, target, options, copytofield) {
+    // Aufruf aus dem Auswahlfeld.
+    if (debug == 'on') {
+        alert('activate')
+    };
+    debug = 'state: ' + state + '<br>';
+    debug += 'target: ' + target + '<br>';
+    debug += 'options: ' + options + '<br>';
+    debug += 'copytofield: ' + copytofield + '<br>';
+
+    var globaldetails3 = 'undefined';
+    var x = document.getElementsByClassName('devdetails2');
+    for (var i = 0; i < x.length; i++) {
+        var t = x[i].id;
+        globaldetails3 += document.getElementById(t).value;
+    }
+    if (globaldetails2 && globaldetails2 != 'start') {
+        if (globaldetails3 != globaldetails2) {
+            globallock = ' unsaved device actions';
+            ["aw_dist1", "aw_dist2", "aw_dist", "aw_trig", "aw_md20", "aw_addevent", "aw_dev"].forEach(lock,);
+            randomdev.forEach(lock);
+        } else {
+            ["aw_dist1", "aw_dist2", "aw_dist", "aw_trig", "aw_md20", "aw_addevent", "aw_dev"].forEach(unlock,);
+            randomdev.forEach(unlock);
+        }
+    }
+    if (state == 'no_action') {
+        var but = target + "_but";
+        var widget = target + "_widget";
+
+        $("#" + but + "").css("display", "none");
+        $("#" + widget + "").css("display", "none");
+        return;
+    }
+
+    var optionarray = options.split(" ");
+    var werte = new Array();
+    for (var key in optionarray) {
+        var satz = optionarray[key].split(":");
+        var wert1 = satz[0];
+        wert3 = satz[1];
+        satz.shift();
+        var wert2 = satz.join(":");
+        werte[wert1] = wert2;
+    }
+    var devicecmd = new Array();
+    if (werte[state] == '') {
+        werte[state] = 'textField';
+    }
+    devicecmd = werte[state].split(",");
+
+    if (devicecmd[0] == 'noArg') {
+        noarg(target, copytofield);
+    } else if (devicecmd[0] == 'no_Action') {
+        noaction();
+    } else if (devicecmd[0] == 'textfieldLong') {
+        textfieldlong(copytofield, target);
+    } else {
+        textfield(copytofield, target);
+    }
+
+    if (webwidget == 1 && state != '[FREECMD]' && devicecmd[0] != "noArg" && devicecmd[0] != "textField") {
+        var selected = document.getElementById(copytofield).value;
+        var myRegEx = new RegExp('\\[|\\$|{|\s');
+        treffer = selected.match(myRegEx);
+
+        if (werte[state] != "noArg" && treffer === null) {
+            makewidget(copytofield, target, werte[state]);
+
+            var r = $("head").attr("root");
+            if (r)
+                FW_root = r;
+            FW_replaceWidgets($("html"));
+
+            var but = target + "_but";
+            $("#" + but + "").css("display", "");
+
+            var widget = target + "_widget";
+            $("#" + widget + "").css("display", "table-cell");
+            return;
+        } else if (werte[state] != "noArg" && treffer !== null) {
+            makewidget(copytofield, target, werte[state]);
+
+            var r = $("head").attr("root");
+            if (r)
+                FW_root = r;
+            FW_replaceWidgets($("html"));
+
+            var but = target + "_but";
+            $("#" + but + "").css("display", "");
+
+            $("#" + target + "").css("display", "table-cell");
+
+            var widget = target + "_widget";
+            $("#" + widget + "").css("display", "none");
+            return;
+        }
+    }
+
+    var but = target + "_but";
+    var widget = target + "_widget";
+    $("#" + but + "").css("display", "none");
+    $("#" + widget + "").css("display", "none");
+
+    return;
+}
+
+// -----------------------------------------------------------------------------
+// Befehle testen und Änderungen verwalten
+// -----------------------------------------------------------------------------
+
+// Übergibt einen vorbereiteten Testbefehl an MSwitch und zeigt die Antwort an.
+function testcmd(field, cmdname, opt, eventfield) {
+    if (debug == 'on') {
+        alert('testcmd')
+    };
+    comand = $("[name=" + field + "]").val();
+    comand = comand.trim();
+
+    if (comand == 'no_action') {
+        return;
+    }
+
+    if (cmdname != 'FreeCmd') {
+        comand1 = $("[name=" + opt + "]").val();
+        comand = comand + " " + comand1;
+        comand = comand.replace(/ /g, '#[sp]');
+        comand = comand + " " + eventfield;
+        cmd = 'get ' + devicename + ' extcmd ' + cmdname + ' ' + encodeURIComponent(comand);
+        FW_cmd(FW_root + '?cmd=' + cmd + '&XHR=1', function (resp) {
+            FW_okDialog(resp);
+        });
+    } else {
+        comand = comand.replace(/ /g, '#[sp]')
+        comand = comand.replace(/;/g, '#[se]')
+        comand = comand.replace(/\n/g, '#[nl]')
+        comand = comand + " " + eventfield;
+        cmd = 'get ' + devicename + ' extcmd ' + cmdname + ' ' + encodeURIComponent(comand);
+        FW_cmd(FW_root + '?cmd=' + cmd + '&XHR=1', function (resp) {
+            FW_okDialog(resp);
+        });
+    }
+    return;
+}
+
+// Kennzeichnet nicht gespeicherte Triggerdetails und ruft die Sperrfunktion auf.
+function closetrigger() {
+    if (debug == 'on') {
+        alert('closetrigger')
+    }
+    globallock = ' unsaved trigger details';
+    ["aw_dist1", "aw_dist2", "aw_dist", "aw_dev", "aw_det", "aw_trig", "aw_md20", "aw_addevent"].forEach(lock,);
+    randomdev.forEach(lock);
+}
+
+// Ruft die Entsperrfunktion für die Trigger-Bedienelemente auf.
+function opentrigger() {
+    if (debug == 'on') {
+        alert('opentrigger')
+    }
+    ["aw_dist1", "aw_dist2", "aw_dist", "aw_dev", "aw_det", "aw_trig", "aw_md20", "aw_addevent"].forEach(unlock,);
+    randomdev.forEach(unlock);
+}
+
+// Lädt die Detailseite des aktuellen MSwitch-Geräts neu.
+function reload() {
+    if (debug == 'on') {
+        alert('reload')
+    }
+    window.location.href = "/fhem?detail=" + devicename;
+}
+
+function newname() {
+    if (debug == 'on') {
+        alert('newname')
+    }
+    newname = document.getElementById('newname').value;
+    if (devicename == newname) {
+        return;
+    }
+    if (newname == '') {
+        return;
+    }
+    comand = 'rename' + devicename + newname;
+
+    cmd = comand;
+
+    window.location.href = "/fhem?cmd=rename " + devicename + " " + newname + "&detail=" + newname + "" + CSRF;
+    return;
+}
+
+function rename(device) {
+    if (debug == 'on') {
+        alert('rename')
+    }
+
+    newname = document.getElementById('ren2_' + device).value;
+    if (devicename == device) {
+        return;
+    }
+    if (newname == '') {
+        return;
+    }
+
+    conf = device + " " + newname;
+    var nm = $(t).attr("nm");
+    var def = nm + " change_renamed " + encodeURIComponent(conf);
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+
+    return;
+}
+
+// Sperr- und Entsperrfunktionen für Eingabefelder (derzeit durch vorzeitiges return deaktiviert).
+function lock(elem, text) {
+    return;
+
+    if (debug == 'on') {
+        alert('lock')
+    }
+    if (document.getElementById(elem)) {
+        document.getElementById(elem).style.backgroundColor = "#ADADAD";
+        document.getElementById(elem).disabled = true;
+        if (!document.getElementById(elem).model) {
+            document.getElementById(elem).model = document.getElementById(elem).value;
+        }
+        document.getElementById(elem).value = 'N/A' + globallock;
+    }
+}
+
+function unlock(elem, index) {
+    return;
+    if (debug == 'on') {
+        alert('unlock')
+    }
+    if (document.getElementById(elem)) {
+        document.getElementById(elem).style.backgroundColor = "";
+        document.getElementById(elem).disabled = false;
+        if (document.getElementById(elem).model === undefined) {
+            return;
+        }
+        document.getElementById(elem).value = document.getElementById(elem).model;
+    }
+}
+
+// Kodiert die Konfiguration für die Übergabe an MSwitch.
+function saveconfig(conf) {
+    if (debug == 'on') {
+        alert('saveconfig')
+    };
+    conf = conf.replace(/\n/g, '#[EOL]'); // !!!
+    conf = conf.replace(/:/g, '#c[dp]');
+    conf = conf.replace(/;/g, '#c[se]');
+    conf = conf.replace(/ /g, '#c[sp]');
+    var nm = $(t).attr("nm");
+    var def = nm + " saveconfig " + encodeURIComponent(conf);
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+}
+
+// Fordert die Aktualisierung der MSwitch-Datenstruktur an.
+function vupdate() {
+    if (debug == 'on') {
+        alert('vupdate')
+    };
+    conf = '';
+    var nm = $(t).attr("nm");
+    var def = nm + " VUpdate " + encodeURIComponent(conf);
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+}
+
+// >>> MSW_MODERN_BIGWINDOW BEGIN: optische Anpassung des nativen FHEM-Dialogs.
+// Nur der erweiterte MSwitch-Editor wird markiert; FW_okDialog bleibt unverändert.
+function MSwitch_Modern_BigWindow(root, previousOverlays) {
+    var textarea = document.getElementById('valtrans');
+    var dialog = textarea && textarea.closest('.ui-dialog');
+    var content = textarea && textarea.closest('.ui-dialog-content');
+    if (!root || !dialog || !content) return false;
+
+    if (!document.getElementById('msw-bigwindow-style')) {
+        var style = document.createElement('style');
+        style.id = 'msw-bigwindow-style';
+        style.textContent = `
+.ui-dialog.msw-bigwindow-dialog:has(#valtrans) {
+    box-sizing:border-box; max-width:calc(100vw - 24px);
+    padding:0!important; border:1px solid var(--msw-border)!important;
+    border-radius:12px!important; background:var(--msw-card)!important;
+    color:var(--msw-ink)!important;
+    box-shadow:0 12px 36px rgba(0,0,0,.24);
+    font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    font-size:14px; line-height:1.45;
+}
+.msw-bigwindow-dialog:has(#valtrans) .ui-dialog-titlebar {
+    box-sizing:border-box; min-height:24px;
+    border:0!important; border-bottom:1px solid var(--msw-border)!important;
+    border-radius:11px 11px 0 0!important; background:var(--msw-soft)!important;
+    color:var(--msw-ink)!important;
+}
+.msw-bigwindow-dialog:has(#valtrans) .ui-dialog-content {
+    box-sizing:border-box; padding:14px!important;
+    max-height:calc(100vh - 112px); max-height:calc(100dvh - 112px);
+    overflow:auto!important; min-width:0!important;
+    background:var(--msw-card)!important; color:var(--msw-ink)!important;
+}
+.msw-bigwindow-dialog:has(#valtrans) div:has(> #valtrans) {
+    width:100%; min-width:0; white-space:normal!important;
+}
+.msw-bigwindow-dialog:has(#valtrans) div:has(> #valtrans) > br {display:none}
+.msw-bigwindow-dialog #valtrans {
+    box-sizing:border-box!important; display:block; width:100%!important;
+    max-width:100%; min-width:0; height:clamp(150px,34vh,380px);
+    padding:12px; margin:0; resize:vertical;
+    border:1px solid var(--msw-border)!important; border-radius:7px;
+    background:var(--msw-bg)!important; color:var(--msw-ink)!important;
+    font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;
+}
+.msw-bigwindow-dialog #valtrans:focus {
+    outline:2px solid var(--msw-accent)!important; outline-offset:1px;
+    border-color:var(--msw-accent)!important;
+}
+.msw-bigwindow-dialog:has(#valtrans) .ui-dialog-buttonpane {
+    margin:0!important; padding:9px 14px!important;
+    border:0!important; border-top:1px solid var(--msw-border)!important;
+    border-radius:0 0 11px 11px; background:var(--msw-card)!important;
+}
+.msw-bigwindow-dialog:has(#valtrans) .ui-dialog-buttonpane button {
+    min-width:80px; min-height:34px; margin:0!important; padding:6px 16px!important;
+    border:1px solid var(--msw-accent)!important; border-radius:6px!important;
+    background:var(--msw-accent)!important; color:var(--msw-bg)!important;
+    font:inherit!important; font-weight:600!important; cursor:pointer;
+}
+.msw-bigwindow-dialog:has(#valtrans) .ui-dialog-buttonpane button:hover {filter:brightness(.92)}
+.msw-bigwindow-dialog:has(#valtrans) :is(button,input[type="button"]):focus-visible {
+    outline:2px solid var(--msw-accent); outline-offset:2px;
+}
+.msw-bigwindow-dialog:has(#valtrans) input[type="button"] {
+    border:1px solid var(--msw-border)!important; border-radius:5px;
+    background:var(--msw-bg)!important; color:var(--msw-accent)!important;
+    font:inherit; padding:4px 8px; cursor:pointer;
+}
+.msw-bigwindow-dialog:has(#valtrans) :is(#t1,#t2,#vars) {margin-top:8px}
+.msw-bigwindow-dialog:has(#valtrans) #vars table {border-color:var(--msw-border); color:var(--msw-ink)}
+.ui-widget-overlay.msw-bigwindow-overlay {
+    background:rgba(0,0,0,.32)!important; background-image:none!important; opacity:1!important;
+}
+@media (max-width:600px) {
+    .msw-bigwindow-dialog:has(#valtrans) .ui-dialog-content {padding:10px!important}
+    .msw-bigwindow-dialog #valtrans {font-size:16px; padding:9px; height:clamp(130px,35vh,300px)}
+}
+`;
+        document.head.appendChild(style);
+    }
+
+    // FHEM legt jQuery-UI-Dialog und Overlay ausserhalb von #msw-modern-root an.
+    // Deshalb gezielt nur diesen Dialog mit den ermittelten Theme-Variablen versorgen.
+    if (typeof dialog.mswBigWindowCleanup === 'function') dialog.mswBigWindowCleanup();
+    dialog.classList.add('msw-bigwindow-dialog');
+    var keys = ['--msw-bg','--msw-card','--msw-ink','--msw-muted','--msw-border','--msw-accent','--msw-soft'];
+    function theme() {
+        var palette = window.getComputedStyle(root);
+        keys.forEach(function (key) {
+            var value = palette.getPropertyValue(key).trim();
+            if (value) dialog.style.setProperty(key, value);
+        });
+    }
+    theme();
+    var observer = typeof MutationObserver !== 'undefined' ? new MutationObserver(theme) : null;
+    if (observer) observer.observe(root, {attributes:true, attributeFilter:['style']});
+
+    // Nur das durch diesen Aufruf neu hinzugekommene modale Overlay gestalten.
+    var overlays = Array.from(document.querySelectorAll('.ui-widget-overlay')).filter(function (overlay) {
+        return previousOverlays.indexOf(overlay) === -1;
+    });
+    var overlay = overlays.length === 1 ? overlays[0] : null;
+    if (overlay) overlay.classList.add('msw-bigwindow-overlay');
+
+    // Native jQuery-UI-Positionierung und Bedienung (OK, ESC, Drag) beibehalten.
+    var widget = $(content);
+    function fit() {
+        if (!dialog.isConnected || !dialog.contains(textarea)) {
+            cleanup();
+            return;
+        }
+        try {
+            widget.dialog('option', {
+                width:Math.max(1, Math.min(1320, window.innerWidth - 24)),
+                position:{my:'center', at:'center', of:window, collision:'fit'}
+            });
+        } catch (e) {
+            // Ältere FHEMWEB-Varianten: CSS bleibt wirksam, Dialogfunktion unberührt.
+        }
+    }
+    function cleanup() {
+        window.removeEventListener('resize', fit);
+        if (observer) observer.disconnect();
+        if (overlay) overlay.classList.remove('msw-bigwindow-overlay');
+        dialog.classList.remove('msw-bigwindow-dialog');
+        keys.forEach(function (key) { dialog.style.removeProperty(key); });
+        widget.off('dialogclose.mswBigWindow', cleanup);
+        delete dialog.mswBigWindowCleanup;
+    }
+    dialog.mswBigWindowCleanup = cleanup;
+    widget.one('dialogclose.mswBigWindow', cleanup);
+    window.addEventListener('resize', fit);
+    fit();
+    return true;
+}
+// <<< MSW_MODERN_BIGWINDOW END
+
+// Erweiterter Eingabedialog für Schaltbedingungen.
+
+// Öffnet den erweiterten Eingabedialog.
+function bigwindow(targetid, fromsc, type) {
+    if (debug == 'on') {
+        alert('bigwindow')
+    };
+
+    if (typeof fromsc == 'undefined') {
+        fromsc = "noweb";
+    }
+
+    if (typeof type == 'undefined') {
+        type = 0;
+    }
+
+    targetval = document.getElementById(targetid).value;
+    targetval = targetval.replace(/\u2424/g, '\n');
+    sel = '<div style="white-space:nowrap;"><br>';
+    sel = sel + '<textarea id="valtrans" cols="130" name="TextArea1" rows="10" onChange="bigwindowformat(\'' + targetid +
+        '\',\'' + fromsc + '\')">' + targetval + '</textarea>';
+    sel = sel + '</div>';
+
+    if (type === 1) {
+        sel = sel + varinf;
+    }
+
+    // Die klassische Ansicht und alle anderen FHEM-Dialoge bleiben unveraendert.
+    var modernRoot = document.getElementById('msw-modern-root');
+    var modernEditor = modernRoot && modernRoot.contains(document.getElementById(targetid));
+    var previousOverlays = modernEditor ? Array.from(document.querySelectorAll('.ui-widget-overlay')) : [];
+    FW_okDialog(sel, '');
+    if (modernEditor && !MSwitch_Modern_BigWindow(modernRoot, previousOverlays)) {
+        // Falls FHEMWEB den Dialog erst im naechsten Task anlegt.
+        window.setTimeout(function () { MSwitch_Modern_BigWindow(modernRoot, previousOverlays); }, 0);
+    }
+}
+
+function showvars() {
+    $("#vars").css("display", "block");
+    $("#t1").css("display", "none");
+    $("#t2").css("display", "block");
+    return;
+}
+
+function hidevars() {
+    $("#vars").css("display", "none");
+    $("#t1").css("display", "block");
+    $("#t2").css("display", "none");
+    return;
+}
+
+// Überträgt den Inhalt des erweiterten Eingabedialogs zurück in das Zielfeld.
+function bigwindowformat(targetid, fromsc) {
+    if (debug == 'on') {
+        alert('bigwindowformat')
+    };
+    var value = document.getElementById('valtrans').value
+
+    if (fromsc == "web") {
+        value = value.replace(/\n/g, '\u2424');
+    }
+    document.getElementById(targetid).value = value;
+}
+
+// Eine Gerätegruppe anzeigen.
+function showgroup(group) {
+    cmd = 'set ' + devicename + ' showgroup ' + group;
+    FW_cmd(FW_root + '?cmd=' + encodeURIComponent(cmd) + '&XHR=1');
+    return;
+}
+
+// Ausgewählte Logeinträge löschen.
 function deletelog() {
-if (debug == 'on'){ alert('deletelog') };
-	anzahl =document.getElementById('dellog').value;
-	arg ='';
-	for (i = 1; i <  anzahl; i++) {
-	test = document.getElementById('Checkbox-' + i).checked;
-	if (document.getElementById('Checkbox-' + i).checked)
-	{
-	arg=arg+i+',';
-	}
-	}
-	conf=arg;
-	var nm = $(t).attr("nm");
-	var  def = nm+" deletesinglelog "+encodeURIComponent(conf);
-	location = location.pathname+"?detail="+devicename+"&cmd=set "+addcsrf(def);
-	return;
-	}
-	
-	
-// löscht vergösserte Fenster
+    if (debug == 'on') {
+        alert('deletelog')
+    };
+    anzahl = document.getElementById('dellog').value;
+    arg = '';
+    for (i = 1; i < anzahl; i++) {
+        test = document.getElementById('Checkbox-' + i).checked;
+        if (document.getElementById('Checkbox-' + i).checked) {
+            arg = arg + i + ',';
+        }
+    }
+    conf = arg;
+    var nm = $(t).attr("nm");
+    var def = nm + " deletesinglelog " + encodeURIComponent(conf);
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+    return;
+}
+
+// Checkbox-Auswahl im erweiterten Fenster übernehmen.
+
+// Überträgt die Checkbox-Auswahl in die Geräteliste.
 function removeFn() {
-if (debug == 'on'){ alert('removefn') };
+    if (debug == 'on') {
+        alert('removefn')
+    };
     var targ = document.getElementById('devices');
-    for (i = 0; i < targ.options.length; i++)
-		{
-		test = document.getElementById('Checkbox-' + i).checked;
-		targ.options[i].selected = false;
-		if (test)
-			{
-			targ.options[i].selected = true;
-			}
-		}
-	}
-	
-// reset device	
+    for (i = 0; i < targ.options.length; i++) {
+        test = document.getElementById('Checkbox-' + i).checked;
+        targ.options[i].selected = false;
+        if (test) {
+            targ.options[i].selected = true;
+        }
+    }
+}
+
+// MSwitch-Gerät zurücksetzen.
 function reset(option) {
-if (debug == 'on'){ alert('reset') };
-	var nm = $(t).attr("nm");
-	
-	if (option == "check"){
-	var  def = nm+" reset_device";
-	}else{
-	var  def = nm+" reset_device checked";
-	}
-	location = location.pathname+"?detail="+devicename+"&cmd=set "+addcsrf(def);
-	return;
-	}	
-	
-	
-	
-// geräteauswahl
-function selectdevices(){
-	var ausw=document.getElementById('affected_second_devices');
-	for (i=0; i<ausw.options.length; i++)
-		{
-		var pos=ausw.options[i];
-			if(pos.selected)
-			{
-				if (ALLDEVICESSELECTED.includes(pos.value))
-				{
-					continue;
-				}
-				
-				
-				
-				ALLDEVICESSELECTED.unshift(pos.value);
-				
-				
-			}
-			
-			
-		// prüfe auf doubletten
-		const filteredArray = ALLDEVICESSELECTED	
-		var selectElement = document.getElementById('affected_third_devices');
-		for (var key in filteredArray) 
-			{
-				
-				//alert(key);
-			if (filteredArray[key] != ""){
-			var option = new Option(filteredArray[key], filteredArray[key]);
-			selectElement.options[key] = option;
-			
-				}
-			
-			}
-		}		
-		return;
+    if (debug == 'on') {
+        alert('reset')
+    };
+    var nm = $(t).attr("nm");
+
+    if (option == "check") {
+        var def = nm + " reset_device";
+    } else {
+        var def = nm + " reset_device checked";
+    }
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+    return;
 }
-	
-	
-	// geräteauswahl entfernen
-function deletedevices(){
-	
-	var NEWLIST=[];
-	var ausw=document.getElementById('affected_third_devices');
-	for (i=0; i<ausw.options.length; i++)
-		{
-		var pos=ausw.options[i];
-			if(pos.selected)
-			{
-			continue;
-			}
-		NEWLIST.unshift(pos.value);	
-		}
-				
-var select = document.getElementById("affected_third_devices");
-var length = select.options.length;
-for (i = length-1; i >= 0; i--) {
-  select.options[i] = null;
+
+// -----------------------------------------------------------------------------
+// Geräte auswählen, suchen und verwalten
+// -----------------------------------------------------------------------------
+
+// Ausgewählte Geräte übernehmen.
+function selectdevices() {
+    var ausw = document.getElementById('affected_second_devices');
+    for (i = 0; i < ausw.options.length; i++) {
+        var pos = ausw.options[i];
+        if (pos.selected) {
+            if (ALLDEVICESSELECTED.includes(pos.value)) {
+                continue;
+            }
+
+            ALLDEVICESSELECTED.unshift(pos.value);
+        }
+
+        // Auf Dubletten prüfen.
+        const filteredArray = ALLDEVICESSELECTED
+        var selectElement = document.getElementById('affected_third_devices');
+        for (var key in filteredArray) {
+
+            //alert(key);
+            if (filteredArray[key] != "") {
+                var option = new Option(filteredArray[key], filteredArray[key]);
+                selectElement.options[key] = option;
+            }
+        }
+    }
+    return;
 }
-			
-		var selectElement = document.getElementById('affected_third_devices');
-		for (var key in NEWLIST) 
-			{
-			var option = new Option(NEWLIST[key], NEWLIST[key]);
-			selectElement.options[key] = option;
-			}
-			ALLDEVICESSELECTED=NEWLIST;
-		var length = select.options.length;	
-		if (length < 1){
-		$(affected_third_devices).css("width","175px");	
-		}
-		else{
-			
-			$(affected_third_devices).css("width","");	
-		}
-		return;
-}	
-	
 
+// Geräte aus der Auswahl entfernen.
+function deletedevices() {
+    var NEWLIST = [];
+    var ausw = document.getElementById('affected_third_devices');
+    for (i = 0; i < ausw.options.length; i++) {
+        var pos = ausw.options[i];
+        if (pos.selected) {
+            continue;
+        }
+        NEWLIST.unshift(pos.value);
+    }
 
-function searchdevice(){
-	var value = document.getElementById('searchstring').value;
-	var akttype = document.getElementById('modtype').value;
-	var regex = new RegExp(value, 'gi');
-	var NEWLIST=[];
-	var NEWLISTALIAS=[];
-	var NEWLISTTYPES=[];
-	for (var key in ALLDEVICES)
-	{
-		var testdevice = ALLDEVICES[key]+"(a:"+ALLDEVICESALIAS[key]+")";
-		treffer = testdevice.match(regex);
-		
-		if (treffer === null)
-		{
-		}
-		else
-		{
-			if ( akttype ==".*" || akttype == ALLDEVICESTYPE[key] )
-			{
-				NEWLIST.push(ALLDEVICES[key]);	
-				NEWLISTALIAS.push(ALLDEVICESALIAS[key]);
-				NEWLISTTYPES.push(ALLDEVICESTYPE[key]);
-			}
-		}
-	}
-	
-	
-	var select = document.getElementById("affected_second_devices");
-	var length = select.options.length;
+    var select = document.getElementById("affected_third_devices");
+    var length = select.options.length;
+    for (i = length - 1; i >= 0; i--) {
+        select.options[i] = null;
+    }
 
-	for (i = length-1; i >= 0; i--) 
-	{
-	  select.options[i] = null;
-	}
-	
-	var selectElement = document.getElementById('affected_second_devices');
+    var selectElement = document.getElementById('affected_third_devices');
+    for (var key in NEWLIST) {
+        var option = new Option(NEWLIST[key], NEWLIST[key]);
+        selectElement.options[key] = option;
+    }
+    ALLDEVICESSELECTED = NEWLIST;
+    var length = select.options.length;
+    if (length < 1) {
+        $(affected_third_devices).css("width", "175px");
+    } else {
+        $(affected_third_devices).css("width", "");
+    }
+    return;
+}
 
-	if (value =="" && akttype ==".*")
-	{
-		NEWLIST=ALLDEVICES;
-		NEWLISTALIAS=ALLDEVICESALIAS;
-		}
-	
-	
-	for (var key in NEWLIST)
-	{	
-		if (NEWLIST[key] == ""){continue;}	
-		var option = new Option(NEWLIST[key], NEWLIST[key]);
-		var option = new Option(NEWLIST[key]+" (a:"+NEWLISTALIAS[key]+")", NEWLIST[key]);
-		selectElement.options[key] = option;
-	}
-	return;
-	}
-	
-	
-function searchtriggerdevice(){
-	var value = document.getElementById('searchstringtrigger').value;
-	var selectElement = document.getElementById('trigdevnew');
-	var regex = new RegExp(value, 'gi');
-	var NEWLIST=[];
-	var NEWLISTALIAS=[];
+// Filtert die Geräteauswahl.
+function searchdevice() {
+    var value = document.getElementById('searchstring').value;
+    var akttype = document.getElementById('modtype').value;
+    var regex = new RegExp(value, 'gi');
+    var NEWLIST = [];
+    var NEWLISTALIAS = [];
+    var NEWLISTTYPES = [];
+    for (var key in ALLDEVICES) {
+        var testdevice = ALLDEVICES[key] + "(a:" + ALLDEVICESALIAS[key] + ")";
+        treffer = testdevice.match(regex);
 
-	for (var key in ALLDEVICESTOTRIGGERZUSATZ)
-	{
-		var testdevice = ALLDEVICESTOTRIGGERZUSATZ[key];
-		treffer = testdevice.match(regex);
-		
-		if (treffer === null)
-		{
-		}
-		else
-		{
-				NEWLISTALIAS.push(ALLDEVICESTOTRIGGERZUSATZ[key]);	
-				NEWLIST.push(ALLDEVICESTOTRIGGER[key]);
-			
-		}
-	}
-	
-	var length = selectElement.options.length;
+        if (treffer === null) {} else {
+            if (akttype == ".*" || akttype == ALLDEVICESTYPE[key]) {
+                NEWLIST.push(ALLDEVICES[key]);
+                NEWLISTALIAS.push(ALLDEVICESALIAS[key]);
+                NEWLISTTYPES.push(ALLDEVICESTYPE[key]);
+            }
+        }
+    }
 
-	for (i = length-1; i >= 0; i--) 
-	{
-	  selectElement.options[i] = null;
-	}
-	
-	for (var key in NEWLIST)
-	{	
-		if (NEWLIST[key] == ""){continue;}	
-		var option = new Option(NEWLISTALIAS[key], NEWLIST[key]);
-		selectElement.options[key] = option;
-		
-		if (NEWLIST[key] == DEVICETOTRIGGERSELECT){
-		selectElement.options[key].selected = true;}
-	}
-	
-	if ( NEWLIST.length < 10)
-	{
-		selectElement.size = NEWLIST.length;
-	}
-	else
-	{
-		selectElement.size = "1";
-	}
-	}
-	
-	
-// events from monitor to edit
-function transferevent(){
-if (debug == 'on'){ alert('transferevent') };
-		var values = $('#lf').val();
-		if (values){
-		var string = values.join(',');
-		document.getElementById('add_event').value = string;
-		}
-	}
-	
-	
-// Sortierung ändern
-function changesort(){
-if (debug == 'on'){ alert('changesort') };
-	sortby = $("[name=sort]").val();
-	var nm = $(t).attr("nm");
-	var  def = nm+" sort_device "+sortby;
-	location = location.pathname+"?detail="+devicename+"&cmd=set "+addcsrf(def);
-	}
+    var select = document.getElementById("affected_second_devices");
+    var length = select.options.length;
 
-// device zufügen
-function addevice(device){
-if (debug == 'on'){ alert('adddevice') };
-	var nm = $(t).attr("nm");
-	var  def = nm+" add_device "+device;
-	location = location.pathname+"?detail="+devicename+"&cmd=set "+addcsrf(def);
-	}
-	
-// device löschen
-function deletedevice(device){
-if (debug == 'on'){ alert('deletedevice') };
-	var nm = $(t).attr("nm");
-	var  def = nm+" del_device "+device;
-	location = location.pathname+"?detail="+devicename+"&cmd=set "+addcsrf(def);
-	}
+    for (i = length - 1; i >= 0; i--) {
+        select.options[i] = null;
+    }
 
-// unbekannt		
-function aktvalue(target,cmd){
-if (debug == 'on'){ alert('aktvalue') };
-	document.getElementById(target).value = cmd; 
-	return;
-	}
+    var selectElement = document.getElementById('affected_second_devices');
 
-// unbekannt
-function writeattr(){
-if (debug == 'on'){ alert('writeattr') };
-    conf='';
-	var nm = $(t).attr("nm");
-	var  def = nm+" Writesequenz "+encodeURIComponent(conf);
-	location = location.pathname+"?detail="+devicename+"&cmd=set "+addcsrf(def);
-	}
+    if (value == "" && akttype == ".*") {
+        NEWLIST = ALLDEVICES;
+        NEWLISTALIAS = ALLDEVICESALIAS;
+    }
 
-// lösche log
-function clearlog(){
-if (debug == 'on'){ alert('clearlog') };
-    
-	clearlogwindow()
-	FW_cmd(FW_root+'?cmd=set '+devicename+' clearlog &XHR=1');
-	return;
-	 }
-	 
-// lösche log
-function clearlogwindow(){
-if (debug == 'on'){ alert('clearlogwindow') };
-     document.getElementById("log").value='';
-	 return;
-	 }
-// unbekannt	
- 
-function savesys(conf){
-if (debug == 'on'){ alert('savesys') };
+    for (var key in NEWLIST) {
+        if (NEWLIST[key] == "") {
+            continue;
+        }
+        var option = new Option(NEWLIST[key], NEWLIST[key]);
+        var option = new Option(NEWLIST[key] + " (a:" + NEWLISTALIAS[key] + ")", NEWLIST[key]);
+        selectElement.options[key] = option;
+    }
+    return;
+}
 
+// Filtert die Liste der möglichen Triggergeräte.
+function searchtriggerdevice() {
+    var value = document.getElementById('searchstringtrigger').value;
+    var selectElement = document.getElementById('trigdevnew');
+    var regex = new RegExp(value, 'gi');
+    var NEWLIST = [];
+    var NEWLISTALIAS = [];
 
+    for (var key in ALLDEVICESTOTRIGGERZUSATZ) {
+        var testdevice = ALLDEVICESTOTRIGGERZUSATZ[key];
+        treffer = testdevice.match(regex);
 
-	/* conf = conf.replace(/:/g,'#[dp]');
-	conf = conf.replace(/;/g,'#[se]');
-	conf = conf.replace(/ /g,'#[sp]');
-	conf = conf.replace(/'/g,'#[st]');
-	conf = conf.replace(/\t/g,'#[tab]');
-	 */
-	
-	
-	conf = conf.replace(/&nbsp;/g,'&#160')
-	
-	//alert(conf);
-	
-	//return;
-	conf=str2hex(conf);
-	
-	
-	
-	//
-	
-	
-	var nm = $(t).attr("nm");
-	var  def = nm+" savesys "+encodeURIComponent(conf);
-	
-	
-	var  def = nm+" savesys "+conf;
-	
-	location = location.pathname+"?detail="+devicename+"&cmd=set "+addcsrf(def);
-	}
+        if (treffer === null) {} else {
+            NEWLISTALIAS.push(ALLDEVICESTOTRIGGERZUSATZ[key]);
+            NEWLIST.push(ALLDEVICESTOTRIGGER[key]);
+        }
+    }
 
-// unbekannt
- function showValue(newValue,copytofield,target){
-	if (debug == 'on'){ alert('showValue') };
-	var opt = target + '_opt';
-	document.getElementById(opt).value=newValue;
-	document.getElementById(copytofield).value = newValue;
-	}
+    var length = selectElement.options.length;
 
-// unbekannt
+    for (i = length - 1; i >= 0; i--) {
+        selectElement.options[i] = null;
+    }
+
+    for (var key in NEWLIST) {
+        if (NEWLIST[key] == "") {
+            continue;
+        }
+        var option = new Option(NEWLISTALIAS[key], NEWLIST[key]);
+        selectElement.options[key] = option;
+
+        if (NEWLIST[key] == DEVICETOTRIGGERSELECT) {
+            selectElement.options[key].selected = true;
+        }
+    }
+
+    if (NEWLIST.length < 10) {
+        selectElement.size = NEWLIST.length;
+    } else {
+        selectElement.size = "1";
+    }
+}
+
+// Ausgewählte Events aus dem Monitor in das Eingabefeld übertragen.
+
+// Überträgt die Auswahl aus dem Eventmonitor in das Event-Eingabefeld.
+function transferevent() {
+    if (debug == 'on') {
+        alert('transferevent')
+    };
+    var values = $('#lf').val();
+    if (values) {
+        var string = values.join(',');
+        document.getElementById('add_event').value = string;
+    }
+}
+
+// Sortierreihenfolge ändern.
+function changesort() {
+    if (debug == 'on') {
+        alert('changesort')
+    };
+    sortby = $("[name=sort]").val();
+    var nm = $(t).attr("nm");
+    var def = nm + " sort_device " + sortby;
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+}
+
+// Gerät zu MSwitch hinzufügen.
+function addevice(device) {
+    if (debug == 'on') {
+        alert('adddevice')
+    };
+    var nm = $(t).attr("nm");
+    var def = nm + " add_device " + device;
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+}
+
+// Gerät aus MSwitch entfernen.
+function deletedevice(device) {
+    if (debug == 'on') {
+        alert('deletedevice')
+    };
+    var nm = $(t).attr("nm");
+    var def = nm + " del_device " + device;
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+}
+
+// Ausgewählten Befehlswert in das Zielfeld übernehmen.
+function aktvalue(target, cmd) {
+    if (debug == 'on') {
+        alert('aktvalue')
+    };
+    document.getElementById(target).value = cmd;
+    return;
+}
+
+// Sequenzdaten über Writesequenz an MSwitch übergeben.
+function writeattr() {
+    if (debug == 'on') {
+        alert('writeattr')
+    };
+    conf = '';
+    var nm = $(t).attr("nm");
+    var def = nm + " Writesequenz " + encodeURIComponent(conf);
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+}
+
+// Loganzeige und gespeichertes Log leeren.
+function clearlog() {
+    if (debug == 'on') {
+        alert('clearlog')
+    };
+
+    clearlogwindow()
+    FW_cmd(FW_root + '?cmd=set ' + devicename + ' clearlog &XHR=1');
+    return;
+}
+
+// Nur das angezeigte Logfenster leeren.
+function clearlogwindow() {
+    if (debug == 'on') {
+        alert('clearlogwindow')
+    };
+    document.getElementById("log").value = '';
+    return;
+}
+// Systemkonfiguration an MSwitch übermitteln.
+
+function savesys(conf) {
+    if (debug == 'on') {
+        alert('savesys')
+    };
+
+    /* conf = conf.replace(/:/g,'#[dp]');
+    conf = conf.replace(/;/g,'#[se]');
+    conf = conf.replace(/ /g,'#[sp]');
+    conf = conf.replace(/'/g,'#[st]');
+    conf = conf.replace(/\t/g,'#[tab]');
+     */
+
+    conf = conf.replace(/&nbsp;/g, '&#160')
+
+    //alert(conf);
+
+    //return;
+    conf = str2hex(conf);
+
+    //
+
+    var nm = $(t).attr("nm");
+    var def = nm + " savesys " + encodeURIComponent(conf);
+
+    var def = nm + " savesys " + conf;
+
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+}
+
+// Widget-Wert in die zugehörigen Eingabefelder übernehmen.
+function showValue(newValue, copytofield, target) {
+    if (debug == 'on') {
+        alert('showValue')
+    };
+    var opt = target + '_opt';
+    document.getElementById(opt).value = newValue;
+    document.getElementById(copytofield).value = newValue;
+}
+
+// Wert eines Cookies auslesen.
 
 function getCookieValue(a) {
-   const b = document.cookie.match('(^|;)\\s*' + a + '\\s*=\\s*([^;]+)');
-   return b ? b.pop() : '';
+    const b = document.cookie.match('(^|;)\\s*' + a + '\\s*=\\s*([^;]+)');
+    return b ? b.pop() : '';
 }
 
-
-function showtextfield(newValue,copytofield,target)
-	{
-	if (debug == 'on'){ alert('showtextfield') };
-	//alert("showtextfield");
-	document.getElementById(copytofield).value = newValue;
-	}
-
-// unbekannt
-function checkevent(event){	
-if (debug == 'on'){ alert('checkevent') };
-	event = event.replace(/ /g,'~');
-	cmd ='get '+devicename+' checkevent '+event;
-	FW_cmd(FW_root+'?cmd='+encodeURIComponent(cmd)+'&XHR=1');
-	}
-	
-	
-function checkcondition(condition,event){	
-if (debug == 'on'){ alert('checkcondition') }
-	var selected =document.getElementById(condition).value;
-	if (selected == '')
-		{
-		var textfinal = "<div style ='font-size: medium;'>"+NOCONDITION+"</div>";
-		FW_okDialog(textfinal);
-		return;
-		}
-
-	 
-	//selected = selected.replace(/\./g,'#[pt]'); // !!!
-	//selected = selected.replace(/:/g,'#[dp]');
-	//selected= selected.replace(/~/g,'#[ti]');
-	//event = event.replace(/~/g,'#[ti]');
-	
-	
-	selected = selected.replace(/\|/g,'(DAYS)'); // !!!
-	selected = selected.replace(/ /g,'#[sp]');
-	event = event.replace(/ /g,'#[sp]');
-	  
-	transfer = selected+'|'+event;
-	transfer= str2hex(transfer);
-	
-	cmd ='get '+devicename+' checkcondition '+transfer;
-
-	FW_cmd(FW_root+'?cmd='+cmd+'&XHR=1', function(resp){FW_okDialog(resp);});
-	}
-	
-	
-	$("#trigon").click(function(){
-	trigon = $("[name=trigon]").val();	
-	$("#add_event").val(trigon);
-	return;
-	});	
-	
-	$("#trigoff").click(function(){
-	trigoff = $("[name=trigoff]").val();	
-	$("#add_event").val(trigoff);
-	return;
-	});	
-	
-	$("#trigcmdoff").click(function(){
-	trigcmdoff = $("[name=trigcmdoff]").val();	
-	$("#add_event").val(trigcmdoff);
-	return;
-	});	
-	
-	$("#trigcmdon").click(function(){
-	trigcmdon = $("[name=trigcmdon]").val();	
-	$("#add_event").val(trigcmdon);
-	return;
-	});	
-// next 
-
-	
-	$("#eventmonitor").click(function(){
-	var check = $("[name=eventmonitor]").prop("checked") ? "1":"0";
-	if (check == 1)
-		{
-		$( "#log2" ).text( "" );
-		$( "#log1" ).text( "eingehende events:" );
-		$( "#log3" ).text( "" );
-		var field = $('<br><select style="width: 30em;" size="5" id ="lf" multiple="multiple" name="lf" size="6"  onchange="javascript:transferevent()"></select>');
-		$(field).appendTo('#log2');
-		events = [];
-		return;
-		}
-		else{
-			
-		$( "#log2" ).text( "" );
-		$( "#log1" ).text( "" );
-		$( "#log3" ).text( "" );	
-			events = [];
-		return;
-		}
-	});
-	
-
-// next
-	
-	$("#activelog").click(function(){
-	var checka = $("[name=activelogging]").prop("checked") ? "1":"0";
-	var arg = "set eventtest logging";
-	FW_cmd(FW_root+'?cmd=set '+devicename+' logging '+checka+'&XHR=1');
-	return;
-	});
-	
-	
-// clickfunktions
-// modify trigger aw_save
-	$("#aw_md").click(function(){
-	if (debug == 'on'){ alert('#aw_md') };
-	var nm = $(t).attr("nm");
-	trigon = $("[name=trigon]").val();
-	trigon = trigon.replace(/ /g,'~');
-	trigoff = $("[name=trigoff]").val();
-	trigoff = trigoff.replace(/ /g,'~');
-	trigcmdon = $("[name=trigcmdon]").val();
-	trigcmdon = trigcmdon.replace(/ /g,'~');
-	trigcmdoff = $("[name=trigcmdoff]").val();
-	if(typeof(trigcmdoff)=="undefined"){trigcmdoff="no_trigger"}
-	trigcmdoff = trigcmdoff.replace(/ /g,'~');
-	//trigsave = $("[name=aw_save]").prop("checked") ? "ja":"nein";
-	trigsave = 'nosave';
-	trigwhite = $("[name=triggerwhitelist]").val();
-	if (trigcmdon == trigon  && trigcmdon != 'no_trigger' && trigon != 'no_trigger'){
-	FW_okDialog('on triggers for \'switch Test on + execute on commands\' and \'execute on commands only\' may not be the same !');
-	return;
-	} 
-	if (trigcmdoff == trigoff && trigcmdoff != 'no_trigger' && trigoff != 'no_trigger'){
-	FW_okDialog('off triggers for \'switch Test off + execute on commands\' and \'execute off commands only\' may not be the same !');
-	return;
-	} 
-	if (trigon == trigoff && trigon != 'no_trigger'){
-	FW_okDialog('trigger for \'switch Test on + execute on commands\' and \'switch Test off + execute off commands\' must not both be \'*\'');
-	return;
-	} 
-	var  def = nm+" trigger "+trigon+" "+trigoff+" "+trigsave+" "+trigcmdon+" "+trigcmdoff+" "  ;
-	location = location.pathname+"?detail="+devicename+"&cmd=set "+addcsrf(def);
-	});
-	
-	// umschalten permanentes eventsave
-	$("#eventsave").click(function(){
-	if (debug == 'on'){ alert('#eventsave') };
-	
-	trigsave = $("[name=aw_save]").prop("checked") ? "on":"off";
-	FW_cmd(FW_root+'?cmd=setreading '+devicename+' .Trigger_log '+trigsave+'&XHR=1');
-	return;
-	});
-
-	// unbekannt
-	$("#aw_little").click(function(){
-	if (debug == 'on'){ alert('#aw_little') };
-	var veraenderung = 3; // Textfeld veraendert sich stets um 3 Zeilen
-	var sel = document.getElementById('textfie').innerHTML;
-	var show = document.getElementById('textfie2');
-	var2 = "size=\"6\"";
-	var result = sel.replace(/size=\"15\"/g,var2);
-	document.getElementById('textfie').innerHTML = result;      
-	});
-	
-	//delete trigger
-	$("#aw_md20").click(function(){
-	if (debug == 'on'){ alert('#aw_md20') };
-	//alert('#aw_md20')
-	var nm = $(t).attr("nm");
-	var  def = nm+" del_trigger ";
-	location = location.pathname+"?detail="+devicename+"&cmd=set "+addcsrf(def);
-	});
-		
-	//delete svedcmds
-	$("#del_savecmd").click(function(){
-	if (debug == 'on'){ alert('#del_savecmd') };
-	var nm = $(t).attr("nm");
-	var  def = nm+" delcmds ";
-	location = location.pathname+"?detail="+devicename+"&cmd=set "+addcsrf(def);
-	});	
-	
-// geräteauswahl speichern
-	$("#aw_dev").click(function(){
-	if (debug == 'on'){ alert('#aw_dev') };
-	var nm = $(t).attr("nm");
-	devices = $("[name=affected_devices]").val();
-	
-	
-
-	var  def = nm+" devices "+devices+" ";
-	location = location.pathname+"?detail="+devicename+"&cmd=set "+addcsrf(def);
-	}); 
-	
-	// geräteauswahl speichern neu
-	$("#aw_new_dev").click(function(){
-	if (debug == 'on'){ alert('#aw_dev') };
-	var nm = $(t).attr("nm");
-	
-	var NEWLIST=[];
-	var ausw=document.getElementById('affected_third_devices');
-	
-	//alert ("-"+ausw.options.length+"-");
-	
-	if (ausw.options.length >  0)
-	{
-	
-	for (i=0; i<ausw.options.length; i++)
-		{
-		var pos=ausw.options[i];
-		
-		if (pos.value !=""){
-		NEWLIST.unshift(pos.value);
-		}
-		
-		}
-	}
-	else{
-		NEWLIST="null";
-	}
-	
-	var  def = nm+" devices "+NEWLIST+" ";
-	location = location.pathname+"?detail="+devicename+"&cmd=set "+addcsrf(def);
-	}); 
-	
-//zeige versteckte geräte
-	$("#aw_show").click(function(){
-	if (debug == 'on'){ alert('#aw_show') };
-	$("[name=noshow]").css("display","block");
-	var jetzt = new Date();
-	var Auszeit = new Date(jetzt.getTime());
-	document.cookie = "Mswitch_ids_"+devicename + "=" + "" + "; expires=" + Auszeit.toGMTString() + ";";
-	document.getElementById('aw_showid1').value="";
-	$("#anzid").html('0');
-	});
-	
-	
-// zeige geräte mit ID
-	$("#aw_showid").click(function(){
-	if (debug == 'on'){ alert('#aw_show') };
-	//alert("ok");
-	showids = document.getElementById('aw_showid1').value;
-
-	// cookie setzen
-	var jetzt = new Date();
-	var Verfall = 1000 * 60 * 60 *12;
-	var Auszeit = new Date(jetzt.getTime() + Verfall);
-	document.cookie = "Mswitch_ids_"+devicename + "=" + showids + "; expires=" + Auszeit.toGMTString() + ";";
-	if (showids == "")
-	{
-		$("[name=noshow]").css("display","block");
-		return;
-	}
-	
-	
-	
-	
-	$("[name=noshow]").css("display","none");
-	allids = showids.split(",");
-	for (i = 0; i < allids.length; i++) {
-	test ="[idnumber="+allids[i]+"]";
-	$(test).css("display","block");
-	}
-	allcmds=$("[name=noshow]:hidden").length;	
-	$("#anzid").html(allcmds);
-	});
-	
-	// Helpauslöser
-	
-	$("#detLink select#moreCmds").change(function(){
-   //doDetCmd($(this).find("option:selected").attr("data-cmd"));
-   
-   var sel = $(this).find("option:selected").attr("new-cmd");
-   execbottomline(sel);
-   return;
-  });
-	
-	
-	
-
-//unbekannt	
-	$("#aw_addevent").click(function(){
-	if (debug == 'on'){ alert('#aw_addevent') };
-	var nm = $(t).attr("nm");
-	event = $("[name=add_event]").val();
-	event= event.replace(/ /g,'[sp]');
-	event= event.replace(/\|/g,'[bs]');
-	if (event == '')
-		{
-		return; 
-		}	  
-	var  def = nm+" addevent "+event+" ";
-	location = location.pathname+"?detail="+devicename+"&cmd=set "+addcsrf(def);
-	});
-	
-//Timer und Trigger speichern
-	$("#aw_trig").click(function(){
-	if (debug == 'on'){ alert('#aw_trig') };	
-	var nm = $(t).attr("nm");
-	trigdev = $("[name=trigdevnew]").val();
-	
-	timeon =  $("[name=timeon]").val();
-	if(typeof(timeon)=="undefined"){timeon="NoTimer"};
-	if(timeon==""){timeon="NoTimer"};
-	
-	timeoff =  $("[name=timeoff]").val();
-	if(typeof(timeoff)=="undefined"){timeoff="NoTimer"};
-	if(timeoff==""){timeoff="NoTimer"};
-	
-	timeononly =  $("[name=timeononly]").val();
-	if(typeof(timeononly)=="undefined"){timeononly="NoTimer"};
-	if(timeononly==""){timeononly="NoTimer"};
-	
-	timeoffonly =  $("[name=timeoffonly]").val();
-	if(typeof(timeoffonly)=="undefined"){timeoffonly="NoTimer"};
-	if(timeoffonly==""){timeoffonly="NoTimer"};
-	
-	timeonoffonly =  $("[name=timeonoffonly]").val();
-	if(typeof(timeonoffonly)=="undefined"){timeonoffonly="NoTimer"};
-	if(timeonoffonly==""){timeonoffonly="NoTimer"};
-	
-	trigdevcond = $("[name=triggercondition]").val();
-	if(typeof(trigdevcond)=="undefined")
-	{
-		//alert ("cond undef");
-		trigdevcond="NoCondition";
-}
-	if(trigdevcond=="")
-	{
-		//alert("cond leer");
-		trigdevcond="NoCondition";
-		}
-	
-	
-	//trigdevcond= str2hex(trigdevcond);
-	
-	//alert(trivdevcondHEX);
-	
-	//trigdevcond = trigdevcond.replace(/\\./g,'#[pt]');
-	//trigdevcond = trigdevcond.replace(/:/g,'#[dp]');
-	//trigdevcond= trigdevcond.replace(/~/g,'#[ti]');
-	trigdevcond = trigdevcond.replace(/ /g,'#[sp]');
-	
-	
-	trigwhite = $("[name=triggerwhitelist]").val();
-	
-	
-	var transfer = trigdev+" "+timeon+" "+timeoff+" "+timeononly+" "+timeoffonly+" "+timeonoffonly+" "+trigdevcond+" "+trigwhite+" " ;
-	transfer = transfer.replace(/\n/g, '[NEXTTIMER]');
-	transfer = transfer.replace(/\u2424/g,'[NEXTTIMER]');
-	
-	
-	
-	//alert(transfer);
-	transfer = str2hex(transfer);
-	
-	//var  def = nm+" set_trigger  "+trigdev+" "+timeon+" "+timeoff+" "+timeononly+" "+timeoffonly+" "+timeonoffonly+" "+trigdevcond+" "+trigwhite+" " ;
-	var  def = nm+" set_trigger  "+transfer ;
-
-
-//alert(def);
-//return;
-	//def =  encodeURIComponent(def);
-	location = location.pathname+"?detail="+devicename+"&cmd=set "+addcsrf(def);
-	});
-	
-
-
-function checklines(name)
-{
-	if (checkfield != name){
-	text = $("[name="+name+"]").val();
-	var zeilen = 0;
-	var pos = 0;
-	while (pos !== -1) {
-	zeilen++;
-	pos = text.indexOf("\n", pos + 1);
-	} 
-	checkfield = name;
-	if (zeilen < 10){
-	zeilen = 10;
-	}
-	
-	if (zeilen > 100){
-	zeilen = 100;
-	}
-	
-	$("[name="+name+"]").attr('rows', zeilen);
-	}
-	return;
+function showtextfield(newValue, copytofield, target) {
+    if (debug == 'on') {
+        alert('showtextfield')
+    };
+    //alert("showtextfield");
+    document.getElementById(copytofield).value = newValue;
 }
 
-function readhelp()
-{
-	return;
+// Event zur Prüfung an MSwitch übergeben.
+function checkevent(event) {
+    if (debug == 'on') {
+        alert('checkevent')
+    };
+    event = event.replace(/ /g, '~');
+    cmd = 'get ' + devicename + ' checkevent ' + event;
+    FW_cmd(FW_root + '?cmd=' + encodeURIComponent(cmd) + '&XHR=1');
 }
 
-
-function raw()
-{
-	if( $("#rawDef").length > 0 ) {
-	$("#rawDef").remove(); 
-	return;
-	}
-	
-	FW_cmd(FW_root+'?cmd=set '+devicename+' getraw &XHR=1', function(data){raw1(data)});
-	return;
-}
-
-
-function raw1(data)
-{
-
-	var textAreaStyle = typeof AddCodeMirror == 'function'?'opacity:0':'';
-	 $("#content").append('<div id="rawDef">'+
-          '<textarea id="td_rawDef" rows="25" cols="60" style="width:99%; '+
-                textAreaStyle+'"/>'+
-        '<br><br></div>');
-	
-	data='defmod '+devicename+' MSwitch HEX '+data;
-	document.getElementById('td_rawDef').value=data;
-
-    $('html, body').animate({ scrollTop: $("#rawDef").offset().top}, 100);
-	return;
-}
-
-
-function showedit(data)
-{
-
-	field=data+"-EDIT";
-	field1=data+"-PLAIN";
-	field2=data+"-BUTTON";
-	field3=data+"-SAVE";
-
-fieldx = field.replace(/\./,'\\.');
-field1x = field1.replace(/\./,'\\.');
-field2x = field2.replace(/\./,'\\.');
-field3x = field3.replace(/\./,'\\.');
-
-if( $("#"+field3x).val() =="empty" ) {
-	inhalt = generatesaved(data);
-	$("#"+field3x).val(inhalt);
-	}
-
-	$("[name="+fieldx+"]").css("display","");
-	$("[name="+field1x+"]").css("display","none");
-	 
-	newname  = $("#"+field2x).attr('text1');
-	
-	document.getElementById(field2).value=newname;
-	
-	check = "javascript: hideedit(\""+data+"\") ";
-	$("[name="+field2x+"]").attr('onClick', check);
-	
-	field10=data+"-SAVE-BUTTON";
-	field10 = field10.replace(/\./,'\\.');
-	
-	$("#"+field10).css("display","none");
-	return;
-
-}
-
-function hideedit(data)
-{
-	field=data+"-EDIT";
-	field1=data+"-PLAIN";
-	field2=data+"-BUTTON";
-	field3=data+"_plain1";
-	field6=data+"_plain2";
-
-	datax = data.replace(/\./,'\\.');
-	datay = data.replace(/\./,'point');
-
-	fieldx=datax+"-EDIT";
-	field1x=datax+"-PLAIN";
-	field2x=datax+"-BUTTON";
-	field3x=datax+"_plain1";
-	field6x=datax+"_plain2";
-	
-	$("[name="+fieldx+"]").css("display","none");
-	$("[name="+field1x+"]").css("display","block");
-
-
-	newname  = $("#"+field2x).attr('text2');
-	document.getElementById(field2).value=newname;
-	
-	check = "javascript: showedit(\""+data+"\") ";
-	$("[name="+field2x+"]").attr('onClick', check);
-
-	field4x=datax+"_on";
-	inhalt1 = "CMD1: "+$('#'+field4x+'').val();
-
-	field5x="cmdonopt"+datax+"1";
-    inhalt2 = $('#'+field5x+'').val();
-
-	newinhalt = inhalt1+" "+inhalt2;
-
-	field4x=datax+"_off";
-	inhalt1 = "CMD2: "+$('#'+field4x+'').val();
-	field5x="cmdoffopt"+datax+"1";
-    inhalt2 = $('#'+field5x+'').val();
-	newinhalt1 = inhalt1+" "+inhalt2;
-devicetypetest = $("[name=devicename"+datay+"]").val();
-let result = devicetypetest.match(/FreeCmd-AbsCmd.*/ig);
-
-if( result == null ) 
-	{	
-
-	$("#"+field3x+"").text(newinhalt);
-	$("#"+field6x+"").text(newinhalt1);
-		
-	}
-	else
-	{
-		cmdonopt=$("[name=cmdonopt"+data+"]").val();	
-		cmdoffopt=$("[name=cmdoffopt"+data+"]").val();
-		textbreak = $("#"+field3+"").attr('cut');
-
-		if ( cmdonopt.length > textbreak)
-		{
-			$("#"+field3+"").text(""+$("#"+field3+"").attr('text'));
-		}
-		else{
-			$("#"+field3+"").text("CMD1: cmd "+cmdonopt);
-		}
-		
-		if ( cmdoffopt.length > textbreak)
-		{
-			$("#"+field6+"").text(""+$("#"+field3+"").attr('text'));
-		}
-		else{
-			$("#"+field6+"").text("CMD2: cmd "+cmdoffopt);
-		}
-	}
-	
-
-	
-	var inhalt = generatesaved(data);
-	var testfeld=datax+"-SAVE";
-	var testinhalt =$("#"+testfeld).val();
-	
-
-	if( testinhalt != inhalt ) {
-	field10=datax+"-SAVE-BUTTON";
-	$("#"+field10).css("display","block");
-	}
-return;
-}
-
-
-function instconf()
-{
-	var nm = devicename;
-	var def = nm+' createconf ';
-	location = location.pathname+'?detail='+devicename+'&cmd=set '+addcsrf(def);
-	return;
-}
-
-function openconf()
-{
-	var nm = CONFIGD;
-	var co = location.pathname+'?detail='+nm;
-    window.open(co);
-return;
-}
-
-
-function undo()
-{
-	var nm = $(t).attr("nm");
-	var  def = nm+" undo ";
-	location = location.pathname+"?detail="+devicename+"&cmd=set "+addcsrf(def);
-	return;
-}
-
-
-function restoreexperimental()
-{
-	var nm = $(t).attr("nm");
-	var  def = nm+" restore_exp ";
-	location = location.pathname+"?detail="+devicename+"&cmd=set "+addcsrf(def);
-	return;
-}
-
-
-function Fullinf(data)
-{
-condon=$("#conditionon"+data+"").val();
-condoff=$("#conditionoff"+data+"").val();
-cmd1=$("#"+data+"_plain1").text();
-cmd2=$("#"+data+"_plain2").text();
-onatdelay1=$("[name=onatdelay"+data+"] option:selected").text();
-onatdelay2=$("#timeseton"+data).val();
-offatdelay1=$("[name=offatdelay"+data+"] option:selected").text();
-offatdelay2=$("#timesetoff"+data).val();
-repeatcount=$("[name=repeatcount"+data+"]").val();
-repeattime=$("[name=repeattime"+data+"]").val();
-
-devicetypetest = $("[name=devicename"+data+"]").val();
-let result = devicetypetest.match(/FreeCmd-AbsCmd.*/ig);
-
-if( result == null ) 
-	{	
-condon=$("#conditionon"+data+"").val();
-condoff=$("#conditionoff"+data+"").val();
-	}
-	else
-	{
-		condon=$("[name=cmdonopt"+data+"]").val();	
-		condoff=$("[name=cmdoffopt"+data+"]").val();
-	}
-
-text="<table width='100%' border='0'>";
-text="<tr>";
-text+="<td>Cmd1:&nbsp;</td>";
-text+="<td>"+cmd1+"</td>";
-text+="</tr>"
-text+="<td>Cmd2:&nbsp;</td>";
-text+="<td>"+cmd2+"</td>";
-text+="</tr>"
-text+="<td>Condition1:&nbsp;</td>";
-text+="<td>"+condon+"</td>";
-text+="</tr>";
-text+="<td>Condition2:&nbsp;</td>";
-text+="<td>"+condoff+"</td>";
-text+="</tr>";
-text+="<td>delay1:&nbsp;</td>";
-text+="<td>"+onatdelay1+" "+onatdelay2+"</td>";
-text+="</tr>";
-text+="<td>delay2:&nbsp;</td>";
-text+="<td>"+offatdelay1+" "+offatdelay2+"</td>";
-text+="</tr>";
-text+="<td>repeats:&nbsp;</td>";
-text+="<td>"+repeatcount+"</td>";
-text+="</tr>";
-text+="<td>repeats sec:&nbsp;</td>";
-text+="<td>"+repeattime+"</td>";
-text+="</tr>";
-text+="</table>";
-FW_okDialog(text);
-return;	
-}
-
-
-
-
-
-function generatesaved(data)
-{
-datax = data.replace(/\./,'\\.');
-datay = data.replace(/\./,'point');
-devicetypetest = $("[name=devicename"+datay+"]").val();
-let result = devicetypetest.match(/FreeCmd-AbsCmd.*/ig);
-if( result == null ) 
-	{
-	condon=$("#conditionon"+datax+"").val();
-	condoff=$("#conditionoff"+datax+"").val();
-
-	cmd1=$("#"+datax+"_plain1").text();
-	cmd2=$("#"+datax+"_plain2").text();
-
-	showreihe=$("[name=showreihe"+datax+"] option:selected").text();
-	idreihe=$("[name=idreihe"+datax+"] option:selected").text();
-	prioreihe=$("[name=reihe"+datax+"] option:selected").text();
-	onatdelay1=$("[name=onatdelay"+datax+"] option:selected").text();
-	onatdelay2=$("#timeseton"+datax).val();
-	offatdelay1=$("[name=offatdelay"+datax+"] option:selected").text();
-	offatdelay2=$("#timesetoff"+data).val();
-	
-	repeatcount=$("[name=repeatcount"+datax+"]").val();
-	repeattime=$("[name=repeattime"+datax+"]").val();
-	//cmdonopt=$("[name=cmdonopt"+data+"]").text();
-	data1 = "ID:"+idreihe+"_Anzeige:"+showreihe+"_Prio"+prioreihe+"_"+condon+condoff+cmd1+cmd2+onatdelay1+offatdelay1+onatdelay2+offatdelay2+repeatcount+repeattime;
-
-	}
-	else
-	{
-	cmdonopt=$("[name=cmdonopt"+datax+"]").val();
-	cmdoffopt=$("[name=cmdoffopt"+datax+"]").val();
-	showreihe=$("[name=showreihe"+datax+"] option:selected").text();
-	idreihe=$("[name=idreihe"+datax+"] option:selected").text();
-	prioreihe=$("[name=reihe"+datax+"] option:selected").text();
-	onatdelay1=$("[name=onatdelay"+datax+"] option:selected").text();
-	onatdelay2=$("#timeseton"+data).val();
-	offatdelay1=$("[name=offatdelay"+datax+"] option:selected").text();
-	offatdelay2=$("#timesetoff"+data).val();
-	repeatcount=$("[name=repeatcount"+datax+"]").val();
-	repeattime=$("[name=repeattime"+datax+"]").val();
-	data1 = "ID:"+idreihe+"_Anzeige:"+showreihe+"_Prio"+prioreihe+"_"+cmdonopt+cmdoffopt+onatdelay1+offatdelay1+onatdelay2+offatdelay2+repeatcount+repeattime;
-	}
-	data1 = data1.replace(/[^0-9a-zA-Z]/g, "");
-return data1;
-}
-
-
-function testfeld(data)
-{
-	alert($("[name=cmdonopt"+data+"]").val());	
-	$("[name=cmdonopt"+data+"]").val("changed");
-	
-return;	
-}
-
-
-function editall()
-{
- $.each( $("[name$='-BUTTON']"), function (key) {
-  var feld = this.id;
-  feld = feld.replace(/-BUTTON/g, "");
-  showedit(feld);
-  return;
-  
-});
-return;
-}
-
-function closeall()
-{
- $.each( $("[name$='-BUTTON']"), function (key) {
-  var feld = this.id;
-  feldx = feld.replace(/\./,'\\.');
-  //alert(feld);
-  var tfeld = feldx.replace(/-BUTTON/g, "");
-  var field1=tfeld+"-PLAIN";
-  var css =$("[name="+field1+"]").css('display');
-  
-  if (css == 'none'){
-	  
-	  tfeld = tfeld.replace(/\\\./,'.');
-	 // alert(tfeld);
-  hideedit(tfeld);
-  }
-  return;
-});
-return;
-}
-
-
-function forum()
-{
-	cmd ='get '+devicename+' support_info ';
-	FW_cmd(FW_root+'?cmd='+encodeURIComponent(cmd)+'&XHR=1');
-	return;
-}
-
-
-function execbottomline(data)
-{
- if (data == 'rawDef'){
-	 raw();
-	$('#moreCmds option').removeAttr('selected');
- }
-  if (data == 'reset'){
-	 reset('check')
-	$('#moreCmds option').removeAttr('selected');
- }
-}
-
-
-
-function str2hex(arg){
-
-	var result = "";
-    for (i=0; i<arg.length; i++) {
-        hex = arg.charCodeAt(i).toString(16);
-        result += ("0"+hex).slice(-2)+" ";
+// Übergibt eine Bedingung zur Prüfung an MSwitch.
+function checkcondition(condition, event) {
+    if (debug == 'on') {
+        alert('checkcondition')
     }
-	
-/* 	
-2021.10.23 17:32:50 0:ä Ã¤ -> c3 a4 
-2021.10.23 17:32:50 0:ö Ã¤ -> c3 b6 
-2021.10.23 17:32:50 0:ü Ã¤ -> c3 bc 
-2021.10.24 06:03:46 0:Ä Ã„ -> c3 84   c4
-2021.10.24 06:03:46 0:Ö Ã– -> c3 96   d6
-2021.10.24 06:03:46 0:Ü Ãœ -> c3 9c   dc
-2021.10.24 06:03:46 0:ß ÃŸ -> c3 9f    df*/   
+    var selected = document.getElementById(condition).value;
+    if (selected == '') {
+        var textfinal = "<div style ='font-size: medium;'>" + NOCONDITION + "</div>";
+        FW_okDialog(textfinal);
+        return;
+    }
 
-	result = result.replace(/e4/g,'c3 a4');
-	result = result.replace(/f6/g,'c3 b6');
-	result = result.replace(/fc/g,'c3 bc');
-	result = result.replace(/c4/g,'c3 84');
-	result = result.replace(/d6/g,'c3 96');
-	result = result.replace(/dc/g,'c3 9c');
-	result = result.replace(/df/g,'c3 9f');
-	
-	
-	result = result.replace(/ /g,'');
+    //selected = selected.replace(/\./g,'#[pt]'); // !!!
+    //selected = selected.replace(/:/g,'#[dp]');
+    //selected= selected.replace(/~/g,'#[ti]');
+    //event = event.replace(/~/g,'#[ti]');
 
-return result;
+    selected = selected.replace(/\|/g, '(DAYS)'); // !!!
+    selected = selected.replace(/ /g, '#[sp]');
+    event = event.replace(/ /g, '#[sp]');
+
+    transfer = selected + '|' + event;
+    transfer = str2hex(transfer);
+
+    cmd = 'get ' + devicename + ' checkcondition ' + transfer;
+
+    FW_cmd(FW_root + '?cmd=' + cmd + '&XHR=1', function (resp) {
+        FW_okDialog(resp);
+    });
 }
 
+$("#trigon").click(function () {
+    trigon = $("[name=trigon]").val();
+    $("#add_event").val(trigon);
+    return;
+});
 
-function hext2str(arg){
-	
-	var j;
+$("#trigoff").click(function () {
+    trigoff = $("[name=trigoff]").val();
+    $("#add_event").val(trigoff);
+    return;
+});
+
+$("#trigcmdoff").click(function () {
+    trigcmdoff = $("[name=trigcmdoff]").val();
+    $("#add_event").val(trigcmdoff);
+    return;
+});
+
+$("#trigcmdon").click(function () {
+    trigcmdon = $("[name=trigcmdon]").val();
+    $("#add_event").val(trigcmdon);
+    return;
+});
+// Eventmonitor ein- und ausschalten.
+
+$("#eventmonitor").click(function () {
+    var check = $("[name=eventmonitor]").prop("checked") ? "1" : "0";
+    if (check == 1) {
+        $("#log2").text("");
+        $("#log1").text(MSwitch_UI_Text("js_events_live"));
+        $("#log3").text("");
+        var field = $('<br><select style="width: 30em;" size="5" id ="lf" multiple="multiple" name="lf" size="6"  onchange="javascript:transferevent()"></select>');
+        $(field).appendTo('#log2');
+        events = [];
+        return;
+    } else {
+        $("#log2").text("");
+        $("#log1").text("");
+        $("#log3").text("");
+        events = [];
+        return;
+    }
+});
+
+// Live-Logging ein- und ausschalten.
+
+$("#activelog").click(function () {
+    var checka = $("[name=activelogging]").prop("checked") ? "1" : "0";
+    var arg = "set eventtest logging";
+    FW_cmd(FW_root + '?cmd=set ' + devicename + ' logging ' + checka + '&XHR=1');
+    return;
+});
+
+// Klick-Ereignisse der MSwitch-Bedienelemente.
+// Trigger-Ereignisse bearbeiten (#aw_md).
+$("#aw_md").click(function () {
+    if (debug == 'on') {
+        alert('#aw_md')
+    };
+    var nm = $(t).attr("nm");
+    trigon = $("[name=trigon]").val();
+    trigon = trigon.replace(/ /g, '~');
+    trigoff = $("[name=trigoff]").val();
+    trigoff = trigoff.replace(/ /g, '~');
+    trigcmdon = $("[name=trigcmdon]").val();
+    trigcmdon = trigcmdon.replace(/ /g, '~');
+    trigcmdoff = $("[name=trigcmdoff]").val();
+    if (typeof (trigcmdoff) == "undefined") {
+        trigcmdoff = "no_trigger"
+    }
+    trigcmdoff = trigcmdoff.replace(/ /g, '~');
+    //trigsave = $("[name=aw_save]").prop("checked") ? "ja":"nein";
+    trigsave = 'nosave';
+    trigwhite = $("[name=triggerwhitelist]").val();
+    if (trigcmdon == trigon && trigcmdon != 'no_trigger' && trigon != 'no_trigger') {
+        FW_okDialog(MSwitch_UI_Text("js_trigger_on"));
+        return;
+    }
+    if (trigcmdoff == trigoff && trigcmdoff != 'no_trigger' && trigoff != 'no_trigger') {
+        FW_okDialog(MSwitch_UI_Text("js_trigger_off"));
+        return;
+    }
+    if (trigon == trigoff && trigon != 'no_trigger') {
+        FW_okDialog(MSwitch_UI_Text("js_trigger_same"));
+        return;
+    }
+    var def = nm + " trigger " + trigon + " " + trigoff + " " + trigsave + " " + trigcmdon + " " + trigcmdoff + " ";
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+});
+
+// Dauerhafte Speicherung der Trigger-Ereignisse umschalten.
+$("#eventsave").click(function () {
+    if (debug == 'on') {
+        alert('#eventsave')
+    };
+
+    trigsave = $("[name=aw_save]").prop("checked") ? "on" : "off";
+    FW_cmd(FW_root + '?cmd=setreading ' + devicename + ' .Trigger_log ' + trigsave + '&XHR=1');
+    return;
+});
+
+// Textfeldhöhe über die vorhandene Größenangabe anpassen.
+$("#aw_little").click(function () {
+    if (debug == 'on') {
+        alert('#aw_little')
+    };
+    var veraenderung = 3; // Vorgesehene Änderung der Textfeldhöhe: drei Zeilen.
+    var sel = document.getElementById('textfie').innerHTML;
+    var show = document.getElementById('textfie2');
+    var2 = "size=\"6\"";
+    var result = sel.replace(/size=\"15\"/g, var2);
+    document.getElementById('textfie').innerHTML = result;
+});
+
+// Trigger-Ereignisse löschen.
+$("#aw_md20").click(function () {
+    if (debug == 'on') {
+        alert('#aw_md20')
+    };
+    //alert('#aw_md20')
+    var nm = $(t).attr("nm");
+    var def = nm + " del_trigger ";
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+});
+
+// Zwischengespeicherte Gerätebefehle löschen.
+$("#del_savecmd").click(function () {
+    if (debug == 'on') {
+        alert('#del_savecmd')
+    };
+    var nm = $(t).attr("nm");
+    var def = nm + " delcmds ";
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+});
+
+// Geräteauswahl speichern.
+$("#aw_dev").click(function () {
+    if (debug == 'on') {
+        alert('#aw_dev')
+    };
+    var nm = $(t).attr("nm");
+    devices = $("[name=affected_devices]").val();
+
+    var def = nm + " devices " + devices + " ";
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+});
+
+// Neu zusammengestellte Geräteliste speichern.
+$("#aw_new_dev").click(function () {
+    if (debug == 'on') {
+        alert('#aw_dev')
+    };
+    var nm = $(t).attr("nm");
+
+    var NEWLIST = [];
+    var ausw = document.getElementById('affected_third_devices');
+
+    //alert ("-"+ausw.options.length+"-");
+
+    if (ausw.options.length > 0) {
+        for (i = 0; i < ausw.options.length; i++) {
+            var pos = ausw.options[i];
+
+            if (pos.value != "") {
+                NEWLIST.unshift(pos.value);
+            }
+        }
+    } else {
+        NEWLIST = "null";
+    }
+
+    var def = nm + " devices " + NEWLIST + " ";
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+});
+
+// Ausgeblendete Befehlszweige anzeigen.
+$("#aw_show").click(function () {
+    if (debug == 'on') {
+        alert('#aw_show')
+    };
+    $("[name=noshow]").css("display", "block");
+    var jetzt = new Date();
+    var Auszeit = new Date(jetzt.getTime());
+    document.cookie = "Mswitch_ids_" + devicename + "=" + "" + "; expires=" + Auszeit.toGMTString() + ";";
+    document.getElementById('aw_showid1').value = "";
+    $("#anzid").html('0');
+});
+
+// Befehlszweige nach ID filtern.
+$("#aw_showid").click(function () {
+    if (debug == 'on') {
+        alert('#aw_show')
+    };
+    //alert("ok");
+    showids = document.getElementById('aw_showid1').value;
+
+    // ID-Filter in einem Cookie speichern.
+    var jetzt = new Date();
+    var Verfall = 1000 * 60 * 60 * 12;
+    var Auszeit = new Date(jetzt.getTime() + Verfall);
+    document.cookie = "Mswitch_ids_" + devicename + "=" + showids + "; expires=" + Auszeit.toGMTString() + ";";
+    if (showids == "") {
+        $("[name=noshow]").css("display", "block");
+        return;
+    }
+
+    $("[name=noshow]").css("display", "none");
+    allids = showids.split(",");
+    for (i = 0; i < allids.length; i++) {
+        test = "[idnumber=" + allids[i] + "]";
+        $(test).css("display", "block");
+    }
+    allcmds = $("[name=noshow]:hidden").length;
+    $("#anzid").html(allcmds);
+});
+
+// Auswahl im zusätzlichen Befehlsmenü verarbeiten.
+
+$("#detLink select#moreCmds").change(function () {
+    //doDetCmd($(this).find("option:selected").attr("data-cmd"));
+
+    var sel = $(this).find("option:selected").attr("new-cmd");
+    execbottomline(sel);
+    return;
+});
+
+// Neues Event zur Trigger-Auswahl hinzufügen.
+$("#aw_addevent").click(function () {
+    if (debug == 'on') {
+        alert('#aw_addevent')
+    };
+    var nm = $(t).attr("nm");
+    event = $("[name=add_event]").val();
+    event = event.replace(/ /g, '[sp]');
+    event = event.replace(/\|/g, '[bs]');
+    if (event == '') {
+        return;
+    }
+    var def = nm + " addevent " + event + " ";
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+});
+
+// Timer und Trigger speichern.
+$("#aw_trig").click(function () {
+    if (debug == 'on') {
+        alert('#aw_trig')
+    };
+    var nm = $(t).attr("nm");
+    trigdev = $("[name=trigdevnew]").val();
+
+    timeon = $("[name=timeon]").val();
+    if (typeof (timeon) == "undefined") {
+        timeon = "NoTimer"
+    };
+    if (timeon == "") {
+        timeon = "NoTimer"
+    };
+
+    timeoff = $("[name=timeoff]").val();
+    if (typeof (timeoff) == "undefined") {
+        timeoff = "NoTimer"
+    };
+    if (timeoff == "") {
+        timeoff = "NoTimer"
+    };
+
+    timeononly = $("[name=timeononly]").val();
+    if (typeof (timeononly) == "undefined") {
+        timeononly = "NoTimer"
+    };
+    if (timeononly == "") {
+        timeononly = "NoTimer"
+    };
+
+    timeoffonly = $("[name=timeoffonly]").val();
+    if (typeof (timeoffonly) == "undefined") {
+        timeoffonly = "NoTimer"
+    };
+    if (timeoffonly == "") {
+        timeoffonly = "NoTimer"
+    };
+
+    timeonoffonly = $("[name=timeonoffonly]").val();
+    if (typeof (timeonoffonly) == "undefined") {
+        timeonoffonly = "NoTimer"
+    };
+    if (timeonoffonly == "") {
+        timeonoffonly = "NoTimer"
+    };
+
+    trigdevcond = $("[name=triggercondition]").val();
+    if (typeof (trigdevcond) == "undefined") {
+        //alert ("cond undef");
+        trigdevcond = "NoCondition";
+    }
+    if (trigdevcond == "") {
+        //alert("cond leer");
+        trigdevcond = "NoCondition";
+    }
+
+    //trigdevcond= str2hex(trigdevcond);
+
+    //alert(trivdevcondHEX);
+
+    //trigdevcond = trigdevcond.replace(/\\./g,'#[pt]');
+    //trigdevcond = trigdevcond.replace(/:/g,'#[dp]');
+    //trigdevcond= trigdevcond.replace(/~/g,'#[ti]');
+    trigdevcond = trigdevcond.replace(/ /g, '#[sp]');
+
+    trigwhite = $("[name=triggerwhitelist]").val();
+
+    var transfer = trigdev + " " + timeon + " " + timeoff + " " + timeononly + " " + timeoffonly + " " + timeonoffonly + " " +
+        trigdevcond + " " + trigwhite + " ";
+    transfer = transfer.replace(/\n/g, '[NEXTTIMER]');
+    transfer = transfer.replace(/\u2424/g, '[NEXTTIMER]');
+
+    //alert(transfer);
+    transfer = str2hex(transfer);
+
+    //var  def = nm+" set_trigger  "+trigdev+" "+timeon+" "+timeoff+" "+timeononly+" "+timeoffonly+" "+timeonoffonly+" "+trigdevcond+" "+trigwhite+" " ;
+    var def = nm + " set_trigger  " + transfer;
+
+    //alert(def);
+    //return;
+    //def =  encodeURIComponent(def);
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+});
+
+// -----------------------------------------------------------------------------
+// Eingabefelder und Befehlszweig-Editor
+// -----------------------------------------------------------------------------
+
+// Passt die Anzahl sichtbarer Zeilen eines Textfelds an seinen Inhalt an.
+function checklines(name) {
+    if (checkfield != name) {
+        text = $("[name=" + name + "]").val();
+        var zeilen = 0;
+        var pos = 0;
+        while (pos !== -1) {
+            zeilen++;
+            pos = text.indexOf("\n", pos + 1);
+        }
+        checkfield = name;
+        if (zeilen < 10) {
+            zeilen = 10;
+        }
+
+        if (zeilen > 100) {
+            zeilen = 100;
+        }
+
+        $("[name=" + name + "]").attr('rows', zeilen);
+    }
+    return;
+}
+
+function readhelp() {
+    return;
+}
+
+// Blendet die Raw-Definition ein oder aus.
+function raw() {
+    if ($("#rawDef").length > 0) {
+        $("#rawDef").remove();
+        return;
+    }
+
+    FW_cmd(FW_root + '?cmd=set ' + devicename + ' getraw &XHR=1', function (data) {
+        raw1(data)
+    });
+    return;
+}
+
+// Erzeugt das Textfeld mit der HEX-kodierten Raw-Definition.
+function raw1(data) {
+    var textAreaStyle = typeof AddCodeMirror == 'function' ? 'opacity:0' : '';
+    $("#content").append('<div id="rawDef">' +
+        '<textarea id="td_rawDef" rows="25" cols="60" style="width:99%; ' +
+        textAreaStyle + '"/>' +
+        '<br><br></div>');
+
+    data = 'defmod ' + devicename + ' MSwitch HEX ' + data;
+    document.getElementById('td_rawDef').value = data;
+
+    $('html, body').animate({ scrollTop: $("#rawDef").offset().top }, 100);
+    return;
+}
+
+// Öffnet den Editor des Befehlszweigs und merkt sich den Ausgangszustand.
+function showedit(data) {
+    field = data + "-EDIT";
+    field1 = data + "-PLAIN";
+    field2 = data + "-BUTTON";
+    field3 = data + "-SAVE";
+
+    fieldx = field.replace(/\./, '\\.');
+    field1x = field1.replace(/\./, '\\.');
+    field2x = field2.replace(/\./, '\\.');
+    field3x = field3.replace(/\./, '\\.');
+
+    if ($("#" + field3x).val() == "empty") {
+        inhalt = generatesaved(data);
+        $("#" + field3x).val(inhalt);
+    }
+
+    $("[name=" + fieldx + "]").css("display", "");
+    $("[name=" + field1x + "]").css("display", "none");
+
+    newname = $("#" + field2x).attr('text1');
+
+    document.getElementById(field2).value = newname;
+
+    check = "javascript: hideedit(\"" + data + "\") ";
+    $("[name=" + field2x + "]").attr('onClick', check);
+
+    field10 = data + "-SAVE-BUTTON";
+    field10 = field10.replace(/\./, '\\.');
+
+    $("#" + field10).css("display", "none");
+    return;
+}
+
+// Schließt den Editor, aktualisiert die Kurzansicht und prüft auf Änderungen.
+function hideedit(data) {
+    datax = data.replace(/\./, '\\.');
+
+    fieldx = datax + "-EDIT";
+    field1x = datax + "-PLAIN";
+    field2x = datax + "-BUTTON";
+    field3x = datax + "_plain1";
+    field6x = datax + "_plain2";
+
+    $("[name=" + fieldx + "]").css("display", "none");
+    $("[name=" + field1x + "]").css("display", "block");
+
+    newname = $("#" + field2x).attr('text2');
+    document.getElementById(field2).value = newname;
+
+    check = "javascript: showedit(\"" + data + "\") ";
+    $("[name=" + field2x + "]").attr('onClick', check);
+
+    field4x = datax + "_on";
+    inhalt1 = "CMD1: " + $('#' + field4x + '').val();
+
+    field5x = "cmdonopt" + datax + "1";
+    inhalt2 = $('#' + field5x + '').val();
+
+    newinhalt = inhalt1 + " " + inhalt2;
+
+    field4x = datax + "_off";
+    inhalt1 = "CMD2: " + $('#' + field4x + '').val();
+    field5x = "cmdoffopt" + datax + "1";
+    inhalt2 = $('#' + field5x + '').val();
+    newinhalt1 = inhalt1 + " " + inhalt2;
+    devicetypetest = $("[name=devicename" + datax + "]").val();
+    let result = devicetypetest.match(/FreeCmd-AbsCmd.*/ig);
+
+    if (result == null) {
+        $("#" + field3x + "").text(newinhalt);
+        $("#" + field6x + "").text(newinhalt1);
+    } else {
+        cmdonopt = $("[name=cmdonopt" + datax + "]").val();
+        cmdoffopt = $("[name=cmdoffopt" + datax + "]").val();
+        textbreak = $("#" + field3x + "").attr('cut');
+
+        if (cmdonopt.length > textbreak) {
+            $("#" + field3x + "").text("" + $("#" + field3x + "").attr('text'));
+        } else {
+            $("#" + field3x + "").text("CMD1: cmd " + cmdonopt);
+        }
+
+        if (cmdoffopt.length > textbreak) {
+            $("#" + field6x + "").text("" + $("#" + field3x + "").attr('text'));
+        } else {
+            $("#" + field6x + "").text("CMD2: cmd " + cmdoffopt);
+        }
+    }
+
+    var inhalt = generatesaved(data);
+    var testfeld = datax + "-SAVE";
+    var testinhalt = $("#" + testfeld).val();
+
+    if (testinhalt != inhalt) {
+        field10 = datax + "-SAVE-BUTTON";
+        $("#" + field10).css("display", "block");
+    }
+    return;
+}
+
+// -----------------------------------------------------------------------------
+// Konfigurationsgerät, Undo und experimenteller Modus
+// -----------------------------------------------------------------------------
+
+// Fordert die Erstellung des MSwitch-Konfigurationsgeräts an.
+function instconf() {
+    var nm = devicename;
+    var def = nm + ' createconf ';
+    location = location.pathname + '?detail=' + devicename + '&cmd=set ' + addcsrf(def);
+    return;
+}
+
+// Öffnet das vorhandene Konfigurationsgerät.
+function openconf() {
+    var nm = CONFIGD;
+    var co = location.pathname + '?detail=' + nm;
+    window.open(co);
+    return;
+}
+
+// Fordert die Wiederherstellung der letzten Änderung an.
+function undo() {
+    var nm = $(t).attr("nm");
+    var def = nm + " undo ";
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+    return;
+}
+
+// Fordert die Wiederherstellung des experimentellen Sicherungsstands an.
+function restoreexperimental() {
+    var nm = $(t).attr("nm");
+    var def = nm + " restore_exp ";
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+    return;
+}
+
+// -----------------------------------------------------------------------------
+// Befehlsdetails und Vergleich des Bearbeitungsstands
+// -----------------------------------------------------------------------------
+
+// >>> MSW_MODERN_BRANCH_INFO BEGIN: nativer FHEM-Dialog, nur lesende Ansicht.
+function MSwitch_Modern_BranchInfo(root, values) {
+    function label(key) {
+        return MSwitch_UI_Text(key).replace(/:\s*$/, '');
+    }
+    function element(tag, cls, value) {
+        var el = document.createElement(tag);
+        if (cls) el.className = cls;
+        if (value !== undefined) el.textContent = value == null || value === '' ? '—' : String(value);
+        return el;
+    }
+    function field(name, value, code) {
+        var item = element('div', 'msw-branch-info-field');
+        item.appendChild(element('div', 'msw-branch-info-label', name));
+        item.appendChild(element(code ? 'pre' : 'div', code ? 'msw-branch-info-code' : 'msw-branch-info-value',
+            value == null || value === '' ? '—' : value));
+        return item;
+    }
+    function card(n, cmd, condition, delay, time) {
+        var section = element('section', 'msw-branch-info-card');
+        section.appendChild(element('h3', 'msw-branch-info-card-title', 'CMD' + n));
+        var fields = element('div', 'msw-branch-info-fields');
+        // Die zusammenfassende CMD-Kennung steht bereits in der Karten-Ueberschrift.
+        // Nur diese Kennung entfernen; Befehle und Bedingungen unveraendert anzeigen.
+        var command = String(cmd == null ? '' : cmd).replace(new RegExp('^CMD' + n + ':\\s*', 'i'), '');
+        fields.appendChild(field(label('command_label'), command, true));
+        fields.appendChild(field(label('js_condition' + n), condition, true));
+        fields.appendChild(field(label('js_delay' + n),
+            [delay, time].filter(function (v) { return v != null && v !== ''; }).join(' '), false));
+        section.appendChild(fields);
+        return section;
+    }
+    var title = label('branches') + ' · ' + label('info');
+    var panel = element('div', 'msw-branch-info');
+    panel.id = 'msw-branch-info';
+    panel.appendChild(card(1, values.cmd1, values.condon, values.onatdelay1, values.onatdelay2));
+    panel.appendChild(card(2, values.cmd2, values.condoff, values.offatdelay1, values.offatdelay2));
+    var repeat = element('div', 'msw-branch-info-repeat');
+    repeat.appendChild(field(label('js_repeats'), values.repeatcount, false));
+    if (values.repeattime != null && values.repeattime !== '') {
+        repeat.appendChild(field(label('js_repeatdelay'), values.repeattime, false));
+    }
+    panel.appendChild(repeat);
+
+    if (!document.getElementById('msw-branch-info-style')) {
+        var style = document.createElement('style');
+        style.id = 'msw-branch-info-style';
+        style.textContent = `
+.ui-dialog.msw-branch-info-dialog:has(#msw-branch-info) {
+    box-sizing:border-box; max-width:calc(100vw - 24px);
+    padding:0!important; border:1px solid var(--msw-border)!important;
+    border-radius:12px!important; background:var(--msw-card)!important;
+    color:var(--msw-ink)!important; box-shadow:0 12px 36px rgba(0,0,0,.24);
+    font:14px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+.msw-branch-info-dialog .ui-dialog-titlebar {
+    box-sizing:border-box; display:block!important; min-height:44px;
+    padding:10px 14px!important; background:var(--msw-soft)!important;
+    background-image:none!important; color:var(--msw-accent)!important;
+    border:0!important; border-bottom:1px solid var(--msw-border)!important;
+    border-radius:11px 11px 0 0!important;
+}
+.msw-branch-info-dialog .ui-dialog-titlebar .ui-dialog-title {
+    display:block!important; color:var(--msw-accent)!important; font-weight:650;
+    font-size:16px; white-space:normal; overflow-wrap:anywhere;
+}
+.msw-branch-info-dialog .ui-dialog-content {
+    box-sizing:border-box; padding:12px!important; min-width:0!important;
+    max-height:calc(100vh - 128px); max-height:calc(100dvh - 128px);
+    overflow:auto!important; background:var(--msw-card)!important;
+    color:var(--msw-ink)!important;
+}
+#msw-branch-info, #msw-branch-info * {box-sizing:border-box}
+#msw-branch-info {
+    width:100%; min-width:0; display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px;
+    text-align:left; white-space:normal; color:var(--msw-ink);
+}
+#msw-branch-info .msw-branch-info-card {
+    min-width:0; overflow:hidden; background:var(--msw-card);
+    border:1px solid var(--msw-border); border-radius:8px;
+}
+#msw-branch-info .msw-branch-info-card-title {
+    margin:0; padding:9px 11px; background:var(--msw-soft);
+    color:var(--msw-accent); font:650 15px/1.4 system-ui,sans-serif;
+    border-bottom:1px solid var(--msw-border);
+}
+#msw-branch-info .msw-branch-info-fields {display:grid; gap:11px; padding:11px; min-width:0}
+#msw-branch-info .msw-branch-info-field {min-width:0}
+#msw-branch-info .msw-branch-info-label {
+    margin:0 0 4px; color:var(--msw-muted); font-weight:600; font-size:12px;
+}
+#msw-branch-info .msw-branch-info-code {
+    margin:0; padding:8px; max-width:100%; min-width:0;
+    background:var(--msw-bg); color:var(--msw-ink);
+    border:1px solid var(--msw-border); border-radius:6px;
+    font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;
+    white-space:pre-wrap; overflow-wrap:anywhere; word-break:normal;
+    overflow:visible; max-height:none;
+}
+#msw-branch-info .msw-branch-info-value {
+    color:var(--msw-ink); font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere;
+}
+#msw-branch-info .msw-branch-info-repeat {
+    grid-column:1/-1; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));
+    gap:10px; padding:10px 12px; background:var(--msw-bg);
+    border:1px solid var(--msw-border); border-radius:6px;
+}
+#msw-branch-info .msw-branch-info-repeat .msw-branch-info-value {font-weight:600; font-size:15px}
+.msw-branch-info-dialog .ui-dialog-buttonpane {
+    margin:0!important; padding:10px 12px!important; border:0!important;
+    border-top:1px solid var(--msw-border)!important;
+    border-radius:0 0 11px 11px; background:var(--msw-card)!important;
+}
+.msw-branch-info-dialog .ui-dialog-buttonpane button {
+    min-width:88px; min-height:36px; margin:0!important; padding:8px 18px!important;
+    border:1px solid var(--msw-accent)!important; border-radius:6px!important;
+    background:var(--msw-accent)!important; background-image:none!important;
+    color:var(--msw-bg)!important; font:inherit!important; font-weight:600!important;
+}
+.msw-branch-info-dialog .ui-dialog-buttonpane button:focus-visible {
+    outline:2px solid var(--msw-accent); outline-offset:2px;
+}
+.ui-widget-overlay.msw-branch-info-overlay {
+    background:rgba(0,0,0,.32)!important; background-image:none!important; opacity:1!important;
+}
+@media (max-width:720px) {
+    #msw-branch-info {grid-template-columns:minmax(0,1fr)}
+    .msw-branch-info-dialog .ui-dialog-content {padding:10px!important}
+    .msw-branch-info-dialog .ui-dialog-buttonpane .ui-dialog-buttonset {float:none!important; width:100%}
+    .msw-branch-info-dialog .ui-dialog-buttonpane button {width:100%; min-height:44px}
+}
+`;
+        document.head.appendChild(style);
+    }
+    var previousOverlays = Array.from(document.querySelectorAll('.ui-widget-overlay'));
+    // Textwerte wurden ausschliesslich per textContent eingesetzt; keine Befehlsausfuehrung.
+    FW_okDialog(panel.outerHTML);
+
+    function decorate() {
+        var info = document.getElementById('msw-branch-info');
+        var dialog = info && info.closest('.ui-dialog');
+        var content = info && info.closest('.ui-dialog-content');
+        if (!dialog || !content) return false;
+        if (typeof dialog.mswBranchInfoCleanup === 'function') dialog.mswBranchInfoCleanup();
+        dialog.classList.add('msw-branch-info-dialog');
+        var keys = ['--msw-bg','--msw-card','--msw-ink','--msw-muted','--msw-border','--msw-accent','--msw-soft'];
+        function theme() {
+            var palette = window.getComputedStyle(root);
+            keys.forEach(function (key) {
+                var value = palette.getPropertyValue(key).trim();
+                if (value) dialog.style.setProperty(key, value);
+            });
+        }
+        theme();
+        var overlays = Array.from(document.querySelectorAll('.ui-widget-overlay')).filter(function (overlay) {
+            return previousOverlays.indexOf(overlay) === -1;
+        });
+        var overlay = overlays.length === 1 ? overlays[0] : null;
+        if (overlay) overlay.classList.add('msw-branch-info-overlay');
+        var widget = $(content);
+        var observer = typeof MutationObserver !== 'undefined' ? new MutationObserver(theme) : null;
+        if (observer) observer.observe(root, {attributes:true, attributeFilter:['style']});
+        function fit() {
+            if (!dialog.isConnected || !dialog.contains(info)) { cleanup(); return; }
+            try {
+                widget.dialog('option', {
+                    title:title,
+                    width:Math.max(1, Math.min(860, window.innerWidth - 24)),
+                    height:'auto',
+                    maxHeight:Math.max(120, window.innerHeight - 24),
+                    position:{my:'center', at:'center', of:window, collision:'fit'}
+                });
+            } catch (e) {
+                // Bei aelteren FHEMWEB-Versionen bleiben der native Dialog und CSS nutzbar.
+            }
+        }
+        function cleanup() {
+            window.removeEventListener('resize', fit);
+            if (observer) observer.disconnect();
+            if (overlay) overlay.classList.remove('msw-branch-info-overlay');
+            dialog.classList.remove('msw-branch-info-dialog');
+            keys.forEach(function (key) { dialog.style.removeProperty(key); });
+            widget.off('dialogclose.mswBranchInfo', cleanup);
+            delete dialog.mswBranchInfoCleanup;
+        }
+        dialog.mswBranchInfoCleanup = cleanup;
+        widget.one('dialogclose.mswBranchInfo', cleanup);
+        window.addEventListener('resize', fit);
+        fit();
+        return true;
+    }
+    if (!decorate()) window.setTimeout(decorate, 0);
+}
+// <<< MSW_MODERN_BRANCH_INFO END
+
+// Zeigt die Details des ausgewählten Befehlszweigs an.
+function Fullinf(data) {
+    data = data.replace(/\./, '\\.');
+
+    condon = $("#conditionon" + data + "").val();
+    condoff = $("#conditionoff" + data + "").val();
+    cmd1 = $("#" + data + "_plain1").text();
+    cmd2 = $("#" + data + "_plain2").text();
+    onatdelay1 = $("[name=onatdelay" + data + "] option:selected").text();
+    onatdelay2 = $("#timeseton" + data).val();
+    offatdelay1 = $("[name=offatdelay" + data + "] option:selected").text();
+    offatdelay2 = $("#timesetoff" + data).val();
+    repeatcount = $("[name=repeatcount" + data + "]").val();
+    repeattime = $("[name=repeattime" + data + "]").val();
+
+    devicetypetest = $("[name=devicename" + data + "]").val();
+    let result = devicetypetest.match(/FreeCmd-AbsCmd.*/ig);
+
+    if (result == null) {
+        condon = $("#conditionon" + data + "").val();
+        condoff = $("#conditionoff" + data + "").val();
+    } else {
+        condon = $("[name=cmdonopt" + data + "]").val();
+        condoff = $("[name=cmdoffopt" + data + "]").val();
+    }
+
+    var modernRoot = document.getElementById('msw-modern-root');
+    if (modernRoot) {
+        MSwitch_Modern_BranchInfo(modernRoot, {
+            cmd1:cmd1, cmd2:cmd2, condon:condon, condoff:condoff,
+            onatdelay1:onatdelay1, onatdelay2:onatdelay2,
+            offatdelay1:offatdelay1, offatdelay2:offatdelay2,
+            repeatcount:repeatcount, repeattime:repeattime
+        });
+        return;
+    }
+
+    text = "<table width='100%' border='0'>";
+    text = "<tr>";
+    text += "<td>Cmd1:&nbsp;</td>";
+    text += "<td>" + cmd1 + "</td>";
+    text += "</tr>"
+    text += "<td>Cmd2:&nbsp;</td>";
+    text += "<td>" + cmd2 + "</td>";
+    text += "</tr>"
+    text += "<td>" + MSwitch_UI_Text("js_condition1") + "&nbsp;</td>";
+    text += "<td>" + condon + "</td>";
+    text += "</tr>";
+    text += "<td>" + MSwitch_UI_Text("js_condition2") + "&nbsp;</td>";
+    text += "<td>" + condoff + "</td>";
+    text += "</tr>";
+    text += "<td>" + MSwitch_UI_Text("js_delay1") + "&nbsp;</td>";
+    text += "<td>" + onatdelay1 + " " + onatdelay2 + "</td>";
+    text += "</tr>";
+    text += "<td>" + MSwitch_UI_Text("js_delay2") + "&nbsp;</td>";
+    text += "<td>" + offatdelay1 + " " + offatdelay2 + "</td>";
+    text += "</tr>";
+    text += "<td>" + MSwitch_UI_Text("js_repeats") + "&nbsp;</td>";
+    text += "<td>" + repeatcount + "</td>";
+    text += "</tr>";
+    text += "<td>" + MSwitch_UI_Text("js_repeatdelay") + "&nbsp;</td>";
+    text += "<td>" + repeattime + "</td>";
+    text += "</tr>";
+    text += "</table>";
+    FW_okDialog(text);
+    return;
+}
+
+// Erzeugt eine Vergleichszeichenfolge aus den Werten des Befehlszweigs.
+function generatesaved(data) {
+    datax = data.replace(/\./, '\\.');
+
+    devicetypetest = $("[name=devicename" + datax + "]").val();
+    let result = devicetypetest.match(/FreeCmd-AbsCmd.*/ig);
+
+    //return;
+    if (result == null) {
+        condon = $("#conditionon" + datax + "").val();
+        condoff = $("#conditionoff" + datax + "").val();
+
+        cmd1 = $("#" + datax + "_plain1").text();
+        cmd2 = $("#" + datax + "_plain2").text();
+
+        showreihe = $("[name=showreihe" + datax + "] option:selected").text();
+        idreihe = $("[name=idreihe" + datax + "] option:selected").text();
+        prioreihe = $("[name=reihe" + datax + "] option:selected").text();
+        onatdelay1 = $("[name=onatdelay" + datax + "] option:selected").text();
+        onatdelay2 = $("#timeseton" + datax).val();
+        offatdelay1 = $("[name=offatdelay" + datax + "] option:selected").text();
+        offatdelay2 = $("#timesetoff" + data).val();
+
+        repeatcount = $("[name=repeatcount" + datax + "]").val();
+        repeattime = $("[name=repeattime" + datax + "]").val();
+        //cmdonopt=$("[name=cmdonopt"+data+"]").text();
+        data1 = "ID:" + idreihe + "_Anzeige:" + showreihe + "_Prio" + prioreihe + "_" + condon + condoff + cmd1 + cmd2 +
+            onatdelay1 + offatdelay1 + onatdelay2 + offatdelay2 + repeatcount + repeattime;
+    } else {
+        cmdonopt = $("[name=cmdonopt" + datax + "]").val();
+        cmdoffopt = $("[name=cmdoffopt" + datax + "]").val();
+        showreihe = $("[name=showreihe" + datax + "] option:selected").text();
+        idreihe = $("[name=idreihe" + datax + "] option:selected").text();
+        prioreihe = $("[name=reihe" + datax + "] option:selected").text();
+        onatdelay1 = $("[name=onatdelay" + datax + "] option:selected").text();
+        onatdelay2 = $("#timeseton" + data).val();
+        offatdelay1 = $("[name=offatdelay" + datax + "] option:selected").text();
+        offatdelay2 = $("#timesetoff" + data).val();
+        repeatcount = $("[name=repeatcount" + datax + "]").val();
+        repeattime = $("[name=repeattime" + datax + "]").val();
+        data1 = "ID:" + idreihe + "_Anzeige:" + showreihe + "_Prio" + prioreihe + "_" + cmdonopt + cmdoffopt + onatdelay1 +
+            offatdelay1 + onatdelay2 + offatdelay2 + repeatcount + repeattime;
+    }
+    data1 = data1.replace(LANGUAGE !== "DE" && LANGUAGE !== "EN" ? /[^0-9a-zA-Z\u00C0-\uFFFF]/g : /[^0-9a-zA-Z]/g, "");
+    return data1;
+}
+
+function testfeld(data) {
+    alert($("[name=cmdonopt" + data + "]").val());
+    $("[name=cmdonopt" + data + "]").val("changed");
+
+    return;
+}
+
+// Öffnet sämtliche Befehlszweig-Editoren.
+function editall() {
+    $.each($("[name$='-BUTTON']"), function (key) {
+        var feld = this.id;
+        feld = feld.replace(/-BUTTON/g, "");
+        showedit(feld);
+        return;
+    });
+    return;
+}
+
+// Schließt die geöffneten Befehlszweig-Editoren.
+function closeall() {
+    $.each($("[name$='-BUTTON']"), function (key) {
+        var feld = this.id;
+        feldx = feld.replace(/\./, '\\.');
+        //alert(feld);
+        var tfeld = feldx.replace(/-BUTTON/g, "");
+        var field1 = tfeld + "-PLAIN";
+        var css = $("[name=" + field1 + "]").css('display');
+
+        if (css == 'none') {
+            tfeld = tfeld.replace(/\\\./, '.');
+            hideedit(tfeld);
+        }
+        return;
+    });
+    return;
+}
+
+// Fordert die Support-Informationen für das FHEM-Forum an.
+function forum() {
+    cmd = 'get ' + devicename + ' support_info ';
+    FW_cmd(FW_root + '?cmd=' + encodeURIComponent(cmd) + '&XHR=1');
+    return;
+}
+
+// Verarbeitet die Auswahl im zusätzlichen Befehlsmenü.
+function execbottomline(data) {
+    if (data == 'rawDef') {
+        raw();
+        $('#moreCmds option').removeAttr('selected');
+    }
+    if (data == 'reset') {
+        reset('check')
+        $('#moreCmds option').removeAttr('selected');
+    }
+}
+
+// -----------------------------------------------------------------------------
+// Zeichenketten und HEX-Kodierung
+// -----------------------------------------------------------------------------
+
+// Konvertiert Zeichen in die bisherige MSwitch-HEX-Darstellung.
+function str2hex(arg) {
+    var result = "";
+    for (i = 0; i < arg.length; i++) {
+        hex = arg.charCodeAt(i).toString(16);
+        result += ("0" + hex).slice(-2) + " ";
+    }
+
+    /*
+    2021.10.23 17:32:50 0:ä Ã¤ -> c3 a4
+    2021.10.23 17:32:50 0:ö Ã¤ -> c3 b6
+    2021.10.23 17:32:50 0:ü Ã¤ -> c3 bc
+    2021.10.24 06:03:46 0:Ä Ã„ -> c3 84   c4
+    2021.10.24 06:03:46 0:Ö Ã– -> c3 96   d6
+    2021.10.24 06:03:46 0:Ü Ãœ -> c3 9c   dc
+    2021.10.24 06:03:46 0:ß ÃŸ -> c3 9f    df*/
+
+    result = result.replace(/e4/g, 'c3 a4');
+    result = result.replace(/f6/g, 'c3 b6');
+    result = result.replace(/fc/g, 'c3 bc');
+    result = result.replace(/c4/g, 'c3 84');
+    result = result.replace(/d6/g, 'c3 96');
+    result = result.replace(/dc/g, 'c3 9c');
+    result = result.replace(/df/g, 'c3 9f');
+
+    result = result.replace(/ /g, '');
+
+    return result;
+}
+
+// Erzeugt aus den HEX-Zeichenpaaren eine Zeichenkette.
+function hext2str(arg) {
+    var j;
     var hexes = arg.match(/.{1,2}/g) || [];
     var result = "";
-    for(j = 0; j<hexes.length; j++) {
+    for (j = 0; j < hexes.length; j++) {
         result += String.fromCharCode(parseInt(hexes[j], 16));
     }
-	return result;
+    return result;
 }
-
-
