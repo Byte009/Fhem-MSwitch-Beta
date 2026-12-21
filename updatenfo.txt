@@ -1,0 +1,4 @@
+Version
+8.0.0
+Config-Device mit Zweigwechsel, zwei Statussymbolen und automatischer Aktualisierung nach dem Neustart.
+Vor einem Zweigwechsel vollständiges MSwitch-Backup erstellen und FHEM speichern.

@@ -13,7 +13,7 @@
       alert(meldung);
     }
  
-	var version = 'V6.3';
+	var version = '8.0.0';
 	var jump="nojump";
 	const Devices = [];
 	const WIZARDVARS = [];

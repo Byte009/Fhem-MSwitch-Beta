@@ -1,16 +1,26 @@
-aktuelle Betaversionen Nach dem Update ist eine Downgrade auf <7.5 ohne voehandenes Backup NICHT mehr möglich . Es handelt sich um eine Betaversion , die ggf. nicht fehlerfrei arbeitet ! https://raw.githubusercontent.com/Byte009/FHEM-MSwitch-Beta/master/controls_mswitch.txt
+# MSwitch 8.0.0 Beta für FHEM
 
+**Stand 21.12.2026 · Datenstruktur V6.3**
 
---------------------------------------------------------------------------------------------------------------------
+Vor dem Wechsel ein vollständiges MSwitch-Backup erstellen und die FHEM-Konfiguration speichern. Diese Beta kann Fehler enthalten. Für die Rückkehr zu Versionen vor 7.5 ist ein passendes Backup erforderlich.
 
+## Beta installieren oder aktualisieren
 
+In der FHEM-Befehlszeile ausführen und den Abschluss des Updates abwarten.
 
+```
+update all https://raw.githubusercontent.com/Byte009/Fhem-MSwitch-Beta/master/controls_mswitch.txt
+```
 
-# MSwitch – Anwenderhandbuch
+Danach FHEM neu starten und die Browseransicht neu laden. Ein vorhandenes `MSwitch_Config` übernimmt die aktualisierte Vorlage automatisch. Persönliche Einstellungen bleiben erhalten. Ohne Config-Device wird keines angelegt.
+
+Unter **Modulversion** lassen sich Normal (7.x) und Beta (8.x) prüfen und nach Bestätigung installieren. Das gilt auch für eine gleiche oder ältere Versionsnummer. Die Schilde zeigen die verfügbaren Versionen. Der installierte Zweig ist fett markiert. Grün bedeutet aktuell, Rot zeigt ein Update für diesen Zweig an. Blau kennzeichnet den anderen Zweig und Grau eine ausstehende oder fehlgeschlagene Abfrage.
+
+## Anwenderhandbuch
 
 **Automatisierung, Schaltung und Verarbeitung von Ereignissen in FHEM**
 
-Modulstand 7.73 · Datenstruktur V6.3 · Weboberfläche 8.x.x (Entwicklungsstand vom 18.12.2026)
+Modulstand 8.0.0 · Datenstruktur V6.3 · Moderne Weboberfläche
 
 Dieses Handbuch richtet sich an Anwender von MSwitch – vom ersten Schaltvorgang bis zur umfangreichen Automatisierung. Es beschreibt die Bedienung und die verfügbaren Funktionen, einschließlich der nur über Attribute zugänglichen Möglichkeiten. Programmierkenntnisse sind für den Einstieg nicht erforderlich.
 
@@ -95,7 +105,7 @@ Die moderne Weboberfläche verwendet die Gestaltung der FHEM-Installation. Im Ko
 
 Befehlszweige und größere Bereiche lassen sich ein- und ausklappen. IDs werden farblich unterschieden und können als Filter verwendet werden. Die Filterung, das Einklappen und die Anzeigereihenfolge ändern lediglich die Darstellung; sie sind keine Schaltsperren.
 
-Mit MSwitch_Style lässt sich zwischen modern und classic umschalten. MSwitch_Language wählt die Sprache der Oberfläche. Installierte externe Sprachdateien bestimmen die verfügbare Auswahl (in der vorliegenden Auslieferung Deutsch, Englisch und Russisch). Technische Befehlsnamen und tatsächliche Gerätewerte werden dabei nicht übersetzt.
+MSwitch 8.0.0 verwendet die moderne Ansicht. Über MSwitch_Language wählst du eine installierte Sprachdatei für Oberfläche und Hilfe. Deutsch und Englisch sind enthalten. Technische Befehlsnamen und Gerätewerte bleiben unverändert.
 
 MSwitch_Help = 1 blendet zusätzliche Hilfe-Buttons ein. Die zugehörigen Hilfetexte setzen die vorhandenen Hilfedateien voraus.
 
@@ -816,7 +826,6 @@ Bei mehrzeiligen Inhalten empfiehlt sich der Attributeditor in FHEMWEB. Werte in
 | MSwitch_CMD_processing | block/line: Freie FHEM-Befehle als gemeinsamer Block oder zeilen-/befehlsweise (Semikolon-Aufteilung) behandeln. |
 | MSwitch_Condition_Time | 0/1: Globale Auslösebedingung auch auf Zeittrigger anwenden. |
 | MSwitch_INIT | save/cfg: Initialisierung aus fhem.save bzw. fhem.cfg/Definition. Bestehende Konfiguration nicht ohne Grund umstellen. |
-| MSwitch_Futurelevel | 7.67, 7.68: Versionsabhängige experimentelle Funktionsebene. Nur gezielt und nach Prüfung verwenden. |
 
 ### Timer, Verzögerungen und Zähler
 
@@ -876,7 +885,6 @@ Bei mehrzeiligen Inhalten empfiehlt sich der Attributeditor in FHEMWEB. Werte in
 
 | Attribut | Optionen / Funktion |
 |---|---|
-| MSwitch_Style | modern/classic: Weboberfläche umschalten. |
 | MSwitch_Language | Sprachcode, z. B. DE/EN/RU; abhängig von installierten Sprachdateien. |
 | MSwitch_use_WebWidgets | 0/1: FHEMWEB-Widgets in den Einstellungen der Aktionsbefehle nutzen. |
 | MSwitch_Comments | 0/1: Kommentarfelder anzeigen. |
@@ -1068,7 +1076,7 @@ Vor dem Import einer fremden HEX-/Raw-Definition prüfen, welche Geräte, Befehl
 
 ## 19. Hinweise zum dokumentierten Entwicklungsstand
 
-Die Beschreibung basiert auf dem übergebenen Perl-Modul 7.73 mit Weboberfläche 8.x.x, der ergänzenden JavaScript-Datei, den Sprachdateien und der bisherigen Hilfedatei. Sie wurde aus den tatsächlich vorhandenen Funktionen und Einstellmöglichkeiten abgeleitet. Wo ältere Hilfetexte vom aktuellen Code abweichen, ist der aktuelle Modulstand maßgeblich.
+Das Handbuch wurde für die Beta 8.0.0 in Teilen aktualisiert. Einzelne Beschreibungen stammen noch aus Version 7.73.
 
 Insbesondere die AVG-Anlaufphase, die TEND-Schwellwertlogik, Funktionshistorie bei GLOBAL, die CMD2-Zählerrückstellung, die Zusatzwerte einzelner Attribute, die Zufallsverzögerung und das Undo-Verhalten sind in diesem Handbuch entsprechend eingeordnet. Es handelt sich um eine statische Prüfung, nicht um einen Funktionstest in einer laufenden FHEM-Installation. Von externen Zusatzdateien abhängige Vorlagen, Widgets und Systemerweiterungen können je nach Installation unterschiedlich ausfallen.
 

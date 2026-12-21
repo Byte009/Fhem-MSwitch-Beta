@@ -1,2 +1,9 @@
+MSwitch 8.0.0 Beta – 21.12.2026
+- Versionsstand von Modul, Weboberfläche, Wizard, Config-Vorlage und Sprachdateien vereinheitlicht. Datenstruktur weiterhin V6.3.
+- Versionsprüfung für Normal und Beta getrennt. Zweigwechsel mit Bestätigung im Config-Device.
+- Zwei Statussymbole zeigen die verfügbaren Versionen. Der aktive Zweig bestimmt den Update-Status.
+- Ein vorhandenes MSwitch_Config wird nach einem Update beim Neustart automatisch aktualisiert. Persönliche Einstellungen bleiben erhalten.
+- Eigene updatenfo.txt für den Beta-Zweig.
+
 MSwitch 8.0 Beta – 20.12.2026
 Modernisierte Oberfläche, Gerätegenerator, Config-Service, externe Sprach- und Hilfedateien (DE/EN).

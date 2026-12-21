@@ -95,7 +95,7 @@ my $err           = "";
 my $updateinfo    = "";  # wird mit info zu neuen versionen besetzt
 my $generalinfo   = "";  # wird mit aktuellen informationen besetzt
 my $updateinfolink =
-"https://raw.githubusercontent.com/Byte009/FHEM-MSwitch/master/updatenfo.txt";
+"https://raw.githubusercontent.com/Byte009/Fhem-MSwitch-Beta/master/updatenfo.txt";
 my $preconffile =
 "https://raw.githubusercontent.com/Byte009/MSwitch_Addons/master/MSwitch_Preconf.conf";
 my $templatefile =
@@ -117,7 +117,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'on';                                 # off/on
-my $version      = '8.0';                               # version
+my $version      = '8.0.0';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $importnotify = 'on';                                 # on/off   - not in use
 my $importat     = 'on';                                 # on/off   - not in use
@@ -175,8 +175,7 @@ if ( 1 == 1 ) {
     }
 }
 
-$updateinfo =~ s/\n/[LINE]/g;
-my @uinfos = split( /\[LINE\]/, $updateinfo );
+my @uinfos = split(/\r?\n/, $updateinfo // "");
 $data{MSwitch}{Version}            = $uinfos[1];
 $data{MSwitch}{Updateinformation}  = $uinfos[2];
 $data{MSwitch}{Generalinformation} = $uinfos[3];
@@ -185,11 +184,19 @@ my $startmessage = "";
 $startmessage .=
   "     -> Version $version... loading files and system variables\n";
 
-if ( $uinfos[1] ne $version ) {
-    $startmessage .= "     -> System: Update avaible: " . $uinfos[1] . "\n";
-}
-else {
-    $startmessage .= "     -> System: no update avaible\n";
+if ( !$err && defined $uinfos[1] && $uinfos[1] =~ /\A[0-9]+(?:\.[0-9]+)*\z/ ) {
+    my @remote = split /\./, $uinfos[1];
+    my @local  = split /\./, $version;
+    my $cmp = 0;
+    for (my $i = 0; $i < @remote || $i < @local; $i++) {
+        $cmp = ($remote[$i] // 0) <=> ($local[$i] // 0);
+        last if $cmp;
+    }
+    $startmessage .= $cmp > 0
+        ? "     -> System: Beta update available: $uinfos[1]\n"
+        : "     -> System: no Beta update available\n";
+} else {
+    $startmessage .= "     -> System: Beta version unavailable\n";
 }
 
 $startmessage .= "     -> setting preconfpath... $preconffile\n";
@@ -654,6 +661,10 @@ sub MSwitch_Initialize($) {
         }
     }
     $hash->{helper}{countdownstatus} = "inactive";
+    # Also handle reload without a complete FHEM restart.
+    if ($init_done) {
+        InternalTimer(gettimeofday() + 1, "MSwitch_RefreshConfig", "reload", 0);
+    }
 }
 ####################
 
@@ -742,9 +753,87 @@ sub MSwitch_Shutdown_end($) {
 }
 
 #####################################
+# MSW_CONFIG_AUTO_REFRESH_80
+# File identity changes even on a forced reinstall of the same version.
+sub MSwitch_ConfigStamp() {
+    require Time::HiRes;
+    my @stamp;
+    for my $path (__FILE__, "./$conffile") {
+        my @st = Time::HiRes::stat($path);
+        return "" unless @st && $st[7];
+        push @stamp, @st[0,1,7,9,10];
+    }
+    return join("-", @stamp);
+}
+
+sub MSwitch_RefreshConfig($) {
+    my ($phase) = @_;
+    my $name = "MSwitch_Config";
+    my $ch = $defs{$name};
+    return unless $ch && ($ch->{TYPE} // "") eq "MSwitch"
+        && ReadingsVal($name, ".msconfig", 0) eq "1";
+    my $stamp = MSwitch_ConfigStamp();
+    my $old = ReadingsVal($name, ".mswConfigStamp", "");
+    return if $old eq $stamp && length $stamp;
+    # Transfer the new template before shutdown even when the next module
+    # (e.g. a different update channel) has no refresh hook of its own.
+    return if $phase eq "shutdown" && !length $old;
+    my $ok = eval {
+        die "Modul oder Vorlage fehlt" unless length $stamp;
+        open(my $fh, "<:raw", "./$conffile") or die "Vorlage nicht lesbar: $!";
+        my $hex = do { local $/; <$fh> };
+        close $fh;
+        die "Ungueltige HEX-Vorlage" unless defined $hex && $hex =~ /\A(?:[a-fA-F0-9]{2})+\s*\z/;
+        my $src = MSwitch_Asc($hex);
+        my (%r, %a);
+        for my $line (split /\r?\n/, $src) {
+            next unless $line =~ /^#([SA]) (\S+) -> (.*)$/;
+            my ($kind,$key,$val) = ($1,$2,$3);
+            $val =~ s/#\[nl\]/\n/g;
+            if ($kind eq "S") { $r{$key} = $val; }
+            else { $a{$key} = $val; }
+        }
+        die "Unvollstaendige Config-Vorlage" unless
+            $src =~ /^#N -> MSwitch_Config\r?$/m && ($r{".msconfig"} // "") eq "1"
+            && $r{".sysconf"} && $r{".sysconf"} =~ m{</script>}i
+            && $r{".Device_Affected"} && $r{".Device_Affected_Details_new"}
+            && ($a{MSwitch_Modul_Mode} // "") eq "1"
+            && $a{setList} && $a{readingList} && $stamp eq MSwitch_ConfigStamp();
+        # Rebuild only template-owned fields. Keep FUUID, room and user settings.
+        for my $key (qw(.sysconf .Device_Affected_Details_new .Trigger_condition)) {
+            $r{$key} = MSwitch_Hex($r{$key}) if exists $r{$key};
+        }
+        for my $key (qw(setList readingList MSwitch_setList devStateIcon)) {
+            if (exists $a{$key}) { $attr{$name}{$key} = $a{$key}; }
+            else { delete $attr{$name}{$key}; }
+        }
+        for my $key (keys %r) {
+            next unless $key =~ /\A(?:\.V_Check|\.sysconf|\.Trigger_condition|\.Device_Affected(?:_Details_new)?|\.Distributor|\.Trigger_time_[1-5]|\.Device_Events|\.Trigger_(?:on|off|device|cmd_on|cmd_off))\z/
+                || !exists $ch->{READINGS}{$key};
+            readingsSingleUpdate($ch, $key, $r{$key}, 0);
+        }
+        delete @{$data{MSwitch}{$name}}{qw(Device_Affected_Details TCond setlist)};
+        if ($phase ne "shutdown") {
+            MSwitch_defineWidgets($ch);
+            delete $ch->{helper}{eventtoid};
+            MSwitch_LoadDistributor($ch, $name);
+            MSwitch_set_dev($ch);
+            MSwitch_Createtimer($ch);
+        }
+        readingsSingleUpdate($ch, ".mswConfigStamp", $stamp, 0);
+        1;
+    };
+    Log3($name, $ok ? 3 : 1, $ok ? "$name: Vorlage nach Update neu geladen ($phase)"
+                                  : "$name: Config-Import fehlgeschlagen: $@");
+    return;
+}
+
+
 sub MSwitch_Shutdown($) {
     my ($hash) = @_;
     my $Name = $hash->{NAME};
+
+    MSwitch_RefreshConfig("shutdown") if $Name eq "MSwitch_Config";
 
     if ( $anzahlmswitch == 0 ) {
         @msw           = devspec2array("TYPE=MSwitch");
@@ -1251,6 +1340,10 @@ sub MSwitch_Define($$) {
     my $loglevel   = 0;
     my @a          = split( "[ \t][ \t]*", $def );
     my $name       = $a[0];
+    # Wait until fhem.cfg and fhem.save have been read.
+    if ($name eq "MSwitch_Config") {
+        InternalTimer(gettimeofday() + 1, "MSwitch_RefreshConfig", "startup", 0);
+    }
     my $devpointer = $name;
     my $devhash    = '';
     my $template   = "no";
@@ -20466,6 +20559,10 @@ sub MSwitch_checktrigger_new(@) {
 sub MSwitch_VersionUpdate($) {
     my ($hash)  = @_;
     my $Name    = $hash->{NAME};
+    if ( $Name eq "MSwitch_Config" && ReadingsVal($Name, ".msconfig", 0) eq "1" ) {
+        InternalTimer(gettimeofday() + 1, "MSwitch_RefreshConfig", "structure", 0);
+        return;
+    }
     my $message = "";
     $message .= "MSwitch-Strukturupdate -> Autoupdate fuer MSwitch_Device $Name  \n";
 	my $test = ReadingsVal( $Name, '.Device_Affected_Details', 'no_device' );
@@ -20536,11 +20633,7 @@ sub MSwitch_VersionUpdate($) {
 	readingsSingleUpdate( $hash, ".Device_Events", "no_trigger", 0 );
 	 
 	
-	my @found_devices = devspec2array("TYPE=MSwitch:FILTER=.msconfig=1");
-    if ( @found_devices > 0){
-		fhem("delete TYPE=MSwitch:FILTER=.msconfig=1");
-		$message.="     -> Loesche Configdevice  $found_devices[0]\n";
-		 }
+	# Existing Config device is refreshed from the update template, never deleted.
     return;
 }
 
