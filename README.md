@@ -1,4 +1,4 @@
-# MSwitch 8.0.0 Beta für FHEM
+# MSwitch 8.0.1 Beta für FHEM
 
 **Stand 21.12.2026 · Datenstruktur V6.3**
 
@@ -14,13 +14,15 @@ update all https://raw.githubusercontent.com/Byte009/Fhem-MSwitch-Beta/master/co
 
 Danach FHEM neu starten und die Browseransicht neu laden. Ein vorhandenes `MSwitch_Config` übernimmt die aktualisierte Vorlage automatisch. Persönliche Einstellungen bleiben erhalten. Ohne Config-Device wird keines angelegt.
 
+Eine neuere, kompatible Beta-Vorlage kannst du über **Vorlage aktualisieren** separat übernehmen. Diese Schaltfläche erscheint nur bei einer passenden neuen Vorlage. Für ein Modulupdate öffnest du **Modulversion**. Dort stehen die Änderungen zur jeweils angebotenen neueren Version.
+
 Unter **Modulversion** lassen sich Normal (7.x) und Beta (8.x) prüfen und nach Bestätigung installieren. Das gilt auch für eine gleiche oder ältere Versionsnummer. Die Schilde zeigen die verfügbaren Versionen. Der installierte Zweig ist fett markiert. Grün bedeutet aktuell, Rot zeigt ein Update für diesen Zweig an. Blau kennzeichnet den anderen Zweig und Grau eine ausstehende oder fehlgeschlagene Abfrage.
 
 ## Anwenderhandbuch
 
 **Automatisierung, Schaltung und Verarbeitung von Ereignissen in FHEM**
 
-Modulstand 8.0.0 · Datenstruktur V6.3 · Moderne Weboberfläche
+Modulstand 8.0.1 · Datenstruktur V6.3 · Moderne Weboberfläche
 
 Dieses Handbuch richtet sich an Anwender von MSwitch – vom ersten Schaltvorgang bis zur umfangreichen Automatisierung. Es beschreibt die Bedienung und die verfügbaren Funktionen, einschließlich der nur über Attribute zugänglichen Möglichkeiten. Programmierkenntnisse sind für den Einstieg nicht erforderlich.
 
@@ -105,7 +107,7 @@ Die moderne Weboberfläche verwendet die Gestaltung der FHEM-Installation. Im Ko
 
 Befehlszweige und größere Bereiche lassen sich ein- und ausklappen. IDs werden farblich unterschieden und können als Filter verwendet werden. Die Filterung, das Einklappen und die Anzeigereihenfolge ändern lediglich die Darstellung; sie sind keine Schaltsperren.
 
-MSwitch 8.0.0 verwendet die moderne Ansicht. Über MSwitch_Language wählst du eine installierte Sprachdatei für Oberfläche und Hilfe. Deutsch und Englisch sind enthalten. Technische Befehlsnamen und Gerätewerte bleiben unverändert.
+MSwitch 8.0.1 verwendet die moderne Ansicht. Über MSwitch_Language wählst du eine installierte Sprachdatei für Oberfläche und Hilfe. Deutsch und Englisch sind enthalten. Technische Befehlsnamen und Gerätewerte bleiben unverändert.
 
 MSwitch_Help = 1 blendet zusätzliche Hilfe-Buttons ein. Die zugehörigen Hilfetexte setzen die vorhandenen Hilfedateien voraus.
 
@@ -1076,7 +1078,7 @@ Vor dem Import einer fremden HEX-/Raw-Definition prüfen, welche Geräte, Befehl
 
 ## 19. Hinweise zum dokumentierten Entwicklungsstand
 
-Das Handbuch wurde für die Beta 8.0.0 in Teilen aktualisiert. Einzelne Beschreibungen stammen noch aus Version 7.73.
+Das Handbuch wurde für die Beta 8.0.1 in Teilen aktualisiert. Einzelne Beschreibungen stammen noch aus Version 7.73.
 
 Insbesondere die AVG-Anlaufphase, die TEND-Schwellwertlogik, Funktionshistorie bei GLOBAL, die CMD2-Zählerrückstellung, die Zusatzwerte einzelner Attribute, die Zufallsverzögerung und das Undo-Verhalten sind in diesem Handbuch entsprechend eingeordnet. Es handelt sich um eine statische Prüfung, nicht um einen Funktionstest in einer laufenden FHEM-Installation. Von externen Zusatzdateien abhängige Vorlagen, Widgets und Systemerweiterungen können je nach Installation unterschiedlich ausfallen.
 

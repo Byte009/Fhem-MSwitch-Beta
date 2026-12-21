@@ -44,7 +44,7 @@ function MSwitch_UI_TextAttr(key) {
 // var templatesel ='" . $hash->{helper}{template} . "';
 // -----------------------------------------------------------------------------
 
-var version = '8.0.0';
+var version = '8.0.1';
 var info = '';
 var debug = 'off';
 var datatarget = 'undef';

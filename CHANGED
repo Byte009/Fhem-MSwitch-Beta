@@ -1,3 +1,8 @@
+MSwitch 8.0.1 Beta – 21.12.2026
+- Die Config-Vorlage ist auf Modulversion 8.0.1 abgestimmt. Eine neue kompatible Vorlage kann separat aktualisiert werden.
+- Unter „Modulversion“ zeigt der Config-Service die Änderungen zur jeweils angebotenen neueren Version.
+- Die Datenstruktur bleibt bei V6.3.
+
 MSwitch 8.0.0 Beta – 21.12.2026
 - Der Config-Service bietet nur neuere, kompatible Beta-Vorlagen an. Der Button aktualisiert ausschließlich die Vorlage.
 - Die Versionsfelder zeigen bei neueren Versionen die passenden Änderungen an.

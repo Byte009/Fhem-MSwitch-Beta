@@ -1,4 +1,4 @@
 Version
-8.0.0
-Config-Service nach dem Neustart mit der installierten Vorlage abgeglichen. Status und Zeitstempel im Device. Manuell mit set MSwitch_Config refreshConfig aktualisieren.
+8.0.1
+Config-Vorlage für 8.0.1 mit separater Aktualisierung und Änderungshinweisen je Update-Zweig.
 Vor einem Zweigwechsel vollständiges MSwitch-Backup erstellen und FHEM speichern.
