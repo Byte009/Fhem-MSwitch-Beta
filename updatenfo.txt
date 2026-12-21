@@ -1,4 +1,4 @@
 Version
-8.0.1
-Config-Vorlage für 8.0.1 mit separater Aktualisierung und Änderungshinweisen je Update-Zweig.
+8.0.2
+Integriertes Template-Handbuch, modernisierter Vorlagen-Editor und Dummy-Modus im Geräteassistenten. Datenstruktur V6.3.
 Vor einem Zweigwechsel vollständiges MSwitch-Backup erstellen und FHEM speichern.

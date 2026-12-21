@@ -1,3 +1,11 @@
+MSwitch 8.0.2 Beta – 21.12.2026
+- Integriertes deutschsprachiges Template-Handbuch mit Sprachreferenz, Suche und kopierbaren Beispielen.
+- Vorlageauswahl und Template-Editor im modernen MSwitch-Design überarbeitet.
+- Geräteassistent um die Betriebsart Dummy erweitert.
+- Optionale Eventaufzeichnung und Zeitfenster aus dem ersten Schritt des Assistenten entfernt.
+- PRECONF-Import aus dem Vorlagen-Wizard entfernt. Der eigenständige Get-Befehl bleibt erhalten.
+- Modul, Weboberfläche, Wizard, Sprachdateien und Config-Vorlage auf 8.0.2 abgestimmt. Datenstruktur weiterhin V6.3.
+
 MSwitch 8.0.1 Beta – 21.12.2026
 - Die Config-Vorlage ist auf Modulversion 8.0.1 abgestimmt. Eine neue kompatible Vorlage kann separat aktualisiert werden.
 - Unter „Modulversion“ zeigt der Config-Service die Änderungen zur jeweils angebotenen neueren Version.

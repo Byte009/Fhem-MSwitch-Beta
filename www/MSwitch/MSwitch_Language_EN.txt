@@ -1,4 +1,4 @@
-# MSwitch 8.0.1
+# MSwitch 8.0.2
 # MSwitch language and help file: EN
 # UTF-8. Keep section names, keys, topic delimiters and technical identifiers unchanged.
 # [help] must be the last section.
@@ -295,7 +295,7 @@ filter (TYPE)->filter (TYPE)
 [wizard]
 title->Device setup assistant
 nameTitle->Configure MSwitch
-nameHint->Choose the operating mode and configure two triggers with command branches CMD1 and CMD2.
+nameHint->Choose the operating mode. For Full and Notify, configure the triggers and command branches in the following steps.
 name->Device name
 triggerTitle1->CMD1: Configure trigger
 triggerTitle2->CMD2: Configure trigger
@@ -344,6 +344,7 @@ creating->Applying configuration...
 mode->Operating mode
 modeNotify->Notify: Executes CMD1 and CMD2 without changing its own on/off state.
 modeFull->Full: The on trigger switches MSwitch on and executes CMD1. The off trigger switches it off and executes CMD2.
+modeDummy->Dummy: Manually controllable device without automatic triggers or command branches.
 confirmReplace->I want to replace the previous triggers, times, conditions, event distributor and command branches with this simple configuration.
 restricted->This special or locked MSwitch device can be previewed, but not overwritten.
 stale->Configuration changed since preview. Go back and review it again.
@@ -374,9 +375,6 @@ day4->Thu
 day5->Fri
 day6->Sat
 day7->Sun
-extra->Additional options (optional)
-logging->Record events in the MSwitch event monitor
-globalWindowHint->Optional: allow automatic triggers only within this time window. Leave both empty for any time.
 windowFrom->Allowed from
 windowTo->Allowed until
 action1->Action 1
@@ -409,9 +407,7 @@ repeatHint->Repeats are available only without an initial delay. MSwitch Expert 
 stopFollowing->Stop remaining branch actions when this condition is met (immediate action only, Expert)
 addAction->Add another action
 removeAction->Remove last action
-globalCondition->Global time window
 expertHint->Expert mode will be enabled for repeats/stop.
-logEnabled->Event recording enabled
 random->random
 anyValue->any value
 seconds->seconds
@@ -476,7 +472,6 @@ errRequest->Invalid request.
 errName->Invalid device name.
 errMode->Invalid MSwitch mode.
 errBothBranches->Both CMD1 and CMD2 are required.
-errLogging->Invalid logging option.
 errActionCount->Each branch needs one to three actions.
 errFeedback->A target must not also be an event source.
 errEventOverlap->CMD1 and CMD2 have overlapping event triggers.
@@ -1021,7 +1016,7 @@ Adds a reading to the existing Dynsetlist without affecting the other readings.
 Removes one reading from the existing Dynsetlist; other readings remain unchanged.
 
 <strong>set DEVICE wizard</strong>
-Switches to Wizard mode to import at, notify or preconfigured devices, or create devices with a Wizard. Available only for newly created, unchanged devices.
+Switches to Wizard mode to import AT and Notify definitions or MSwitch configurations, or create devices using templates. Available only for newly created, unchanged devices.
 
 <strong>set DEVICE loadHTTP</strong>
 Loads HTML content for extracting readings. MSwitch_ExtraktfromHTTP and MSwitch_ExtraktHTTPMapping control processing. get HTTPresponse displays the full input.

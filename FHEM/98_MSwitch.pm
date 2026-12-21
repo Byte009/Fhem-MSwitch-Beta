@@ -96,8 +96,6 @@ my $updateinfo    = "";  # wird mit info zu neuen versionen besetzt
 my $generalinfo   = "";  # wird mit aktuellen informationen besetzt
 my $updateinfolink =
 "https://raw.githubusercontent.com/Byte009/Fhem-MSwitch-Beta/master/updatenfo.txt";
-my $preconffile =
-"https://raw.githubusercontent.com/Byte009/MSwitch_Addons/master/MSwitch_Preconf.conf";
 my $templatefile =
   "https://raw.githubusercontent.com/Byte009/MSwitch_Templates/master/";
 my $widgetfile   = "www/MSwitch/MSwitch_widgets.txt";
@@ -117,7 +115,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'on';                                 # off/on
-my $version      = '8.0.1';                               # version
+my $version      = '8.0.2';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $importnotify = 'on';                                 # on/off   - not in use
 my $importat     = 'on';                                 # on/off   - not in use
@@ -199,7 +197,6 @@ if ( !$err && defined $uinfos[1] && $uinfos[1] =~ /\A[0-9]+(?:\.[0-9]+)*\z/ ) {
     $startmessage .= "     -> System: Beta version unavailable\n";
 }
 
-$startmessage .= "     -> setting preconfpath... $preconffile\n";
 $startmessage .= "     -> setting undotime... " . $undotime . "sec\n";
 $startmessage .= "     -> setting rename... $rename\n";
 $startmessage .=
@@ -4043,10 +4040,6 @@ my $showevents = MSwitch_checkselectedevent( $hash, "Parameter" );
         my $ret = MSwitch_whitelist( $hash, $args[0] );
         return $ret;
     }
-    if ( $cmd eq 'loadpreconf' ) {
-        my $ret = MSwitch_loadpreconf($hash);
-        return $ret;
-    }
     if ( $cmd eq 'loadnotify' ) {
         my $ret = MSwitch_loadnotify( $hash, $args[0] );
         return $ret;
@@ -7275,7 +7268,6 @@ sub MSwitch_fhemwebconf($$$$) {
 	$showevents = MSwitch_checkselectedevent( $hash, "EVENTCONF" );
     readingsSingleUpdate( $hash, "EVENTCONF", "start", $showevents );
 
-    my $preconf  = '';
     my $devstring;
     my $cmds;
     $cmds .=
@@ -7434,7 +7426,6 @@ sub MSwitch_fhemwebconf($$$$) {
 	<div id='importAT' style='display:none'></div>
 	<div id='importNOTIFY' style='display:none'></div>
 	<div id='importCONFIG' style='display:none'></div>
-	<div id='importPRECONF'>import preconf</div>
 	<div id='importTemplate'>importTemplate</div>
 	";
 
@@ -7442,9 +7433,6 @@ sub MSwitch_fhemwebconf($$$$) {
     my @owna    = split( / /, $ownattr );
     my $j1      = "
 	<script type=\"text/javascript\">
-	//preconf
-	//var preconf ='" . $preconf . "';
-	var preconf ='';
 	";
     $j1 .= "// VARS
 	const ownattr = [];
@@ -7468,7 +7456,6 @@ sub MSwitch_fhemwebconf($$$$) {
 	var cmds = " . $cmds . ";
 	var i;
 	var templatefile='" . $templatefile . "';
-	var preconffile ='" . $preconffile . "';
 	var len = devices.length;
 	var o = new Object();
 	var devicename= '" . $Name . "';
@@ -7488,7 +7475,6 @@ sub MSwitch_fhemwebconf($$$$) {
     $j1 .= "\$(document).ready(function() {
     \$(window).load(function() {
 	name = '$Name';
-	// loadScript(\"pgm2/MSwitch_Preconf.js?v=" . $fileend . "\");
     loadScript(\"pgm2/MSwitch_Wizard.js?v=" . $fileend
       . "\", function(){start1(name)});";
 
@@ -11790,16 +11776,16 @@ sub MSwitch_UI_LoadLanguages {
         argument review safeHint openDevice cancel back next
         create choose none loading step invalidEvent invalidTime
         invalidAction requestError created range noCommands creating mode
-        modeNotify modeFull confirmReplace restricted stale kindBoth kindManual
+        modeNotify modeFull modeDummy confirmReplace restricted stale kindBoth kindManual
         manualHint exact anyReading match readingName anyHint schedule
         fixed intervalSchedule randomSchedule moreTimes clock2 clock3 from
         to intervalMinutes rangeHint customDays day1 day2 day3
-        day4 day5 day6 day7 extra logging globalWindowHint
+        day4 day5 day6 day7
         windowFrom windowTo action1 action2 action3 actionOptions delayHint
         delaySeconds checkCondition checkBefore checkBoth checkAfter conditionEnabled condDevice
         comparison opEq opNe opNumEq opNumNe opLt opLe
         opGt opGe comparisonValue actionWindowHint repeatCount repeatSeconds repeatCheck
-        repeatHint stopFollowing addAction removeAction globalCondition expertHint logEnabled
+        repeatHint stopFollowing addAction removeAction expertHint
         random anyValue seconds delayLabel conditionLabel repeatLabel stopLabel
         invalidDays invalidWindow manual invalidReading checkLabel repeatCheckLabel disabled
         fullOn fullOff minutesAbbr transportUnavailable transportTimeout invalidResponse invalidConfiguration
@@ -11809,7 +11795,7 @@ sub MSwitch_UI_LoadLanguages {
         errNumericArgument errSliderStep errEnterArgument errDelay errDelayCheck errRepeatCount errRepeatInterval
         errRepeatCheck errStop errRepeatDelay errStopDelayRepeat errReadingCondition errConditionDevice errComparison
         errComparisonValue errTextComparison errNumericComparison errDevice errRequest errName errMode
-        errBothBranches errLogging errActionCount errFeedback errEventOverlap errTimeOverlap errConfirmation
+        errBothBranches errActionCount errFeedback errEventOverlap errTimeOverlap errConfirmation
         errPreview errRestricted errStale errDisable errChangeMode errExpert errNotFound
         errUnknownRequest errGeneratorRequest
     );
@@ -12716,12 +12702,21 @@ sub MSwitch_Generator_Preview {
     return {error=>'errRequest'} if $@ || ref($input) ne 'HASH';
     my ($name,$mode,$branches)=@{$input}{qw(name mode branches)};
     return {error=>'errName'} unless MSwitch_Generator_Name_OK($name) && $name eq $hash->{NAME};
-    return {error=>'errMode'} unless defined($mode) && !ref($mode) && $mode =~ /\A(?:Full|Notify)\z/;
+    return {error=>'errMode'} unless defined($mode) && !ref($mode) && $mode =~ /\A(?:Full|Notify|Dummy)\z/;
+    if ($mode eq 'Dummy') {
+        return {error=>'errRequest'} unless ref($branches) eq 'ARRAY' && !@$branches;
+        return {name=>$name,mode=>$mode,branches=>[],expert=>0,
+            canApply=>MSwitch_Generator_CanApply($hash)?1:0,fingerprint=>MSwitch_Generator_Fingerprint($hash),
+            config=>{
+                '.Trigger_device'=>'no_trigger','.Trigger_Whitelist'=>'',
+                (map { $_=>'no_trigger' } qw(.Trigger_on .Trigger_off .Trigger_cmd_on .Trigger_cmd_off)),
+                (map { ('.Trigger_time_'.$_)=>'' } 1..5),
+                '.Trigger_condition'=>'','.Distributor'=>'','.Device_Events'=>'no_trigger',
+                '.Device_Affected'=>'no_device','.Device_Affected_Details_new'=>'no_device',
+                '.Trigger_log'=>'off','.First_init'=>'done','.V_Check'=>$vupdate
+            }};
+    }
     return {error=>'errBothBranches'} unless ref($branches) eq 'ARRAY' && @$branches==2;
-    my ($globalcond,$globalerror)=MSwitch_Generator_Window(@{$input}{qw(windowFrom windowTo)});
-    return {error=>$globalerror} if $globalerror ne '';
-    my $logging=$input->{logging} // '0';
-    return {error=>'errLogging'} if ref($logging) || $logging !~ /\A[01]\z/;
     my (@pairs,@actions);
     my $expert=0;
     for my $i (0,1) {
@@ -12801,7 +12796,7 @@ sub MSwitch_Generator_Preview {
             actions=>[map {+{action=>$_->{action},delay=>$_->{delay},condition=>$_->{condition},repeat=>$_->{repeat},
               repeatInterval=>$_->{interval},check=>$_->{delayMode},repeatCheck=>$_->{repeatCheck},stop=>$_->{stop}}} @{$actions[$i]}]};
     }
-    return {name=>$name,mode=>$mode,branches=>\@review,expert=>$expert?1:0,logging=>0+$logging,globalCondition=>$globalcond,
+    return {name=>$name,mode=>$mode,branches=>\@review,expert=>$expert?1:0,
         canApply=>MSwitch_Generator_CanApply($hash)?1:0,fingerprint=>MSwitch_Generator_Fingerprint($hash),
         config=>{
           '.Trigger_device'=>$source,'.Trigger_Whitelist'=>$whitelist,
@@ -12813,10 +12808,10 @@ sub MSwitch_Generator_Preview {
           '.Trigger_time_2'=>($mode eq 'Full'?$two->{time}:''),
           '.Trigger_time_3'=>($mode eq 'Notify'?$one->{time}:''),
           '.Trigger_time_4'=>($mode eq 'Notify'?$two->{time}:''),
-          '.Trigger_time_5'=>'','.Trigger_condition'=>($globalcond ne ''?MSwitch_Hex($globalcond):''),
+          '.Trigger_time_5'=>'','.Trigger_condition'=>'',
           '.Distributor'=>'','.Device_Events'=>(@events?join('#[tr]',@events):'no_trigger'),
           '.Device_Affected'=>join(',',@affected),'.Device_Affected_Details_new'=>MSwitch_Hex(join('#[ND]',@details)),
-          '.Trigger_log'=>($logging?'on':'off'),'.First_init'=>'done','.V_Check'=>$vupdate
+          '.Trigger_log'=>'off','.First_init'=>'done','.V_Check'=>$vupdate
         }};
 }
 
@@ -12845,6 +12840,12 @@ sub MSwitch_Generator_Apply {
         return $error if defined($error) && $error ne '';
         return 'errChangeMode' if AttrVal($name, 'MSwitch_Mode', $startmode) ne $plan->{mode};
     }
+    # The assistant creates a passive Dummy, without self-triggered actions.
+    if ($plan->{mode} eq 'Dummy' && AttrVal($name,'MSwitch_Selftrigger_always','0') ne '0') {
+        my $error=AnalyzeCommandChain($hash->{CL}, "attr $name MSwitch_Selftrigger_always 0");
+        return $error if defined($error) && $error ne '';
+        return 'errChangeMode' if AttrVal($name,'MSwitch_Selftrigger_always','0') ne '0';
+    }
     # Repeats and conditional stop use native expert features; leave an
     # existing expert setting alone otherwise.
     if ($plan->{expert} && AttrVal($name,'MSwitch_Expert','0') ne '1') {
@@ -12862,7 +12863,7 @@ sub MSwitch_Generator_Apply {
     for my $key (sort keys %$config) {
         readingsBulkUpdate($hash, $key, $config->{$key}, 0);
     }
-    readingsBulkUpdate($hash, "state", ($plan->{mode} eq 'Full' ? 'off' : 'active'), 0);
+    readingsBulkUpdate($hash, "state", ($plan->{mode} eq 'Notify' ? 'active' : 'off'), 0);
     readingsEndUpdate($hash, 0);
     delete $data{MSwitch}{$name}{Device_Affected_Details};
     delete $data{MSwitch}{$name}{TCond};
@@ -12873,7 +12874,8 @@ sub MSwitch_Generator_Apply {
     MSwitch_assoziation($hash);
     # Activation via disable=0 uses the existing AttrFn to set NOTIFYDEV
     # and build the native timers. Until then no new timer is scheduled.
-    $hash->{MSwitch_Eventsave} = 'unsaved';
+    if ($plan->{mode} eq 'Dummy') { delete $hash->{MSwitch_Eventsave}; }
+    else { $hash->{MSwitch_Eventsave} = 'unsaved'; }
     return;
 }
 
@@ -12927,9 +12929,6 @@ sub MSwitch_Generator_Legacy_Import_Menu {
 	<input name=\"conf\" id=\"importnotify\" type=\"button\" value=\"import NOTIFY\" onclick=\"javascript: conf('importNOTIFY',id)\"\">
 ";
     }
-    $return .=
-"	<input name=\"conf\" id=\"importpreconf\" type=\"button\" value=\"import PRECONF\" onclick=\"javascript: conf('importPRECONF',id)\"\">
-	";
 
     return $return;
 }
@@ -12973,7 +12972,6 @@ sub MSwitch_Generator_Legacy_Panel {
         readingsSingleUpdate($hash,'EVENTCONF','start',0);
     }
 
-    my $preconf  = '';
     my $devstring;
     my $cmds;
     $cmds .=
@@ -13122,7 +13120,6 @@ sub MSwitch_Generator_Legacy_Panel {
 	<div id='importAT' style='display:none'></div>
 	<div id='importNOTIFY' style='display:none'></div>
 	<div id='importCONFIG' style='display:none'></div>
-	<div id='importPRECONF'>import preconf</div>
 	<div id='importTemplate'>importTemplate</div>
 	";
 
@@ -13130,9 +13127,6 @@ sub MSwitch_Generator_Legacy_Panel {
     my @owna    = split( / /, ($ownattr // '') );
     my $j1      = "
 	<script type=\"text/javascript\">
-	//preconf
-	//var preconf ='" . $preconf . "';
-	var preconf ='';
 	";
     $j1 .= "// VARS
 	const ownattr = [];
@@ -13156,7 +13150,6 @@ sub MSwitch_Generator_Legacy_Panel {
 	var cmds = " . $cmds . ";
 	var i;
 	var templatefile='" . $templatefile . "';
-	var preconffile ='" . $preconffile . "';
 	var len = devices.length;
 	var o = new Object();
 	var devicename= '" . $Name . "';
@@ -13171,7 +13164,6 @@ sub MSwitch_Generator_Legacy_Panel {
     $j1 .= "\$(document).ready(function() {
     \$(window).load(function() {
 	name = '$Name';
-	// loadScript(\"pgm2/MSwitch_Preconf.js?v=" . $fileend . "\");
     loadScript(\"pgm2/MSwitch_Wizard.js?v=" . $fileend
       . "\", function(){start1(name)});";
 
@@ -13676,9 +13668,9 @@ html body .msw-wz-focus-hidden.msw-wz-focus-hidden,
    <select id="msw-wz-mode">
     <option value="Notify">Notify</option>
     <option value="Full">Full</option>
+    <option value="Dummy">Dummy</option>
    </select>
    <p class="msw-wz-note" data-wz="modeHint"></p>
-   <details class="msw-wz-extra"><summary data-wz-t="extra"></summary><label class="msw-wz-check"><input id="msw-wz-logging" type="checkbox"><span data-wz-t="logging"></span></label><p class="msw-wz-note" data-wz-t="globalWindowHint"></p><div class="msw-wz-inline"><div><label for="msw-wz-windowFromGlobal" data-wz-t="windowFrom"></label><input id="msw-wz-windowFromGlobal" type="time" ></div><div><label for="msw-wz-windowToGlobal" data-wz-t="windowTo"></label><input id="msw-wz-windowToGlobal" type="time" ></div></div></details>
   </section>
   <section data-wz-page="1" hidden>
 
@@ -13970,7 +13962,11 @@ function updateCreate(){
   els("confirmbox").hidden=!!preview&&!preview.canApply;
   els("restricted").hidden=!preview||!!preview.canApply;
 }
-function updateMode(){els("modeHint").textContent=id("mode").value==="Full"?T.modeFull:T.modeNotify;}
+function isDummy(){return id("mode").value==="Dummy";}
+function updateMode(){
+  els("modeHint").textContent=isDummy()?T.modeDummy:id("mode").value==="Full"?T.modeFull:T.modeNotify;
+  if(step===0)show(0);
+}
 function setBusy(value){
   busy=value;
   ["next","back","cancel","importOpen","importWizardOpen"].forEach(function(n){var control=els(n);if(control)control.disabled=value;});
@@ -14014,8 +14010,9 @@ function monitorStart(n){monitorStop();refreshEvents(n);poll=setInterval(functio
 function show(index){
   step=index;
   root.querySelectorAll("[data-wz-page]").forEach(function(e){e.hidden=Number(e.getAttribute("data-wz-page"))!==step;});
-  root.querySelectorAll(".msw-wz-progress span").forEach(function(e,i){e.setAttribute("data-done",i<=step?"1":"0");});
-  els("step").textContent=T.step+" "+(step+1)+" / 6";
+  var dummy=isDummy(), position=dummy?(step===5?1:0):step;
+  root.querySelectorAll(".msw-wz-progress span").forEach(function(e,i){e.hidden=dummy&&i>=2;e.setAttribute("data-done",i<=position?"1":"0");});
+  els("step").textContent=T.step+" "+(position+1)+" / "+(dummy?2:6);
   els("back").hidden=step===0||created;els("next").hidden=step===5||created;els("create").hidden=step!==5||created;updateCreate();
   var n=triggerBranch();
   if(n>=0&&root.open&&hasEvent(n))monitorStart(n);else monitorStop();
@@ -14046,8 +14043,8 @@ function resetAction(n,j){
 function reset(){
   generation++;monitorStop();created=false;preview=null;count=[1,1];devices=[];
   root.querySelectorAll("details").forEach(function(d){d.open=false;});
-  id("name").value=owner;id("mode").value="Notify";id("confirm").checked=false;id("logging").checked=false;
-  id("windowFromGlobal").value="";id("windowToGlobal").value="";updateMode();
+  id("name").value=owner;id("mode").value="Notify";id("confirm").checked=false;
+  updateMode();
   [0,1].forEach(function(n){
     bid(n,"kind").value="event";bid(n,"match").value="exact";bid(n,"days").value="daily";bid(n,"schedule").value="fixed";bid(n,"interval").value="30";
     ["event","clock","clockExtra1_","clockExtra2_","from","to"].forEach(function(k){bid(n,k).value="";});
@@ -14073,7 +14070,7 @@ function loadDevices(){
   get("generatorDevices","",function(err,result){
     if(token!==generation||!root.open)return;setBusy(false);
     if(err){error(T.requestError+err);return;}
-    devices=result.devices||[];id("mode").value=result.mode==="Full"?"Full":"Notify";updateMode();
+    devices=result.devices||[];id("mode").value=["Full","Notify","Dummy"].indexOf(result.mode)>=0?result.mode:"Notify";updateMode();
     [0,1].forEach(function(n){options(bid(n,"source"),devices);});updateTargets();
   });
 }
@@ -14140,13 +14137,12 @@ function pair(n){
     schedule:bid(n,"schedule").value,clocks:[bid(n,"clock").value,bid(n,"clockExtra1_").value,bid(n,"clockExtra2_").value].filter(Boolean),
     from:bid(n,"from").value,to:bid(n,"to").value,interval:bid(n,"interval").value,days:days(n),actions:actions};
 }
-function input(){return {name:owner,mode:id("mode").value,logging:id("logging").checked?"1":"0",windowFrom:id("windowFromGlobal").value,windowTo:id("windowToGlobal").value,branches:[pair(0),pair(1)]};}
+function input(){if(isDummy())return {name:owner,mode:"Dummy",branches:[]};return {name:owner,mode:id("mode").value,branches:[pair(0),pair(1)]};}
 function reviewDays(daylist){var known={"1,2,3,4,5,6,7":T.daily,"1,2,3,4,5":T.weekdays,"6,7":T.weekend};return known[daylist]||daylist.split(",").map(function(d){return T["day"+d]||d;}).join(", ");}
 function reviewText(result){
   var header=T.name+": "+result.name+"\n"+T.mode+": "+result.mode+(" · "+T.disabled);
+  if(result.mode==="Dummy")return header+"\n\n"+T.modeDummy;
   if(result.expert)header+="\n"+T.expertHint;
-  if(result.logging)header+="\n"+T.logEnabled;
-  if(result.globalCondition)header+="\n"+T.globalCondition+": "+result.globalCondition;
   return header+"\n\n"+result.branches.map(function(b,i){
     var label="CMD"+(i+1)+(result.mode==="Full"?(i===0?(" · "+T.fullOn):(" · "+T.fullOff)):"");
     if(b.event)label+="\n"+T.kindEvent+": "+b.event+(b.eventAny?": "+T.anyValue:"");
@@ -14273,7 +14269,7 @@ eachAction(function(n,j){
   aid(n,j,"condDevice").addEventListener("change",function(){conditionReadings(n,j);});
   aid(n,j,"repeat").addEventListener("input",function(){ael(n,j,"repeatbox").hidden=!(Number(aid(n,j,"repeat").value)>0);});
 });
-els("back").addEventListener("click",function(){if(!busy){preview=null;error("");show(Math.max(0,step-1));}});
+els("back").addEventListener("click",function(){if(!busy){preview=null;error("");show(isDummy()?0:Math.max(0,step-1));}});
 els("cancel").addEventListener("click",function(){if(!busy){root.open=false;focusWizard(false);reset();}});
 function validTrigger(n,p){
   if(hasEvent(n)){
@@ -14293,18 +14289,21 @@ function validActions(n,p){
   if(p.actions.some(function(a){return !a.target||!a.cmd;})){error(T.invalidAction);return false;}
   return true;
 }
+function reviewSetup(){
+  getPreview(function(result){
+    if(result.mode!==id("mode").value||!Array.isArray(result.branches)||result.branches.length!==(isDummy()?0:2)){error(T.requestError+T.invalidConfiguration);return;}
+    els("review").textContent=reviewText(result);show(5);
+  });
+}
 els("next").addEventListener("click",function(){
   if(busy)return;error("");
-  if(step===0){show(1);return;}
+  if(step===0){if(isDummy()){reviewSetup();return;}show(1);return;}
   if(step===1||step===3){var n=step===1?0:1;if(!validTrigger(n,pair(n)))return;updateTargets();show(step+1);return;}
   if(step===2||step===4){
     var n=step===2?0:1;if(!validActions(n,pair(n)))return;
     if(step===2){if(!bid(1,"source").value&&eventSource(0))bid(1,"source").value=eventSource(0);show(3);return;}
     if(!validActions(0,pair(0))){show(2);return;}
-    getPreview(function(result){
-      if(!Array.isArray(result.branches)||result.branches.length!==2){error(T.requestError+T.invalidConfiguration);return;}
-      els("review").textContent=reviewText(result);show(5);
-    });
+    reviewSetup();
   }
 });
 els("create").addEventListener("click",function(){
@@ -23597,26 +23596,6 @@ sub MSwitch_gettemplate($$) {
     return "$data";
 }
 
-##########################################
-sub MSwitch_loadpreconf($) {
-    my ($hash) = @_;
-    my $Name = $hash->{NAME};
-
-    my $param = MSwitch_HttpParams($hash, $preconffile);
-
-    my ( $err, $preconf ) = HttpUtils_BlockingGet($param);
-    if (
-        length($err) >
-        1 )    # wenn ein Fehler bei der HTTP Abfrage aufgetreten ist
-    {
-        MSwitch_LOG $Name, 1, "$err";
-        return;
-    }
-
-    $preconf =~ s/\n/#[NEWL]/g;
-    $preconf =~ s/\r//g;
-    return $preconf;
-}
 ##########################################
 
 sub MSwitch_loadnotify($$) {

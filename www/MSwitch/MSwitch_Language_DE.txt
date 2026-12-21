@@ -1,4 +1,4 @@
-# MSwitch 8.0.1
+# MSwitch 8.0.2
 # Combined MSwitch language and help file (DE).
 # Translate the VALUES after -> in the UI sections; retain technical keys.
 # The final [help] section contains multiline help text. Translate its prose,
@@ -305,7 +305,7 @@ filter (TYPE)->filter (TYPE)
 [wizard]
 title->Geräteassistent · Einrichtung
 nameTitle->MSwitch einrichten
-nameHint->Wähle die Betriebsart und richte zwei Auslöser mit den Befehlszweigen CMD1 und CMD2 ein.
+nameHint->Wähle die Betriebsart. Für Full und Notify richtest du anschließend die Auslöser und Befehlszweige ein.
 name->Gerätename
 triggerTitle1->CMD1: Auslöser festlegen
 triggerTitle2->CMD2: Auslöser festlegen
@@ -354,6 +354,7 @@ creating->Konfiguration wird übernommen...
 mode->Betriebsart
 modeNotify->Notify: Führt CMD1 und CMD2 aus, ohne den eigenen Ein/Aus-Zustand zu ändern.
 modeFull->Full: Einschalttrigger schaltet MSwitch ein und führt CMD1 aus. Ausschalttrigger schaltet MSwitch aus und führt CMD2 aus.
+modeDummy->Dummy: Manuell steuerbares Device ohne automatische Auslöser und Befehlszweige.
 confirmReplace->Ich möchte die bisherigen Trigger, Zeiten, Bedingungen, den Eventverteiler und die Befehlszweige durch diese einfache Konfiguration ersetzen.
 restricted->Dieses spezielle oder gesperrte MSwitch-Device kann im Assistenten betrachtet, aber nicht überschrieben werden.
 stale->Die Konfiguration wurde seit der Vorschau geändert. Bitte gehe zurück und prüfe sie erneut.
@@ -384,9 +385,6 @@ day4->Do
 day5->Fr
 day6->Sa
 day7->So
-extra->Weitere Einstellungen (optional)
-logging->Events im MSwitch-Eventmonitor aufzeichnen
-globalWindowHint->Optional: Automatische Trigger nur in diesem Zeitfenster zulassen. Beide Felder leer = jederzeit.
 windowFrom->Erlaubt ab
 windowTo->Erlaubt bis
 action1->Aktion 1
@@ -419,9 +417,7 @@ repeatHint->Wiederholungen sind nur ohne Anfangsverzögerung vorgesehen. MSwitch
 stopFollowing->Bei erfüllter Bedingung weitere Aktionen dieses Zweigs abbrechen (nur sofortige Aktion, Expert)
 addAction->Weitere Aktion hinzufügen
 removeAction->Letzte Aktion entfernen
-globalCondition->Globales Zeitfenster
 expertHint->Expert-Modus wird für Wiederholungen/Abbruch aktiviert.
-logEnabled->Eventmonitor-Aufzeichnung aktiv
 random->zufällig
 anyValue->beliebiger Wert
 seconds->Sekunden
@@ -486,7 +482,6 @@ errRequest->Ungültige Anfrage.
 errName->Ungültiger Gerätename.
 errMode->Ungültige MSwitch-Betriebsart.
 errBothBranches->CMD1 und CMD2 müssen beide eingerichtet werden.
-errLogging->Ungültige Einstellung für die Eventaufzeichnung.
 errActionCount->Jeder Befehlszweig benötigt eine bis drei Aktionen.
 errFeedback->Ein ausführendes Gerät darf nicht zugleich Triggergerät sein.
 errEventOverlap->Die Event-Trigger von CMD1 und CMD2 überschneiden sich.
@@ -1841,8 +1836,7 @@ Weitere bestehende Readings der Dynsetlist bleiben hiervon unberuehrt
 
 <strong>set DEVICE wizard</strong>
 Schaltet das Device in den Wizardmode.
-In diesem Mode können at's, notifys undvorkonfigurierte Devices importiert werden.
-Weiterhinh können Devices mithilfe eines Wizards angelegt werden.
+In diesem Modus können AT- und Notify-Definitionen sowie MSwitch-Konfigurationen importiert werden. Geräte lassen sich auch mithilfe von Templates anlegen.
 Dieser Set steht nur bei neu angelegten und unveränderten Devices zur Verfügung. 
 
 
