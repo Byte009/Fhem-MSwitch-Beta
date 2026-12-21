@@ -1,4 +1,5 @@
 MSwitch 8.0.5 Beta - 21.12.2026
+- Config-Service und Undo ausschließlich im Config-Device über die Config-Vorlage ausgeblendet.
 - Moderne Ansicht auf verfügbare Seitenbreite stabilisiert.
 - Undo in die Kopfzeile verschoben; nur bei aktiviertem Undo sichtbar.
 - Experimental-Funktion entfernt; reguläre Sicherungen bleiben erhalten.
