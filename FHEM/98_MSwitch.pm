@@ -115,7 +115,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'on';                                 # off/on
-my $version      = '8.0.2';                               # version
+my $version      = '8.0.3';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $importnotify = 'on';                                 # on/off   - not in use
 my $importat     = 'on';                                 # on/off   - not in use
@@ -21223,8 +21223,10 @@ sub MSwitch_FullBackup(@) {
 	'Dec' => '12'
     );
     my $MONKEYS = join( "|", keys(%MONATE) );
-    FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB",
-        "information('- $newtime')", "" );
+    if ( $arg ne "save" ) {
+        FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB",
+            "information('- $newtime')", "" );
+    }
     $newtime =~ s/($MONKEYS)/$MONATE{$1}/g;
 	$newtime =~ s/://g;
     $BD .= "#T -> Fullrestore\n";

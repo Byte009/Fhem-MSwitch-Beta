@@ -1,4 +1,4 @@
 Version
-8.0.2
-Integriertes Template-Handbuch, modernisierter Vorlagen-Editor und Dummy-Modus im Geräteassistenten. Datenstruktur V6.3.
+8.0.3
+Vorgangsprotokoll bleibt beim automatischen Shutdown-Backup geschlossen. Datenstruktur V6.3.
 Vor einem Zweigwechsel vollständiges MSwitch-Backup erstellen und FHEM speichern.

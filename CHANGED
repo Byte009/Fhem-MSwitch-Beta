@@ -1,3 +1,6 @@
+MSwitch 8.0.3 Beta – 21.12.2026
+- Das automatische Shutdown-Backup öffnet das Vorgangsprotokoll nicht mehr. Die Sicherung und die Ausgabe bei regulären Backup-Vorgängen bleiben unverändert.
+
 MSwitch 8.0.2 Beta – 21.12.2026
 - Integriertes deutschsprachiges Template-Handbuch mit Sprachreferenz, Suche und kopierbaren Beispielen.
 - Vorlageauswahl und Template-Editor im modernen MSwitch-Design überarbeitet.
