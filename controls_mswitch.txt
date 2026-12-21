@@ -2,5 +2,5 @@ UPD 2026-12-21_06:27:15 80408 www/pgm2/MSwitch_Wizard.js
 UPD 2026-12-21_06:27:15 117397 www/pgm2/MSwitch_Web.js
 UPD 2026-12-21_06:27:15 97469 www/MSwitch/MSwitch_Language_DE.txt
 UPD 2026-12-21_06:27:15 62979 www/MSwitch/MSwitch_Language_EN.txt
-UPD 2026-12-21_06:27:15 985412 FHEM/98_MSwitch.pm
-UPD 2026-12-21_06:27:15 264514 www/MSwitch/MSwitch_Conf.txt
+UPD 2026-12-21_06:36:42 987292 FHEM/98_MSwitch.pm
+UPD 2026-12-21_06:36:42 267124 www/MSwitch/MSwitch_Conf.txt
