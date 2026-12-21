@@ -1,4 +1,4 @@
 Version
-8.0.4
-Backup und Löschen: Config-Devices bleiben erhalten; Löschung erst nach erfolgreicher Sicherung. Datenstruktur V6.3.
+8.0.5
+Moderne Ansicht auf verfügbare Seitenbreite stabilisiert. Undo in die Kopfzeile verschoben; nur bei aktiviertem Undo sichtbar. Experimental-Funktion entfernt; reguläre Sicherungen bleiben erhalten. Disable-Hinweis in die Kopfzeile verschoben. Datenstruktur weiterhin V6.3.
 Vor einem Zweigwechsel vollständiges MSwitch-Backup erstellen und FHEM speichern.

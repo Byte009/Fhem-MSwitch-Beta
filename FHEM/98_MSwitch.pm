@@ -115,7 +115,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'on';                                 # off/on
-my $version      = '8.0.4';                               # version
+my $version      = '8.0.5';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $importnotify = 'on';                                 # on/off   - not in use
 my $importat     = 'on';                                 # on/off   - not in use
@@ -645,6 +645,8 @@ sub MSwitch_Initialize($) {
     if ($init_done) {
         for my $device (keys %defs) {
             next if ($defs{$device}{TYPE} // '') ne 'MSwitch';
+            delete $defs{$device}{MSwitch_Experimental_mode};
+            delete $defs{$device}{MSwitch_Undo_mode};
             my $available = getAllAttr($device) // '';
             MSwitch_UI_RemoveRetiredAttrs($device);
             next if $available !~ /(?:^|\s)(?:MSwitch_Style|MSwitch_Futurelevel)(?::[^\s]+)?(?:\s|$)/
@@ -1423,31 +1425,9 @@ sub MSwitch_LoadHelper($) {
         $hash->{NOTIFYDEV} = 'no_trigger';
     }
 	
-	my @found_devices = devspec2array("TYPE=MSwitch:FILTER=.msconfig=1");
-       
-        if ( @found_devices > 0)
-		{
-		$hash->{MSwitch_Configdevice} = 'installed';
-		
-		
-		
-		if ( ReadingsVal( $found_devices[0], 'MSwitch_Experimental', 'off' ) eq "on" )
-		{
-		
-		$hash->{MSwitch_Experimental_mode} = 'on';
-		}
-		else{
-			$hash->{MSwitch_Experimental_mode} = 'off';
-		}
-		
-		
-		
-		}
-	 else
-		{
-			 $hash->{MSwitch_Configdevice} = 'not installed';
-			 $hash->{MSwitch_Experimental_mode} = 'off';
-		}
+	delete $hash->{MSwitch_Configdevice}; # Remove legacy status internal.
+    delete $hash->{MSwitch_Experimental_mode};
+    delete $hash->{MSwitch_Undo_mode};
     return;
 }
 
@@ -1560,42 +1540,24 @@ sub MSwitch_Define($$) {
 }
 
 ####################
+sub MSwitch_UndoEnabled {
+    my @found_devices = devspec2array("TYPE=MSwitch:FILTER=.msconfig=1");
+    return @found_devices && ReadingsVal($found_devices[0], 'MSwitch_Undo', 'off') eq 'on';
+}
+
+sub MSwitch_UndoAvailable {
+    my ($hash) = @_;
+    return exists $data{MSwitch}{$hash}{undo}
+        && defined $data{MSwitch}{$hash}{undotime}
+        && $data{MSwitch}{$hash}{undotime} > time - $undotime;
+}
+
 sub MSwitch_Make_Undo($) {
     my ($hash) = @_;
-    my @found_devices = devspec2array("TYPE=MSwitch:FILTER=.msconfig=1");
-    if ( @found_devices > 0 ) {
-        return
-          if (
-            ReadingsVal( $found_devices[0], 'MSwitch_Undo', 'off' ) eq "off" );
-    }
-    else {
-        return;
-    }
-
+    return unless MSwitch_UndoEnabled();
     my $lastversion = MSwitch_backup_this( $hash, 'undo' );
     $data{MSwitch}{$hash}{undo}     = $lastversion;
     $data{MSwitch}{$hash}{undotime} = time;
-    return;
-}
-
-####################
-sub MSwitch_Make_Experimental($) {
-    my ($hash) = @_;
-	
-	my @found_devices = devspec2array("TYPE=MSwitch:FILTER=.msconfig=1");
-    if ( @found_devices > 0 ) 
-	{
-        return if ( ReadingsVal( $found_devices[0], 'MSwitch_Experimental', 'off' ) eq "off" );
-    }
-    else 
-	{
-        return;
-    }
-	
-	MSwitch_backup_this( $hash, 'experimental' );
-	
-	
-	
     return;
 }
 
@@ -3117,7 +3079,7 @@ sub MSwitch_Set_ExecCmd($@) {
 sub MSwitch_Set_AddEvent($@) {
     my ( $hash, $name, $cmd, @args ) = @_;
     MSwitch_Make_Undo($hash);
-	MSwitch_Make_Experimental($hash);
+
     delete $hash->{helper}{config};
 
     # event manuell zufügen
@@ -3286,7 +3248,7 @@ sub MSwitch_Set_SetTrigger($@) {
 	$args[6]=MSwitch_Hex($args[6]);
 
     MSwitch_Make_Undo($hash);
-	MSwitch_Make_Experimental($hash);
+
     MSwitch_Clear_timer($hash);
     delete $hash->{helper}{config};
     delete $hash->{helper}{wrongtimespeccond};
@@ -3388,7 +3350,7 @@ sub MSwitch_Set_SetTrigger($@) {
 sub MSwitch_Set_SetTrigger1($@) {
     my ( $hash, $name, $cmd, @args ) = @_;
     MSwitch_Make_Undo($hash);
-	MSwitch_Make_Experimental($hash);
+
     delete $hash->{helper}{config};
 
     # setze trigger events
@@ -3554,7 +3516,7 @@ sub MSwitch_Set_Statecounter($@) {
 sub MSwitch_Set_Devices($@) {
     my ( $hash, $name, $cmd, @args ) = @_;
     MSwitch_Make_Undo($hash);
-	MSwitch_Make_Experimental($hash);
+
     delete $hash->{helper}{config};
 
     # setze devices
@@ -3647,7 +3609,7 @@ sub MSwitch_Set_Detailsraw($@) {
 sub MSwitch_Set_Details($@) {
     my ( $hash, $name, $cmd, @args ) = @_;
     MSwitch_Make_Undo($hash);
-	MSwitch_Make_Experimental($hash);
+
     delete $hash->{helper}{config};
 
     # setze devices details
@@ -3971,15 +3933,12 @@ my $showevents = MSwitch_checkselectedevent( $hash, "Parameter" );
         MSwitch_makegroupcmdout( $hash, $args[0] );
         return;
     }
-   if ( $cmd eq 'undo' ) {
-	   MSwitch_restore_this( $hash, "undo" ); 
-	   return; 
-	   }
-
-	if ( $cmd eq 'restore_exp' ) {
-		   MSwitch_restore_this( $hash, "experimental" ); 
-	   return; 
-	   }
+    if ( $cmd eq 'undo' ) {
+        return "Undo is disabled" unless MSwitch_UndoEnabled();
+        return "No recent undo backup available" unless MSwitch_UndoAvailable($hash);
+        MSwitch_restore_this( $hash, "undo" );
+        return;
+    }
 
     if ( $cmd eq 'savetemplate' ) {
         MSwitch_savetemplate( $hash, $args[0], $args[1] );
@@ -4243,7 +4202,7 @@ if ( $cmd eq "toggle" && ReadingsVal( $name, "state", 'undef' ) eq "off" ) {$cmd
 ##
     if ( $cmd eq "add_device" ) {
         MSwitch_Make_Undo($hash);
-	MSwitch_Make_Experimental($hash);
+
         delete $hash->{helper}{config};
         MSwitch_Add_Device( $hash, $args[0] );
         return;
@@ -4251,14 +4210,14 @@ if ( $cmd eq "toggle" && ReadingsVal( $name, "state", 'undef' ) eq "off" ) {$cmd
 ##
     if ( $cmd eq "del_device" ) {
         MSwitch_Make_Undo($hash);
-		MSwitch_Make_Experimental($hash);
+
         MSwitch_Del_Device( $hash, $args[0] );
         return;
     }
 ##
     if ( $cmd eq "del_trigger" ) {
         MSwitch_Make_Undo($hash);
-		MSwitch_Make_Experimental($hash);
+
         MSwitch_Delete_Triggermemory($hash);
         return;
     }
@@ -7522,62 +7481,19 @@ sub MSwitch_fhemwebFn($$$$) {
 
     my $comsystem   = "";
     my $confdevice  = "";
+    delete $hash->{MSwitch_Configdevice}; # Legacy status now rendered in the header.
     my $offlinemsg  = "";
-	my $undomode="off";
-	my $experimentalmode="off";
-	
-	
-    my @found_devices = devspec2array("TYPE=MSwitch:FILTER=.msconfig=1");
-    if ( @found_devices > 0 ) {
-        $rename  = ReadingsVal( $found_devices[0], 'MSwitch_rename',  'off' );
-        $showcom = ReadingsVal( $found_devices[0], 'MSwitch_Komment', 'off' );
-		
-		$undomode = ReadingsVal( $found_devices[0], 'MSwitch_Undo', 'off' );
-		
-		$experimentalmode = ReadingsVal( $found_devices[0], 'MSwitch_Experimental', 'off' );
-		
-        $confdevice = $found_devices[0];
-		$hash->{MSwitch_Configdevice}                          = 'installed';
-		
-		
-		#if ( ReadingsVal( $found_devices[0], 'MSwitch_Experimental', 'off' ) eq "on" )
-		
-		
-		
-		if ( $undomode eq "on" )
-		{
-			$hash->{MSwitch_Undo_mode} = 'on';
-			
-		
-			
-		}
-		else{
-			delete $hash->{MSwitch_Undo_mode};
-		}
+    delete $hash->{MSwitch_Experimental_mode};
+    delete $hash->{MSwitch_Undo_mode};
 
-		if ( $experimentalmode eq "on" )
-		{
-		$hash->{MSwitch_Experimental_mode} = 'on';
-		# on backup exists
-		my $pfad =  AttrVal( 'global', 'backupdir', $restoredirn ) ;
-		$pfad.="/MSwitch/";
-		my $dateiname=$pfad."MSwitch_Experimental_".$Name.".txt";
-		if (-e $dateiname)
-		{
-			$hash->{MSwitch_Experimental_mode} = 'on backup exists';
-			}
-		}
-		else{
-			$hash->{MSwitch_Experimental_mode} = 'off';
-			delete $hash->{MSwitch_Experimental_mode};
-		}
-	
-    }
-    else {
-        $rename  = "off";
+    my @found_devices = devspec2array("TYPE=MSwitch:FILTER=.msconfig=1");
+    if (@found_devices > 0) {
+        $rename  = ReadingsVal($found_devices[0], 'MSwitch_rename', 'off');
+        $showcom = ReadingsVal($found_devices[0], 'MSwitch_Komment', 'off');
+        $confdevice = $found_devices[0];
+    } else {
+        $rename = "off";
         $showcom = "off";
-		$hash->{MSwitch_Configdevice}                          = 'not installed';
-		$hash->{MSwitch_Experimental_mode} = 'off';
     }
 
     if ( exists $data{MSwitch}{runningbackup}
@@ -7829,7 +7745,6 @@ s/\[MSwitch_Widget:$a$lastpart\]/$data{MSwitch}{Widget}{$a}{script}$html/g;
     my $WRONGCONFIG;
     my $VERSIONCONFLICT;
     my $INACTIVE;
-    my $OFFLINE;
     my $NOCONDITION;
     my $MSDISTRIBUTORTEXT;
     my $MSDISTRIBUTOREVENT;
@@ -7860,7 +7775,6 @@ s/\[MSwitch_Widget:$a$lastpart\]/$data{MSwitch}{Widget}{$a}{script}$html/g;
     $WRONGCONFIG = $ui_text->{WRONGCONFIG};
     $VERSIONCONFLICT = $ui_text->{VERSIONCONFLICT};
     $INACTIVE = $ui_text->{INACTIVE};
-    $OFFLINE = $ui_text->{OFFLINE};
     $NOCONDITION = $ui_text->{NOCONDITION};
     $NOSPACE = $ui_text->{NOSPACE};
     $EXECCMD = $ui_text->{EXECCMD};
@@ -10195,16 +10109,10 @@ MSW_IDFILTER_HTML
 
 #########################################
 
-    if ( ReadingsVal( $Name, 'state', 'undef' ) eq "inactive" ) {
+    if ( !IsDisabled($Name) && ReadingsVal( $Name, 'state', 'undef' ) eq "inactive" ) {
         $ret .= "<table border='$border' class='block wide' id=''>
 		 <tr class='even'>
 		 <td><center>&nbsp;<br>$INACTIVE<br>&nbsp;<br>
-		 </td></tr></table><br>";
-    }
-    elsif ( IsDisabled($Name) ) {
-        $ret .= "<table border='$border' class='block wide' id=''>
-		 <tr class='even'>
-		 <td><center>&nbsp;<br>$OFFLINE<br>&nbsp;<br>
 		 </td></tr></table><br>";
     }
 ####################
@@ -11559,43 +11467,6 @@ treffer='<table>'+treffer+'</table>';
 
 
 
-   # my $undo = "";
-
-    if ( exists $data{MSwitch}{$hash}{undo} ) {
-        if ( $data{MSwitch}{$hash}{undotime} > ( time - $undotime ) ) {
-			
-			
-			
-			$hash->{MSwitch_Undo_mode} = 'on backup exists';
-			
-			
-            # if ( $language eq "EN" ) {
-                # $undo =
-# "<table border='0' class='block wide' id='MSwitchWebTR' nm='$hash->{NAME}' cellpadding='4' style='border-spacing:0px;'>
-					# <tr>
-					# <td style='height: MS-cellhighstandart;width: 100%;' colspan='3'>
-					# <center><input id=\"undo\" style='BACKGROUND-COLOR: red;' name='undo last change' type='button' value='undo last change'>
-					# </td>
-					# </tr>
-				# </table><br>";
-            # }
-            # else {
-                # $undo =
-# "<table border='0' class='block wide' id='MSwitchWebTR' nm='$hash->{NAME}' cellpadding='4' style='border-spacing:0px;'>
-					# <tr>
-					# <td style='height: MS-cellhighstandart;width: 100%;' colspan='3'>
-					# <center><input id=\"undo\" style='BACKGROUND-COLOR: red;' name='undo last change' type='button' value='letzte Aenderung rueckgaengig machen'>
-					# </td>
-					# </tr>
-				# </table><br>";
-
-            # }
-        }
-    }
-	
-	#$undo = "";
-	
-
     # aktualisiere statecounter
     if ( $devicemode ne "Notify" ) {
         my $oldstate = ReadingsVal( $Name, "state", 'undef' );
@@ -11608,11 +11479,11 @@ treffer='<table>'+treffer+'</table>';
         # The hidden form is required by module-mode widgets and shared handlers.
         my $hidden_form = "<table style='display:none'><tr><td>$ret<br>$detailhtml</td></tr></table>";
         $modmode = MSwitch_Modern_Layout($ret, $detailhtml, $hash, $language,
-            $expertmode, $devicemode, $system, 1) . $hidden_form;
+            $expertmode, $devicemode, $system, 1, $confdevice) . $hidden_form;
         $system = '';
     } else {
         $modmode = MSwitch_Modern_Layout($ret, $detailhtml, $hash, $language,
-            $expertmode, $devicemode, $system);
+            $expertmode, $devicemode, $system, 0, $confdevice);
         $system = '';
         # Erst den unveraenderten alten Initialisierer ausfuehren, anschliessend die Tabs aktivieren.
         $j1 =~ s{function\(\)\{teststart\(\)\}}{function(){teststart(); if (window.MSwitch_Modern_Init) window.MSwitch_Modern_Init();}};
@@ -12380,7 +12251,7 @@ sub MSwitch_Generator_Embedded_Apply {
     return 'errImportFormat' unless $raw =~ /(?:^|\n)#S \.First_init -> done(?:\r?\n|$)/
         && $raw =~ /(?:^|\n)#S \.Device_Events -> / && $raw =~ /(?:^|\n)#S \.V_Check -> /;
     MSwitch_Make_Undo($hash);
-    MSwitch_Make_Experimental($hash);
+
     $session->{applied}=1; # prevent duplicate submissions even if the native importer reports no reply
     MSwitch_saveconf($hash,$payload);
     return undef;
@@ -12828,7 +12699,7 @@ sub MSwitch_Generator_Apply {
     # Validate immediately before writing, and disable first, using FHEM's
     # normal attribute path. No commands are sent to the action target here.
     MSwitch_Make_Undo($hash);
-    MSwitch_Make_Experimental($hash);
+
     if (AttrVal($name, 'disable', '0') ne '1') {
         my $error = AnalyzeCommandChain($hash->{CL}, "attr $name disable 1");
         return $error if defined($error) && $error ne '';
@@ -14667,14 +14538,19 @@ MSW_DEBUG_HTML
 }
 
 sub MSwitch_Modern_Layout {
-    my ($ret, $detailhtml, $hash, $language, $expertmode, $devicemode, $system_html, $module_view) = @_;
+    my ($ret, $detailhtml, $hash, $language, $expertmode, $devicemode, $system_html, $module_view, $confdevice) = @_;
     $system_html = '' if !defined $system_html;
     my @parts = split /<!--MSW_MODERN_SPLIT:(?:trigger|event|distributor|triggerdetail|devices)-->/, $ret, -1;
     # Sollte eine HTML-Grenze fehlen, wird ohne Umbau die klassische Ansicht ausgegeben.
     # In diesem Fall auch die SystemExtensions an ihrer bisherigen Position belassen.
     if (!$module_view && @parts != 6) {
         $ret =~ s/<!--MSW_MODERN_SPLIT:[a-z]+-->//g;
-        return "$system_html$ret<br>$detailhtml";
+        my $notice = '';
+        if (IsDisabled($hash->{NAME})) {
+            my $text = MSwitch_UI_Texts($language)->{OFFLINE} // 'Device is disabled';
+            $notice = '<div role="status" style="color:#b91c1c;font-weight:bold">' . MSwitch_Modern_Escape($text) . '</div>';
+        }
+        return "$notice$system_html$ret<br>$detailhtml";
     }
     my $texts = MSwitch_UI_Texts($language);
     for my $fragment (@parts, $detailhtml) {
@@ -14715,6 +14591,27 @@ sub MSwitch_Modern_Layout {
 #msw-modern-root .msw-modern-header {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 #msw-modern-root .msw-modern-title {font-size:23px;font-weight:650;line-height:1.2}
 #msw-modern-root .msw-modern-sub {font-size:12px;color:var(--msw-muted);margin-top:5px}
+#msw-modern-root .msw-modern-header > div:first-child {flex:1 1 270px;min-width:0;overflow-wrap:anywhere}
+#msw-modern-root .msw-header-tools {display:flex;align-items:stretch;justify-content:flex-end;gap:7px;flex:0 1 auto;max-width:100%;margin-left:auto}
+#msw-modern-root .msw-header-config {
+ appearance:none;box-sizing:border-box;min-height:44px;margin:0;border:1px solid var(--msw-border);border-radius:7px;
+ font:inherit;line-height:1.2;background:var(--msw-card);color:var(--msw-ink);
+}
+#msw-modern-root .msw-header-config {display:flex;align-items:center;gap:9px;padding:7px 12px;text-align:left;cursor:pointer;min-width:0}
+#msw-modern-root .msw-header-config.is-installed {background:var(--msw-soft);color:var(--msw-accent);border-color:var(--msw-border)}
+#msw-modern-root .msw-header-config:hover {background:var(--msw-soft);border-color:var(--msw-accent)}
+#msw-modern-root .msw-header-config:focus-visible {outline:2px solid var(--msw-accent);outline-offset:2px}
+#msw-modern-root .msw-header-config-icon {font-size:24px;line-height:1;flex:0 0 auto}
+#msw-modern-root .msw-header-config-text {display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
+#msw-modern-root .msw-header-config-text strong {font-weight:650;font-size:13px}
+#msw-modern-root .msw-header-config-text small {font-size:10px;font-weight:400;overflow-wrap:anywhere}
+#msw-modern-root .msw-header-disabled {color:#b91c1c;background:#fef2f2;border:1px solid #fca5a5;border-radius:6px;padding:4px 8px;margin-top:7px;display:inline-block;font-size:12px;font-weight:650}
+#msw-modern-root .msw-header-undo:disabled {opacity:.5;cursor:default}
+@media (max-width:720px) {
+ #msw-modern-root .msw-modern-header > div:first-child {flex:1 1 100%}
+ #msw-modern-root .msw-header-tools {margin-left:0;justify-content:flex-start;max-width:100%}
+ #msw-modern-root .msw-header-config {padding:6px 9px}
+}
 /* Die Anzeige folgt exakt der bestehenden mobilen CSS-Breakpoint-Grenze. */
 #msw-modern-root .msw-view-mobile {display:none!important}
 #msw-modern-root .msw-view-desktop {display:inline}
@@ -15815,7 +15712,34 @@ MSW_MODERN_CSS
         if !defined($view_desktop) || $view_desktop eq '' || $view_desktop eq '[view_desktop]';
     $view_mobile = MSwitch_Modern_Escape($view_mobile);
     $view_desktop = MSwitch_Modern_Escape($view_desktop);
-    $html .= "<header class='msw-modern-header'><div><div class='msw-modern-title'>$title</div><div class='msw-modern-sub'>$uilabel &middot; <span class='msw-view-mobile'>$view_mobile</span><span class='msw-view-desktop'>$view_desktop</span> &middot; $modulelabel $versiontext &middot; $mode &middot; $modelabel</div></div></header>";
+    # Config-Service status is derived from the existing .msconfig lookup, not an Internal.
+    my $config_installed = defined($confdevice) && length($confdevice);
+    my $config_action = $config_installed ? 'openconf()' : 'instconf()';
+    my $config_class = $config_installed ? ' is-installed' : '';
+    my $config_key = $config_installed ? 'js_openconf' : 'js_installconf';
+    my $config_label = $texts->{$config_key};
+    if (!defined($config_label) || $config_label eq '' || $config_label eq "[$config_key]") {
+        $config_label = $config_installed ? 'Open device' : 'Install device';
+    }
+    $config_label = MSwitch_Modern_Escape($config_label);
+    my $disable_notice = '';
+    if (IsDisabled($name)) {
+        my $label = $texts->{OFFLINE} // '';
+        $label = $language eq 'DE' ? 'Device ist abgeschaltet, Konfiguration ist moeglich' : 'Device is disabled; configuration is available'
+            if $label eq '' || $label eq '[OFFLINE]';
+        $disable_notice = "<div class='msw-header-disabled' role='status'>" . MSwitch_Modern_Escape($label) . "</div>";
+    }
+    $html .= "<header class='msw-modern-header'><div><div class='msw-modern-title'>$title</div><div class='msw-modern-sub'>$uilabel &middot; <span class='msw-view-mobile'>$view_mobile</span><span class='msw-view-desktop'>$view_desktop</span> &middot; $modulelabel $versiontext &middot; $mode &middot; $modelabel</div>$disable_notice</div>";
+    $html .= "<div class='msw-header-tools'><button type='button' class='msw-header-config$config_class' onclick='$config_action' title='$config_label'><span class='msw-header-config-icon' aria-hidden='true'>&#9881;</span><span class='msw-header-config-text'><strong>Config-Service</strong><small>$config_label</small></span></button>";
+    if (MSwitch_UndoEnabled()) {
+        my $undo_label = $language eq 'DE' ? 'Letzte Aenderung rueckgaengig machen?' : 'Undo last change?';
+        my $undo_ready = MSwitch_UndoAvailable($hash);
+        my $undo_status = $undo_ready ? '' : ' disabled';
+        $undo_label = $language eq 'DE' ? 'Keine Aenderung zum Rueckgaengigmachen' : 'No change to undo' unless $undo_ready;
+        $undo_label = MSwitch_Modern_Escape($undo_label);
+        $html .= "<button type='button' class='msw-header-config msw-header-undo' title='$undo_label' aria-label='$undo_label'$undo_status onclick='if(confirm(this.title)) undo(this);'><span class='msw-header-config-icon' aria-hidden='true'>&#8630;</span><strong>Undo</strong></button>";
+    }
+    $html .= "</div></header>";
     my $visibility = MSwitch_Generator_Visibility($hash);
     $html .= MSwitch_Generator_HTML($name, $language, $visibility == 2) if $visibility;
     # Die native DeviceOverview wird anschliessend direkt nach dem header in
@@ -20838,22 +20762,9 @@ sub MSwitch_restore_this($$) {
 	
 
 	
-	if ( $arg eq "experimental" ) {
-        open( BACKUPDATEI,
-            "<" . $pfad . "MSwitch_Experimental_" . $Name . ".txt" )
-          || return "no Backupfile found!";
-        while (<BACKUPDATEI>) {
-            $Zeilen .= $_;
-        }
-        close(BACKUPDATEI);
-		
-		unlink($pfad."MSwitch_Experimental_" . $Name . ".txt");
-    }
-	
-	
 	if ( $arg eq "undo" ) {
 
-	    my $Zeilen = $data{MSwitch}{$hash}{undo};
+	    $Zeilen = $data{MSwitch}{$hash}{undo};
 		delete $data{MSwitch}{$hash}{undotime};
 		delete $data{MSwitch}{$hash}{undo};
 	
@@ -20954,11 +20865,6 @@ sub MSwitch_backup_this($$) {
 
     if ( $arg eq "cleanup" ) {
         $modus = "cleanup";
-    }
-	
-	
-	if ( $arg eq "experimental" ) {
-        $modus = "experimental";
     }
 	
 	
@@ -21115,14 +21021,8 @@ sub MSwitch_backup_this($$) {
         return $BD;
     }
 #############
-# modus backup und experimental
+# modus backup
 my $nzusatz="MSwitch_Device_";
-	if ( $modus eq "experimental" )
-	{
-	$nzusatz="MSwitch_Experimental_";	
-	}
-
-	
 my $pfad =  AttrVal( 'global', 'backupdir', $restoredirn ) ;
 $pfad.="/MSwitch/";
 
@@ -21160,14 +21060,9 @@ sub MSwitch_Get_Backup($) {
     my @files2 = grep { /MSwitch_Device_.*/ } readdir DIR;
     closedir(DIR);
 	
-	opendir( DIR, "$pfad" ) || MSwitch_fileerror($hash);
-    my @files3 = grep { /MSwitch_Experimental_.*/ } readdir DIR;
-    closedir(DIR);
-	
+    if ( @files == 0 && @files1 == 0 && @files2 == 0 ) { return "leer"; }
 
-    if ( @files == 0 && @files1 == 0 && @files2 == 0 && @files2 == 0) { return "leer"; }
-	
-    return "@files @files1 DEVICES @files2 EXPERIMENTAL @files3";
+    return "@files @files1 DEVICES @files2";
 }
 ####################################################
 sub MSwitch_fileerror($) {

@@ -44,7 +44,7 @@ function MSwitch_UI_TextAttr(key) {
 // var templatesel ='" . $hash->{helper}{template} . "';
 // -----------------------------------------------------------------------------
 
-var version = '8.0.4';
+var version = '8.0.5';
 var info = '';
 var debug = 'off';
 var datatarget = 'undef';
@@ -184,48 +184,6 @@ function teststart() {
         }
         $('#disp').html(res + MSwitch_UI_Text("js_truncated"));
     }
-
-    var confdevice = devicename + "-MSwitch_Experimental_mode";
-    var confinhalt = $('div[informid="' + confdevice + '"]').html();
-
-    if (confinhalt == "on backup exists") {
-        var cn = "<input title ='" + MSwitch_UI_TextAttr("js_doubleclick") + "' ondblclick='javascript:restoreexperimental();' style='text-align: center; background-color: Transparent; border-color: green; font-size: 0.6em; height: 18px; width: 150px;' type='input' value='" +
-            MSwitch_UI_TextAttr("js_restore") + "' />";
-
-        confinhalt = confinhalt + " " + cn;
-        $('div[informid="' + confdevice + '"]').html(cn);
-    }
-
-    var confdevice = devicename + "-MSwitch_Undo_mode";
-    var confinhalt = $('div[informid="' + confdevice + '"]').html();
-
-    if (confinhalt == "on backup exists") {
-        var cn = "<input title='" + MSwitch_UI_TextAttr("js_doubleclick") + "' ondblclick='javascript:undo();' style='text-align: center; background-color: Transparent; border-color: green; font-size: 0.6em; height: 18px; width: 150px;' type='input' value='" +
-            MSwitch_UI_TextAttr("js_undo") + "' />";
-
-        confinhalt = confinhalt + " " + cn;
-        $('div[informid="' + confdevice + '"]').html(cn);
-    }
-
-    var confdevice = devicename + "-MSwitch_Configdevice";
-    var confinhalt = $('div[informid="' + confdevice + '"]').html();
-
-    if (confinhalt == "installed") {
-        var cn = "<input onClick='javascript:openconf();' style='text-align: center; background-color: Transparent; border-color: green; font-size: 0.6em; height: 18px; width: 150px;' type='input' value='" +
-            MSwitch_UI_TextAttr("js_openconf") + "' />";
-        //confinhalt = confinhalt+" "+cn;
-        //$('div[informid="'+confdevice+'"]').html(cn);
-    }
-
-    if (confinhalt == "not installed") {
-        var cn = "<input onClick='javascript:instconf();' style='text-align: center; background-color: Transparent; border-color: red; font-size: 0.6em; height: 18px; width: 150px;' type='input' value='" +
-            MSwitch_UI_TextAttr("js_installconf") + "' />";
-        //confinhalt = confinhalt+" "+cn;
-        //$('div[informid="'+confdevice+'"]').html(cn);
-    }
-
-    confinhalt = confinhalt + " " + cn;
-    $('div[informid="' + confdevice + '"]').html(cn);
 
     // Eventmonitor initialisieren.
     $("#log2").text("");
@@ -2707,7 +2665,7 @@ function hideedit(data) {
 }
 
 // -----------------------------------------------------------------------------
-// Konfigurationsgerät, Undo und experimenteller Modus
+// Konfigurationsgerät und Undo
 // -----------------------------------------------------------------------------
 
 // Fordert die Erstellung des MSwitch-Konfigurationsgeräts an.
@@ -2727,17 +2685,11 @@ function openconf() {
 }
 
 // Fordert die Wiederherstellung der letzten Änderung an.
-function undo() {
-    var nm = $(t).attr("nm");
+function undo(button) {
+    var root = button && button.closest('#msw-modern-root');
+    var nm = root ? root.getAttribute('data-msw-device') : devicename;
+    if (!nm) return;
     var def = nm + " undo ";
-    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
-    return;
-}
-
-// Fordert die Wiederherstellung des experimentellen Sicherungsstands an.
-function restoreexperimental() {
-    var nm = $(t).attr("nm");
-    var def = nm + " restore_exp ";
     location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
     return;
 }
@@ -3157,3 +3109,20 @@ function hext2str(arg) {
     }
     return result;
 }
+
+
+/* MSW_MODERN_STABLE_WIDTH: only the modern detail view. */
+(function () {
+    var style = document.createElement('style');
+    style.id = 'msw-modern-stable-width';
+    style.textContent = [
+        'html:has(#msw-modern-root) {scrollbar-gutter:stable}',
+        '#msw-modern-root {display:block;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box}',
+        '#content :is(table,div):has(#msw-modern-root) {min-width:0;box-sizing:border-box}',
+        '#content table:has(#msw-modern-root) {width:100%!important;max-width:100%!important;table-layout:fixed}',
+        '#content div:has(#msw-modern-root) {width:100%;max-width:100%}',
+        '#msw-modern-root :is(select,input,textarea) {min-width:0;max-width:100%}',
+        '#msw-modern-root :is(.msw-modern-card,.msw-modern-actions) {min-width:0;max-width:100%}'
+    ].join('\n');
+    if (!document.getElementById(style.id)) document.head.appendChild(style);
+})();
