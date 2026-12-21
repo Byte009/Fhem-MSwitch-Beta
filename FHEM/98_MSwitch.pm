@@ -753,6 +753,117 @@ sub MSwitch_Shutdown_end($) {
 }
 
 #####################################
+# Only accept a newer Beta service template for this module and data format.
+sub MSwitch_ServiceRevision {
+    my ($hex) = @_;
+    return 0 unless defined $hex && length($hex) <= 2097152 && $hex =~ /\A[0-9a-fA-F]+\z/ && length($hex)%2 == 0;
+    my $src = pack('H*',$hex);
+    return 0 unless $src =~ /^#N -> MSwitch_Config\r?$/m
+        && $src =~ /^#S \.V_Check -> \Q$vupdate\E\r?$/m
+        && $src =~ /^#S \.msconfig -> 1\r?$/m
+        && $src =~ /^#S \.Device_Affected_Details_new -> .+/m
+        && $src =~ /^#S \.Device_Affected -> .+/m
+        && $src =~ /^#A MSwitch_Modul_Mode -> 1\r?$/m
+        && $src =~ /^#A setList -> .+/m && $src =~ /^#A readingList -> .+/m
+        && $src =~ /^#A MSwitch_INIT -> cfg\r?$/m
+        && $src =~ /^#S \.sysconf -> .*?data-msw-service="Beta" data-msw-revision="([0-9]{10})" data-msw-module="\Q$version\E".*<\/script>/m;
+    return $1;
+}
+
+sub MSwitch_ServiceLocal {
+    my $path = AttrVal('global','modpath','.')."/$conffile";
+    return if -l $path || !-f $path;
+    open(my $fh,'<:raw',$path) or return;
+    my $hex = do { local $/; <$fh> };
+    close $fh;
+    return unless defined $hex;
+    $hex =~ s/\s+\z//;
+    return ($path,$hex,MSwitch_ServiceRevision($hex));
+}
+
+sub MSwitch_CheckService {
+    my ($ch) = @_;
+    return unless $ch && ($ch->{NAME}//'') eq 'MSwitch_Config' && ReadingsVal('MSwitch_Config','.msconfig',0) eq '1';
+    my $seq = ++$ch->{helper}{mswServiceSeq};
+    delete $ch->{helper}{mswServiceOffer};
+    readingsSingleUpdate($ch,'MSwitch_ConfigOffer','-',1);
+    my ($path,$local,$rev) = MSwitch_ServiceLocal();
+    return unless $rev;
+    my $ui = MSwitch_Asc(ReadingsVal('MSwitch_Config','.sysconf',''));
+    my ($active) = $ui =~ /data-msw-service="Beta" data-msw-revision="([0-9]{10})"/;
+    return unless $active;
+    if ($rev > $active) {
+        $ch->{helper}{mswServiceOffer} = [$rev,$local,$local];
+        readingsSingleUpdate($ch,'MSwitch_ConfigOffer',$rev,1);
+        return;
+    }
+    HttpUtils_NonblockingGet({
+        url => 'https://raw.githubusercontent.com/Byte009/Fhem-MSwitch-Beta/master/www/MSwitch/MSwitch_Conf.txt?msw_ts='.int(gettimeofday()*1000000),
+        timeout => 15, method => 'GET', ignoreredirects => 1,
+        sslargs => {SSL_verify_mode=>1,SSL_verifycn_scheme=>'http',SSL_verifycn_name=>'raw.githubusercontent.com',SSL_hostname=>'raw.githubusercontent.com'},
+        callback => sub {
+            my ($p,$err,$body) = @_;
+            return unless $defs{MSwitch_Config} && $defs{MSwitch_Config} == $ch && $seq == ($ch->{helper}{mswServiceSeq}//0);
+            return if $err || ($p->{code}//0) != 200 || !defined $body;
+            $body =~ s/\s+\z//;
+            my $next = MSwitch_ServiceRevision($body);
+            return unless $next > $rev && $next > $active && lc($body) ne lc($local);
+            $ch->{helper}{mswServiceOffer} = [$next,$local,$body];
+            readingsSingleUpdate($ch,'MSwitch_ConfigOffer',$next,1);
+        }
+    });
+    return;
+}
+
+sub MSwitch_InstallService {
+    my ($ch,$requested) = @_;
+    my $offer = $ch->{helper}{mswServiceOffer};
+    my ($path,$local,$rev) = MSwitch_ServiceLocal();
+    return 'Bitte erneut nach einer Vorlage suchen.' unless $offer && $rev && $requested eq $offer->[0]
+        && $offer->[1] eq $local && MSwitch_ServiceRevision($offer->[2]) eq $requested && $requested >= $rev;
+    my $error;
+    if ($requested == $rev) {
+        $error = MSwitch_RefreshConfig('manual');
+    } else {
+        require File::Temp;
+        my ($tmp,$backup);
+        my $ok = eval {
+            my @st = stat($path);
+            die 'Datei nicht verfuegbar' unless @st;
+            my $fh = File::Temp->new(TEMPLATE=>$path.'.new.XXXXXX',UNLINK=>1);
+            $tmp = $fh->filename;
+            binmode $fh;
+            print {$fh} $offer->[2] or die "Schreiben: $!";
+            close $fh or die "Schliessen: $!";
+            chmod($st[2] & 0777,$tmp) or die "Dateirechte: $!";
+            $backup = $tmp.'.previous';
+            link($path,$backup) or die "Sicherung: $!";
+            my (undef,$current) = MSwitch_ServiceLocal();
+            die 'Vorlage wurde zwischenzeitlich geaendert' unless defined $current && $current eq $local;
+            rename($tmp,$path) or die "Vorlagentausch: $!";
+            $tmp = undef;
+            $error = MSwitch_RefreshConfig('manual');
+            die $error if $error;
+            1;
+        };
+        if (!$ok) {
+            my $reason=$@;
+            if (!defined $tmp && defined $backup && -f $backup) {
+                if (rename($backup,$path)) { MSwitch_RefreshConfig('manual'); }
+                else { Log3('MSwitch_Config',1,"Ruecksicherung fehlgeschlagen: $backup"); }
+            } elsif (defined $backup && -f $backup) { unlink $backup; }
+            Log3('MSwitch_Config',1,"Config-Service: $reason");
+            return 'Vorlage konnte nicht aktualisiert werden. Bitte FHEM-Log pruefen.';
+        }
+        unlink $backup;
+    }
+    return $error if $error;
+    delete $ch->{helper}{mswServiceOffer};
+    readingsSingleUpdate($ch,'MSwitch_ConfigOffer','-',1);
+    return;
+}
+
+
 # Refresh the service after FHEM has restored both configuration and readings.
 sub MSwitch_RefreshConfig($) {
     my ($phase) = @_;
@@ -3744,6 +3855,7 @@ sub MSwitch_Set($@) {
     my ( $hash, $name, $cmd, @args ) = @_;
     if (defined $cmd && $cmd eq 'refreshConfig' && $name eq 'MSwitch_Config') {
         return "Kein MSwitch-Config-Service" unless ReadingsVal($name,'.msconfig',0) eq '1';
+        return MSwitch_InstallService($hash,$args[0]) if @args == 1 && $args[0] =~ /\A[0-9]{10}\z/;
         return "Verwendung: set MSwitch_Config refreshConfig" if @args;
         return MSwitch_RefreshConfig('manual');
     }

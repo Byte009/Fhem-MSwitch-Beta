@@ -1,6 +1,7 @@
-21.12.2026 – Config-Service nach dem Neustart mit der installierten Vorlage abgeglichen. Status und Zeitstempel im Device. Manuell mit set MSwitch_Config refreshConfig aktualisieren.
-
 MSwitch 8.0.0 Beta – 21.12.2026
+- Der Config-Service bietet nur neuere, kompatible Beta-Vorlagen an. Der Button aktualisiert ausschließlich die Vorlage.
+- Die Versionsfelder zeigen bei neueren Versionen die passenden Änderungen an.
+- Config-Service nach dem Neustart mit der installierten Vorlage abgeglichen. Status und Zeitstempel im Device. Manuell mit set MSwitch_Config refreshConfig aktualisieren.
 - Versionsstand von Modul, Weboberfläche, Wizard, Config-Vorlage und Sprachdateien vereinheitlicht. Datenstruktur weiterhin V6.3.
 - Versionsprüfung für Normal und Beta getrennt. Zweigwechsel mit Bestätigung im Config-Device.
 - Zwei Statussymbole zeigen die verfügbaren Versionen. Der aktive Zweig bestimmt den Update-Status.
