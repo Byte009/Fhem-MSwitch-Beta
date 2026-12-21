@@ -1,3 +1,6 @@
+MSwitch 8.0.6 Beta - 21.12.2026
+- Config-Service und Undo ausschließlich im Config-Device über die Config-Vorlage ausgeblendet. Datenstruktur weiterhin V6.3.
+
 MSwitch 8.0.5 Beta - 21.12.2026
 - Config-Service und Undo ausschließlich im Config-Device über die Config-Vorlage ausgeblendet.
 - Moderne Ansicht auf verfügbare Seitenbreite stabilisiert.

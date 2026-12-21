@@ -1,4 +1,4 @@
-# MSwitch 8.0.5
+# MSwitch 8.0.6
 # MSwitch language and help file: EN
 # UTF-8. Keep section names, keys, topic delimiters and technical identifiers unchanged.
 # [help] must be the last section.
