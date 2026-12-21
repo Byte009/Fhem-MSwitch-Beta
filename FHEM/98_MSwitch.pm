@@ -115,7 +115,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'on';                                 # off/on
-my $version      = '8.0.3';                               # version
+my $version      = '8.0.4';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $importnotify = 'on';                                 # on/off   - not in use
 my $importat     = 'on';                                 # on/off   - not in use
@@ -21230,7 +21230,10 @@ sub MSwitch_FullBackup(@) {
     $newtime =~ s/($MONKEYS)/$MONATE{$1}/g;
 	$newtime =~ s/://g;
     $BD .= "#T -> Fullrestore\n";
-    for my $testdevice ( keys %{ $modules{MSwitch}{defptr} } )    #
+    # For backup-and-delete, enumerate all defined MSwitch devices, not just defptr.
+    my @devices = $arg eq "delete" ? devspec2array("TYPE=MSwitch") : keys %{ $modules{MSwitch}{defptr} };
+    my @delete_after_backup;
+    for my $testdevice ( @devices )
     {
         if ( ReadingsVal( $testdevice, '.msconfig', 'undef' ) eq "1" ) {
             next;
@@ -21285,13 +21288,7 @@ my $uuid = $defs{$testdevice}{FUUID};
             $BD .= $inhalt . "\n";
         }
 
-        if ( $arg eq "delete" ) {
-            my $error = AnalyzeCommand( $hash, "delete " . $testdevice );
-            FW_directNotify(
-                "FILTER=$Name",                        "#FHEMWEB:WEB",
-                "information('- delete $testdevice')", ""
-            );
-        }
+        push @delete_after_backup, $testdevice if $arg eq "delete";
     }
 #MSwitch_LOG( "test", 0,"ALL MSHEX ".__LINE__ );
 $BD = MSwitch_Hex($BD);
@@ -21318,9 +21315,34 @@ if(-d $pfad) {
         return;
     }
     else {
-		open( BACKUPDATEI, ">" . $pfad . "MSwitch_Full_" . $newtime . ".txt" );
-        print BACKUPDATEI "$BD";
-        close(BACKUPDATEI);
+        my $backup_path = $pfad . "MSwitch_Full_" . $newtime . ".txt";
+        my $written = 0;
+        if ( open(my $backup_fh, ">", $backup_path) ) {
+            my $printed = print {$backup_fh} $BD;
+            my $closed = close($backup_fh);
+            $written = $printed && $closed && (-s $backup_path == length($BD));
+        }
+        if (!$written) {
+            FW_directNotify("FILTER=$Name", "#FHEMWEB:WEB",
+                "information('Backup fehlgeschlagen. Keine Devices geloescht.')", "");
+            return "MSwitch-Backup fehlgeschlagen: $backup_path";
+        }
+
+        # Only delete devices included in the successfully written backup.
+        # Check the hidden Config marker again immediately before deletion.
+        for my $testdevice (@delete_after_backup) {
+            next unless exists $defs{$testdevice} && ($defs{$testdevice}{TYPE} // '') eq 'MSwitch';
+            next if ReadingsVal($testdevice, '.msconfig', '0') eq '1';
+            my $error = AnalyzeCommand($hash, "delete " . $testdevice);
+            if (defined($error) && length($error)) {
+                my $encoded = urlEncode($error);
+                FW_directNotify("FILTER=$Name", "#FHEMWEB:WEB",
+                    "information('Loeschen fehlgeschlagen: $encoded')", "");
+            } else {
+                FW_directNotify("FILTER=$Name", "#FHEMWEB:WEB",
+                    "information('- delete $testdevice')", "");
+            }
+        }
 
         FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", "information(' ')",
             "" );

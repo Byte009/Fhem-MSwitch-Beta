@@ -1,3 +1,6 @@
+MSwitch 8.0.4 Beta – 21.12.2026
+- Backup mit anschließendem Löschen: Alle regulären MSwitch-Devices werden erst nach erfolgreicher Sicherung gelöscht. Config-Devices (.msconfig=1) bleiben unabhängig vom Namen erhalten.
+
 MSwitch 8.0.3 Beta – 21.12.2026
 - Das automatische Shutdown-Backup öffnet das Vorgangsprotokoll nicht mehr. Die Sicherung und die Ausgabe bei regulären Backup-Vorgängen bleiben unverändert.
 
