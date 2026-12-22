@@ -1,3 +1,8 @@
+MSwitch 8.0.12 Beta - 22.12.2026
+- Config-Service: Statusmeldungen bei Versionsabfrage und Update deutlich hervorgehoben, mit FHEM-Stylefarben und dezenter Animation.
+- Leere Statusanzeige ausgeblendet; reduzierte Bewegung beruecksichtigt.
+- Datenstruktur weiterhin V6.3.
+
 MSwitch 8.0.11 Beta - 22.12.2026
 - Config-Service: Perl-Updatebefehl ohne trennendes Semikolon; automatische Modul- und Config-Aktualisierung beibehalten.
 

@@ -1,4 +1,4 @@
 Version
-8.0.11
-Config-Service: Perl-Updatebefehl ohne trennendes Semikolon; automatische Modul- und Config-Aktualisierung beibehalten.
+8.0.12
+Config-Service: Statusmeldungen bei Versionsabfrage und Update deutlich hervorgehoben, mit FHEM-Stylefarben und dezenter Animation. Leere Statusanzeige ausgeblendet; reduzierte Bewegung beruecksichtigt. Datenstruktur weiterhin V6.3.
 Vor einem Zweigwechsel vollständiges MSwitch-Backup erstellen und FHEM speichern.
