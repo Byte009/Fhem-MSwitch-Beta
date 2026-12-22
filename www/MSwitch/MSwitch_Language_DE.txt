@@ -1,4 +1,4 @@
-# MSwitch 8.0.12
+# MSwitch 8.0.13
 # Combined MSwitch language and help file (DE).
 # Translate the VALUES after -> in the UI sections; retain technical keys.
 # The final [help] section contains multiline help text. Translate its prose,

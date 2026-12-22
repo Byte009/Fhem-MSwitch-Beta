@@ -122,7 +122,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'on';                                 # off/on
-my $version      = '8.0.12';                               # version
+my $version      = '8.0.13';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $importnotify = 'on';                                 # on/off   - not in use
 my $importat     = 'on';                                 # on/off   - not in use
@@ -3602,12 +3602,10 @@ sub MSwitch_Set_Detailsraw($@) {
     my ( $hash, $name, $cmd, @args ) = @_;
 	
 	
-	MSwitch_LOG( "test", 0,"startraw 1" );
 	
 	$args[0] = urlDecode($args[0]);
 	$args[0] = MSwitch_Hex($args[0]);
 	MSwitch_Set_Details( $hash, $name, $cmd, @args );
-	MSwitch_LOG( "test", 0,"rawende 1" );
 	return;
 }
 
@@ -9566,6 +9564,10 @@ MS-NAMESATZ
                     MSwitch_Modern_Branch_Fields($language,
                         $IDsatz, $SET1, $SET2, $COND1set1, $COND1set2, $EXECset1, $EXECset2, $DELAYset1, $DELAYset2, $REPEATset);
             }
+            # Translate static branch fragments separately; keep command values untouched.
+            for ($EXECset1, $EXECset2, $DELAYset1, $DELAYset2, $REPEATset) {
+                $_ = MSwitch_UI_TranslateHTML($_, \@translate);
+            }
             my $controlhtmldevice = $controlhtml;
 
             # ersetzung in steuerdatei
@@ -9802,16 +9804,8 @@ MSW_IDFILTER_HTML
         $detailhtml = $modify . $detailhtml . $saveline;
     }
 
-    #textersetzung
-    # MSW_UI_EXTERNAL_LANGUAGES: neue Sprachen nur sichtbare Beschriftungen uebersetzen.
-    if ($language ne 'DE' && $language ne 'EN') {
-        $detailhtml = MSwitch_UI_TranslateHTML($detailhtml, \@translate);
-    } else {
-        for (@translate) {
-            my ( $wert1, $wert2 ) = split( /->/, $_ );
-            $detailhtml =~ s/$wert1/$wert2/g;
-        }
-    }
+    # MSW_BRANCH_TRANSLATION_SAFE: technische Befehlswerte in allen Sprachen erhalten.
+    $detailhtml = MSwitch_UI_TranslateHTML($detailhtml, \@translate);
 
     # Dieselbe Bedingung wie beim Aufbau der originalen Befehlszweige.
     if (($affecteddevices[0] // 'no_device') eq 'no_device'
@@ -20329,7 +20323,7 @@ sub MSwitch_Delete_Delay($$) {
 			# MSwitch_LOG( $Name, 6, "----- >$device --- $tcmdzweig " . __LINE__ );
 			
 			
-			if ($device eq $tcmdzweig)
+			if ($device eq ($tcmdzweig // ''))
 			{
 				MSwitch_LOG( $Name, 6, "----- > Delay deleted" . __LINE__ );
 				RemoveInternalTimer($targ);

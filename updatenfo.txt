@@ -1,4 +1,4 @@
 Version
-8.0.12
-Config-Service: Statusmeldungen bei Versionsabfrage und Update deutlich hervorgehoben, mit FHEM-Stylefarben und dezenter Animation. Leere Statusanzeige ausgeblendet; reduzierte Bewegung beruecksichtigt. Datenstruktur weiterhin V6.3.
+8.0.13
+WICHTIGES UPDATE - Funktions- und Fehlerbehebung: Speicherung von Befehlszweigen mit zusaetzlichen Parametern korrigiert. Technische Befehlswerte werden nicht mehr durch die Sprachuebersetzung veraendert. Mehrsprachige statische Beschriftungen der Befehlszweige nachgebessert. Perl-Warnung bei undefiniertem cmdzweig abgesichert und verbliebene Debug-Ausgaben entfernt. Datenstruktur weiterhin V6.3.
 Vor einem Zweigwechsel vollständiges MSwitch-Backup erstellen und FHEM speichern.
