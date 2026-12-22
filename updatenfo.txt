@@ -1,4 +1,4 @@
 Version
-8.0.10
-Statuskennzeichnung konfigurierter Ausklappreiter mit FHEM-Stylefarben. Mehrsprachige Statusbeschriftungen und Tooltips in DE/EN-Sprachdateien. Klassische Rueckfallansicht und redundante Darstellungszweige bereinigt. Automatische Hoehenanpassung der Befehlszweige gegen Ueberlappungen. Datenstruktur weiterhin V6.3.
+8.0.11
+Config-Service: Perl-Updatebefehl ohne trennendes Semikolon; automatische Modul- und Config-Aktualisierung beibehalten.
 Vor einem Zweigwechsel vollständiges MSwitch-Backup erstellen und FHEM speichern.
