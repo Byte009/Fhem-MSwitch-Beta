@@ -1,3 +1,9 @@
+MSwitch 8.0.9 Beta - 22.12.2026
+- Config-Service: Update-Ablauf mit Abschlussprüfung, automatischem Modul-Reload, Config-Aktualisierung und Seiten-Reload überarbeitet.
+- Ungewollte Aktivierung des FHEM-Eventmonitors beim Update vermieden.
+- Fehlerbehandlung und Freigabe der Update-Schaltflächen ergänzt.
+- Datenstruktur weiterhin V6.3.
+
 MSwitch 8.0.8 Beta - 22.12.2026
 - Kontextbezogene Hilfesymbole im modernen Desktop-Layout links angeordnet und vereinheitlicht.
 - Kontextbezogene Hilfe in der mobilen Ansicht ausgeblendet.

@@ -1,4 +1,4 @@
 Version
-8.0.8
-Kontextbezogene Hilfesymbole im modernen Desktop-Layout links angeordnet und vereinheitlicht. Kontextbezogene Hilfe in der mobilen Ansicht ausgeblendet. Hilfebereich unter Geräte verwalten kompakter gestaltet. Befehlszweig-Container passen ihre Höhe automatisch an den Inhalt an. Datenstruktur weiterhin V6.3.
+8.0.9
+Config-Service: Update-Ablauf mit Abschlussprüfung, automatischem Modul-Reload, Config-Aktualisierung und Seiten-Reload überarbeitet. Ungewollte Aktivierung des FHEM-Eventmonitors beim Update vermieden. Fehlerbehandlung und Freigabe der Update-Schaltflächen ergänzt. Datenstruktur weiterhin V6.3.
 Vor einem Zweigwechsel vollständiges MSwitch-Backup erstellen und FHEM speichern.
