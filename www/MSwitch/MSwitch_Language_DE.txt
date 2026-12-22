@@ -1,4 +1,4 @@
-# MSwitch 8.0.7
+# MSwitch 8.0.8
 # Combined MSwitch language and help file (DE).
 # Translate the VALUES after -> in the UI sections; retain technical keys.
 # The final [help] section contains multiline help text. Translate its prose,
@@ -15,6 +15,7 @@
 # Technical values and device commands are not translated.
 
 [ui]
+mobile_help_notice->Aus Platzgründen sind die Hilfe-Buttons in der Mobilansicht ausgeblendet. In der Desktopansicht stehen sie weiterhin zur Verfügung.
 view_mobile->Handyansicht
 view_desktop->Desktopansicht
 branches_unavailable->Bitte zuerst unter „Geräte verwalten“ mindestens ein Gerät auswählen und speichern. Danach sind die Befehlszweige verfügbar.

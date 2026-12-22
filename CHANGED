@@ -1,3 +1,10 @@
+MSwitch 8.0.8 Beta - 22.12.2026
+- Kontextbezogene Hilfesymbole im modernen Desktop-Layout links angeordnet und vereinheitlicht.
+- Kontextbezogene Hilfe in der mobilen Ansicht ausgeblendet.
+- Hilfebereich unter Geräte verwalten kompakter gestaltet.
+- Befehlszweig-Container passen ihre Höhe automatisch an den Inhalt an.
+- Datenstruktur weiterhin V6.3.
+
 MSwitch 8.0.7 Beta - 21.12.2026
 - Config-Service: Layout der Modulversion und allgemeinen Einstellungen vereinheitlicht.
 - Zielgeräte können gesammelt markiert und abgewählt werden.

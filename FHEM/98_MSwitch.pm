@@ -115,7 +115,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'on';                                 # off/on
-my $version      = '8.0.7';                               # version
+my $version      = '8.0.8';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $importnotify = 'on';                                 # on/off   - not in use
 my $importat     = 'on';                                 # on/off   - not in use
@@ -8702,21 +8702,21 @@ MS-NAMESATZ
 
     if ( AttrVal( $Name, 'MSwitch_Help', "0" ) eq '1' ) {
         $HELPpriority =
-"<input name='info' type='button' value='?' onclick=\"hilfe('priority')\">";
+"<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick=\"hilfe('priority')\">";
         $HELPonoff =
-"<input name='info' type='button' value='?' onclick=\"hilfe('onoff')\">";
+"<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick=\"hilfe('onoff')\">";
         $HELPcondition =
-"<input name='info' type='button' value='?' onclick=\"hilfe('condition')\">";
+"<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick=\"hilfe('condition')\">";
         $HELPexit =
-"<input name='info' type='button' value='?' onclick=\"hilfe('exit')\">";
+"<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick=\"hilfe('exit')\">";
         $HELPtimer =
-"<input name='info' type='button' value='?' onclick=\"hilfe('timer')\">";
+"<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick=\"hilfe('timer')\">";
         $HELPrepeats =
-"<input name='info' type='button' value='?' onclick=\"hilfe('repeats')\">";
+"<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick=\"hilfe('repeats')\">";
         $HELPexeccmd =
-"<input name='info' type='button' value='?' onclick=\"hilfe('execcmd')\">";
+"<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick=\"hilfe('execcmd')\">";
         $HELPdelay =
-"<input name='info' type='button' value='?' onclick=\"hilfe('timer')\">";
+"<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick=\"hilfe('timer')\">";
     }
 
     if ( $affecteddevices[0] ne 'no_device' ) {
@@ -10332,15 +10332,15 @@ MS-Alert
 
     if ( AttrVal( $Name, 'MSwitch_Help', "0" ) eq '1' ) {
         $MSHEPLtrigger =
-"<input name='info' type='button' value='?' onclick=\"hilfe('trigger')\">";
+"<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick=\"hilfe('trigger')\">";
         $MSHEPLwhitelist =
-"<input name='info' type='button' value='?' onclick=\"hilfe('whitelist')\">";
+"<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick=\"hilfe('whitelist')\">";
         $MSHEPLtrigger =
-"<input name='info' type='button' value='?' onclick=\"hilfe('trigger')\">";
+"<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick=\"hilfe('trigger')\">";
         $help =
-"<input name='info' type='button' value='?' onclick=\"hilfe('execcmd')\">&nbsp;";
+"<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick=\"hilfe('execcmd')\">&nbsp;";
         $MSHELPcond =
-"<input name='info' type='button' value='?' onclick=\"hilfe('triggercondition')\">";
+"<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick=\"hilfe('triggercondition')\">";
     }
 
     $MSmodify =
@@ -10464,11 +10464,11 @@ MS-cellhigh=30;
     $MSSAVEEVENT ="<input id ='eventsave'  $selectedcheck3 name=\"aw_save\" type=\"checkbox\" $disable>";
     if ( AttrVal( $Name, 'MSwitch_Help', "0" ) eq '1' ) {
         $MSHELP5 =
-"<input name='info' type='button' value='?' onclick=\"hilfe('saveevent')\">&nbsp;";
+"<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick=\"hilfe('saveevent')\">&nbsp;";
         $MSHELP6 =
-"<input name='info' type='button' value='?' onclick=\"hilfe('addevent')\">&nbsp;";
+"<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick=\"hilfe('addevent')\">&nbsp;";
         $MSHELP7 =
-"<input name='info' type='button' value='?' onclick=\"hilfe('eventmonitor')\">&nbsp;";
+"<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick=\"hilfe('eventmonitor')\">&nbsp;";
     }
 
     $MSADDEVENT =
@@ -10554,7 +10554,7 @@ MS-cellhigh=30;
 
         if ( AttrVal( $Name, 'MSwitch_Help', "0" ) eq '1' ) {
             $dist .=
-"<input name='info' type='button' value='?' onclick=\"hilfe('eventdistributor')\">$dist_gap";
+"<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick=\"hilfe('eventdistributor')\">$dist_gap";
         }
 
         $dist .= "$dist_header_label$dist_gap
@@ -10851,14 +10851,14 @@ MS-cellhigh=30;
 
         if ( AttrVal( $Name, 'MSwitch_Help', "0" ) eq '1' ) {
             $MSHELP8 =
-"<input name='info' type='button' value='?' onclick=\"hilfe('cmd2off')\">&nbsp;";
+"<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick=\"hilfe('cmd2off')\">&nbsp;";
             $MSHELP9 =
-"<input name='info' type='button' value='?' onclick=\"hilfe('cmd2on')\">&nbsp;";
+"<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick=\"hilfe('cmd2on')\">&nbsp;";
 
             $MSHELP10 =
-"<input name='info' type='button' value='?' onclick=\"hilfe('cmd2ononly')\">&nbsp;";
+"<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick=\"hilfe('cmd2ononly')\">&nbsp;";
             $MSHELP11 =
-"<input name='info' type='button' value='?' onclick=\"hilfe('cmd2offonly')\">&nbsp;";
+"<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick=\"hilfe('cmd2offonly')\">&nbsp;";
 
         }
 
@@ -14554,7 +14554,7 @@ sub MSwitch_Modern_Layout {
     }
     my $texts = MSwitch_UI_Texts($language);
     for my $fragment (@parts, $detailhtml) {
-        $fragment =~ s{<input name='info' type='button' value='\?' onclick="hilfe\('([a-z0-9_]+)'\)">(?:&nbsp;)?}{
+        $fragment =~ s{<input name='info' type='button' value='(?:\?|&#9432;)'(?: class='msw-context-help')? onclick="hilfe\('([a-z0-9_]+)'\)">(?:&nbsp;)?}{
             my $topic = $1;
             my $topic_label = $texts->{"help_topic_$topic"} // $topic;
             my $accessible = MSwitch_Modern_Escape(($texts->{js_help} // 'Help') . ' · ' . $topic_label);
@@ -14613,6 +14613,8 @@ sub MSwitch_Modern_Layout {
  #msw-modern-root .msw-header-config {padding:6px 9px}
 }
 /* Die Anzeige folgt exakt der bestehenden mobilen CSS-Breakpoint-Grenze. */
+#msw-modern-root .msw-mobile-help-notice {display:none;flex-basis:100%;font-size:12px;color:var(--msw-muted);padding:4px 0;}
+@media (max-width:900px), (pointer:coarse) {#msw-modern-root .msw-mobile-help-notice {display:block}}
 #msw-modern-root .msw-view-mobile {display:none!important}
 #msw-modern-root .msw-view-desktop {display:inline}
 @media (max-width:720px) {
@@ -14728,7 +14730,7 @@ sub MSwitch_Modern_Layout {
 #msw-modern-root .msw-modern-branch-details > summary,
 #msw-modern-root .msw-modern-distributor-details > summary,
 #msw-modern-root .msw-modern-trigger-details > summary {cursor:pointer;font-weight:650;color:var(--msw-accent);padding:5px 0}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber]:has(> table.msw-branch-editor) {container-type:inline-size}
+#msw-modern-root .msw-modern-actions > div[t="1"][idnumber]:has(> table.msw-branch-editor) {container-type:inline-size;height:auto!important;max-height:none!important;overflow:visible!important;box-sizing:border-box}
 #msw-modern-root .msw-branch-editor {width:100%;table-layout:fixed;max-width:100%}
 #msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:first-child {padding-bottom:6px;min-width:0}
 #msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(2) {display:flex;align-items:center;gap:4px;flex-wrap:wrap;flex:1 1 340px}
@@ -15603,6 +15605,51 @@ sub MSwitch_Modern_Layout {
  #msw-modern-root #Distributor #aw_dist1 {grid-row:2}
  #msw-modern-root #Distributor > table > tbody > tr:has(#aw_dist1) input.msw-context-help {grid-area:1/2;justify-self:end}
 }
+/* Context help: leading position */ 
+#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) {grid-template-columns:auto minmax(0,1fr)}
+#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) > td:first-child {grid-column:1;justify-self:start}
+#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) > td:nth-child(2),#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) > td:nth-child(n+3) {grid-column:2}
+#msw-modern-root .msw-branch-editor input.msw-context-help {order:-1;margin-left:0!important}
+#msw-modern-root .msw-dev-status .msw-context-help {order:-1;margin-left:0!important}
+#msw-modern-root .msw-modern-device-form .msw-dev-status > td {background:transparent!important;box-shadow:none!important;border:0!important;padding:0!important;min-height:0!important;justify-content:flex-start}
+#msw-modern-root .msw-modern-device-form .msw-dev-status:not(:has(input:not(.msw-context-help))) > td {width:max-content;max-width:100%}
+@media (max-width:900px), (pointer:coarse) {
+#msw-modern-root .msw-modern-device-form .msw-dev-status:has(input.msw-context-help):not(:has(input:not(.msw-context-help))) {display:none!important}
+}
+#msw-modern-root .msw-modern-triggerdetail-form .msw-td-field {grid-template-columns:auto minmax(0,37%) minmax(0,1fr);grid-template-areas:"help action control" "help source control"}
+#msw-modern-root .msw-modern-triggerdetail-form .msw-td-help {justify-self:start}
+@media(max-width:720px) {
+#msw-modern-root .msw-modern-triggerdetail-form .msw-td-field {grid-template-columns:auto minmax(0,1fr);grid-template-areas:"help action" "help source" "control control"}
+}
+/* Desktop: contextual help on the left */
+@media (min-width:901px) and (pointer:fine) {
+#msw-modern-root .msw-modern-trigger-form colgroup {display:none}
+#msw-modern-root .msw-modern-trigger-form,#msw-modern-root .msw-modern-trigger-form > tbody {display:block;width:100%}
+#msw-modern-root .msw-modern-trigger-form > tbody > tr:not(.msw-trig-field) {display:block}
+#msw-modern-root .msw-modern-trigger-form > tbody > tr:not(.msw-trig-field) > td {display:block}
+#msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field {display:grid;grid-template-columns:36px minmax(0,35%) minmax(0,1fr);align-items:center}
+#msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field > td:first-child {grid-area:1/2}
+#msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field > td.msw-trig-input {grid-area:1/3;min-width:0}
+#msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field > td.msw-trig-help {grid-area:1/1;text-align:left;justify-self:start}
+#msw-modern-root .msw-modern-trigger-form .msw-trig-alert:has(td:empty),#msw-modern-root .msw-modern-trigger-form .msw-trig-optional:not(:has(input)) {display:none}
+#msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check {grid-template-columns:36px minmax(0,1fr) auto}
+#msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-manual {grid-template-columns:36px minmax(0,35%) minmax(0,1fr)}
+#msw-modern-root .msw-modern-event-form :is(.msw-evt-check,.msw-evt-manual) > td.msw-evt-label {grid-area:1/2}
+#msw-modern-root .msw-modern-event-form :is(.msw-evt-check,.msw-evt-manual) > td.msw-evt-control {grid-area:1/3;min-width:0}
+#msw-modern-root .msw-modern-event-form :is(.msw-evt-check,.msw-evt-manual) > td.msw-evt-help {grid-area:1/1;justify-self:start}
+}
+/* Mobile: no context help, normal branch flow */
+@media (max-width:900px), (pointer:coarse) {
+#msw-modern-root input.msw-context-help,#msw-modern-root input[type="button"][onclick^="hilfe("],#msw-modern-root :is(.msw-evt-help,.msw-td-help,.msw-trig-help) {display:none!important}
+#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] {container-type:normal;contain:none!important;height:auto!important;max-height:none!important;overflow-x:auto;position:relative;clear:both;}
+#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) {grid-template-columns:0 minmax(0,1fr)!important;column-gap:0!important}
+#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr > td:first-child:has(input.msw-context-help) {display:none!important}
+#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) > td:nth-child(n+2) {grid-column:2!important}
+#msw-modern-root .msw-modern-triggerdetail-form .msw-td-field {grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"action" "source" "control"!important}
+#msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field {grid-template-columns:minmax(0,1fr)!important}
+#msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check {grid-template-columns:minmax(0,1fr) auto!important}
+#msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-manual {grid-template-columns:minmax(0,1fr)!important}
+}
 .msw-native-settings-toggle {display:none}
 @media (max-width:720px) {
  #msw-modern-root > .msw-native-settings-toggle {
@@ -15739,7 +15786,12 @@ MSW_MODERN_CSS
         $undo_label = MSwitch_Modern_Escape($undo_label);
         $html .= "<button type='button' class='msw-header-config msw-header-undo' title='$undo_label' aria-label='$undo_label'$undo_status onclick='if(confirm(this.title)) undo(this);'><span class='msw-header-config-icon' aria-hidden='true'>&#8630;</span><strong>Undo</strong></button>";
     }
-    $html .= "</div></header>";
+    $html .= "</div>";
+    if (AttrVal($name, 'MSwitch_Help', '0') eq '1') {
+        my $notice = $texts->{mobile_help_notice} // '';
+        $html .= "<div class='msw-mobile-help-notice'>" . MSwitch_Modern_Escape($notice) . "</div>" if $notice ne '';
+    }
+    $html .= "</header>";
     my $visibility = MSwitch_Generator_Visibility($hash);
     $html .= MSwitch_Generator_HTML($name, $language, $visibility == 2) if $visibility;
     # Die native DeviceOverview wird anschliessend direkt nach dem header in

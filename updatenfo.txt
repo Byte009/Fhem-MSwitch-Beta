@@ -1,4 +1,4 @@
 Version
-8.0.7
-Config-Service: Layout der Modulversion und allgemeinen Einstellungen vereinheitlicht. Zielgeräte können gesammelt markiert und abgewählt werden. Backup/Restore: Sicherheitsabfrage und Löschbutton vereinheitlicht; Uhrzeitfeld und Plus-Button nebeneinander angeordnet. Datenstruktur weiterhin V6.3.
+8.0.8
+Kontextbezogene Hilfesymbole im modernen Desktop-Layout links angeordnet und vereinheitlicht. Kontextbezogene Hilfe in der mobilen Ansicht ausgeblendet. Hilfebereich unter Geräte verwalten kompakter gestaltet. Befehlszweig-Container passen ihre Höhe automatisch an den Inhalt an. Datenstruktur weiterhin V6.3.
 Vor einem Zweigwechsel vollständiges MSwitch-Backup erstellen und FHEM speichern.
