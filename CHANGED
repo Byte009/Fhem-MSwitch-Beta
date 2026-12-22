@@ -1,3 +1,10 @@
+MSwitch 8.0.10 Beta - 22.12.2026
+- Statuskennzeichnung konfigurierter Ausklappreiter mit FHEM-Stylefarben.
+- Mehrsprachige Statusbeschriftungen und Tooltips in DE/EN-Sprachdateien.
+- Klassische Rueckfallansicht und redundante Darstellungszweige bereinigt.
+- Automatische Hoehenanpassung der Befehlszweige gegen Ueberlappungen.
+- Datenstruktur weiterhin V6.3.
+
 MSwitch 8.0.9 Beta - 22.12.2026
 - Config-Service: Update-Ablauf mit Abschlussprüfung, automatischem Modul-Reload, Config-Aktualisierung und Seiten-Reload überarbeitet.
 - Ungewollte Aktivierung des FHEM-Eventmonitors beim Update vermieden.

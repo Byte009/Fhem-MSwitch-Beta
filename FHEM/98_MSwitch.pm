@@ -41,6 +41,8 @@
 #
 #################################################################
 
+# MSW_BEFORE_STYLE_AND_LEGACY_CLEANUP
+# Protected deployment backup contains the unmodified pre-cleanup module.
 # MSW_CHECKPOINT_PRE_TECH_20261220
 # Accepted UI and assistant baseline before technical module changes.
 # Restore the complete checkpoint module and matching DE/EN language files.
@@ -58,6 +60,11 @@ use Color;
 
 my @msw;
 my $codelenght    = 100; # abbruch der ansicht ( schnellansicht ) nach x zeichen
+
+# Dezente Markierung gespeicherter Einstellungen in den Ausklappreitern.
+# Farbquelle: Akzent des eingestellten FHEMWEB-Styles (keine feste Grundfarbe).
+my $MSwitch_SectionColor = 'var(--msw-accent)';
+my $MSwitch_SectionOpacity = 0.8; # Deckkraft der Statusanzeige
 
 our %FW_webArgs; # FHEMWEB arguments for the currently rendered detail page
 
@@ -115,7 +122,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'on';                                 # off/on
-my $version      = '8.0.9';                               # version
+my $version      = '8.0.10';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $importnotify = 'on';                                 # on/off   - not in use
 my $importat     = 'on';                                 # on/off   - not in use
@@ -9909,32 +9916,9 @@ MSW_IDFILTER_HTML
             $activelog = 'checked';
         }
 
-        if ( AttrVal( $Name, 'MSwitch_Modul_Mode', '0' ) ne '1' ) {
-            $ret .= MSwitch_Modern_Debug_Log($debugmode, $text, $Zeilen, $CLEARLOG,
-                $CLEARWINDOW, $activelog, $STOPLOG, $language);
-        }
-        else {
-        $ret .= "<table border='$border' class='block wide' id=''>
-			 <tr class='even'>
-			 <td><center>&nbsp;<br>
-			 $text<br>&nbsp;<br>";
-
-        $ret .=
-" <textarea name=\"log\" id=\"log\" rows=\"5\" cols=\"160\" STYLE=\"font-family:Arial;font-size:9pt;\">"
-          . "$Zeilen"
-          . "</textarea>";
-        $ret .= "<br>&nbsp;<br>
-			<input type=\"button\" id=\"\"
-			value=\"$CLEARLOG\" onClick=\"clearlog();\"> 
-			<input type=\"button\" id=\"\"
-			value=\"$CLEARWINDOW\" onClick=\"clearlogwindow();\"> 
-			<input id =\"autoscroll\" name=\"autoscroll\" type=\"checkbox\" checked> $ui_text->{autoscroll}
-			<input id =\"activelog\" name=\"activelogging\" type=\"checkbox\" $activelog > $STOPLOG
-			<br>&nbsp;<br>
-			</td></tr></table><br>
-			<br>
-			";
-        }
+        # Auch im versteckten Modulmodus dieselben IDs und Log-Controls verwenden.
+        $ret .= MSwitch_Modern_Debug_Log($debugmode, $text, $Zeilen, $CLEARLOG,
+            $CLEARWINDOW, $activelog, $STOPLOG, $language);
     }
 
     # einblendung wrong timespec
@@ -11484,8 +11468,14 @@ treffer='<table>'+treffer+'</table>';
     } else {
         $modmode = MSwitch_Modern_Layout($ret, $detailhtml, $hash, $language,
             $expertmode, $devicemode, $system, 0, $confdevice);
+        unless (defined $modmode) {
+            my $message = $language eq 'DE'
+                ? 'MSwitch: Die Konfigurationsansicht konnte nicht aufgebaut werden. Bitte FHEM-Log pruefen.'
+                : 'MSwitch: Configuration view could not be rendered. Please check the FHEM log.';
+            return '<div role="alert">' . MSwitch_Modern_Escape($message) . '</div>';
+        }
         $system = '';
-        # Erst den unveraenderten alten Initialisierer ausfuehren, anschliessend die Tabs aktivieren.
+        # Erst den Formularinitialisierer ausfuehren, anschliessend die Tabs aktivieren.
         $j1 =~ s{function\(\)\{teststart\(\)\}}{function(){teststart(); if (window.MSwitch_Modern_Init) window.MSwitch_Modern_Init();}};
         $j1 =~ s{(var  def = nm\+" detailsraw "\+devices\+" ";)}{$1\n\tif (window.MSwitch_Modern_Remember_View) window.MSwitch_Modern_Remember_View();};
     }
@@ -14500,6 +14490,15 @@ sub MSwitch_Modern_Branch_Fields {
     return ($meta,$set1,$set2,$cond1,$cond2,$exec1,$exec2,$delay1,$delay2,$repeat);
 }
 
+sub MSwitch_Modern_Section_Text {
+    my ($texts, $key, $fallback) = @_;
+    my $value = $texts->{$key};
+    $value = $fallback if !defined($value) || $value eq '' || $value eq "[$key]";
+    $value = MSwitch_Modern_Escape($value);
+    $value =~ s/'/&#39;/g;
+    return $value;
+}
+
 sub MSwitch_Modern_Debug_Log {
     my ($mode,$note,$lines,$clearlog,$clearwindow,$active,$live,$language) = @_;
     my $texts = MSwitch_UI_Texts($language);
@@ -14515,11 +14514,13 @@ sub MSwitch_Modern_Debug_Log {
     $clearwindow = MSwitch_Modern_Escape($clearwindow);
     $live = MSwitch_Modern_Escape($live);
     $active = $active eq 'checked' ? 'checked' : '';
+    my $status_label = MSwitch_Modern_Section_Text($texts, 'section_configured', 'Configured');
+    my $status_tip = MSwitch_Modern_Section_Text($texts, 'section_enabled_tip', 'This section is enabled.');
     # ID log bleibt absichtlich vor dem Ereignismonitor im DOM wie bisher.
     return <<"MSW_DEBUG_HTML";
 <section class='msw-modern-section msw-modern-card msw-modern-debug-panel'>
-    <details class='msw-modern-debug-details' data-msw-view-key='log'>
-        <summary>$heading <span class='msw-debug-mode'>$modetext</span></summary>
+    <details class='msw-modern-debug-details' data-msw-view-key='log' data-msw-configured='1'>
+        <summary>$heading <span class='msw-debug-mode'>$modetext</span><span class='msw-section-status' title='$status_tip'>&#10003; $status_label</span></summary>
         <div class='msw-debug-note'>$note</div>
         <div class='msw-debug-toolbar'>
             <div class='msw-debug-actions'>
@@ -14537,20 +14538,57 @@ sub MSwitch_Modern_Debug_Log {
 MSW_DEBUG_HTML
 }
 
+# Ausschliesslich gespeicherte Werte lesen; generierte Defaultfelder nicht zaehlen.
+sub MSwitch_Modern_Section_Configured {
+    my ($hash) = @_;
+    my $name = $hash->{NAME};
+    my $filled = sub {
+        my ($value) = @_;
+        return defined($value) && $value =~ /\S/
+            && $value !~ /\A\s*(?:no_trigger|no_device|undef|undefined|no_action)\s*\z/;
+    };
+    my $trigger = grep { $filled->(ReadingsVal($name, $_, '')) }
+        ('.Trigger_device', '.Trigger_Whitelist', map { '.Trigger_time_'.$_ } 1..5);
+    $trigger ||= $filled->(MSwitch_Load_Tcond($hash));
+    $trigger ||= AttrVal($name, 'MSwitch_Selftrigger_always', '0') ne '0';
+    my $events = grep { $filled->($_) }
+        split /#\[tr\]/, ReadingsVal($name, '.Device_Events', '');
+    $events ||= ReadingsVal($name, '.Trigger_log', 'off') eq 'on';
+    my $routes = ref($hash->{helper}{eventtoid}) eq 'HASH'
+        && grep { $filled->($_) } keys %{$hash->{helper}{eventtoid}};
+    my $details = grep { $filled->(ReadingsVal($name, $_, '')) }
+        qw(.Trigger_on .Trigger_off .Trigger_cmd_on .Trigger_cmd_off);
+    my $devices = grep { $filled->($_) }
+        split /,/, ReadingsVal($name, '.Device_Affected', '');
+    my $branches = 0;
+    for my $record (MSwitch_Load_Details($hash)) {
+        my ($device, $on, $off, $onarg, $offarg) = split /#\[NF\]/, $record, -1;
+        next unless $filled->($device);
+        if ($device =~ /\AFreeCmd-AbsCmd/) {
+            # FreeCmd benutzt 'cmd' als Platzhalter auch bei leerem Text.
+            for ($onarg, $offarg) {
+                next unless defined $_;
+                my $code = $_;
+                $code =~ s/#\[(?:sp|nl)\]/ /g;
+                $branches = 1 if $code =~ /\S/;
+            }
+        } else {
+            $branches = 1 if $filled->($on) || $filled->($off);
+        }
+        last if $branches;
+    }
+    return map { $_ ? 1 : 0 } ($trigger, $events, $routes, $details, $devices, $branches);
+}
+
 sub MSwitch_Modern_Layout {
     my ($ret, $detailhtml, $hash, $language, $expertmode, $devicemode, $system_html, $module_view, $confdevice) = @_;
     $system_html = '' if !defined $system_html;
     my @parts = split /<!--MSW_MODERN_SPLIT:(?:trigger|event|distributor|triggerdetail|devices)-->/, $ret, -1;
-    # Sollte eine HTML-Grenze fehlen, wird ohne Umbau die klassische Ansicht ausgegeben.
-    # In diesem Fall auch die SystemExtensions an ihrer bisherigen Position belassen.
+    # Die fuenf Grenzen werden beim Aufbau der Standardabschnitte immer erzeugt.
+    # Bei einer defekten Vorlage keine alte Bedienoberflaeche oder Teilformulare ausgeben.
     if (!$module_view && @parts != 6) {
-        $ret =~ s/<!--MSW_MODERN_SPLIT:[a-z]+-->//g;
-        my $notice = '';
-        if (IsDisabled($hash->{NAME})) {
-            my $text = MSwitch_UI_Texts($language)->{OFFLINE} // 'Device is disabled';
-            $notice = '<div role="status" style="color:#b91c1c;font-weight:bold">' . MSwitch_Modern_Escape($text) . '</div>';
-        }
-        return "$notice$system_html$ret<br>$detailhtml";
+        Log3($hash->{NAME}, 1, 'MSwitch: incomplete modern layout; configuration view not rendered');
+        return undef;
     }
     my $texts = MSwitch_UI_Texts($language);
     for my $fragment (@parts, $detailhtml) {
@@ -14730,7 +14768,15 @@ sub MSwitch_Modern_Layout {
 #msw-modern-root .msw-modern-branch-details > summary,
 #msw-modern-root .msw-modern-distributor-details > summary,
 #msw-modern-root .msw-modern-trigger-details > summary {cursor:pointer;font-weight:650;color:var(--msw-accent);padding:5px 0}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber]:has(> table.msw-branch-editor) {container-type:inline-size;height:auto!important;max-height:none!important;overflow:visible!important;box-sizing:border-box}
+/* Nur der Reiterkopf erhaelt einen dezenten Farbton, nicht das Formular. */
+#msw-modern-root .msw-section-status {float:right; margin-inline-start:8px; color:var(--msw-section-color); opacity:var(--msw-section-opacity); font-size:.8em; font-weight:400; white-space:nowrap;}
+#msw-modern-root details:not([data-msw-configured="1"]) > summary > .msw-section-status {display:none;}
+#msw-modern-root .msw-modern-actions > div[t="1"][idnumber]:has(> table.msw-branch-editor) {container-type:inline-size;height:auto!important;max-height:none!important;overflow:visible!important;position:relative;clear:both;box-sizing:border-box}
+/* Expanded branch content must participate in normal flow; preserve hidden rows. */
+#msw-modern-root .msw-branch-editor, #msw-modern-root .msw-branch-editor > tbody, #msw-modern-root .msw-branch-editor > tbody > tr, #msw-modern-root .msw-branch-editor > tbody > tr > td, #msw-modern-root .msw-branch-editor .msw-branch-cmd, #msw-modern-root .msw-branch-editor .msw-branch-repeat-fields {height:auto!important;max-height:none!important;box-sizing:border-box;}
+#msw-modern-root .msw-branch-editor > tbody > tr > td {float:none;position:relative;}
+#msw-modern-root .msw-branch-editor .msw-branch-repeat-fields {margin-bottom:4px;}
+#msw-modern-root .msw-modern-actions > div[t="1"][idnumber]:has(> table.msw-branch-editor)::after {content:"";display:block;clear:both;}
 #msw-modern-root .msw-branch-editor {width:100%;table-layout:fixed;max-width:100%}
 #msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:first-child {padding-bottom:6px;min-width:0}
 #msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(2) {display:flex;align-items:center;gap:4px;flex-wrap:wrap;flex:1 1 340px}
@@ -15743,6 +15789,8 @@ sub MSwitch_Modern_Layout {
 }
 </style>
 MSW_MODERN_CSS
+    # Statusfarbe und Deckkraft zentral halten; FHEM-Theme beachten.
+    $html .= "<style>#msw-modern-root{--msw-section-color:$MSwitch_SectionColor;--msw-section-opacity:$MSwitch_SectionOpacity}</style>";
     my $native_overview = " data-msw-native-overview='1'";
     my $module_marker = $module_view ? " data-msw-module-view='1'" : '';
     $html .= "<div id='msw-modern-root' data-msw-device='$modern_device' data-language='" . lc($language) . "'$native_overview$module_marker>";
@@ -15820,6 +15868,10 @@ MSW_MODERN_CSS
     $html .= "</nav>";
     # Warnungen und Informationen vor dem Trigger bleiben immer sichtbar.
     $html .= $parts[0];
+    my @configured = MSwitch_Modern_Section_Configured($hash);
+    my $status_label = MSwitch_Modern_Section_Text($texts, 'section_configured', 'Configured');
+    my $status_tip = MSwitch_Modern_Section_Text($texts, 'section_configured_tip', 'This section contains saved settings.');
+    my $section_status = "<span class='msw-section-status' title='$status_tip'>&#10003; $status_label</span>";
     my @section = (
         ['trigger', MSwitch_Modern_Escape($texts->{section_trigger})],
         ['trigger', MSwitch_Modern_Escape($texts->{section_events})],
@@ -15831,23 +15883,25 @@ MSW_MODERN_CSS
         my $fragment = $parts[$i+1];
         next if $fragment !~ /\S/;
         my ($tab, $heading) = @{$section[$i]};
+        $heading .= $section_status if $configured[$i];
         if ($i == 4) {
-            $html .= "<section class='msw-modern-section msw-modern-card' data-msw-panel='$tab'><details class='msw-modern-device-details' data-msw-view-key='devices' open><summary>$heading</summary>$fragment</details></section>";
+            $html .= "<section class='msw-modern-section msw-modern-card' data-msw-panel='$tab'><details class='msw-modern-device-details' data-msw-view-key='devices' data-msw-configured='$configured[$i]' open><summary>$heading</summary>$fragment</details></section>";
         } elsif ($tab eq 'trigger') {
             # Alle Ausloeser-Bloecke wie die Geraeteverwaltung einklappbar machen.
             # Die Originalfelder bleiben im DOM und werden nicht deaktiviert.
-            $html .= "<section class='msw-modern-section msw-modern-card' data-msw-panel='$tab'><details class='msw-modern-trigger-details' data-msw-view-key='trigger-$i' open><summary>$heading</summary>$fragment</details></section>";
+            $html .= "<section class='msw-modern-section msw-modern-card' data-msw-panel='$tab'><details class='msw-modern-trigger-details' data-msw-view-key='trigger-$i' data-msw-configured='$configured[$i]' open><summary>$heading</summary>$fragment</details></section>";
         } elsif ($tab eq 'distributor') {
             # Wie die uebrigen Bereiche einklappbar; Original-Verteiler bleibt im DOM.
-            $html .= "<section class='msw-modern-section msw-modern-card' data-msw-panel='$tab'><details class='msw-modern-distributor-details' data-msw-view-key='distributor' open><summary>$heading</summary>$fragment</details></section>";
+            $html .= "<section class='msw-modern-section msw-modern-card' data-msw-panel='$tab'><details class='msw-modern-distributor-details' data-msw-view-key='distributor' data-msw-configured='$configured[$i]' open><summary>$heading</summary>$fragment</details></section>";
         } else {
             $html .= "<section class='msw-modern-section msw-modern-card' data-msw-panel='$tab'><h3 class='msw-modern-section-title'>$heading</h3>$fragment</section>";
         }
     }
     my $branchheading = MSwitch_Modern_Escape($texts->{branches});
+    $branchheading .= $section_status if $configured[5];
     # Gesamten Befehlszweigblock wie die Geraeteverwaltung auf-/zuklappbar machen.
     # Das originale HTML bleibt vollstaendig und unveraendert im DOM.
-    $html .= "<section class='msw-modern-section msw-modern-card' data-msw-panel='actions'><details class='msw-modern-branch-details' data-msw-view-key='branches' open><summary>$branchheading<span class='msw-modern-dirty' data-msw-edited></span></summary><div class='msw-modern-actions'>$detailhtml</div></details></section>";
+    $html .= "<section class='msw-modern-section msw-modern-card' data-msw-panel='actions'><details class='msw-modern-branch-details' data-msw-view-key='branches' data-msw-configured='$configured[5]' open><summary>$branchheading<span class='msw-modern-dirty' data-msw-edited></span></summary><div class='msw-modern-actions'>$detailhtml</div></details></section>";
     if ($show_diagnosis) {
         # Nur bei aktiviertem Statistik-Attribut. Abruf erst beim Diagnose-Klick,
         # nicht bei jedem Seitenaufbau und nicht in den anderen Ansichten.
@@ -15857,7 +15911,7 @@ MSW_MODERN_CSS
             $heading = $language eq 'DE' ? 'Statistik' : 'Statistics'
                 if !defined($heading) || $heading eq '[statistics_heading]';
             $heading = MSwitch_Modern_Escape($heading);
-            $html .= "<section class='msw-modern-section msw-modern-card msw-modern-statistics-panel' data-msw-panel='diagnosis'><details class='msw-modern-statistics-details' data-msw-view-key='statistics'><summary>$heading</summary><div class='msw-modern-statistics-content' aria-live='polite' aria-busy='false'></div></details></section>";
+            $html .= "<section class='msw-modern-section msw-modern-card msw-modern-statistics-panel' data-msw-panel='diagnosis'><details class='msw-modern-statistics-details' data-msw-view-key='statistics' data-msw-configured='1'><summary>$heading$section_status</summary><div class='msw-modern-statistics-content' aria-live='polite' aria-busy='false'></div></details></section>";
         }
         my $diagnosis = MSwitch_Modern_Escape($texts->{diagnosis_heading});
         $html .= "<section class='msw-modern-section msw-modern-card' data-msw-panel='diagnosis'><h3 class='msw-modern-section-title'>$diagnosis</h3><dl class='msw-modern-diagnostic'>";
@@ -16732,14 +16786,14 @@ MSW_MODERN_CSS
         var expanded = sections.length > 0 && sections.every(function (section) { return section.open; });
         var label = allDisclosureButton.querySelector('[data-msw-disclosure-label]');
         var caption = disclosureLabel(expanded);
-        allDisclosureButton.disabled = !legacyReady || sections.length === 0;
+        allDisclosureButton.disabled = !formReady || sections.length === 0;
         allDisclosureButton.setAttribute('data-msw-expanded',String(expanded));
         allDisclosureButton.title = caption;
         if (label) label.textContent = caption;
     }
     function toggleAllDisclosures() {
         var sections = disclosureSections();
-        if (!legacyReady || !sections.length) return;
+        if (!formReady || !sections.length) return;
         var open = !sections.every(function (section) { return section.open; });
         respectDisclosureState = true;
         sections.forEach(function (section) { section.open = open; });
@@ -16856,7 +16910,7 @@ MSW_MODERN_CSS
         // Original showedit nutzen, solange die Aktionskarte fuer jQuery
         // sichtbar ist. Die Felder werden nicht deaktiviert oder entfernt.
         var branches = root.querySelector('.msw-modern-branch-details');
-        if (branches && legacyReady) {
+        if (branches && formReady) {
             activate('actions');
             branches.open = true;
             actions().forEach(function (row) {
@@ -16969,9 +17023,9 @@ MSW_MODERN_CSS
             syncBranchTitle(header,table,expanded);
         });
     }
-    var legacyReady = false;
+    var formReady = false;
     function enrich() {
-        if (legacyReady) refreshActionCards();
+        if (formReady) refreshActionCards();
         var count = root.querySelector('[data-msw-count="actions"]');
         if (count) count.textContent = actions().length;
         var routes = routeSelects();
@@ -16997,15 +17051,6 @@ MSW_MODERN_CSS
                 else {
                     var all = root.querySelector('#mswitch-id-filter [data-filter-id="all"]');
                     if (all && !all.disabled) all.click();
-                    // Klassischen ID-Filter weiterbenutzen, falls dieser aktiv ist.
-                    if (!all) {
-                        var field = root.querySelector('[id="aw_showid1"]');
-                        var trigger = root.querySelector('[id="aw_showid"]');
-                        if (field && trigger && !trigger.disabled) {
-                            field.value = select.value;
-                            trigger.click();
-                        }
-                    }
                 }
             });
             select.insertAdjacentElement('afterend',button);
@@ -17064,10 +17109,10 @@ MSW_MODERN_CSS
     }
     root.addEventListener('click', function () {
         // showedit/editall/closeall bleiben unveraendert. Ihre Darstellung danach abgleichen.
-        if (legacyReady) window.setTimeout(refreshActionCards,0);
+        if (formReady) window.setTimeout(refreshActionCards,0);
     });
     root.addEventListener('change', function (event) {
-        if (legacyReady && event.target.matches("select[name^='idreihe']")) refreshActionCards();
+        if (formReady && event.target.matches("select[name^='idreihe']")) refreshActionCards();
     });
     function noteEdit(event) {
         var field = event.target;
@@ -17095,11 +17140,10 @@ MSW_MODERN_CSS
     }
     root.addEventListener('input',noteEdit);
     root.addEventListener('change',noteEdit);
-    // Initialisierung erst nach den bestehenden MSwitch_Web.js/teststart-Aufrufen.
-    // Bis dahin sind ALLE klassischen Blöcke sichtbar und initialisierbar.
+    // Erst nach MSwitch_Web.js/teststart die gemeinsamen Formularfelder auswerten.
     window.MSwitch_Modern_Init = function () {
         applyFhemTheme();
-        legacyReady = true;
+        formReady = true;
         enrich();
         if (!viewInitialized) {
             viewInitialized = true;

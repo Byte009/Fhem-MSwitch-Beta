@@ -1,10 +1,13 @@
-# MSwitch 8.0.9
+# MSwitch 8.0.10
 # MSwitch language and help file: EN
 # UTF-8. Keep section names, keys, topic delimiters and technical identifiers unchanged.
 # [help] must be the last section.
 
 
 [ui]
+section_configured->Configured
+section_configured_tip->This section contains saved settings.
+section_enabled_tip->This section is enabled.
 mobile_help_notice->Due to limited space, help buttons are hidden in the mobile view. They remain available in the desktop view.
 view_mobile->Mobile view
 view_desktop->Desktop view

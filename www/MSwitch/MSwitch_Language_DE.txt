@@ -1,4 +1,4 @@
-# MSwitch 8.0.9
+# MSwitch 8.0.10
 # Combined MSwitch language and help file (DE).
 # Translate the VALUES after -> in the UI sections; retain technical keys.
 # The final [help] section contains multiline help text. Translate its prose,
@@ -15,6 +15,9 @@
 # Technical values and device commands are not translated.
 
 [ui]
+section_configured->Konfiguriert
+section_configured_tip->Dieser Bereich enthält gespeicherte Einstellungen.
+section_enabled_tip->Dieser Bereich ist aktiviert.
 mobile_help_notice->Aus Platzgründen sind die Hilfe-Buttons in der Mobilansicht ausgeblendet. In der Desktopansicht stehen sie weiterhin zur Verfügung.
 view_mobile->Handyansicht
 view_desktop->Desktopansicht
