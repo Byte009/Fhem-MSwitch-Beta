@@ -44,7 +44,7 @@ function MSwitch_UI_TextAttr(key) {
 // var templatesel ='" . $hash->{helper}{template} . "';
 // -----------------------------------------------------------------------------
 
-var version = '8.0.13';
+var version = '8.0.14';
 var info = '';
 var debug = 'off';
 var datatarget = 'undef';
@@ -268,203 +268,17 @@ function teststart() {
 
     // Variablenhilfe für den erweiterten Eingabedialog aufbauen.
 
-    varinf = '<table id="t1" width="100%">';
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_vars") + ' <input type="button" value="' + MSwitch_UI_TextAttr("js_show") +
-        '" onclick="javascript: showvars()"></td>';
-    varinf = varinf + '</tr>';
-    varinf = varinf + '</table>';
-
-    varinf = varinf + '<table id="t2" width="100%" style="display:none">';
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_vars") + ' <input type="button" value="' + MSwitch_UI_TextAttr("js_hide") +
-        '" onclick="javascript: hidevars()"></td>';
-    varinf = varinf + '</tr>';
-    varinf = varinf + '</table>';
-
-    varinf = varinf + '<table  id="vars" border ="0" width="100%" style="display:none">';
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td>';
-
-    varinf = varinf + '<table border ="1">';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td><small>\$we / !\$we </td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_1") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td nowrap><small>isday / !isday </td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_2") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td><small>\$year </td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_3") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '<tr >';
-    varinf = varinf + '<td><small>\$month </td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_4") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td><small>\$day </td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_5") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td><small>\$wday </td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_6") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td><small>\$yday </td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_7") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td><small>\$hms </td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_8") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td><small>\$timestamp </td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_9") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td><small>\$SELF </td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_10") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td><small>\$ARG </td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_11") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '</table>';
-
-    varinf = varinf + '</td>';
-    varinf = varinf + '<td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td>';
-    varinf = varinf + '<td>';
-
-    varinf = varinf + '<table border ="1">';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td nowrap><small>[HH:MM-HH:MM] </td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_12") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td nowrap><small>[HH:MM-HH:MM|1234567] </td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_13") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td nowrap><small>[!HH:MM-HH:MM] </td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_14") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '</table>';
-
-    varinf = varinf + '<br>';
-
-    varinf = varinf + '<table border ="1">';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td nowrap><small>$EVENT</td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_15") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td nowrap><small>$EVTFULL</td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_15") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td nowrap><small>$EVTPART* (1,2,3)</td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_16") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td nowrap><small>[EV(ENT/TFULL/TPART1,2,3):h*]</td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_17") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '</table>';
-    varinf = varinf + '</td>';
-    varinf = varinf + '<td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td>';
-    varinf = varinf + '<td>';
-
-    varinf = varinf + '<table border ="1">';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td><small>\[Device:Reading\] </td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_18") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td><small>\[Device:Reading:d\] </td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_19") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td><small>\[ReadingsVal:Device:Reading:Standard\] </td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_20") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td><small>\[ReadingsNum:Device:Reading:Standard\] </td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_21") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td><small>\[ReadingsAge:Device:Reading:Standard\] </td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_22") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td><small>\[AttrVal:Device:Attr:Standard\] </td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_23") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '<tr>';
-    varinf = varinf + '<td><small>\[InternalVal:Device:Reading:Standard\] </td>';
-    varinf = varinf + '<td><small>&nbsp;-&nbsp;</td>';
-    varinf = varinf + '<td><small>' + MSwitch_UI_Text("js_var_24") + '</td>';
-    varinf = varinf + '</tr>';
-
-    varinf = varinf + '</table>';
-
-    varinf = varinf + '</td>';
-    varinf = varinf + '</tr>';
-    varinf = varinf + '</table>';
-
+    varinf = '<details class="msw-vars-help"><summary>' + MSwitch_UI_Text("js_vars") + '</summary><div class="msw-vars-grid">';
+    var groups = [["date",[["$we / !$we",1],["isday / !isday",2],["$year",3],["$month",4],["$day",5],["$wday",6],["$yday",7],["$hms",8],["$timestamp",9],["$hour / [HOUR]",25],["$min / [MIN]",26],["$sec",27],["$time",28],["[YEAR] / [MONTH] / [DAY] / [YDAY] / [WDAY] / [HMS]",29]]],["device",[["$SELF",10],["$ARG",11],["$EVENT",15],["$EVTFULL",15],["$EVTPART* (1,2,3)",16],["[EV(ENT/TFULL/TPART1,2,3):h*]",17],["$NAME",30],["$ALIAS",31],["MSwitch_Self",32]]],["time",[["[HH:MM-HH:MM]",12],["[HH:MM-HH:MM|1234567]",13],["[!HH:MM-HH:MM]",14]]],["reading",[["[Device:Reading]",18],["[Device:Reading:d]",19],["[ReadingsVal:Device:Reading:Standard]",20],["[ReadingsNum:Device:Reading:Standard]",21],["[ReadingsAge:Device:Reading:Standard]",22],["[AttrVal:Device:Attr:Standard]",23],["[InternalVal:Device:Reading:Standard]",24],["[Device:Reading0::3]",34],["[Device:Reading0::3_time]",35]]],["ops",[["AND / OR / =",33]]]];
+    var escapeText = function (s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+    groups.forEach(function (group) {
+        varinf += '<div class="msw-vars-group"><div class="msw-vars-heading">' + escapeText(MSwitch_UI_Text("js_vars_" + group[0])) + '</div>';
+        group[1].forEach(function (entry) {
+            varinf += '<div class="msw-vars-entry"><code>' + escapeText(entry[0]) + (entry[1] >= 25 ? ' <small class="msw-vars-ki">Ki</small>' : '') + '</code><div>' + escapeText(MSwitch_UI_Text("js_var_" + entry[1])) + '</div></div>';
+        });
+        varinf += '</div>';
+    });
+    varinf += '</div></details>';
     // Gerätehilfe und Forum-Link in FHEMWEB ersetzen.
 
     $.each($(".detLink"), function (test) {
@@ -581,81 +395,7 @@ function teststart() {
         }
     }
 
-    // Weitere Initialisierungsdaten verarbeiten.
-
-    if (DEVICETYP != 'dummy') {
-        var triggerdetails = document.getElementById('MSwitchWebTRDT').innerHTML;
-        var saveddevice = TRIGGERDEVICEHTML;
-        var sel = document.getElementById('trigdevnew');
-        sel.onchange = function () {
-            trigdev = this.value;
-            if (trigdev != TRIGGERDEVICEHTML) {
-                globallock = ' unsaved trigger';
-                ["aw_md20", "aw_md", "aw_dist1", "aw_dist2", "aw_dist", "aw_dev", "aw_det"].forEach(lock);
-                randomdev.forEach(lock,);
-            } else {
-                ["aw_md20", "aw_md", "aw_dist1", "aw_dist2", "aw_dist", "aw_dev", "aw_det"].forEach(lock);
-                randomdev.forEach(unlock);
-                document.getElementById('MSwitchWebTRDT').innerHTML = triggerdetails;
-            }
-
-            if (trigdev == 'all_events') {
-                document.getElementById("triggerwhitelist").style.visibility = "visible";
-            } else {
-                document.getElementById("triggerwhitelist").style.visibility = "collapse";
-            }
-        }
-    }
-
-    // Befehlszweige und Auswahlfelder initialisieren.
-
-    if (document.getElementById('trigon')) {
-        var trigonfirst = document.getElementById('trigon').value;
-        var sel2 = document.getElementById('trigon');
-        sel2.onchange = function () {
-            if (trigonfirst != document.getElementById('trigon').value) {
-                closetrigger();
-            } else {
-                opentrigger();
-            }
-        }
-    }
-
-    if (document.getElementById('trigoff')) {
-        var trigofffirst = document.getElementById('trigoff').value;
-        var sel3 = document.getElementById('trigoff');
-        sel3.onchange = function () {
-            if (trigofffirst != document.getElementById('trigoff').value) {
-                closetrigger();
-            } else {
-                opentrigger();
-            }
-        }
-    }
-
-    if (document.getElementById('trigcmdoff')) {
-        var trigcmdofffirst = document.getElementById('trigcmdoff').value;
-        var sel4 = document.getElementById('trigcmdoff');
-        sel4.onchange = function () {
-            if (trigcmdofffirst != document.getElementById('trigcmdoff').value) {
-                closetrigger();
-            } else {
-                opentrigger();
-            }
-        }
-    }
-
-    if (document.getElementById('trigcmdon')) {
-        var trigcmdonfirst = document.getElementById('trigcmdon').value;
-        var sel5 = document.getElementById('trigcmdon');
-        sel5.onchange = function () {
-            if (trigcmdonfirst != document.getElementById('trigcmdon').value) {
-                closetrigger();
-            } else {
-                opentrigger();
-            }
-        }
-    }
+    MSwitch_Trigger_Bind();
 
     // Gespeicherten ID-Filter berücksichtigen.
     var cookie = getCookieValue("Mswitch_ids_" + devicename);
@@ -677,21 +417,77 @@ function teststart() {
 // Eventmonitor und Debug-Ausgabe
 // -----------------------------------------------------------------------------
 
+// Den Monitor gezielt an der aktuellen Event-Karte initialisieren.
+var mswEventMonitorPaused = false;
+function MSwitch_EventMonitor_Set(monitor, previousEvents, paused) {
+    if (!monitor) return null;
+    var table = monitor.closest('table');
+    if (!table) return null;
+    var log1 = table.querySelector('#log1'), log2 = table.querySelector('#log2'), log3 = table.querySelector('#log3');
+    if (!log1 || !log2 || !log3) return null;
+    log1.textContent = '';
+    log2.textContent = '';
+    log3.textContent = '';
+    events = [];
+    mswEventMonitorPaused = !!(monitor.checked && paused);
+    if (!monitor.checked) return null;
+    log1.textContent = MSwitch_UI_Text("js_events_live");
+    var pause = document.createElement('button');
+    pause.type = 'button';
+    pause.className = 'msw-event-pause';
+    function updatePauseButton() {
+        var label = mswEventMonitorPaused
+            ? MSwitch_Trigger_Text('js_eventmonitor_resume','Resume event monitor')
+            : MSwitch_Trigger_Text('js_eventmonitor_pause','Pause event monitor');
+        pause.textContent = (mswEventMonitorPaused ? '\u25B6 ' : '\u23F8 ') + label;
+        pause.setAttribute('aria-pressed',String(mswEventMonitorPaused));
+        pause.title = label;
+    }
+    pause.addEventListener('click',function () {
+        mswEventMonitorPaused = !mswEventMonitorPaused;
+        updatePauseButton();
+    });
+    updatePauseButton();
+    log1.appendChild(pause);
+    var list = document.createElement('select');
+    list.id = 'lf';
+    list.name = 'lf';
+    list.multiple = true;
+    list.size = 6;
+    list.style.width = '30em';
+    list.addEventListener('change',transferevent);
+    log2.appendChild(document.createElement('br'));
+    log2.appendChild(list);
+    var clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'msw-event-clear';
+    clear.textContent = MSwitch_Trigger_Text('js_eventmonitor_clear','Clear window');
+    clear.addEventListener('click',function () {
+        list.replaceChildren();
+        events = [];
+    });
+    log1.appendChild(clear);
+    (previousEvents || []).forEach(function (event) {
+        if (events.indexOf(event) === -1) {
+            events.push(event);
+            list.add(new Option(event,event));
+        }
+    });
+    return list;
+}
+
 // Fügt ein neues, noch nicht angezeigtes Event in den aktiven Eventmonitor ein.
 function writeevent(line) {
-    encodedline = decodeURIComponent(line);
-    var check = $("[name=eventmonitor]").prop("checked") ? "1" : "0";
-    if (check == 0) {
-        return;
-    }
-    index = events.indexOf(encodedline);
-    if (index > -1) {
-        return;
-    }
+    var monitor = document.getElementById('eventmonitor');
+    if (!monitor || !monitor.checked || mswEventMonitorPaused) return;
+    var table = monitor.closest('table');
+    if (!table) return;
+    var list = table.querySelector('#lf') || MSwitch_EventMonitor_Set(monitor);
+    if (!list) return;
+    var encodedline = decodeURIComponent(line);
+    if (events.indexOf(encodedline) !== -1) return;
     events.push(encodedline);
-    var newselect = $('<option value="' + encodedline + '">' + encodedline + '</option>');
-    $(newselect).appendTo('#lf');
-    return;
+    list.add(new Option(encodedline,encodedline));
 }
 
 // Ergänzt das Debug-Log und berücksichtigt die Autoscroll-Einstellung.
@@ -771,6 +567,7 @@ function savedistributor() {
 
     var nm = $(t).attr("nm");
     var def = nm + " setbridge " + newidfile;
+    if (window.MSwitch_Modern_PrepareNavigationSave && window.MSwitch_Modern_PrepareNavigationSave('distributor') === false) return;
 
     location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
 }
@@ -1646,8 +1443,17 @@ function MSwitch_Modern_BigWindow(root, previousOverlays) {
     background:var(--msw-bg)!important; color:var(--msw-accent)!important;
     font:inherit; padding:4px 8px; cursor:pointer;
 }
-.msw-bigwindow-dialog:has(#valtrans) :is(#t1,#t2,#vars) {margin-top:8px}
-.msw-bigwindow-dialog:has(#valtrans) #vars table {border-color:var(--msw-border); color:var(--msw-ink)}
+.msw-bigwindow-dialog .msw-vars-help {margin-top:12px;border:1px solid var(--msw-border);border-radius:8px;overflow:hidden;white-space:normal}
+.msw-bigwindow-dialog .msw-vars-help summary {padding:12px;cursor:pointer;background:var(--msw-soft);color:var(--msw-accent);font-weight:600}
+.msw-bigwindow-dialog .msw-vars-grid {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:8px}
+.msw-bigwindow-dialog .msw-vars-group {border:1px solid var(--msw-border);border-radius:6px;min-width:0;overflow:hidden}
+.msw-bigwindow-dialog .msw-vars-heading {padding:6px 10px;background:var(--msw-soft);color:var(--msw-accent);font-weight:600}
+.msw-bigwindow-dialog .msw-vars-entry {display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:10px;padding:5px 10px;overflow-wrap:anywhere;line-height:1.35;color:var(--msw-ink);align-items:start;background:var(--msw-card)}
+.msw-bigwindow-dialog .msw-vars-entry:nth-child(even) {background:var(--msw-bg)}
+.msw-bigwindow-dialog .msw-vars-entry + .msw-vars-entry {border-top:1px solid var(--msw-border)}
+.msw-bigwindow-dialog .msw-vars-entry code {display:block;color:var(--msw-accent);font-weight:600;white-space:normal;overflow-wrap:anywhere}
+.msw-bigwindow-dialog .msw-vars-ki {font-weight:normal;opacity:.65;font-size:.75em}
+@media(max-width:600px){.msw-bigwindow-dialog .msw-vars-entry {grid-template-columns:minmax(0,1fr);gap:2px}}
 .ui-widget-overlay.msw-bigwindow-overlay {
     background:rgba(0,0,0,.32)!important; background-image:none!important; opacity:1!important;
 }
@@ -1751,20 +1557,6 @@ function bigwindow(targetid, fromsc, type) {
         // Falls FHEMWEB den Dialog erst im naechsten Task anlegt.
         window.setTimeout(function () { MSwitch_Modern_BigWindow(modernRoot, previousOverlays); }, 0);
     }
-}
-
-function showvars() {
-    $("#vars").css("display", "block");
-    $("#t1").css("display", "none");
-    $("#t2").css("display", "block");
-    return;
-}
-
-function hidevars() {
-    $("#vars").css("display", "none");
-    $("#t1").css("display", "block");
-    $("#t2").css("display", "none");
-    return;
 }
 
 // Überträgt den Inhalt des erweiterten Eingabedialogs zurück in das Zielfeld.
@@ -2175,48 +1967,33 @@ function checkcondition(condition, event) {
     });
 }
 
-$("#trigon").click(function () {
+$(document).on('click', '#trigon', function () {
     trigon = $("[name=trigon]").val();
     $("#add_event").val(trigon);
     return;
 });
 
-$("#trigoff").click(function () {
+$(document).on('click', '#trigoff', function () {
     trigoff = $("[name=trigoff]").val();
     $("#add_event").val(trigoff);
     return;
 });
 
-$("#trigcmdoff").click(function () {
+$(document).on('click', '#trigcmdoff', function () {
     trigcmdoff = $("[name=trigcmdoff]").val();
     $("#add_event").val(trigcmdoff);
     return;
 });
 
-$("#trigcmdon").click(function () {
+$(document).on('click', '#trigcmdon', function () {
     trigcmdon = $("[name=trigcmdon]").val();
     $("#add_event").val(trigcmdon);
     return;
 });
 // Eventmonitor ein- und ausschalten.
 
-$("#eventmonitor").click(function () {
-    var check = $("[name=eventmonitor]").prop("checked") ? "1" : "0";
-    if (check == 1) {
-        $("#log2").text("");
-        $("#log1").text(MSwitch_UI_Text("js_events_live"));
-        $("#log3").text("");
-        var field = $('<br><select style="width: 30em;" size="5" id ="lf" multiple="multiple" name="lf" size="6"  onchange="javascript:transferevent()"></select>');
-        $(field).appendTo('#log2');
-        events = [];
-        return;
-    } else {
-        $("#log2").text("");
-        $("#log1").text("");
-        $("#log3").text("");
-        events = [];
-        return;
-    }
+$(document).on('change', '#eventmonitor', function () {
+    MSwitch_EventMonitor_Set(this);
 });
 
 // Live-Logging ein- und ausschalten.
@@ -2230,7 +2007,7 @@ $("#activelog").click(function () {
 
 // Klick-Ereignisse der MSwitch-Bedienelemente.
 // Trigger-Ereignisse bearbeiten (#aw_md).
-$("#aw_md").click(function () {
+$(document).on('click', '#aw_md', function () {
     if (debug == 'on') {
         alert('#aw_md')
     };
@@ -2262,11 +2039,12 @@ $("#aw_md").click(function () {
         return;
     }
     var def = nm + " trigger " + trigon + " " + trigoff + " " + trigsave + " " + trigcmdon + " " + trigcmdoff + " ";
+    if (window.MSwitch_Modern_PrepareNavigationSave && window.MSwitch_Modern_PrepareNavigationSave('trigger-3') === false) return;
     location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
 });
 
 // Dauerhafte Speicherung der Trigger-Ereignisse umschalten.
-$("#eventsave").click(function () {
+$(document).on('click', '#eventsave', function () {
     if (debug == 'on') {
         alert('#eventsave')
     };
@@ -2277,7 +2055,7 @@ $("#eventsave").click(function () {
 });
 
 // Textfeldhöhe über die vorhandene Größenangabe anpassen.
-$("#aw_little").click(function () {
+$(document).on('click', '#aw_little', function () {
     if (debug == 'on') {
         alert('#aw_little')
     };
@@ -2290,7 +2068,7 @@ $("#aw_little").click(function () {
 });
 
 // Trigger-Ereignisse löschen.
-$("#aw_md20").click(function () {
+$(document).on('click', '#aw_md20', function () {
     if (debug == 'on') {
         alert('#aw_md20')
     };
@@ -2319,6 +2097,7 @@ $("#aw_dev").click(function () {
     devices = $("[name=affected_devices]").val();
 
     var def = nm + " devices " + devices + " ";
+    if (window.MSwitch_Modern_PrepareNavigationSave && window.MSwitch_Modern_PrepareNavigationSave('devices') === false) return;
     location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
 });
 
@@ -2347,6 +2126,7 @@ $("#aw_new_dev").click(function () {
     }
 
     var def = nm + " devices " + NEWLIST + " ";
+    if (window.MSwitch_Modern_PrepareNavigationSave && window.MSwitch_Modern_PrepareNavigationSave('devices') === false) return;
     location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
 });
 
@@ -2402,7 +2182,7 @@ $("#detLink select#moreCmds").change(function () {
 });
 
 // Neues Event zur Trigger-Auswahl hinzufügen.
-$("#aw_addevent").click(function () {
+$(document).on('click', '#aw_addevent', function () {
     if (debug == 'on') {
         alert('#aw_addevent')
     };
@@ -2414,10 +2194,141 @@ $("#aw_addevent").click(function () {
         return;
     }
     var def = nm + " addevent " + event + " ";
+    if (window.MSwitch_Modern_PrepareNavigationSave && window.MSwitch_Modern_PrepareNavigationSave('trigger-1') === false) return;
     location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
 });
 
 // Timer und Trigger speichern.
+// MSW_TRIGGER_AJAX: Trigger-Konfiguration ohne sichtbaren Seitenneuaufbau.
+var mswTriggerDependencyBaseline, mswTriggerSavedSource, mswTriggerBusy = false;
+var mswTriggerPendingRefresh = null;
+function MSwitch_Trigger_Text(key, fallback) {
+    var value = MSwitch_UI_Text(key);
+    return value === '[' + key + ']' || !value ? fallback : value;
+}
+function MSwitch_Trigger_DependencySnapshot() {
+    var root = document.getElementById('msw-modern-root');
+    return JSON.stringify(Array.from(root.querySelectorAll(
+        '#add_event,#trigon,#trigoff,#trigcmdon,#trigcmdoff,#Distributor select'
+    )).map(function (field) { return [field.id, field.value]; }));
+}
+function MSwitch_Trigger_Bind() {
+    var root = document.getElementById('msw-modern-root');
+    if (!root) return;
+    var sel = root.querySelector('#trigdevnew');
+    if (sel) {
+        mswTriggerSavedSource = DEVICETOTRIGGERSELECT;
+        sel.onchange = function () {
+            var whitelist = root.querySelector('#triggerwhitelist');
+            if (whitelist) whitelist.style.visibility = this.value === 'all_events' ? 'visible' : 'collapse';
+        };
+    }
+    ['trigon','trigoff','trigcmdoff','trigcmdon'].forEach(function (id) {
+        var field = root.querySelector('#'+id);
+        if (!field) return;
+        var initial = field.value;
+        field.onchange = function () {
+            if (initial !== field.value) closetrigger(); else opentrigger();
+        };
+    });
+    mswTriggerDependencyBaseline = MSwitch_Trigger_DependencySnapshot();
+}
+function MSwitch_Trigger_Save(transfer, selectedSource) {
+    var root = document.getElementById('msw-modern-root');
+    var button = root && root.querySelector('#aw_trig');
+    if (!button || !selectedSource || mswTriggerBusy || mswTriggerPendingRefresh) return;
+    var trigger = button.closest('[data-msw-panel]');
+    var changedSource = selectedSource !== mswTriggerSavedSource;
+    var dirty = MSwitch_Trigger_DependencySnapshot() !== mswTriggerDependencyBaseline;
+    if (changedSource && dirty && !window.confirm(MSwitch_Trigger_Text('trigger_discard_dependent',
+        'Changing the trigger device replaces unsaved event and trigger settings. Continue?'))) return;
+    var replaceDependents = changedSource || !dirty;
+    var status = root.querySelector('#msw-trigger-save-status');
+    if (!status) {
+        status = document.createElement('span');
+        status.id = 'msw-trigger-save-status';
+        status.setAttribute('role','status');
+        status.style.cssText = 'display:inline-block;margin:5px 10px;overflow-wrap:anywhere;white-space:normal';
+        button.after(status);
+    }
+    var dependentPanels = Array.from(root.querySelectorAll(
+        '[data-msw-view-key="trigger-1"],[data-msw-view-key="trigger-3"],[data-msw-view-key="distributor"]'
+    )).map(function (node) { return node.closest('[data-msw-panel]'); });
+    function setBusy(busy, lockDependent) {
+        mswTriggerBusy = busy;
+        trigger.inert = busy;
+        trigger.setAttribute('aria-busy',String(busy));
+        button.disabled = busy || !!mswTriggerPendingRefresh;
+        dependentPanels.forEach(function (panel) { panel.inert = lockDependent; });
+    }
+    function refresh() {
+        setBusy(true,true);
+        status.textContent = MSwitch_Trigger_Text('trigger_refreshing','Updating dependent sections…');
+        var detailURL = new URL(location.pathname,location.href);
+        detailURL.searchParams.set('detail',devicename);
+        return fetch(detailURL.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
+            if (!response.ok) throw new Error('HTTP '+response.status);
+            return response.text();
+        }).then(function (html) {
+            var fresh = new DOMParser().parseFromString(html,'text/html').querySelector('#msw-modern-root');
+            if (!fresh || typeof window.MSwitch_Modern_RefreshTriggerPanels !== 'function') throw new Error('MSwitch layout missing');
+            var monitor = root.querySelector('#eventmonitor');
+            var monitoring = monitor && monitor.checked;
+            var wasPaused = !!(monitoring && mswEventMonitorPaused);
+            // Die bisherige Liste nur bei unveraendertem Ausloesegeraet weiterfuehren.
+            var previousEvents = monitoring && !changedSource && Array.isArray(events) ? events.slice() : [];
+            window.MSwitch_Modern_RefreshTriggerPanels(fresh,replaceDependents);
+            DEVICETOTRIGGERSELECT = selectedSource;
+            TRIGGERDEVICEHTML = selectedSource;
+            mswTriggerSavedSource = selectedSource;
+            if (replaceDependents) {
+                DISTRIBUTLINES = Array.from(root.querySelectorAll('#Distributor select[id^="ideventNR"]')).reduce(function (max,element) {
+                    var n = Number(element.id.slice('ideventNR'.length));
+                    return Number.isInteger(n) ? Math.max(max,n+1) : max;
+                },0);
+                var newMonitor = root.querySelector('#eventmonitor');
+                if (newMonitor) {
+                    newMonitor.checked = !!monitoring;
+                    MSwitch_EventMonitor_Set(newMonitor,previousEvents,wasPaused);
+                } else { events = []; mswEventMonitorPaused = false; }
+                MSwitch_Trigger_Bind();
+            }
+            mswTriggerPendingRefresh = null;
+            setBusy(false,false);
+            status.textContent = '✓ ' + MSwitch_Trigger_Text('trigger_saved','Device and time control saved');
+        }).catch(function () {
+            // Der Set-Befehl war erfolgreich. Nicht nochmals speichern, sondern nur die Ansicht nachladen.
+            mswTriggerPendingRefresh = refresh;
+            setBusy(false,true);
+            status.textContent = MSwitch_Trigger_Text('trigger_refresh_failed','Saved, but dependent sections could not be refreshed.');
+            var retry = document.createElement('button');
+            retry.type = 'button';
+            retry.textContent = MSwitch_Trigger_Text('trigger_refresh_retry','Retry refresh');
+            retry.addEventListener('click',function () { if (!mswTriggerBusy) refresh(); });
+            status.appendChild(document.createTextNode(' '));
+            status.appendChild(retry);
+        });
+    }
+    setBusy(true,true);
+    status.textContent = MSwitch_Trigger_Text('trigger_saving','Saving…');
+    var url = new URL(location.pathname,location.href);
+    url.searchParams.set('cmd','set '+devicename+' set_trigger_ajax '+transfer);
+    url.searchParams.set('XHR','1');
+    if (typeof CSRF !== 'undefined' && CSRF) url.searchParams.set('fwcsrf',CSRF);
+    fetch(url.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
+        if (!response.ok) throw new Error('HTTP '+response.status);
+        return response.text();
+    }).then(function (response) {
+        if (response.trim() !== 'MSW_TRIGGER_OK') throw new Error(response);
+        if (window.MSwitch_Modern_DirtySaved) window.MSwitch_Modern_DirtySaved(['trigger-0']);
+        mswTriggerPendingRefresh = refresh;
+        return refresh();
+    }).catch(function () {
+        setBusy(false,false);
+        status.textContent = MSwitch_Trigger_Text('trigger_save_failed','Saving could not be confirmed. Check the current values before trying again.');
+    });
+}
+
 $("#aw_trig").click(function () {
     if (debug == 'on') {
         alert('#aw_trig')
@@ -2494,13 +2405,12 @@ $("#aw_trig").click(function () {
     //alert(transfer);
     transfer = str2hex(transfer);
 
-    //var  def = nm+" set_trigger  "+trigdev+" "+timeon+" "+timeoff+" "+timeononly+" "+timeoffonly+" "+timeonoffonly+" "+trigdevcond+" "+trigwhite+" " ;
-    var def = nm + " set_trigger  " + transfer;
-
-    //alert(def);
-    //return;
-    //def =  encodeURIComponent(def);
-    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+    if (document.getElementById('msw-modern-root') && typeof window.MSwitch_Modern_RefreshTriggerPanels === 'function') {
+        MSwitch_Trigger_Save(transfer,trigdev);
+    } else {
+        var def = nm + " set_trigger  " + transfer;
+        location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+    }
 });
 
 // -----------------------------------------------------------------------------

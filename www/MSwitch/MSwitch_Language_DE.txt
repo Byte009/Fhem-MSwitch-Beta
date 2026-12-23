@@ -1,4 +1,4 @@
-# MSwitch 8.0.13
+# MSwitch 8.0.14
 # Combined MSwitch language and help file (DE).
 # Translate the VALUES after -> in the UI sections; retain technical keys.
 # The final [help] section contains multiline help text. Translate its prose,
@@ -75,6 +75,19 @@ diagnosis_heading->Status beim Seitenaufruf
 device_controls->Geraetebedienung
 branch_collapse->Befehlszweig minimieren
 branch_expand->Befehlszweig bearbeiten
+branch_save->Speichern
+branch_unsaved->Ungespeicherte Änderungen
+header_unsaved_show->Änderungen anzeigen
+leave_unsaved_confirm->Es wurden Daten geändert, die noch nicht gespeichert sind. Möchtest du die Seite wirklich verlassen? Ungespeicherte Änderungen gehen verloren.
+branch_save_all->Alle Befehlszweige speichern
+branch_all_saved->Alle Befehlszweige gespeichert
+trigger_saving->Wird gespeichert …
+trigger_refreshing->Gespeichert – abhängige Bereiche werden aktualisiert …
+trigger_saved->Gerät und Zeitsteuerung gespeichert
+trigger_save_failed->Speichern konnte nicht bestätigt werden. Bitte vor einem erneuten Versuch die aktuellen Werte prüfen.
+trigger_refresh_failed->Gespeichert, aber die abhängigen Bereiche konnten nicht aktualisiert werden.
+trigger_refresh_retry->Aktualisierung wiederholen
+trigger_discard_dependent->Beim Wechsel des Auslösegeräts werden ungespeicherte Eingaben in den abhängigen Bereichen ersetzt. Fortfahren?
 route_title->Befehlszweige zur ausgewaehlten ID anzeigen
 edited->Seit Seitenaufruf bearbeitet
 sort_none->Keine
@@ -87,13 +100,16 @@ toggle_cmd->toggle %DEVICE% and execute cmd1/cmd2
 reset_warning->Durch Bestaetigung mit "Reset" wird das Device komplett zurueckgesetzt (incl. Readings und Attributen) und alle Daten werden geloescht !
 js_help_missing->dieser Hilfetext ist nicht vorhanden
 js_events_live->eingehende events:
+js_eventmonitor_pause->Eventmonitor anhalten
+js_eventmonitor_resume->Eventmonitor fortsetzen
+js_eventmonitor_clear->Fenster leeren
 js_var_1->nur an Wochenenden / Wochentagen
 js_var_2->Tag / nicht Tag
 js_var_3->Jahr
 js_var_4->Monat (1-12)
 js_var_5->Tag des Monats (1-30/31)
 js_var_6->Wochentag (1-7)
-js_var_7->Kalendertag (1-356)
+js_var_7->Kalendertag (0-365; 1. Januar = 0)
 js_var_8->aktuelle Zeit (hh:mm:ss)
 js_var_9->aktuelle Zeit als Zeitstempel (unix)
 js_var_10->enthält den eigenen Namen
@@ -111,6 +127,22 @@ js_var_21-> Zugriff auf Reading (numerisch)
 js_var_22-> Zugriff auf Readingsalter
 js_var_23-> Zugriff auf Attribut
 js_var_24-> Zugriff auf Internal
+js_var_25->Stunde (0–23); Klammerform nur in Bedingungen.
+js_var_26->Minute (0–59); Klammerform nur in Bedingungen.
+js_var_27->Sekunde (0–59); Befehlsersetzung.
+js_var_28->Unix-Zeit in Sekunden; Bedingungen.
+js_var_29->Alternative Schreibweisen in Bedingungen.
+js_var_30->Bedingung: eigenes Device. FHEM-Befehl: auslösendes Device.
+js_var_31->Alias des auslösenden Devices, sonst dessen Name; FHEM-Befehle.
+js_var_32->Platzhalter für das eigene Device in Befehlen.
+js_var_33->In Bedingungen: Alternativen zu &&, || und == (mit Leerzeichen).
+js_var_34->Bedingungen: Vergleich für Reading0 bis Reading3 mit UND verknüpfen.
+js_var_35->Bedingungen: Bereich nummerierter _time-Readings mit UND verknüpfen.
+js_vars_date->Datum und Uhrzeit
+js_vars_device->Geräte und Events
+js_vars_time->Zeitfenster
+js_vars_reading->Readings, Attribute und Internals
+js_vars_ops->Operatoren
 js_vars->Verfügbare Variablen und Ausdrücke
 js_show->anzeigen
 js_hide->ausblenden
@@ -236,7 +268,7 @@ at with Cond-check delayed only->Ausfuehrungszeit mit Bedingungspruefung vor Aus
 with Cond-check->Schaltbedingung vor jeder Ausfuehrung pruefen
 check condition->Bedingung testen
 with->mit
-modify Actions->Befehle speichern
+modify Actions->Alle Befehlszweige speichern
 device actions sortby:->Sortierung:
 add action->zusaetzliche Aktion
 delete action->loesche Aktion
