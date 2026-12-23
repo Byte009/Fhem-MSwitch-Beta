@@ -1,3 +1,10 @@
+MSwitch 8.0.15 Beta - 23.12.2026
+- Kompakte Darstellung eingeklappter Befehlszweige korrigiert.
+- Hide display und MSwitch_Hidecmds entfernt; JavaScript und deutsche Sprachreferenz bereinigt.
+- Feld 19 als reservierter Platzhalter mit Neutralwert 0 beibehalten.
+- Technische Dokumentation der Befehlszweige, Readings, Helper-Strukturen, Timer, Eventverarbeitung und Wartungsregeln erweitert.
+- Datenstruktur weiterhin V6.3.
+
 MSwitch 8.0.14 Beta - 23.12.2026
 - Einzelne und alle Befehlszweige ohne Seitenneuaufbau speichern; Anzeige ungespeicherter Aenderungen.
 - Triggerkonfiguration mit dynamischer Aktualisierung abhaengiger Bereiche.

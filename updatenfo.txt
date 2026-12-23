@@ -1,4 +1,4 @@
 Version
-8.0.14
-Einzelne und alle Befehlszweige ohne Seitenneuaufbau speichern; Anzeige ungespeicherter Aenderungen. Triggerkonfiguration mit dynamischer Aktualisierung abhaengiger Bereiche. Hinweis auf ungespeicherte Daten und Sicherheitsabfrage beim Verlassen. Eventmonitor pausieren, fortsetzen und Anzeigefenster leeren. Modernisierte Variablenhilfe und deutsche Sprachreferenz; optische Verbesserungen und FHEM-Styleanpassung. Datenstruktur weiterhin V6.3.
+8.0.15
+Kompakte Darstellung eingeklappter Befehlszweige korrigiert. Hide display und MSwitch_Hidecmds entfernt; JavaScript und deutsche Sprachreferenz bereinigt. Feld 19 als reservierter Platzhalter mit Neutralwert 0 beibehalten. Technische Dokumentation der Befehlszweige, Readings, Helper-Strukturen, Timer, Eventverarbeitung und Wartungsregeln erweitert. Datenstruktur weiterhin V6.3.
 Vor einem Zweigwechsel vollständiges MSwitch-Backup erstellen und FHEM speichern.

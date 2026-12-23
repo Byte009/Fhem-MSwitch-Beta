@@ -44,7 +44,7 @@ function MSwitch_UI_TextAttr(key) {
 // var templatesel ='" . $hash->{helper}{template} . "';
 // -----------------------------------------------------------------------------
 
-var version = '8.0.14';
+var version = '8.0.13';
 var info = '';
 var debug = 'off';
 var datatarget = 'undef';
@@ -2130,19 +2130,6 @@ $("#aw_new_dev").click(function () {
     location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
 });
 
-// Ausgeblendete Befehlszweige anzeigen.
-$("#aw_show").click(function () {
-    if (debug == 'on') {
-        alert('#aw_show')
-    };
-    $("[name=noshow]").css("display", "block");
-    var jetzt = new Date();
-    var Auszeit = new Date(jetzt.getTime());
-    document.cookie = "Mswitch_ids_" + devicename + "=" + "" + "; expires=" + Auszeit.toGMTString() + ";";
-    document.getElementById('aw_showid1').value = "";
-    $("#anzid").html('0');
-});
-
 // Befehlszweige nach ID filtern.
 $("#aw_showid").click(function () {
     if (debug == 'on') {
@@ -2167,8 +2154,8 @@ $("#aw_showid").click(function () {
         test = "[idnumber=" + allids[i] + "]";
         $(test).css("display", "block");
     }
-    allcmds = $("[name=noshow]:hidden").length;
-    $("#anzid").html(allcmds);
+
+
 });
 
 // Auswahl im zusätzlichen Befehlsmenü verarbeiten.

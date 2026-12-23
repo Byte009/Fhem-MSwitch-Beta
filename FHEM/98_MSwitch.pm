@@ -122,7 +122,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'on';                                 # off/on
-my $version      = '8.0.14';                               # version
+my $version      = '8.0.15';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $importnotify = 'on';                                 # on/off   - not in use
 my $importat     = 'on';                                 # on/off   - not in use
@@ -437,7 +437,6 @@ my $attrresetlist =
   . "  MSwitch_Comments:0,1"
   . "  MSwitch_Read_Log:0,1"
   . "  MSwitch_Statistic:0,1"
-  . "  MSwitch_Hidecmds"
   . "  MSwitch_Help:0,1"
   . "  MSwitch_Readings:textField-long"
   . "  MSwitch_EventMap:textField-long"
@@ -7526,8 +7525,6 @@ sub MSwitch_fhemwebFn($$$$) {
     my $selftrigger   = AttrVal( $Name, "MSwitch_Selftrigger_always", 0 );
     my $devicemode    = AttrVal( $Name, 'MSwitch_Mode', $startmode );
     my $triggerdevice = ReadingsVal( $Name, '.Trigger_device', 'no_trigger' );
-    my $noshow        = 0;
-    my @hidecmds  = split( /,/, AttrVal( $Name, 'MSwitch_Hidecmds', 'undef' ) );
     my $debughtml = "";
     my $testgroups = $data{MSwitch}{$Name}{groups};
     my @msgruppen  = keys %$testgroups;
@@ -8160,12 +8157,6 @@ s/\[MSwitch_Widget:$a$lastpart\]/$data{MSwitch}{Widget}{$a}{script}$html/g;
         $reihenfolgehtml .= "</select>";
     }
 
-### display
-    my $hidehtml = "";
-    $hidehtml = "<select name = 'hidecmd' id=''>";
-    $hidehtml .= "<option value='0'>0</option>";
-    $hidehtml .= "<option value='1'>1</option>";
-    $hidehtml .= "</select>";
 #########################################
     # SHOW
     # teste auf groessere PRIORITY als anzahl devices
@@ -9023,16 +9014,6 @@ MS-NAMESATZ
                 $aktfolge =~ s/$tochange/$change/g;
                 $IDsatz .= "ID: " . $aktfolge;
 
-                $aktfolge = $hidehtml;
-                $newname  = "hidecmd" . $nopoint;
-                $tochange =
-                  "<option value='$savedetails{ $aktdevice . '_hidecmd' }'>";
-                $change =
-"<option selected value='$savedetails{ $aktdevice . '_hidecmd' }'>";
-                $aktfolge =~ s/hidecmd/$newname/g;
-                $aktfolge =~ s/$tochange/$change/g;
-                $IDsatz .= "hide display: " . $aktfolge . "&nbsp;"
-                  if ( $hash->{MSwitch_Init} ne 'define' );
 
                 # ende
             }
@@ -9053,16 +9034,6 @@ MS-NAMESATZ
                 $IDsatz .= "displaysequence: " . $aktfolge . "&nbsp;"
                   if ( $hash->{MSwitch_Init} ne 'define' );
 
-                $aktfolge = $hidehtml;
-                $newname  = "hidecmd" . $nopoint;
-                $tochange =
-                  "<option value='$savedetails{ $aktdevice . '_hidecmd' }'>";
-                $change =
-"<option selected value='$savedetails{ $aktdevice . '_hidecmd' }'>";
-                $aktfolge =~ s/hidecmd/$newname/g;
-                $aktfolge =~ s/$tochange/$change/g;
-                $IDsatz .= "hide display: " . $aktfolge . "&nbsp;"
-                  if ( $hash->{MSwitch_Init} ne 'define' );
 
             }
 
@@ -9703,32 +9674,11 @@ MS-NAMESATZ
             $controlhtmldevice =~ s/MS-HELPexeccmd/$HELPexeccmd/g;
             $controlhtmldevice =~ s/MS-HELPdelay/$HELPdelay/g;
 
-            my $aktpriority = $savedetails{ $aktdevice . '_showreihe' };
-            my $aktid       = $savedetails{ $aktdevice . '_id' };
-
-            if ( grep { $_ eq $aktpriority } @hidecmds ) {
-                $noshow++;
-                $detailhtml .=
-"<div t='1' id='MSwitchWebTR' nm='$hash->{NAME}' idnumber='$aktid' name ='noshow' cellpadding='0' style='display: none;border-spacing:0px;'>"
-                  . $controlhtmldevice
-                  . "</div>";
-            }
-            else {
-
-                if ( $savedetails{ $aktdevice . '_hidecmd' } eq "1" ) {
-                    $noshow++;
-                    $detailhtml .=
-"<div t='1' id='MSwitchWebTR' nm='$hash->{NAME}' idnumber='$aktid' name ='noshow' cellpadding='0' style='display: none;border-spacing:0px;'>"
-                      . $controlhtmldevice
-                      . "</div>";
-                }
-                else {
-                    $detailhtml .=
+            my $aktid = $savedetails{ $aktdevice . '_id' };
+            $detailhtml .=
 "<div t='1' id='MSwitchWebTR' nm='$hash->{NAME}' name ='noshow' idnumber='$aktid' cellpadding='0' style='display: block;border-spacing:0px;'>"
-                      . $controlhtmldevice
-                      . "</div>";
-                }
-            }
+              . $controlhtmldevice
+              . "</div>";
 
             # javazeile fuer uebergabe erzeugen
             $javaform = $javaform . "
@@ -9794,7 +9744,7 @@ MS-NAMESATZ
 			devices += '#[NF]';
 			devices += \$(\"[name=showreihe\"+akd+\"]\").val();
 			devices += '#[NF]';
-			devices += \$(\"[name=hidecmd\"+akd+\"]\").val();
+			devices += '0';
 			devices += '#[NF]';
 			testfeld = \$(\"[name=repeatcond\"+akd+\"]\").prop(\"checked\") ? \"1\":\"0\";
 			devices += testfeld;
@@ -9818,8 +9768,6 @@ MS-NAMESATZ
 			<input type='button' value='close all' onclick='javascript: closeall() '>
 			&nbsp;
 		
-			<input type='button' id='aw_show' value='show hidden cmds ($noshow)' >
-			&nbsp;
 			<input type='button' id='aw_showid' value='show IDs' >
 			&nbsp;
 			<input type='text' id='aw_showid1' size=\"8\" value='' >
@@ -11342,13 +11290,6 @@ MS-cellhigh=30;
         }
     });
 
-    // Bestehende Funktion zum Anzeigen ausgeblendeter Befehlszweige beibehalten.
-    // Vor deren altem Click-Handler den temporaeren ID-Filter zuruecksetzen.
-    var showHidden = document.getElementById('aw_show');
-    if (showHidden) showHidden.addEventListener('click', function () {
-        activeId = null;
-        applyFilter();
-    }, true);
 
     renderButtons();
 })();
@@ -14530,7 +14471,7 @@ sub MSwitch_Modern_Branch_Fields {
     my ($language,$meta,$set1,$set2,$cond1,$cond2,$exec1,$exec2,$delay1,$delay2,$repeat) = @_;
     my $texts = MSwitch_UI_Texts($language);
     # Gruppierte Labels machen die Felder auch beim Umbruch eindeutig zuordenbar.
-    $meta =~ s{(priority:|displaysequence:|ID:|hide display:)\s*(<select\b.*?</select>)}{<label class='msw-branch-kv'><span>$1</span>$2</label>}gs;
+    $meta =~ s{(priority:|displaysequence:|ID:)\s*(<select\b.*?</select>)}{<label class='msw-branch-kv'><span>$1</span>$2</label>}gs;
     $meta =~ s{</label>&nbsp;}{</label>}g;
     my $cmdlabel = MSwitch_Modern_Escape($texts->{command_label});
     my $condlabel = MSwitch_Modern_Escape($texts->{condition_label});
@@ -15260,6 +15201,8 @@ sub MSwitch_Modern_Layout {
    Nur diesen sichtbaren Zustand umsetzen. Inline display:none niemals uebergehen. */
 #msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:not(:first-child):is([style*="display:table-row" i],[style*="display: table-row" i]) {display:block!important}
 #msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr[hidden] {display:none!important}
+/* Legacy save row remains available to JS but must not occupy layout space. */
+#msw-modern-root .msw-modern-actions > div.msw-modern-card-ready > table.msw-branch-editor > tbody > tr[id$="-SAVE-BUTTON"] {display:none!important}
 #msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr > td {
  display:block;width:100%;max-width:100%;min-width:0;
 }
@@ -15542,9 +15485,6 @@ sub MSwitch_Modern_Layout {
   flex:0 0 calc((100% - 6px)/2);width:calc((100% - 6px)/2)!important;min-width:0;
   max-width:100%;min-height:44px;margin:0 0 6px;padding:6px 5px;
   font:inherit;font-size:13px;line-height:1.3;white-space:normal;overflow-wrap:anywhere;
- }
- #msw-modern-root .msw-modern-actions > table[id="MSwitchDetails"][name="noshowtask"] #aw_show {
-  flex-basis:100%;width:100%!important;
  }
  #msw-modern-root .msw-modern-actions > table[id="MSwitchDetails"][name="noshowtask"] > tbody > tr > td > span:not(#mswitch-id-filter) {
   flex:0 0 100%;width:100%;font-size:12px;line-height:1.4;
@@ -17140,7 +17080,7 @@ MSW_MODERN_CSS
                 badge.after(save);
                 var hint=document.createElement('span');hint.style.marginLeft='6px';save.after(hint);
                 var key=saveRow.id.slice(0,-12);var base=document.getElementById(key+'-SAVE');
-                var fields=['cmdon','cmdoff','cmdonopt','cmdoffopt','onatdelay','offatdelay','timesetoff','timeseton','conditionon','conditionoff','repeatcount','repeattime','reihe','idreihe','cmdcomment','exit1','exit2','showreihe','hidecmd','repeatcond','countdownon','countdownoff'];
+                var fields=['cmdon','cmdoff','cmdonopt','cmdoffopt','onatdelay','offatdelay','timesetoff','timeseton','conditionon','conditionoff','repeatcount','repeattime','reihe','idreihe','cmdcomment','exit1','exit2','showreihe','repeatcond','countdownon','countdownoff'];
                 var liveSnapshot=function(){return JSON.stringify(fields.map(function(field){var els=document.getElementsByName(field+key);var el=els[0];if(!el)return null;return ['exit1','exit2','repeatcond'].includes(field)?el.checked:$(els).val();}));};
                 if(base){if(base.value==='empty')base.value=generatesaved(key);base.mswLiveSnapshot=liveSnapshot;base.mswLiveBaseline=liveSnapshot();}
                 var update=function(){var dirty=base && liveSnapshot()!==base.mswLiveBaseline;hint.textContent=dirty?(texts.branch_unsaved||'Unsaved'):'';save.style.background=dirty?'var(--msw-accent)':'var(--msw-card)';save.style.color=dirty?'white':'var(--msw-accent)';queueDirtyCheck();};
@@ -17661,13 +17601,6 @@ my $hash         = $modules{MSwitch}{defptr}{$Name};
         }
         ###
 
-        $key = $detailarray[0] . "_hidecmd";
-        if ( defined $detailarray[19] ) {
-            $savedetails{$key} = $detailarray[19];
-        }
-        else {
-            $savedetails{$key} = 0;
-        }
         ###
 
         $key = $detailarray[0] . "_comment";
@@ -24737,3 +24670,155 @@ sub MSwitch_HttpParams {
 }
 
 1;
+
+# ======================================================================
+# MSwitch Datenstruktur V6.3 - persistente Befehlszweige (2026-12-23)
+# Reading .Device_Affected_Details_new; HEX-Kodierung; #[ND] / #[NF]
+# Index | Feld             | Bedeutung
+# ------+------------------+-------------------------------------------
+#  0    | Device / AbsCmd  | Befehlszweigkennung
+#  1    | on               | CMD1 Befehl
+#  2    | off              | CMD2 Befehl
+#  3    | onarg            | CMD1 Argument
+#  4    | offarg           | CMD2 Argument
+#  5    | delayaton        | CMD1 Zeitsteuerungsart
+#  6    | delayatoff       | CMD2 Zeitsteuerungsart
+#  7    | timeon           | CMD1 Zeitangabe (auch delayatonarg)
+#  8    | timeoff          | CMD2 Zeitangabe (auch delayatoffarg)
+#  9    | conditionon      | CMD1 Bedingung
+# 10    | conditionoff     | CMD2 Bedingung
+# 11    | repeatcount      | Wiederholungsanzahl
+# 12    | repeattime       | Wiederholungsabstand
+# 13    | priority         | Prioritaet
+# 14    | id               | Zweig-ID
+# 15    | comment          | Kommentar
+# 16    | exit1            | Abbruch nach CMD1
+# 17    | exit2            | Abbruch nach CMD2
+# 18    | showreihe        | Anzeigereihenfolge
+# 19    | RESERVIERT       | Ehemals hide display; neutral 0
+# 20    | repeatcondition  | Bedingungspruefung bei Wiederholung
+# 21    | countdownon      | CMD1 Countdown-Bezeichnung
+# 22    | countdownoff     | CMD2 Countdown-Bezeichnung
+# ======================================================================
+# 23 Felder, nullbasierte Indizes. Index 19 bei Erweiterungen zuerst
+# pruefen. Altwerte koennen 0 oder 1 sein; keine ungepruefte Umwidmung.
+# Feldpositionen erhalten; bei Strukturwechsel MSwitch_VersionUpdate
+# und .V_Check beruecksichtigen. Dokumentation mitpflegen.
+# Modulversion und Datenstrukturversion sind unabhaengig.
+# Diese Tabelle beschreibt Befehlszweige, nicht alle Laufzeitdaten.
+# ======================================================================
+
+# PERSISTENTE READINGS / KONFIGURATION (V6.3)
+# Reading                         | Bedeutung
+# .V_Check                        | Strukturversion / Migration
+# .First_init                     | Initialisierung abgeschlossen
+# .Trigger_device                 | Triggerquelle
+# .Trigger_Whitelist              | Filter erlaubter Triggerquellen
+# .Trigger_on / .Trigger_off      | Events fuer on/off
+# .Trigger_cmd_on / _off           | Events fuer CMD1/CMD2
+# .Trigger_time_1 ... _5           | Fuenf Zeittrigger-Speicherfelder
+# .Trigger_condition              | Globale Bedingung (HEX)
+# .Trigger_log                    | Eventaufzeichnung on/off
+# .Device_Events                  | Gesammelte Eventdefinitionen
+# .Device_Affected                | Liste der Befehlszweige
+# .Device_Affected_Details_new    | HEX-Zweigdaten, Tabelle oben
+# .Device_Affected_Details        | Altformat / Migration
+# .Distributor                    | Eventverteiler / ID-Zuordnung
+# .sortby                         | Sortiermodus
+# .sysconf                        | Systemkonfiguration (HEX)
+# .msconfig                       | Config-Service-Kennung
+# .mswConfigStamp                 | Stand der Config-Service-Daten
+# .associatedWith                 | Zugeordnete Devices
+# .info                           | Infoanzeige
+# .lock                           | UI-Sperre: 1 alles, 2 ausser Trigger
+# .change / .change_info          | Aenderungskennzeichen / Hinweis
+# .wrong_version                  | Versionswarnung
+# MSwitch_Mode / MSwitch_Komment  | Modus / Kommentar
+# MSwitch_Undo                    | Undo-Information
+# MSwitch_ConfigOffer / Update    | Config-Service-Angebot / Status
+# MSwitch_instVerion              | Installierte Version (Originalname)
+# MSwitch_inforoom / rename       | Rauminfo / Umbenennung
+# MSwitch_Selftrigger_always      | Selbsttrigger-Steuerung
+# Dynsetlist                      | Dynamische Set-Liste
+#
+# LAUFZEITREADINGS (FHEM kann diese ebenfalls persistieren)
+# state / status                  | Geraetezustand / Status
+# EVENT / EVENT_ORG / EVENTCONF   | Eventkontext / Konfiguration
+# EVTFULL / EVTPART1 ... 3         | Zerlegtes Event
+# EVT_CMD1_COUNT / EVT_CMD2_COUNT  | Eventzaehler
+# last_ID / last_cmd              | Letzte ID / letzter Befehl
+# last_exec_cmd                   | Letzter ausgefuehrter Befehl
+# last_device_trigger             | Letzte Triggerquelle
+# last_ON_OFF_switch              | Letzte on/off-Schaltung
+# last_toggle_state               | Toggle-Zustand
+# lastState_<device>_<reading>    | Dynamischer Zustandsmerker
+# lastState_cmd<N>_time           | Zeitmerker Befehlsausfuehrung
+# on_count / off_count            | Schaltzaehler
+# on_time / off_time              | Schaltzeitinformationen
+# Next_Timer / Next_Timer_ARG     | Naechster Timer / Argument
+# timer / waiting                 | Timer- / Wartezustand
+# SaveDelay_*                     | Gesicherte Verzoegerungsdaten
+# lastsetting_delay_cmd           | Letzter verzoegerter Befehl
+# lastsetting_delay_ident / time  | Kennung / Zeitpunkt
+# RandomNr / RandomNr1 / Randomtimer | Zufallswerte / Timer
+# SEQUENCE / SEQUENCE_Number      | Sequenzstatus / Nummer
+# Safemode                        | Schutzstatus
+# Parameter*                      | Parameterwerte
+# .<reading>_min / _max           | Dynamische Extremwerte
+# FullHTTPResponse / fullResponse | HTTP-Antwortdaten
+#
+# LAUFZEITSTRUKTUREN: $hash->{helper}{KEY}
+# Kein stabiles persistentes Schema; Lebensdauer je Device/Prozess.
+# Key(s)                          | Aufgabe
+# aktevent / evtparts             | Aktuelles Event / zerlegte Bestandteile
+# evtparts: parts, device, evtpart1..3, evtfull, event
+# events / selectedevents         | Eventlisten / Auswahl
+# eventtoid / argbridge            | Event-ID-Zuordnung / Bridge-Argument
+# eventhistory / history          | Eventhistorie / berechnete Historienwerte
+# eventhistory: DIFFERENCE, TENDENCY, AVERAGE, INCREASE
+# eventlog / aktivelog / writelog  | Logdaten / Logsteuerung
+# conditioncheck / conditioncheck1 | Bedingungsdiagnose
+# conditionerror / error          | Fehlerdaten
+# wrongtimespec / wrongtimespeccond | Zeitangaben-Fehler
+# timer / timerarag               | Timerzuordnung / Timerargument
+# delays / delaydetails           | Verzoegerungen / Detaildaten
+# delaytimers / delaynames        | Timer- und Namenszuordnungen
+# delaydindikator                 | Altverweis (auskommentierte Zugriffe)
+# repeats / priorityids           | Wiederholungen / Prioritaetszuordnung
+# countdown / countdownnexttime   | Countdown / naechster Zeitpunkt
+# countdownstatus                 | Countdownstatus
+# sequenz                         | Sequenzlaufzeitdaten
+# tmp                             | Temporaere Daten (reset, deleted, keys,
+#                                 | sequenz, sequenztime)
+# statistics                      | Diagnosezaehler / Startzeit
+# statistics: notifyloop_*, eventloop_*, eventloop{unused},
+#             safemode_2_blocking_on, sortout_from_grep, eventignored
+# mode / modesince / template     | Sondermodus / Beginn / Vorlage
+# config / safeconf               | Konfigurationsbezogene Hilfsdaten
+# savemode / savemodeblock        | Schutzmodus-Hilfsdaten
+# selftriggermode / restartseltrigger | Selbsttrigger-Steuerung
+# trigwrite                       | set/noset-Steuerung
+# deepsave                        | Zwischengespeicherter Set-Befehl
+# lastexecute / last_devicecmd_save | Ausfuehrungs-/Speichermerker
+# reset                           | Resetmerker
+# testevent_device / testevent_event | Testeventdaten
+# generatorV8Next                 | Ablaufzeit Generator-Freigabe
+# generatorV8LegacyNext           | Auswahl und Ablaufzeit
+# generatorV8Absorb               | Gesicherter NOTIFYDEV-Zustand
+# generatorV9Import               | Importsitzung (token, selection,
+#                                 | until, started)
+# mswRefreshBusy                  | Config-Refresh-Sperre
+# mswServiceSeq / mswServiceOffer | Anfragefolge / Config-Angebot
+#
+# WARTUNGSREGELN
+# - Jede funktionale Aenderung samt betroffenen Datenfeldern, Readings,
+#   Hilfsstrukturen, Schnittstellen und Lebensdauer dokumentieren.
+# - Neue dynamische Keys und Formate mit Erzeuger/Verbraucher ergaenzen.
+# - Cache/Timer bei Reset, Undef, Import, Restore und Undo pruefen.
+# - Persistente Struktur nur mit gepruefter Migration aendern.
+# - Reservierten Index 19 vor Erweiterungen pruefen.
+# - Laufzeitreadings nicht mit garantiert fluechtigen helper-Daten
+#   gleichsetzen; FHEM-Statefile und Backup-Filter separat beachten.
+# - Inventar statischer Codezugriffe, keine Garantie fuer alle dynamisch
+#   erzeugten Namen, verschachtelten Keys oder externe Perl-Ausdruecke.
+# ======================================================================

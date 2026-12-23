@@ -1,4 +1,4 @@
-# MSwitch 8.0.14
+# MSwitch 8.0.13
 # Combined MSwitch language and help file (DE).
 # Translate the VALUES after -> in the UI sections; retain technical keys.
 # The final [help] section contains multiline help text. Translate its prose,
@@ -251,9 +251,7 @@ info->Info
 edit action->bearbeiten
 close action->minimieren
 Set->Schaltbefehl&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-Hidden command branches are available->Ausgeblendete Befehlszweige vorhanden
 condition:->Schaltbedingung
-show hidden cmds->ausgeblendete Befehlszweige anzeigen
 show IDs->zeige Befehlszweige mit der ID
 execute and exit if applies->Abbruch nach Ausfuehrung
 Repeats:->Befehlswiederholungen:
@@ -276,10 +274,8 @@ edit all->alle bearbeiten
 close all->alle minimieren
 priority:->Prioritaet:
 displaysequence:->Anzeigereihenfolge:
-hide display->Anzeige verbergen
 test comand->Befehl testen
 Info->Info
-hide display:->hide display:
 readingname(ident):->readingname(ident):
 at with Cond-check delayed only:->at with Cond-check delayed only:
 None->None
@@ -1277,9 +1273,6 @@ Bei aktiviertem Attribut <u>und</u> der Auswahl eines bestimmten Devices im 'Tri
 und auf alle Logeinträge des gewählten Devices reagiert.
 
 Der im Logeintrag vorhandene Devicename ist Bedingung für die Funktion.
-
-<strong>MSwitch_Hidecmds</strong>
-Befehlszweige mit eine bestimmten ID können im Frontend ausgeblendet werden
 
 <strong>MSwitch_Help</strong>
 Schaltet die Hilfebuttons-/Funktionen im Frontend an oder aus
