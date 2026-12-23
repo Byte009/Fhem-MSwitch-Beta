@@ -114,6 +114,11 @@ js_eventsave_failed->Speichern konnte nicht bestätigt werden. Bitte Zustand pr�
 js_eventsave_wait->Bitte warte, bis die Auslösereinstellungen gespeichert sind.
 js_eventdelete_failed->Löschen konnte nicht bestätigt werden. Bitte vor erneutem Versuch prüfen.
 js_eventdelete_refresh_failed->Eventliste gelöscht. Auswahllisten konnten nicht aktualisiert werden.
+js_eventadd_pending->Event wird eingefügt und die Auswahllisten werden aktualisiert …
+js_eventadd_success->Event eingefügt. Trigger-Details und Eventauswahl aktualisiert.
+js_eventadd_failed->Einfügen konnte nicht bestätigt werden. Bitte vor einem erneuten Versuch prüfen.
+js_eventadd_refresh_failed->Event-Befehl angenommen, aber die Auswahllisten konnten nicht aktualisiert werden. Erneut auf Event einfügen klicken, um nur die Aktualisierung zu wiederholen.
+js_eventadd_wait->Bitte zuerst den laufenden Eventvorgang abschließen. Falls die Aktualisierung fehlgeschlagen ist, erneut auf Event einfügen klicken.
 js_var_1->nur an Wochenenden / Wochentagen
 js_var_2->Tag / nicht Tag
 js_var_3->Jahr

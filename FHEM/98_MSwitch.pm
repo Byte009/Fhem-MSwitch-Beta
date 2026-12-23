@@ -107,7 +107,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'on';                                 # off/on
-my $version      = '8.0.16';                               # version
+my $version      = '8.0.17';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $importnotify = 'on';                                 # on/off   - not in use
 my $importat     = 'on';                                 # on/off   - not in use
@@ -14560,13 +14560,27 @@ sub MSwitch_Modern_Layout {
 #msw-modern-root .msw-header-eventsave-status[hidden] {display:none!important}
 #msw-modern-root .msw-header-tools {flex-wrap:wrap}
 @media (max-width:720px) {
+ /* Nur Handyansicht: Warnplatz seitlich statt als leere, eigene Zeile.
+    Die Warnung behält ihre Größe auch ausgeblendet; keine Verschiebung beim Umschalten. */
+ #msw-modern-root .msw-modern-header {gap:5px;margin-bottom:8px;align-items:flex-start}
  #msw-modern-root .msw-modern-header > div:first-child {flex:1 1 100%}
- #msw-modern-root .msw-header-tools {margin-left:0;justify-content:flex-start;max-width:100%}
- #msw-modern-root .msw-header-config {padding:6px 9px}
+ #msw-modern-root .msw-modern-title {font-size:19px;line-height:1.15}
+ #msw-modern-root .msw-modern-sub {font-size:10px;line-height:1.3;margin-top:3px}
+ #msw-modern-root .msw-header-tools {display:grid;grid-template-columns:minmax(0,0.9fr) minmax(0,1.1fr);gap:5px;flex:1 1 100%;width:100%;margin-left:0;max-width:100%;align-items:stretch}
+ #msw-modern-root .msw-header-config {width:100%;max-width:100%;min-height:44px;padding:4px 6px;gap:5px;line-height:1.15}
+ #msw-modern-root .msw-header-config-icon {font-size:18px}
+ #msw-modern-root .msw-header-config-text {gap:2px}
+ #msw-modern-root .msw-header-config-text strong {font-size:11px;overflow-wrap:anywhere}
+ #msw-modern-root .msw-header-config-text small {font-size:9px;line-height:1.15}
+ #msw-modern-root .msw-header-eventsave {order:1;width:100%;max-width:100%;min-width:0}
+ #msw-modern-root .msw-header-undo {order:2;font-size:11px}
+ #msw-modern-root #msw-header-dirty {order:3}
+ #msw-modern-root .msw-header-disabled {font-size:10px;margin-top:3px;padding:3px 5px}
 }
 /* Die Anzeige folgt exakt der bestehenden mobilen CSS-Breakpoint-Grenze. */
 #msw-modern-root .msw-mobile-help-notice {display:none;flex-basis:100%;font-size:12px;color:var(--msw-muted);padding:4px 0;}
 @media (max-width:900px), (pointer:coarse) {#msw-modern-root .msw-mobile-help-notice {display:block}}
+@media (max-width:720px) {#msw-modern-root .msw-mobile-help-notice {font-size:10px;line-height:1.3;padding:1px 0;}}
 #msw-modern-root .msw-view-mobile {display:none!important}
 #msw-modern-root .msw-view-desktop {display:inline}
 @media (max-width:720px) {

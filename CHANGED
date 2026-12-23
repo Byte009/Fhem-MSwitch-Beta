@@ -1,3 +1,11 @@
+MSwitch 8.0.17 Beta - 23.12.2026
+- Kopfbereich der modernen Ansicht auf Mobilgeraeten kompakter gestaltet; Desktopansicht unveraendert.
+- Config-Service: Darstellung der Backup-Uhrzeit auf Mobilgeraeten korrigiert.
+- Config-Service: verschachtelte Rahmen und Innenabstaende in der Handyansicht reduziert; Eingabefelder und Funktionskarten bleiben erhalten.
+- Manuelle Events asynchron ohne Seitenreload einfuegen; Trigger-Details, Event-Auswahllisten und Verteiler-Vorlagen serverseitig nachladen. Bestehende Auswahlen, ungespeicherte Eingaben und Eventmonitorzustand bleiben erhalten.
+- Bestaetigung, Fehlermeldung und Wiederholung ausschliesslich des Nachladens nach erfolgreichem Set; deutsche Sprachdatei und technische JS-Dokumentation ergaenzt.
+- Datenstruktur weiterhin V6.3.
+
 MSwitch 8.0.16 Beta - 23.12.2026
 - Entwicklerkommentare und technische Quellcodedokumentation ins Deutsche uebertragen.
 - Eventliste loeschen in die Zeile der permanenten Eventspeicherung verschoben; Loeschbefehl asynchron ohne Seitenreload mit Bestaetigung, Fehleranzeige und Erhalt des Eventmonitors.

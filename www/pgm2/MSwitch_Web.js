@@ -2188,6 +2188,7 @@ $(document).on('click', '#aw_md20', function (event) {
     event.preventDefault();
     var button = this;
     if (button.disabled || button.dataset.mswBusy === '1') return;
+    if (mswEventAddBusy || mswEventAddPendingRefresh) { MSwitch_EventAdd_Wait(); return; }
     if (!window.confirm(MSwitch_Trigger_Text('js_eventdelete_confirm','Delete the saved event list?'))) return;
     function result(key, fallback, color) {
         var tone = color === '#26834a' ? 'success' : color === '#c43d3d' ? 'error' : color ? 'warning' : 'pending';
@@ -2339,21 +2340,135 @@ $("#detLink select#moreCmds").change(function () {
     return;
 });
 
-// Neues Event zur Trigger-Auswahl hinzufügen.
-$(document).on('click', '#aw_addevent', function () {
-    if (debug == 'on') {
-        alert('#aw_addevent')
-    };
-    var nm = $(t).attr("nm");
-    event = $("[name=add_event]").val();
-    event = event.replace(/ /g, '[sp]');
-    event = event.replace(/\|/g, '[bs]');
-    if (event == '') {
+// Manuelle Events ueber die bestehende Set-Routine speichern (V6.3 unveraendert).
+// Nur die serverseitigen Event-Optionen nachladen: keine Panels ersetzen,
+// keine Auswahl, ungespeicherten Trigger/Zuordnungen oder Monitorzustand verwerfen.
+// Nach einem erfolgreichen Set mit fehlgeschlagenem Abruf wird nur der Abruf wiederholt.
+var mswEventAddBusy = false;
+var mswEventAddPendingRefresh = null;
+function MSwitch_EventAdd_Status(key, fallback, tone) {
+    MSwitch_UI_Feedback('msw-event-add-status',MSwitch_Trigger_Text(key,fallback),
+        tone,tone === 'success' ? 3500 : tone === 'pending' ? 0 : 12000);
+}
+function MSwitch_EventAdd_Wait() {
+    MSwitch_EventAdd_Status('js_eventadd_wait','Please finish the current event operation first.','warning');
+}
+function MSwitch_EventAdd_RefreshChoices(fresh, expected) {
+    var source = fresh.getElementById('MSwitchWebTR');
+    if (!source || source.getAttribute('nm') !== devicename) throw new Error('MSwitch detail missing');
+    var selector = 'select#trigon,select#trigoff,select#trigcmdon,select#trigcmdoff,select#eventtest,select[id^="ideventNR"],select[id^="checkon"],select[id^="checkoff"]';
+    var fields = Array.from(document.querySelectorAll(selector));
+    var plans = [];
+    var confirmed = false;
+    fields.forEach(function (field) {
+        // Neue, bisher nur lokal vorhandene Verteilerzeilen aus der Servervorlage versorgen.
+        var distributor = field.id.indexOf('ideventNR') === 0;
+        var next = fresh.getElementById(field.id);
+        if (!next && distributor) next = fresh.getElementById('ideventNR');
+        var required = distributor || /^(trigon|trigoff|trigcmdon|trigcmdoff|eventtest)$/.test(field.id);
+        if (!next || next.tagName !== 'SELECT') {
+            if (required) throw new Error('Event choices missing: '+field.id);
+            return;
+        }
+        var remote = Array.from(next.options);
+        if (required) {
+            // Der Set-Befehl liefert keinen Rueckgabewert; die neuen Optionen bestaetigen den Inhalt.
+            if (!expected.every(function (value) {
+                return remote.some(function (option) { return option.value === value || option.value === value.trimEnd(); });
+            })) throw new Error('Event not present in '+field.id);
+            confirmed = true;
+        }
+        var previous = field.options[field.selectedIndex];
+        var selected = field.value;
+        var options = remote.map(function (option) { return document.importNode(option,true); });
+        // Auch noch nicht gespeicherte oder selbst ergaenzte Auswahlen erhalten.
+        if (previous && !options.some(function (option) { return option.value === selected; })) {
+            options.unshift(document.importNode(previous,true));
+        }
+        plans.push({field:field,options:options,selected:selected,hadSelection:!!previous});
+    });
+    if (!confirmed) throw new Error('No event choices found');
+    // Erst nach vollstaendiger Pruefung die echten Selects aktualisieren; Handler bleiben bestehen.
+    plans.forEach(function (plan) {
+        plan.field.replaceChildren.apply(plan.field,plan.options);
+        if (plan.hadSelection) plan.field.value = plan.selected;
+        else plan.field.selectedIndex = -1;
+    });
+    var undo = document.querySelector('.msw-header-undo');
+    var nextUndo = fresh.querySelector('.msw-header-undo');
+    if (undo && nextUndo) undo.replaceWith(document.importNode(nextUndo,true));
+    var section = document.querySelector('details[data-msw-view-key="trigger-1"]');
+    var nextSection = fresh.querySelector('details[data-msw-view-key="trigger-1"]');
+    if (section && nextSection) section.setAttribute('data-msw-configured',nextSection.getAttribute('data-msw-configured'));
+}
+$(document).on('click', '#aw_addevent', function (click) {
+    click.preventDefault();
+    var button = this;
+    var field = document.getElementById('add_event');
+    var clear = document.getElementById('aw_md20');
+    if (!field || button.disabled || mswEventAddBusy) return;
+    if (mswTriggerBusy || mswTriggerPendingRefresh || mswEventSaveBusy ||
+        (clear && clear.dataset.mswBusy === '1')) {
+        MSwitch_EventAdd_Wait();
         return;
     }
-    var def = nm + " addevent " + event + " ";
-    if (window.MSwitch_Modern_PrepareNavigationSave && window.MSwitch_Modern_PrepareNavigationSave('trigger-1') === false) return;
-    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+    var pending = mswEventAddPendingRefresh;
+    var entered = pending ? pending.entered : field.value;
+    if (!entered || !entered.trim()) return;
+    // Das bisherige Set-Format (Leerzeichen, | und kommagetrennte Events) beibehalten.
+    var encoded = entered.replace(/ /g,'[sp]').replace(/\|/g,'[bs]');
+    var expected = pending ? pending.expected : encoded.replace(/\[sp\]/g,' ').replace(/\[bs\]/g,'|').split(',').filter(Boolean);
+    if (!expected.length) return;
+    // Semikolons fuer den FHEM-Befehlsparser als Literal escapen, nicht als Befehlstrenner.
+    encoded = encoded.replace(/;/g,';;');
+    mswEventAddBusy = true;
+    button.disabled = true;
+    button.setAttribute('aria-busy','true');
+    MSwitch_EventAdd_Status('js_eventadd_pending','Adding event and updating event choices…','pending');
+    function refresh() {
+        var url = new URL(location.pathname,location.href);
+        url.searchParams.set('detail',devicename);
+        return fetch(url.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
+            if (!response.ok) throw new Error('HTTP '+response.status);
+            return response.text();
+        }).then(function (html) {
+            var fresh = new DOMParser().parseFromString(html,'text/html');
+            MSwitch_EventAdd_RefreshChoices(fresh,expected);
+            mswEventAddPendingRefresh = null;
+            // Zwischenzeitlich neu eingegebenes bzw. aus dem Monitor uebertragenes Event behalten.
+            if (field.value === entered) {
+                field.value = '';
+                if (window.MSwitch_Modern_DirtySaved) window.MSwitch_Modern_DirtySaved(['trigger-1']);
+            }
+            MSwitch_EventAdd_Status('js_eventadd_success','Event added. Event choices updated.','success');
+        }).catch(function () {
+            MSwitch_EventAdd_Status('js_eventadd_refresh_failed','Event command accepted, but event choices could not be refreshed. Click Add event again to retry only the refresh.','warning');
+        });
+    }
+    var operation;
+    if (pending) {
+        operation = refresh();
+    } else {
+        var url = new URL(location.pathname,location.href);
+        url.searchParams.set('cmd','set '+devicename+' addevent '+encoded);
+        url.searchParams.set('XHR','1');
+        if (typeof CSRF !== 'undefined' && CSRF) url.searchParams.set('fwcsrf',CSRF);
+        operation = fetch(url.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
+            if (!response.ok) throw new Error('HTTP '+response.status);
+            return response.text();
+        }).then(function (response) {
+            if (response.trim() !== '') throw new Error('Unexpected command response');
+            mswEventAddPendingRefresh = {entered:entered,expected:expected};
+            return refresh();
+        }).catch(function () {
+            MSwitch_EventAdd_Status('js_eventadd_failed','Adding the event could not be confirmed. Check before retrying.','error');
+        });
+    }
+    return operation.finally(function () {
+        mswEventAddBusy = false;
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+    });
 });
 
 // Timer und Trigger speichern.
@@ -2489,6 +2604,7 @@ function MSwitch_Trigger_Save(transfer, selectedSource) {
 }
 
 $("#aw_trig").click(function () {
+    if (mswEventAddBusy || mswEventAddPendingRefresh) { MSwitch_EventAdd_Wait(); return; }
     if (debug == 'on') {
         alert('#aw_trig')
     };
