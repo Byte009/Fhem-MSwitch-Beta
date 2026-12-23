@@ -2043,15 +2043,130 @@ $(document).on('click', '#aw_md', function () {
     location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
 });
 
-// Dauerhafte Speicherung der Trigger-Ereignisse umschalten.
-$(document).on('click', '#eventsave', function () {
-    if (debug == 'on') {
-        alert('#eventsave')
-    };
-
-    trigsave = $("[name=aw_save]").prop("checked") ? "on" : "off";
-    FW_cmd(FW_root + '?cmd=setreading ' + devicename + ' .Trigger_log ' + trigsave + '&XHR=1');
-    return;
+// Permanente Eventspeicherung: Checkbox und Warnung spiegeln ausschliesslich .Trigger_log.
+// Vorhandener setreading-Befehl, danach serverseitigen Zustand aus der Detailansicht pruefen.
+// Kein Reload, keine Aenderung an Eventliste, Live-Monitor oder anderen Readings.
+var mswEventSaveBusy = false;
+function MSwitch_EventSave_State(container) {
+    var header = container.getElementById('msw-header-eventsave');
+    var checkbox = container.getElementById('eventsave');
+    var field = header || checkbox;
+    var state = field && field.dataset.mswEventsave;
+    return state === 'on' || state === 'off' ? state : null;
+}
+function MSwitch_EventSave_Sync(state) {
+    if (state !== 'on' && state !== 'off') return;
+    var checkbox = document.getElementById('eventsave');
+    var header = document.getElementById('msw-header-eventsave');
+    if (checkbox) { checkbox.checked = state === 'on'; checkbox.dataset.mswEventsave = state; }
+    if (header) { header.hidden = state !== 'on'; header.dataset.mswEventsave = state; }
+}
+// Rueckmeldungen als schwebende, zeitlich begrenzte Hinweise ausgeben.
+// Weder Kopfzeile noch Event-Zeile aendern dabei ihre Groesse.
+function MSwitch_UI_Feedback(id, message, tone, timeout) {
+    var item = document.getElementById(id);
+    if (!message) {
+        if (item) {
+            clearTimeout(item.mswHideTimer);
+            item.hidden = true;
+            item.textContent = '';
+        }
+        return;
+    }
+    var stack = document.getElementById('msw-feedback-stack');
+    if (!stack) {
+        stack = document.createElement('div');
+        stack.id = 'msw-feedback-stack';
+        stack.className = 'msw-feedback-stack';
+        // Auch die klassische Ansicht hat kein modernes Stylesheet.
+        stack.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:10001;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:calc(100vw - 32px);pointer-events:none';
+        var root = document.getElementById('msw-modern-root');
+        if (root) {
+            var theme = getComputedStyle(root);
+            stack.style.setProperty('--msw-feedback-bg',theme.getPropertyValue('--msw-card').trim());
+            stack.style.setProperty('--msw-feedback-ink',theme.getPropertyValue('--msw-ink').trim());
+        }
+        document.body.appendChild(stack);
+    }
+    if (!item) {
+        item = document.createElement('span');
+        item.id = id;
+    }
+    if (item.parentNode !== stack) stack.appendChild(item);
+    item.className = 'msw-feedback-toast';
+    item.style.cssText = 'box-sizing:border-box;max-width:min(360px,100%);padding:10px 14px;border:1px solid #b8b8b8;border-left:4px solid #777;border-radius:7px;box-shadow:0 3px 14px #0003;background:var(--msw-feedback-bg,#fff);color:var(--msw-feedback-ink,#333);font:inherit;font-size:13px;line-height:1.4;overflow-wrap:anywhere;white-space:normal';
+    item.style.borderLeftColor = tone === 'success' ? '#26834a' : tone === 'error' ? '#c43d3d' : tone === 'warning' ? '#b98525' : '#777';
+    item.setAttribute('role','status');
+    item.setAttribute('aria-live',tone === 'error' ? 'assertive' : 'polite');
+    item.dataset.tone = tone;
+    clearTimeout(item.mswHideTimer);
+    item.hidden = false;
+    item.textContent = message;
+    if (timeout) item.mswHideTimer = setTimeout(function () { item.hidden = true; },timeout);
+}
+function MSwitch_EventSave_Status(key, fallback, error) {
+    MSwitch_UI_Feedback('msw-eventsave-status',key ? MSwitch_Trigger_Text(key,fallback) : '',
+        error ? 'error' : 'pending',error ? 9000 : 0);
+}
+function MSwitch_EventSave_Change(wanted) {
+    var previous = MSwitch_EventSave_State(document);
+    var checkbox = document.getElementById('eventsave');
+    var header = document.getElementById('msw-header-eventsave');
+    if (!previous || mswEventSaveBusy || (checkbox && checkbox.disabled) || wanted === previous) {
+        if (previous) MSwitch_EventSave_Sync(previous);
+        return;
+    }
+    if (mswTriggerBusy || mswTriggerPendingRefresh) {
+        MSwitch_EventSave_Sync(previous);
+        MSwitch_EventSave_Status('js_eventsave_wait','Please wait for the trigger settings to finish.',true);
+        return;
+    }
+    // Bis zur Bestaetigung den zuletzt bekannten Zustand beibehalten, insbesondere beim Abschalten.
+    MSwitch_EventSave_Sync(previous);
+    mswEventSaveBusy = true;
+    if (checkbox) checkbox.disabled = true;
+    if (header) { header.disabled = true; header.setAttribute('aria-busy','true'); }
+    MSwitch_EventSave_Status('js_eventsave_pending','Saving event storage setting…',false);
+    var url = new URL(location.pathname,location.href);
+    url.searchParams.set('cmd','setreading '+devicename+' .Trigger_log '+wanted);
+    url.searchParams.set('XHR','1');
+    if (typeof CSRF !== 'undefined' && CSRF) url.searchParams.set('fwcsrf',CSRF);
+    return fetch(url.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
+        if (!response.ok) throw new Error('HTTP '+response.status);
+        return response.text();
+    }).then(function (response) {
+        if (response.trim() !== '') throw new Error('Unexpected command response');
+        var detailURL = new URL(location.pathname,location.href);
+        detailURL.searchParams.set('detail',devicename);
+        return fetch(detailURL.href,{credentials:'same-origin',cache:'no-store'});
+    }).then(function (response) {
+        if (!response.ok) throw new Error('HTTP '+response.status);
+        return response.text();
+    }).then(function (html) {
+        var fresh = new DOMParser().parseFromString(html,'text/html');
+        var root = fresh.getElementById('msw-modern-root');
+        var eventForm = fresh.getElementById('MSwitchWebTR');
+        if ((!root || root.getAttribute('data-msw-device') !== devicename) &&
+            (!eventForm || eventForm.getAttribute('nm') !== devicename)) throw new Error('MSwitch detail missing');
+        var actual = MSwitch_EventSave_State(fresh);
+        if (actual !== wanted) throw new Error('Setting not confirmed');
+        MSwitch_EventSave_Sync(actual);
+        MSwitch_EventSave_Status(null,'',false);
+    }).catch(function () {
+        MSwitch_EventSave_Sync(previous);
+        MSwitch_EventSave_Status('js_eventsave_failed','Event storage setting could not be confirmed. Please check or retry.',true);
+    }).finally(function () {
+        mswEventSaveBusy = false;
+        if (checkbox) checkbox.disabled = false;
+        if (header) { header.disabled = false; header.removeAttribute('aria-busy'); }
+    });
+}
+$(document).on('change', '#eventsave', function () {
+    MSwitch_EventSave_Change(this.checked ? 'on' : 'off');
+});
+$(document).on('click', '#msw-header-eventsave', function (event) {
+    event.preventDefault();
+    MSwitch_EventSave_Change('off');
 });
 
 // Textfeldhöhe über die vorhandene Größenangabe anpassen.
@@ -2067,15 +2182,71 @@ $(document).on('click', '#aw_little', function () {
     document.getElementById('textfie').innerHTML = result;
 });
 
-// Trigger-Ereignisse löschen.
-$(document).on('click', '#aw_md20', function () {
-    if (debug == 'on') {
-        alert('#aw_md20')
-    };
-    //alert('#aw_md20')
-    var nm = $(t).attr("nm");
-    var def = nm + " del_trigger ";
-    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+// Gespeicherte Events asynchron loeschen. Live-Monitor, Pause, Auswahl und offene Kacheln bleiben erhalten.
+// Die vorhandene Set-Routine erstellt weiterhin Undo und aendert keine Datenstruktur.
+$(document).on('click', '#aw_md20', function (event) {
+    event.preventDefault();
+    var button = this;
+    if (button.disabled || button.dataset.mswBusy === '1') return;
+    if (!window.confirm(MSwitch_Trigger_Text('js_eventdelete_confirm','Delete the saved event list?'))) return;
+    function result(key, fallback, color) {
+        var tone = color === '#26834a' ? 'success' : color === '#c43d3d' ? 'error' : color ? 'warning' : 'pending';
+        MSwitch_UI_Feedback('msw-event-delete-status',MSwitch_Trigger_Text(key,fallback),
+            tone,tone === 'success' ? 3500 : tone === 'pending' ? 0 : 9000);
+    }
+    button.dataset.mswBusy = '1';
+    button.disabled = true;
+    button.setAttribute('aria-busy','true');
+    result('js_eventdelete_pending','Deleting saved events…');
+    var url = new URL(location.pathname,location.href);
+    url.searchParams.set('cmd','set '+devicename+' del_trigger ajax');
+    url.searchParams.set('XHR','1');
+    if (typeof CSRF !== 'undefined' && CSRF) url.searchParams.set('fwcsrf',CSRF);
+    fetch(url.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
+        if (!response.ok) throw new Error('HTTP '+response.status);
+        return response.text();
+    }).then(function (response) {
+        if (response.trim() !== 'MSW_EVENT_CLEAR_OK') throw new Error('Missing confirmation');
+        // Nur gespeicherte Event-Auswahloptionen und Undo-Anzeige nachladen.
+        // Keine Ersetzung von Panels oder Monitor-DOM; nicht gespeicherte Auswahl beibehalten.
+        var detailURL = new URL(location.pathname,location.href);
+        detailURL.searchParams.set('detail',devicename);
+        return fetch(detailURL.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
+            if (!response.ok) throw new Error('HTTP '+response.status);
+            return response.text();
+        }).then(function (html) {
+            var fresh = new DOMParser().parseFromString(html,'text/html');
+            var source = fresh.getElementById('MSwitchWebTR');
+            if (!source || source.getAttribute('nm') !== devicename) throw new Error('MSwitch detail missing');
+            var selector = 'select#trigon,select#trigoff,select#trigcmdon,select#trigcmdoff,select#eventtest,select[id^="ideventNR"],select[id^="checkon"],select[id^="checkoff"]';
+            document.querySelectorAll(selector).forEach(function (field) {
+                var next = fresh.getElementById(field.id);
+                if (!next && field.id.indexOf('ideventNR') === 0) next = fresh.getElementById('ideventNR');
+                if (!next || next.tagName !== 'SELECT') return;
+                var selected = field.value;
+                var previous = field.options[field.selectedIndex];
+                var options = Array.from(next.options).map(function (option) { return document.importNode(option,true); });
+                var preserve = /^(trigon|trigoff|trigcmdon|trigcmdoff|ideventNR)/.test(field.id);
+                if (preserve && previous && !options.some(function (option) { return option.value === selected; })) {
+                    options.unshift(document.importNode(previous,true));
+                }
+                field.replaceChildren.apply(field,options);
+                if (options.some(function (option) { return option.value === selected; })) field.value = selected;
+            });
+            var undo = document.querySelector('.msw-header-undo');
+            var nextUndo = fresh.querySelector('.msw-header-undo');
+            if (undo && nextUndo) undo.replaceWith(document.importNode(nextUndo,true));
+            result('js_eventdelete_success','Saved event list deleted.','#26834a');
+        }).catch(function () {
+            result('js_eventdelete_refresh_failed','Saved events deleted; event choices could not be refreshed.','#b36b00');
+        });
+    }).catch(function () {
+        result('js_eventdelete_failed','Deletion could not be confirmed. Check before retrying.','#c43d3d');
+    }).finally(function () {
+        delete button.dataset.mswBusy;
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+    });
 });
 
 // Zwischengespeicherte Gerätebefehle löschen.
@@ -2223,7 +2394,7 @@ function MSwitch_Trigger_Bind() {
 function MSwitch_Trigger_Save(transfer, selectedSource) {
     var root = document.getElementById('msw-modern-root');
     var button = root && root.querySelector('#aw_trig');
-    if (!button || !selectedSource || mswTriggerBusy || mswTriggerPendingRefresh) return;
+    if (!button || !selectedSource || mswTriggerBusy || mswTriggerPendingRefresh || mswEventSaveBusy) return;
     var trigger = button.closest('[data-msw-panel]');
     var changedSource = selectedSource !== mswTriggerSavedSource;
     var dirty = MSwitch_Trigger_DependencySnapshot() !== mswTriggerDependencyBaseline;
@@ -2280,6 +2451,7 @@ function MSwitch_Trigger_Save(transfer, selectedSource) {
                 } else { events = []; mswEventMonitorPaused = false; }
                 MSwitch_Trigger_Bind();
             }
+            MSwitch_EventSave_Sync(MSwitch_EventSave_State(fresh.ownerDocument || document));
             mswTriggerPendingRefresh = null;
             setBusy(false,false);
             status.textContent = '✓ ' + MSwitch_Trigger_Text('trigger_saved','Device and time control saved');

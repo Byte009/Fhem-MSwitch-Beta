@@ -103,6 +103,17 @@ js_events_live->eingehende events:
 js_eventmonitor_pause->Eventmonitor anhalten
 js_eventmonitor_resume->Eventmonitor fortsetzen
 js_eventmonitor_clear->Fenster leeren
+js_eventdelete_confirm->Gespeicherte Eventliste wirklich löschen?
+js_eventdelete_pending->Eventliste wird gelöscht …
+js_eventdelete_success->Eventliste gelöscht.
+header_eventsave_warning->Permanente Eventspeicherung aktiv – erhöhter Speicherbedarf!
+header_eventsave_disable->Zum Deaktivieren hier klicken.
+header_eventsave_tip->Die permanente Speicherung eingehender Events kann zu einem erheblich erhöhten Speicherbedarf führen. Nur bei Bedarf aktivieren.
+js_eventsave_pending->Einstellung der Eventspeicherung wird gespeichert …
+js_eventsave_failed->Speichern konnte nicht bestätigt werden. Bitte Zustand prüfen oder erneut versuchen.
+js_eventsave_wait->Bitte warte, bis die Auslösereinstellungen gespeichert sind.
+js_eventdelete_failed->Löschen konnte nicht bestätigt werden. Bitte vor erneutem Versuch prüfen.
+js_eventdelete_refresh_failed->Eventliste gelöscht. Auswahllisten konnten nicht aktualisiert werden.
 js_var_1->nur an Wochenenden / Wochentagen
 js_var_2->Tag / nicht Tag
 js_var_3->Jahr
@@ -310,7 +321,7 @@ Add event manually->Event manuell eintragen
 event details:->Eventdetails
 test event->Event testen
 add event->Event einfuegen
-clear saved events->Eventliste loeschen
+clear saved events->Eventliste löschen
 event monitor->Eventmonitor
 
 [triggerdetails]

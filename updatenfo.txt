@@ -1,4 +1,4 @@
 Version
-8.0.15
-Kompakte Darstellung eingeklappter Befehlszweige korrigiert. Hide display und MSwitch_Hidecmds entfernt; JavaScript und deutsche Sprachreferenz bereinigt. Feld 19 als reservierter Platzhalter mit Neutralwert 0 beibehalten. Technische Dokumentation der Befehlszweige, Readings, Helper-Strukturen, Timer, Eventverarbeitung und Wartungsregeln erweitert. Datenstruktur weiterhin V6.3.
+8.0.16
+Entwicklerkommentare und technische Quellcodedokumentation ins Deutsche uebertragen. Eventliste loeschen in die Zeile der permanenten Eventspeicherung verschoben; Loeschbefehl asynchron ohne Seitenreload mit Bestaetigung, Fehleranzeige und Erhalt des Eventmonitors. Warnfeld fuer permanente Eventspeicherung und erhoehten Speicherbedarf; Klick deaktiviert die Option nach serverseitiger Bestaetigung. Bedienelemente der Event-Zeile ausgerichtet; schwebende Statusmeldungen und reservierter Platz fuer Warnfeld verhindern Layoutspruenge. Datenstruktur weiterhin V6.3.
 Vor einem Zweigwechsel vollständiges MSwitch-Backup erstellen und FHEM speichern.
