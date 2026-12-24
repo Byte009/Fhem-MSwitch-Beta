@@ -1,4 +1,4 @@
-# MSwitch 8.0.19
+# MSwitch 8.0.20
 # Combined MSwitch language and help file (DE).
 # Translate the VALUES after -> in the UI sections; retain technical keys.
 # The final [help] section contains multiline help text. Translate its prose,
@@ -15,6 +15,13 @@
 # Technical values and device commands are not translated.
 
 [ui]
+safemode_1->Safemode 1 – Device deaktiviert
+safemode_2->Safemode 2 – Device vorübergehend gesperrt
+safemode_reset->Zum Zurücksetzen hier klicken
+safemode_tip->Mögliche Endlosschleife erkannt. Vor der Freigabe die Ursache beheben.
+safemode_remaining->Automatische Freigabe in {seconds} s
+safemode_confirm->Safemode zurücksetzen? Bitte zuerst die Ursache der möglichen Endlosschleife beheben.
+safemode_error->Rücksetzung fehlgeschlagen oder Schutzstatus geändert. Bitte aktuellen Status prüfen.
 runtime_last->Letzte Befehlsausführung
 runtime_next->Nächste geplante Aktion
 runtime_today->Heute
@@ -1469,10 +1476,10 @@ zum einfachen togglen zwischen on und off würde hier folgende Angabe reichen
 Der Safemode schützt das FHEM-System vor möglichen Endlosschleifen und ungewöhnlich häufigen Zugriffen auf ein MSwitch-Device. Er kann jedoch nicht jeden Systemabsturz verhindern.
 
 0 - Schutz deaktiviert. Der Safemode begrenzt die Zugriffe auf dieses Device nicht.
-1 - Dauerhafte Sperre (Standardeinstellung). Bei Auslösung wird ein Logeintrag geschrieben und das Reading Safemode auf on gesetzt (mit Event). Die Routine löscht alle Delays und Timer des Devices, setzt state auf disabled(safemode) und das Attribut disable auf 1. Im Webinterface erscheint ein entsprechender Hinweis. Das Device muss anschließend manuell wieder aktiviert werden.
-2 - Vorübergehende Sperre. Bei Auslösung wird ein Logeintrag geschrieben und das Reading waiting auf den aktuellen Unix-Zeitstempel plus 60 Sekunden gesetzt. Weitere ON/OFF- und Notify-Zugriffe werden während dieser Zeit durch die Warteprüfung blockiert. Nach Ablauf der Sperre sind diese Zugriffe wieder möglich, sofern keine andere Sperre besteht. Bei aktivierter Statistik wird die Auslösung gezählt. Anders als bei Stufe 1 werden Delays und Timer durch die Schutzroutine nicht gelöscht.
+1 - Dauerhafte Sperre (Standardeinstellung). Bei Auslösung wird ein Logeintrag geschrieben und das Reading Safemode auf on gesetzt (mit Event). Die Routine löscht alle Delays und Timer des Devices, setzt state auf disabled(safemode) und das Attribut disable auf 1. Im Webinterface erscheint ein entsprechender Hinweis. Das Device muss anschließend manuell wieder aktiviert werden. Der Safemode-Hinweis in der Kopfzeile bietet eine Rücksetzung ohne Seitenreload; auch attr disable 0 bzw. deleteattr disable bereinigen den Schutzstatus.
+2 - Vorübergehende Sperre. Bei Auslösung wird ein Logeintrag geschrieben und das Reading waiting auf den aktuellen Unix-Zeitstempel plus 60 Sekunden gesetzt. Weitere ON/OFF- und Notify-Zugriffe werden während dieser Zeit durch die Warteprüfung blockiert. Nach Ablauf der Sperre sind diese Zugriffe wieder möglich, sofern keine andere Sperre besteht. Der Hinweis zeigt die Restzeit an und erlaubt eine vorzeitige Rücksetzung der Schutzwartezeit. Normale Wartezeiten und manuelle Deaktivierungen werden dabei nicht aufgehoben. Bei aktivierter Statistik wird die Auslösung gezählt. Anders als bei Stufe 1 werden Delays und Timer durch die Schutzroutine nicht gelöscht.
 
-Auslösebedingung: Pro Device werden die Zeitpunkte der Aufrufe der Schutzroutine in einem gleitenden Zeitfenster von 3 Sekunden gespeichert. Sind vor dem aktuellen Aufruf bereits mehr als 60 unterschiedliche Zeitpunkte vorhanden, wird der Schutz ausgelöst. Bei unterschiedlichen Zeitpunkten innerhalb von 3 Sekunden ist das der 62. Zugriff. Gezählt werden Aufrufe aus der ON/OFF- und Notify-Verarbeitung, nicht ausschließlich tatsächlich ausgeführte Befehle.
+Auslösebedingung: Pro Device werden die Zeitpunkte der Aufrufe der Schutzroutine in einem gleitenden Zeitfenster von 3 Sekunden gespeichert. Sind vor dem aktuellen Aufruf bereits mehr als 60 unterschiedliche Zeitpunkte vorhanden, wird der Schutz ausgelöst. Bei unterschiedlichen Zeitpunkten innerhalb von 3 Sekunden ist das der 62. Zugriff. Gezählt werden Aufrufe aus der ON/OFF- und Notify-Verarbeitung, nicht ausschließlich tatsächlich ausgeführte Befehle. Bei der Notify-Verarbeitung werden nur konfigurierte und tatsächlich abonnierte Eventquellen sowie explizite interne Selbsttrigger, Test- und Logereignisse berücksichtigt. Ein neu angelegtes Device ohne Trigger zählt keine fremden Events. Der Eventmonitor und die permanente Eventspeicherung für gültige Trigger bleiben unabhängig von einer tatsächlichen Befehlsausführung aktiv. Bei einer Auslösung protokolliert FHEM die Zugriffszahl, die letzte Quelle und bis zu zehn der häufigsten Quellen (ohne Eventinhalte).
 
 Grenzen: Der Safemode erkennt eine ungewöhnliche Zugriffshäufigkeit, nicht die Ursache einer Endlosschleife. Auch eine hohe Anzahl regulärer Zugriffe kann ihn auslösen. Der auslösende Aufruf wird durch die Schutzroutine selbst nicht unmittelbar abgebrochen. Die Stufe 2 ist keine generelle Sperre aller bereits geplanten Aktionen.
 

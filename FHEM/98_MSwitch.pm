@@ -107,7 +107,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'on';                                 # off/on
-my $version      = '8.0.19';                               # version
+my $version      = '8.0.20';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $importnotify = 'on';                                 # on/off   - not in use
 my $importat     = 'on';                                 # on/off   - not in use
@@ -635,8 +635,19 @@ sub MSwitch_Initialize($) {
     # Bei reload koennen bereits vorhandene Devices noch eigene alte Attributlisten haben.
     # Nur veraltete UI-Attribute entfernen und die modusspezifische Liste aktualisieren.
     if ($init_done) {
+        %ntfyHash = (); # auch alte, vor diesem Reload aufgebaute Weiterleitungslisten verwerfen
         for my $device (keys %defs) {
             next if ($defs{$device}{TYPE} // '') ne 'MSwitch';
+            my $devicehash = $defs{$device};
+            if (($devicehash->{helper}{mode}//'') ne 'absorb'
+                && ReadingsVal($device,'.First_init','') eq 'done') {
+                my $trigger = ReadingsVal($device,'.Trigger_device','');
+                if (MSwitch_Trigger_IsEmpty($trigger)) {
+                    MSwitch_NotifyDev_Set($devicehash,'no_trigger');
+                } elsif (!IsDisabled($device) && ($devicehash->{NOTIFYDEV}//'') =~ /\A(?:all_events|MSwitch_Self)\z/) {
+                    MSwitch_set_dev($devicehash);
+                }
+            }
             delete $defs{$device}{MSwitch_Experimental_mode};
             delete $defs{$device}{MSwitch_Undo_mode};
             my $available = getAllAttr($device) // '';
@@ -690,6 +701,7 @@ sub MSwitch_Rename($) {
 
     my ( $new_name, $old_name ) = @_;
     my $hash_new = $defs{$new_name};
+    $hash_new->{helper}{mswSafemodeTimer}[0] = $new_name if $hash_new->{helper}{mswSafemodeTimer};
     my $hashold  = $defs{$new_name}{$old_name};
     RemoveInternalTimer($hashold);
     MSwitch_DeleteRepeats($hashold);
@@ -1258,11 +1270,10 @@ sub MSwitch_check_init($) {
         return;
     }
 
-    my $oldtrigger = ReadingsVal( $Name, '.Trigger_device', 'undef' );
-    MSwitch_LOG( $Name, 6,"->$Name OLDTRIGGER - $oldtrigger " . __LINE__ );	
-    if ( $oldtrigger ne 'undef' ) {
-        $hash->{NOTIFYDEV} = $oldtrigger;
-        readingsSingleUpdate( $hash, ".Trigger_device", $oldtrigger, 0 );
+    # Der alte Fünf-Sekunden-Timer darf kein Abonnement aus einem Platzhalter
+    # oder dem unaufgelösten Modus all_events herstellen. Wizard-Erfassung bleibt unangetastet.
+    if (($hash->{helper}{mode}//'') ne 'absorb') {
+        MSwitch_set_dev($hash);
     }
 
     MSwitch_LoadDistributor($hash, $Name);
@@ -1307,13 +1318,13 @@ sub MSwitch_LoadHelper($) {
             $ctrigg = '';
         }
         if ( defined $devhash ) {
-            $hash->{NOTIFYDEV} = $cdev; # stand auf global ... änderung auf ...
+            MSwitch_NotifyDev_Set($hash, $cdev // 'no_trigger');
             if ( defined $cdev && $cdev ne '' ) {
                 readingsSingleUpdate( $hash, ".Trigger_device", $cdev, 0 );
             }
         }
         else {
-            $hash->{NOTIFYDEV} = 'no_trigger';
+            MSwitch_NotifyDev_Set($hash, 'no_trigger');
             readingsSingleUpdate( $hash, ".Trigger_device", 'no_trigger', 0 );
         }
     }
@@ -1323,14 +1334,14 @@ sub MSwitch_LoadHelper($) {
         || $hash->{NOTIFYDEV} eq 'undef'
         || $hash->{NOTIFYDEV} eq '' )
     {
-        $hash->{NOTIFYDEV} = 'no_trigger';
+        MSwitch_NotifyDev_Set($hash, 'no_trigger');
     }
 
     if ( $oldtrigger ne 'undef' ) {
 
         MSwitch_LOG( $Name, 6,"->$Name oldtrigger $oldtrigger  " . __LINE__ );	
 
-        $hash->{NOTIFYDEV} = $oldtrigger;
+        MSwitch_NotifyDev_Set($hash, $oldtrigger);
         readingsSingleUpdate( $hash, ".Trigger_device", $oldtrigger, 0 );
     }
     MSwitch_set_dev($hash);
@@ -1355,11 +1366,11 @@ sub MSwitch_LoadHelper($) {
         readingsBulkUpdate( $hash, ".Trigger_cmd_off", 'no_trigger' );
         readingsBulkUpdate( $hash, ".Trigger_log",     'off' );
         readingsBulkUpdate( $hash, ".Device_Affected", 'no_device' );
-        readingsBulkUpdate( $hash, ".Trigger_device",  'no_device' );
+        readingsBulkUpdate( $hash, ".Trigger_device",  'no_trigger' );
         readingsBulkUpdate( $hash, ".First_init",      'done' );
         readingsBulkUpdate( $hash, ".V_Check",         $vupdate );
         readingsEndUpdate( $hash, 0 );
-        $hash->{NOTIFYDEV} = 'no_trigger';
+        MSwitch_NotifyDev_Set($hash, 'no_trigger');
 
         # setze ignoreliste
         my $initial_mode = MSwitch_ConfigAttr_ModeKey(AttrVal($Name,'MSwitch_Mode',$startmode),AttrVal($Name,'MSwitch_Selftrigger_always','0'));
@@ -1409,15 +1420,11 @@ sub MSwitch_LoadHelper($) {
 
     my $testnot = $hash->{NOTIFYDEV};
     if ( defined $testnot && length $testnot < 1 ) {
-        $hash->{NOTIFYDEV} = 'no_trigger';
-    }
-
-    if ( ReadingsVal( $Name, '.Trigger_devic', 'undef' ) eq "all_events" ) {
-        delete $hash->{NOTIFYDEV};
+        MSwitch_NotifyDev_Set($hash, 'no_trigger');
     }
 
     if ( AttrVal( $Name, 'MSwitch_Mode', "" ) eq 'Dummy' ) {
-        $hash->{NOTIFYDEV} = 'no_trigger';
+        MSwitch_NotifyDev_Set($hash, 'no_trigger');
     }
 	
 	delete $hash->{MSwitch_Configdevice}; # Remove legacy status internal.
@@ -1492,6 +1499,9 @@ sub MSwitch_Define($$) {
         $hash->{helper}{template}  = $template;
     }
 
+    if ( !defined($hash->{OLDDEF}) && ($hash->{helper}{mode}//'') ne 'absorb' ) {
+        MSwitch_NotifyDev_Set($hash, $init_done ? 'no_trigger' : 'global');
+    }
     if ( $init_done && !defined( $hash->{OLDDEF} ) ) {
         my @found_devices = devspec2array("TYPE=MSwitch:FILTER=.msconfig=1");
         if (
@@ -3190,7 +3200,11 @@ sub MSwitch_Set_ResetDevice($@) {
         delete $hash->{helper}{eventhistory};
        # delete( $hash->{MSwitch_IncommingHandle} );
         delete $hash->{helper}{eventtoid};
+        MSwitch_Safemode_Forget2($hash,0);
         delete $hash->{helper}{savemodeblock};
+        delete $hash->{helper}{savemode};
+        delete $hash->{helper}{mswSafemodePrevious};
+        delete $hash->{helper}{mswSafemodeToken};
         delete $hash->{helper}{sequenz};
         delete $hash->{helper}{history};
         delete $hash->{helper}{eventlog};
@@ -3224,7 +3238,7 @@ sub MSwitch_Set_ResetDevice($@) {
         readingsEndUpdate( $hash, 0 );
 
         setDevAttrList( $name, $attrresetlist );
-        $hash->{NOTIFYDEV}                        = 'no_trigger';
+        MSwitch_NotifyDev_Set($hash, 'no_trigger');
         $attr{$name}{MSwitch_Eventhistory}        = '0';
         $attr{$name}{MSwitch_Safemode}            = $startsafemode;
         $attr{$name}{MSwitch_Help}                = '0';
@@ -3305,45 +3319,7 @@ sub MSwitch_Set_SetTrigger($@) {
     }
 
     $hash->{helper}{events}{ $args[0] }{'no_trigger'} = "on";
-    if ( $args[0] ne 'no_trigger' ) 
-	{
-        if ( $args[0] eq "all_events" ) 
-		{
-            delete $hash->{NOTIFYDEV};
-            if ( ReadingsVal( $name, '.Trigger_Whitelist', '' ) ne '' ) {
-                my $argument = ReadingsVal( $name, '.Trigger_Whitelist', '' );
-				my $resc=0;
-				$argument =~ s/\$SELF/$name/g;
-               while ( $argument =~ m/\[(.*)\:(.*)\]/ ) {
-				   $resc++;
-				   last if $resc > 10;
-                    MSwitch_LOG( $name, 6," -- $resc -- Whitelist :   found setmagic".__LINE__);
-                    $argument = MSwitch_check_setmagic_i( $hash, $argument );
-                    MSwitch_LOG( $name, 6,"Whitelist :   new -> $argument".__LINE__);
-                }
-
-                $hash->{NOTIFYDEV} = $argument;
-            }
-        }
-        else 
-		{
-
-            if ( $args[0] ne "MSwitch_Self" ) 
-			{
-                $hash->{NOTIFYDEV} = $args[0];
-            }
-            else 
-			{
-                $hash->{NOTIFYDEV} = $name;
-            }
-        }
-    }
-    else 
-	{
-        $hash->{NOTIFYDEV} = 'no_trigger';
-    }
-    # NOTIFYDEV geändert: FHEM-Cache für die Eventweiterleitung sofort invalidieren.
-    %ntfyHash = ();
+    MSwitch_set_dev($hash);
 	my $showevents = MSwitch_checkselectedevent( $hash, "EVENT" );
 	
 	MSwitch_assoziation($hash);
@@ -3424,7 +3400,7 @@ if ( $attrrandomnumber ne '' ) {
     readingsSingleUpdate( $hash, "state", $cmd, $showevents );
 
 
-    MSwitch_Safemode($hash);
+    MSwitch_Safemode_Track($hash, "SET: $cmd");
 
     delete $hash->{helper}{evtparts};
     delete $hash->{helper}{evtparts}{event};
@@ -3856,6 +3832,9 @@ sub MSwitch_CreateSet($$$) {
 # ======================================================================
 sub MSwitch_Set($@) {
     my ( $hash, $name, $cmd, @args ) = @_;
+    if (defined $cmd && $cmd eq 'safemodeReset') {
+        return MSwitch_Safemode_Reset($hash,@args);
+    }
     if (defined $cmd && $cmd eq 'refreshConfig' && $name eq 'MSwitch_Config') {
         return "Kein MSwitch-Config-Service" unless ReadingsVal($name,'.msconfig',0) eq '1';
         return MSwitch_InstallService($hash,$args[0]) if @args == 1 && $args[0] =~ /\A[0-9]{10}\z/;
@@ -4101,6 +4080,7 @@ my $showevents = MSwitch_checkselectedevent( $hash, "Parameter" );
         return;
     }
     if ( $cmd eq 'wait' ) {
+        MSwitch_Safemode_Forget2($hash,0);
 		$showevents = MSwitch_checkselectedevent( $hash, "waiting" );
         readingsSingleUpdate( $hash, "waiting", ( time + $args[0] ),
             $showevents );
@@ -4698,7 +4678,7 @@ my ( $hash, $cmd ) = @_;
         if ( $test1 eq $argument ) {
             $argument = MSwitch_check_setmagic_i( $hash, $argument );
 			MSwitch_LOG( $name, 6,"-> return from setmagic: $argument");
-            $hash->{NOTIFYDEV} = $argument;
+            MSwitch_NotifyDev_Set($hash, $argument);
         }
     }
 }
@@ -4985,7 +4965,7 @@ sub MSwitch_Log_Event(@) {
     my $Name          = $hash->{NAME};
     my $triggerdevice = ReadingsVal( $Name, '.Trigger_device', 'no_trigger' );
     my $re            = qr/$triggerdevice/;
-    if ( $triggerdevice eq 'no_trigger' ) {
+    if ( MSwitch_Trigger_IsEmpty($triggerdevice) ) {
         delete $hash->{helper}{writelog};
         return;
     }
@@ -5301,31 +5281,16 @@ sub MSwitch_Attr(@) {
 
 ## disable
     if ( $cmd eq 'set' && $aName eq 'disable' && $aVal == 1 ) {
-        $hash->{NOTIFYDEV} = 'no_trigger';
+        # Explizite manuelle Deaktivierung uebernimmt die Sperre; kein Resetbutton darf sie aufheben.
+        MSwitch_Safemode_Clear1($hash);
+        MSwitch_NotifyDev_Set($hash, 'no_trigger');
         MSwitch_Delete_Delay( $hash, 'all' );
         MSwitch_Clear_timer($hash);
     }
 
-    if ( $cmd eq 'set' && $aName eq 'disable' && $aVal == 0 ) {
-        delete $hash->{helper}{savemodeblock};
-        delete $hash->{READINGS}{Safemode};
-        MSwitch_Createtimer($hash);
-
-        if ( ReadingsVal( $name, '.Trigger_device', 'no_trigger' ) ne
-            'no_trigger'
-            and ReadingsVal( $name, '.Trigger_device', 'no_trigger' ) ne
-            "MSwitch_Self" )
-        {
-            $hash->{NOTIFYDEV} =
-              ReadingsVal( $name, '.Trigger_device', 'no_trigger' );
-        }
-
-        if ( $init_done == 1
-            and ReadingsVal( $name, '.Trigger_device', 'no_trigger' ) eq
-            "MSwitch_Self" )
-        {
-            $hash->{NOTIFYDEV} = $name;
-        }
+    if ( $cmd eq 'set' && $aName eq 'disable' && $aVal eq '0' ) {
+        my $was_safe = MSwitch_Safemode_Clear1($hash);
+        MSwitch_Safemode_Resume($hash,$was_safe);
         return;
     }
 
@@ -5367,16 +5332,10 @@ sub MSwitch_Attr(@) {
         $hash->{MODEL} = 'Toggle' . " " . $version if $aVal eq 'Toggle';
         setDevAttrList( $name, $attrresetlist );
         if ($init_done) {
-            if ( ReadingsVal( $name, '.Trigger_device', '' ) ne '' ) {
-                $hash->{NOTIFYDEV} =
-                  ReadingsVal( $name, '.Trigger_device', '' );
-            }
-            else {
-                $hash->{NOTIFYDEV} = 'no_trigger';
-            }
+            MSwitch_set_dev($hash);
         }
         else {
-            $hash->{NOTIFYDEV} = 'global';
+            MSwitch_NotifyDev_Set($hash, 'global');
         }
     }
 
@@ -5402,7 +5361,7 @@ sub MSwitch_Attr(@) {
             fhem("deleteattr $name MSwitch_Ignore_Types");
 
             delete $hash->{MSwitch_Eventsave};
-            delete $hash->{NOTIFYDEV};
+            MSwitch_NotifyDev_Set($hash, undef);
             delete $hash->{NTFY_ORDER};
 
             my $delete = ".Trigger_device";
@@ -5422,10 +5381,10 @@ sub MSwitch_Attr(@) {
         }
 
         if ($init_done) {
-            $hash->{NOTIFYDEV} = 'no_trigger';
+            MSwitch_NotifyDev_Set($hash, 'no_trigger');
         }
         else {
-            $hash->{NOTIFYDEV} = 'global';
+            MSwitch_NotifyDev_Set($hash, 'global');
         }
         return;
     }
@@ -5472,10 +5431,10 @@ sub MSwitch_Attr(@) {
             }
 
             if ($init_done) {
-                $hash->{NOTIFYDEV} = 'no_trigger';
+                MSwitch_NotifyDev_Set($hash, 'no_trigger');
             }
             else {
-                $hash->{NOTIFYDEV} = 'global';
+                MSwitch_NotifyDev_Set($hash, 'global');
             }
         }
         return;
@@ -5493,16 +5452,10 @@ sub MSwitch_Attr(@) {
         $hash->{MODEL} = 'Notify' . " " . $version;
         setDevAttrList( $name, $attrresetlist );
         if ($init_done) {
-            if ( ReadingsVal( $name, '.Trigger_device', '' ) ne '' ) {
-                $hash->{NOTIFYDEV} =
-                  ReadingsVal( $name, '.Trigger_device', '' );
-            }
-            else {
-                $hash->{NOTIFYDEV} = 'no_trigger';
-            }
+            MSwitch_set_dev($hash);
         }
         else {
-            $hash->{NOTIFYDEV} = 'global';
+            MSwitch_NotifyDev_Set($hash, 'global');
         }
     }
 
@@ -5550,24 +5503,10 @@ sub MSwitch_Attr(@) {
         }
 
         if ( $testarg eq 'disable' ) {
-            MSwitch_Delete_Delay( $hash, "all" );
+            MSwitch_Delete_Delay($hash,"all");
             MSwitch_Clear_timer($hash);
-            delete $hash->{helper}{savemodeblock};
-            delete $hash->{READINGS}{Safemode};
-            MSwitch_Createtimer($hash);
-            if ( ReadingsVal( $name, '.Trigger_device', 'no_trigger' ) ne
-                'no_trigger'
-                and ReadingsVal( $name, '.Trigger_device', 'no_trigger' ) ne
-                "MSwitch_Self" ){
-                $hash->{NOTIFYDEV} =
-                  ReadingsVal( $name, '.Trigger_device', 'no_trigger' );
-            }
-
-            if ( $init_done == 1
-                and ReadingsVal( $name, '.Trigger_device', 'no_trigger' ) eq
-                "MSwitch_Self" ){
-                $hash->{NOTIFYDEV} = $name;
-            }
+            my $was_safe = MSwitch_Safemode_Clear1($hash);
+            MSwitch_Safemode_Resume($hash,$was_safe);
             return;
         }
 
@@ -5610,6 +5549,7 @@ sub MSwitch_Delete($$) {
 
 sub MSwitch_Undef($$) {
     my ( $hash, $name ) = @_;
+    MSwitch_Safemode_Forget2($hash,0);
     MSwitch_Delete_Delay( $hash, $name );
     MSwitch_DeleteRepeats($hash);
     MSwitch_Clear_timer($hash);
@@ -5862,6 +5802,7 @@ sub MSwitch_setdata(@) {
 
     my ( $hash, $name ) = @_;
     my $setdatahash = $data{MSwitch}{$name}{setdata};
+    MSwitch_Safemode_Forget2($hash,0) if exists $setdatahash->{waiting};
     my $showevents = AttrVal( $name, "MSwitch_generate_Events", 0 );
     # Nur bei neuer, permanent gespeicherter Eventliste ein UI-Delta bilden.
     # Der Eventmonitor sendet separat und kann auch ausgeschaltet/pausiert sein.
@@ -5905,20 +5846,26 @@ sub MSwitch_setdata(@) {
 # ======================================================================
 # Eventverarbeitung und Trigger
 # ======================================================================
+# Nativer FHEM-Einstieg mit unverändertem Prototyp; explizite Simulation
+# nutzt die separate interne Routine (auch beim Reload alter Versionen).
 sub MSwitch_Notify($$) {
+    return MSwitch_Notify_Dispatch($_[0], $_[1], 0);
+}
+
+sub MSwitch_Notify_Dispatch {
     my $testtoggle = '';
-    my ( $own_hash, $dev_hash ) = @_;
+    my ( $own_hash, $dev_hash, $simulated ) = @_;
     my $ownName = $own_hash->{NAME};    # own name / hash
     local $own_hash->{helper}{mswRuntimeSource} = "event";
+    return unless ref($dev_hash) eq "HASH";
     my $devName;
     $devName = $dev_hash->{NAME};
     my $devType   = $dev_hash->{TYPE};
-    my $events    = deviceEvents( $dev_hash, 1 );
+    my $events    = deviceEvents( $dev_hash, 1 ) // [];
     my $statistic = 0;
 
     return if !$devName;
 
-    delete $data{MSwitch}{$ownName}{setdata};
 
     if ( exists $data{MSwitch}{runningbackup}
         && $data{MSwitch}{runningbackup} eq "ja" )
@@ -5928,7 +5875,7 @@ sub MSwitch_Notify($$) {
 
     if ( AttrVal( $ownName, 'MSwitch_Statistic', "0" ) == 1 ) { $statistic = 1 }
 
-    if ( grep( m/EVENT|EVTFULL|writelog|last_exec_cmd|EVTPART.*/, @{$events} ) )
+    if ( !$simulated && grep( m/EVENT|EVTFULL|writelog|last_exec_cmd|EVTPART.*/, @{$events} ) )
     {
         MSwitch_LOG( $ownName, 5, "hard exit ..." );
         MSwitch_LOG( $ownName, 5, "$ownName - $devName " );
@@ -5946,7 +5893,7 @@ sub MSwitch_Notify($$) {
         {
             delete $own_hash->{helper}{mode};
             delete $own_hash->{helper}{modesince};
-            delete $own_hash->{NOTIFYDEV};
+            MSwitch_NotifyDev_Set($own_hash, 'no_trigger');
             delete $own_hash->{READINGS};
             readingsBeginUpdate($own_hash);
             readingsBulkUpdate( $own_hash, ".Device_Events", "no_trigger", 0 );
@@ -5992,8 +5939,52 @@ sub MSwitch_Notify($$) {
         return;
     }
 
+    # nur abfragen für eigenes Notify
+
+    if (   $init_done
+        && $devName eq "global"
+        && grep( m/^MODIFIED $ownName$/, @{$events} ) )
+    {
+        # reaktion auf eigenes notify start / define / modify
+        my $timecond = gettimeofday() + 1;
+        InternalTimer( $timecond, "MSwitch_LoadHelper", $own_hash );
+
+    }
+
+    if (   $init_done
+        && $devName eq "global"
+        && grep( m/^DEFINED $ownName$/, @{$events} ) )
+    {
+        # reaktion auf eigenes notify start / define / modify
+        my $timecond = gettimeofday() + 1;
+        InternalTimer( $timecond, "MSwitch_LoadHelper", $own_hash );
+    }
+    if ( $devName eq "global"
+        && grep( m/^INITIALIZED|REREADCFG$/, @{$events} ) )
+    {
+        # reaktion auf eigenes notify start / define / modify
+        # setze globale einstellungen
+        if ( ReadingsVal( $ownName, '.msconfig', 0 ) eq "1" ) {
+            $configdevice = $ownName;
+        }
+
+        # versionscheck
+        if ( ReadingsVal( $ownName, '.V_Check', $vupdate ) ne $vupdate ) {
+            my $ver = ReadingsVal( $ownName, '.V_Check', '' );
+            MSwitch_LOG( $ownName, 1,"$ownName -> Event blockiert, NOTIFYDEV deaktiviert - Versionskonflikt L:" . __LINE__ );
+            MSwitch_NotifyDev_Set($own_hash, 'no_trigger');
+        }
+        MSwitch_LoadHelper($own_hash);
+    }
+
+    return "" if IsDisabled($ownName) || $init_done != 1;
+    return unless MSwitch_Notify_SourceAllowed($own_hash,$devName,$simulated);
+    return unless @$events || $simulated;
+    delete $data{MSwitch}{$ownName}{setdata};
+    $own_hash->{helper}{statistics}{starttime} //= time;
+
     # setze devicename auf Logfile, wenn LogNotify aktiv
-    if (   $own_hash->{helper}{testevent_device}
+    if (   $simulated && $own_hash->{helper}{testevent_device}
         && $own_hash->{helper}{testevent_device} eq 'Logfile' )
     {
         $devName = 'Logfile';
@@ -6046,71 +6037,6 @@ sub MSwitch_Notify($$) {
         MSwitch_Set_Statecounter( $ownName, $oldstate, $virtcmd );
     }
 
-    # nur abfragen für eigenes Notify
-
-    if (   $init_done
-        && $devName eq "global"
-        && grep( m/^MODIFIED $ownName$/, @{$events} ) )
-    {
-        # reaktion auf eigenes notify start / define / modify
-        my $timecond = gettimeofday() + 1;
-        InternalTimer( $timecond, "MSwitch_LoadHelper", $own_hash );
-
-    }
-
-    if (   $init_done
-        && $devName eq "global"
-        && grep( m/^DEFINED $ownName$/, @{$events} ) )
-    {
-        # reaktion auf eigenes notify start / define / modify
-        my $timecond = gettimeofday() + 1;
-        InternalTimer( $timecond, "MSwitch_LoadHelper", $own_hash );
-    }
-    if ( $devName eq "global"
-        && grep( m/^INITIALIZED|REREADCFG$/, @{$events} ) )
-    {
-        # reaktion auf eigenes notify start / define / modify
-        # setze globale einstellungen
-        if ( ReadingsVal( $ownName, '.msconfig', 0 ) eq "1" ) {
-            $configdevice = $ownName;
-        }
-
-        # versionscheck
-        if ( ReadingsVal( $ownName, '.V_Check', $vupdate ) ne $vupdate ) {
-            my $ver = ReadingsVal( $ownName, '.V_Check', '' );
-            MSwitch_LOG( $ownName, 1,"$ownName -> Event blockiert, NOTIFYDEV deaktiviert - Versionskonflikt L:" . __LINE__ );
-            $own_hash->{NOTIFYDEV} = 'no_trigger';
-        }
-        MSwitch_LoadHelper($own_hash);
-    }
-
-# nur abfragen für eigenes Notify ENDE
-# Ohne weitere Aktion zurückkehren, wenn das Modul deaktiviert ist.
-
-    return "" if ( IsDisabled($ownName) );
-    if ( $init_done != 1 ) {
-        return;
-    }
-    $own_hash->{helper}{statistics}{starttime} = time
-    if !exists $own_hash->{helper}{statistics}{starttime};
-
-    # abbruch wenn selbsttrigger nicht aktiv
-    if ( AttrVal( $ownName, "MSwitch_Selftrigger_always", 0 ) == 0 ) {
-        #abbruch wenn kein trigger angegeben
-        return
-          if ( ReadingsVal( $ownName, ".Trigger_device", "no_trigger" ) eq
-            'no_trigger' );
-        return
-          if ( !$own_hash->{NOTIFYDEV}
-            && ReadingsVal( $ownName, '.Trigger_device', 'no_trigger' ) ne
-            "all_events" );
-
-        #abbruch wenn GLOBAL und eigenes device
-        return
-          if ( ReadingsVal( $ownName, ".Trigger_device", "no_trigger" ) eq
-            "all_events" and $ownName eq $devName );
-    }
-
     # startverzögerung abwarten
     my $diff = int(time) - $fhem_started;
     if ( $diff < $startdelay && $startdelay > 0 ) {
@@ -6148,11 +6074,8 @@ sub MSwitch_Notify($$) {
     }
 ############################  notifyloop_firsttest_passed
 
-    MSwitch_Safemode($own_hash);
-    # abbruch wenn nicht logfile
-    if ( !$events && $own_hash->{helper}{testevent_device} ne 'Logfile' ) {
-        return;
-    }
+    my $safeSource = $simulated ? ($own_hash->{helper}{testevent_device}//$devName) : $devName;
+    MSwitch_Safemode_Track($own_hash, ($simulated ? 'Test/Selbsttrigger/Log: ' : 'Notify: ') . $safeSource);
 
 ################# ggf umsetzen - nach akzeptierten events
     if ( $attrrandomnumber ne '' ) {
@@ -6177,7 +6100,7 @@ sub MSwitch_Notify($$) {
 ## notify für eigenes device
 ## übernahme event und device aus der testeventfunktion
 
-    if ( defined( $own_hash->{helper}{testevent_event} ) ) {
+    if ( $simulated && defined( $own_hash->{helper}{testevent_event} ) ) {
         @eventscopy = "$own_hash->{helper}{testevent_event}";
     }
     else {
@@ -6282,7 +6205,7 @@ sub MSwitch_Notify($$) {
         $event =~ s/: /:/s;
 
 
-        if ( exists $own_hash->{helper}{testevent_device} ) {
+        if ( $simulated && exists $own_hash->{helper}{testevent_device} ) {
             $devName = $own_hash->{helper}{testevent_device};
             delete $own_hash->{helper}{testevent_device};
             delete $own_hash->{helper}{testevent_event};
@@ -7285,7 +7208,7 @@ sub MSwitch_fhemwebconf($$$$) {
     my $hash = $defs{$d};
     my $Name = $hash->{NAME};
     my @found_devices;
-    $hash->{NOTIFYDEV} = 'no_trigger';
+    MSwitch_NotifyDev_Set($hash, 'no_trigger');
 	my $showevents;
 	$showevents = MSwitch_checkselectedevent( $hash, "EVENTCONF" );
     readingsSingleUpdate( $hash, "EVENTCONF", "start", $showevents );
@@ -9845,18 +9768,6 @@ MSW_IDFILTER_HTML
 
     my $ret = '';
 
-    my $blocking = '';
-    $blocking = $hash->{helper}{savemodeblock}{blocking}
-      if ( defined $hash->{helper}{savemodeblock}{blocking} );
-
-    # endlosschleife
-    if ( $blocking eq 'on' ) {
-        $ret .= "<table border='$border' class='block wide' id=''>
-		<tr class='even'>
-		<td><center>&nbsp;<br>$LOOPTEXT";
-        $ret .= "</td></tr></table><br>
-		";
-    }
     # AT fehler
     my $errortest = "";
     $errortest = $hash->{helper}{error} if ( defined $hash->{helper}{error} );
@@ -12186,8 +12097,8 @@ sub MSwitch_Generator_Legacy_Cancel {
         if (($hash->{helper}{mode}//'') eq 'absorb') {
             delete $hash->{helper}{mode};
             delete $hash->{helper}{modesince};
-            if ($saved->{exists}) { $hash->{NOTIFYDEV} = $saved->{value}; }
-            else { delete $hash->{NOTIFYDEV}; }
+            if ($saved->{exists}) { MSwitch_NotifyDev_Set($hash, $saved->{value}); }
+            else { MSwitch_NotifyDev_Set($hash, undef); }
         }
     }
     delete $hash->{helper}{generatorV8LegacyNext};
@@ -12225,8 +12136,8 @@ sub MSwitch_Generator_Embedded_Clear {
     if ($session->{capture} && ($hash->{helper}{mode}//'') eq 'absorb') {
         delete $hash->{helper}{mode};
         delete $hash->{helper}{modesince};
-        if ($session->{notify_exists}) { $hash->{NOTIFYDEV} = $session->{notify_value}; }
-        else { delete $hash->{NOTIFYDEV}; }
+        if ($session->{notify_exists}) { MSwitch_NotifyDev_Set($hash, $session->{notify_value}); }
+        else { MSwitch_NotifyDev_Set($hash, undef); }
     }
     return;
 }
@@ -12797,7 +12708,7 @@ sub MSwitch_Generator_Apply {
     MSwitch_Delete_Delay($hash, 'all');
     MSwitch_DeleteRepeats($hash);
     MSwitch_Clear_timer($hash);
-    $hash->{NOTIFYDEV} = 'no_trigger';
+    MSwitch_NotifyDev_Set($hash, 'no_trigger');
     readingsBeginUpdate($hash);
     for my $key (sort keys %$config) {
         readingsBulkUpdate($hash, $key, $config->{$key}, 0);
@@ -12907,7 +12818,7 @@ sub MSwitch_Generator_Legacy_Panel {
     my @found_devices;
     # Anders als die alte Darstellung setzen Importe das konfigurierte Gerät nicht außer Betrieb.
     if ($selection eq 'wizard') {
-        $hash->{NOTIFYDEV} = 'no_trigger';
+        MSwitch_NotifyDev_Set($hash, 'no_trigger');
         readingsSingleUpdate($hash,'EVENTCONF','start',0);
     }
 
@@ -14720,6 +14631,14 @@ sub MSwitch_Modern_Layout {
 #msw-modern-root .msw-header-config-text strong {font-weight:650;font-size:13px}
 #msw-modern-root .msw-header-config-text small {font-size:10px;font-weight:400;overflow-wrap:anywhere}
 #msw-modern-root .msw-header-disabled {color:#b91c1c;background:#fef2f2;border:1px solid #fca5a5;border-radius:6px;padding:4px 8px;margin-top:7px;display:inline-block;font-size:12px;font-weight:650}
+#msw-modern-root .msw-header-disabled[hidden] {display:none!important}
+#msw-modern-root .msw-header-safemode {max-width:320px;min-width:0;background:color-mix(in srgb,var(--msw-card) 84%,#d89c2b);border-color:#b98525;color:var(--msw-ink)}
+#msw-modern-root .msw-header-safemode .msw-header-config-icon {color:#b98525}
+#msw-modern-root .msw-header-safemode[data-stage="1"] {background:color-mix(in srgb,var(--msw-card) 84%,#dc5555);border-color:#b91c1c}
+#msw-modern-root .msw-header-safemode[data-stage="1"] .msw-header-config-icon {color:#b91c1c}
+#msw-modern-root .msw-header-safemode:disabled {opacity:.7;cursor:wait}
+#msw-modern-root .msw-header-safe-error {color:#b91c1c;font-size:12px;max-width:300px;align-self:center}
+#msw-modern-root .msw-header-safe-error[hidden] {display:none!important}
 #msw-modern-root .msw-header-undo:disabled {opacity:.5;cursor:default}
 #msw-modern-root .msw-header-dirty {background:color-mix(in srgb,var(--msw-card) 86%,#d89c2b);border-color:#b98525;color:var(--msw-ink)}
 #msw-modern-root .msw-header-dirty .msw-header-config-icon {color:#b98525}
@@ -15985,7 +15904,9 @@ MSW_MODERN_CSS
         trigger_cmd_on => ReadingsVal($name, '.Trigger_cmd_on', 'no_trigger'),
         trigger_cmd_off => ReadingsVal($name, '.Trigger_cmd_off', 'no_trigger'),
     }));
-    $html .= "<div id='msw-modern-root' data-msw-device='$modern_device' data-language='" . lc($language) . "' data-msw-saved-config='$saved_config'$native_overview$module_marker>";
+    my $runtime = MSwitch_Runtime_Snapshot($hash);
+    my $runtime_json = MSwitch_Modern_Escape(MSwitch_UI_JSON($runtime));
+    $html .= "<div id='msw-modern-root' data-msw-runtime='$runtime_json' data-msw-device='$modern_device' data-language='" . lc($language) . "' data-msw-saved-config='$saved_config'$native_overview$module_marker>";
     # Bei einer aelteren Sprachdatei bleibt die Ansichtsbezeichnung lesbar.
     my $style_label = $texts->{style_modern};
     $style_label = 'modern' if !defined($style_label) || $style_label eq '' || $style_label eq '[style_modern]';
@@ -16010,15 +15931,21 @@ MSW_MODERN_CSS
         $config_label = $config_installed ? 'Open device' : 'Install device';
     }
     $config_label = MSwitch_Modern_Escape($config_label);
-    my $disable_notice = '';
-    if (IsDisabled($name)) {
-        my $label = $texts->{OFFLINE} // '';
-        $label = $language eq 'DE' ? 'Device ist abgeschaltet, Konfiguration ist moeglich' : 'Device is disabled; configuration is available'
-            if $label eq '' || $label eq '[OFFLINE]';
-        $disable_notice = "<div class='msw-header-disabled' role='status'>" . MSwitch_Modern_Escape($label) . "</div>";
-    }
+    my $label = $texts->{OFFLINE} // '';
+    $label = $language eq 'DE' ? 'Device ist abgeschaltet, Konfiguration ist moeglich' : 'Device is disabled; configuration is available'
+        if $label eq '' || $label eq '[OFFLINE]';
+    my $disable_hidden = $runtime->{disabled} eq '1' && $runtime->{safeStage} ne '1' ? '' : ' hidden';
+    my $disable_notice = "<div class='msw-header-disabled' role='status'$disable_hidden>" . MSwitch_Modern_Escape($label) . "</div>";
     $html .= "<header class='msw-modern-header'><div><div class='msw-modern-title'>$title</div><div class='msw-modern-sub'>$uilabel &middot; <span class='msw-view-mobile'>$view_mobile</span><span class='msw-view-desktop'>$view_desktop</span> &middot; $modulelabel $versiontext &middot; $mode &middot; $modelabel</div>$disable_notice</div>";
     $html .= "<div class='msw-header-tools'>";
+    my $safe_stage = $runtime->{safeStage};
+    my $safe_hidden = $safe_stage eq '0' ? ' hidden' : '';
+    my $safe_heading = MSwitch_Modern_Section_Text($texts,$safe_stage eq '2' ? 'safemode_2' : 'safemode_1',
+        $language eq 'DE' ? ($safe_stage eq '2' ? 'Safemode 2 - Device voruebergehend gesperrt' : 'Safemode 1 - Device deaktiviert') : ($safe_stage eq '2' ? 'Safemode 2 - temporarily blocked' : 'Safemode 1 - device disabled'));
+    my $safe_reset = MSwitch_Modern_Section_Text($texts,'safemode_reset',$language eq 'DE' ? 'Zum Zuruecksetzen hier klicken' : 'Click to reset');
+    my $safe_tip = MSwitch_Modern_Section_Text($texts,'safemode_tip',$language eq 'DE' ? 'Vor der Freigabe die Ursache beheben.' : 'Correct the cause of the possible loop before resetting.');
+    $html .= "<button type='button' class='msw-header-config msw-header-safemode' id='msw-header-safemode' data-stage='$safe_stage' title='$safe_tip'$safe_hidden><span class='msw-header-config-icon' aria-hidden='true'>&#9888;</span><span class='msw-header-config-text'><strong data-safe-heading>$safe_heading</strong><small data-safe-countdown hidden></small><small>$safe_reset</small></span></button>";
+    $html .= "<span id='msw-safemode-error' class='msw-header-safe-error' role='alert' hidden></span>";
     unless ($module_view) {
         my $unsaved = MSwitch_Modern_Section_Text($texts, 'branch_unsaved', 'Unsaved changes');
         my $show_unsaved = MSwitch_Modern_Section_Text($texts, 'header_unsaved_show', 'Show changes');
@@ -16056,10 +15983,9 @@ MSW_MODERN_CSS
         $html .= "<div class='msw-modern-card msw-modern-systemextension'>$system_html</div>";
     }
     unless ($module_view) {
-    my $runtime_json = MSwitch_Modern_Escape(MSwitch_UI_JSON(MSwitch_Runtime_Snapshot($hash)));
     my $last_label = MSwitch_Modern_Escape($texts->{runtime_last} // "Last command execution");
     my $next_label = MSwitch_Modern_Escape($texts->{runtime_next} // "Next scheduled action");
-    $html .= "<div class='msw-modern-stats' data-msw-runtime='$runtime_json'><div class='msw-modern-stat'><span>$last_label</span><strong data-msw-runtime-value='last'>-</strong><span data-msw-runtime-detail='last'>&nbsp;</span></div><div class='msw-modern-stat'><span>$next_label</span><strong data-msw-runtime-value='next'>-</strong><span data-msw-runtime-detail='next'>&nbsp;</span></div>";
+    $html .= "<div class='msw-modern-stats'><div class='msw-modern-stat'><span>$last_label</span><strong data-msw-runtime-value='last'>-</strong><span data-msw-runtime-detail='last'>&nbsp;</span></div><div class='msw-modern-stat'><span>$next_label</span><strong data-msw-runtime-value='next'>-</strong><span data-msw-runtime-detail='next'>&nbsp;</span></div>";
     $html .= "</div><nav class='msw-modern-tabs' aria-label='MSwitch'>";
     my $all_label = $texts->{tab_all};
     $all_label = $texts->{filter_all} if !defined($all_label) || $all_label eq '' || $all_label eq '[tab_all]';
@@ -16145,8 +16071,72 @@ MSW_MODERN_CSS
     var root = document.getElementById('msw-modern-root');
     if (!root) return;
     // MSW_RUNTIME_TILES_JS BEGIN
-    var runtimeTiles = root.querySelector('[data-msw-runtime]');
-    if (runtimeTiles) {
+    var runtimeTiles = root.querySelector('.msw-modern-stats');
+    {
+        var safeButton = root.querySelector('#msw-header-safemode');
+        var safeError = root.querySelector('#msw-safemode-error');
+        var safeGerman = root.getAttribute('data-language') === 'de';
+        function safeText(key,en,de) {return runtimeText(key,safeGerman ? de : en);}
+        var safeSnapshot = null, safeTimer = null, safeBusy = false, safeDeadline = 0;
+        var safeOverview = function () {
+            if (!safeSnapshot || safeSnapshot.safeStage === '1' || !safeSnapshot.deviceState ||
+                safeSnapshot.deviceState === 'disabled(safemode)') return;
+            var device = root.getAttribute('data-msw-device');
+            // Native Widget-Struktur und informid nicht ersetzen, nur den exakten alten Status.
+            var nodes = Array.from(document.querySelectorAll('[informid]')).filter(function(el) {
+                var id = el.getAttribute('informid');
+                return id === device || id === device+'-state';
+            }).concat(Array.from(root.querySelectorAll('.msw-native-overview-row')));
+            nodes.forEach(function(el) {
+                var walker = document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+                for (var n=walker.nextNode(); n; n=walker.nextNode()) {
+                    if (n.nodeValue.trim() === 'disabled(safemode)') n.nodeValue = safeSnapshot.deviceState;
+                }
+            });
+        };
+        function safeTick() {
+            if (safeTimer !== null) clearTimeout(safeTimer);
+            safeTimer = null;
+            if (!safeSnapshot || !safeButton || !root.isConnected) return;
+            var stage = safeSnapshot.safeStage;
+            var seconds = stage === '2' ? Math.max(0,Math.ceil((safeDeadline-performance.now())/1000)) : 0;
+            safeButton.hidden = stage === '0' || (stage === '2' && seconds === 0);
+            safeButton.setAttribute('data-stage',stage);
+            safeButton.querySelector('[data-safe-heading]').textContent = stage === '2' ?
+                safeText('safemode_2','Safemode 2 - temporarily blocked','Safemode 2 - Device vorübergehend gesperrt') : safeText('safemode_1','Safemode 1 - device disabled','Safemode 1 - Device deaktiviert');
+            var countdown = safeButton.querySelector('[data-safe-countdown]');
+            countdown.hidden = stage !== '2';
+            countdown.textContent = safeText('safemode_remaining','Automatic release in {seconds} s','Automatische Freigabe in {seconds} s').replace('{seconds}',seconds);
+            if (stage === '2' && seconds > 0) safeTimer = setTimeout(safeTick,Math.min(1000,Math.max(1,safeDeadline-performance.now())));
+        }
+        function safeUpdate(data) {
+            if (!safeButton || typeof data.safeStage !== 'string') return;
+            safeSnapshot = data;
+            safeDeadline = performance.now() + Math.max(0,(Number(data.safeUntil)-Number(data.stamp))*1000);
+            var disabled = root.querySelector('.msw-header-disabled');
+            if (disabled) disabled.hidden = data.disabled !== '1' || data.safeStage === '1';
+            safeTick();
+            safeOverview();
+        }
+        if (safeButton) safeButton.addEventListener('click',function () {
+            if (safeBusy || safeButton.hidden || !safeSnapshot || !confirm(safeText('safemode_confirm','Reset protection? Correct the cause first.','Safemode zurücksetzen? Bitte zuerst die Ursache beheben.'))) return;
+            safeBusy = true; safeButton.disabled = true; safeError.hidden = true;
+            var url = new URL(location.pathname,location.href);
+            url.searchParams.set('cmd','set '+root.getAttribute('data-msw-device')+' safemodeReset '+safeSnapshot.safeStage+' '+safeSnapshot.safeToken);
+            url.searchParams.set('XHR','1');
+            if (typeof CSRF !== 'undefined' && CSRF) url.searchParams.set('fwcsrf',CSRF);
+            fetch(url.href,{credentials:'same-origin',cache:'no-store'}).then(function(response) {
+                if (!response.ok) throw new Error('HTTP '+response.status);
+                return response.json();
+            }).then(function(data) {
+                if (!data || data.error || data.device !== root.getAttribute('data-msw-device')) throw new Error('reset');
+                window.MSwitch_RuntimeTiles_Update(data);
+            }).catch(function() {
+                safeError.textContent = safeText('safemode_error','Reset failed or protection changed. Check the current state.','Rücksetzung fehlgeschlagen oder Schutzstatus geändert. Bitte aktuellen Status prüfen.');
+                safeError.hidden = false;
+                runtimeRefresh();
+            }).finally(function() {safeBusy = false; safeButton.disabled = false;});
+        });
         var runtimeStamp = 0, runtimePending = false;
         function runtimeText(key,fallback) {
             var value = texts[key];
@@ -16173,6 +16163,8 @@ MSW_MODERN_CSS
             if (!data || data.device !== root.getAttribute('data-msw-device') || !root.isConnected ||
                 !Number.isFinite(Number(data.stamp)) || Number(data.stamp) < runtimeStamp) return;
             runtimeStamp = Number(data.stamp);
+            safeUpdate(data);
+            if (!runtimeTiles) return;
             ['last','next'].forEach(function (kind) {
                 var value = runtimeTiles.querySelector('[data-msw-runtime-value="'+kind+'"]');
                 var detail = runtimeTiles.querySelector('[data-msw-runtime-detail="'+kind+'"]');
@@ -16187,7 +16179,7 @@ MSW_MODERN_CSS
                 }
             });
         };
-        try {window.MSwitch_RuntimeTiles_Update(JSON.parse(runtimeTiles.getAttribute('data-msw-runtime')));} catch (e) {}
+        try {window.MSwitch_RuntimeTiles_Update(JSON.parse(root.getAttribute('data-msw-runtime')));} catch (e) {}
         // Kein Polling: einmalige Synchronisation beim Laden, nach Rueckkehr zum
         // Tab oder Netz-Wiederverbindung. Weitere Aenderungen kommen per Longpoll.
         function runtimeRefresh() {
@@ -16572,6 +16564,7 @@ MSW_MODERN_CSS
                     undo(); return;
                 }
                 integrated = true;
+                safeOverview();
                 // Sicherheitsleine auch ohne Dateiaenderung (optional Browser-Konsole).
                 window.MSwitch_Modern_Restore_DeviceOverview = undo;
             } catch (ignore) {
@@ -19840,8 +19833,8 @@ sub MSwitch_Runtime_Snapshot {
     my %result = (device=>$name, stamp=>$now,
         lastAt=>$last->{at} // "", lastCmd=>$last->{cmd} // "",
         lastId=>$last->{id} // "", lastSource=>$last->{source} // "",
-        nextAt=>"", nextCmd=>"", nextId=>"", nextSource=>"", disabled=>"0");
-    if (IsDisabled($name)) { $result{disabled} = "1"; return \%result; }
+        nextAt=>"", nextCmd=>"", nextId=>"", nextSource=>"", MSwitch_Safemode_Status($hash));
+    if ($result{disabled} eq '1') { return \%result; }
     my @candidates;
     # Nur wirklich angelegte FHEM-Timer; Mitternachts-/Holiday-Wartung (5/51) ist keine Aktion.
     my %timer_cmd = (1=>"1",3=>"1",6=>"1",2=>"2",4=>"2",7=>"2",9=>"both",10=>"both");
@@ -19930,6 +19923,7 @@ sub MSwitch_Createtimer($) {
     my $aktuellezeit = gettimeofday();
     my $timerexist   = 0;
 	my $showevents  = AttrVal( $Name, "MSwitch_generate_Events", 0 );
+    $showevents = 0 if $hash->{helper}{mswSafemodeSilent};
     my @nexttimer;
     MSwitch_Clear_timer($hash);
     delete $hash->{helper}{wrongtimespec};
@@ -20366,7 +20360,7 @@ sub MSwitch_Createtimer($) {
     if ( $timerexist == 0 ) {
 
         MSwitch_CreateStatusReset( $Name, $hash, $date, $aktmonth, $aktyear );
-		$showevents = MSwitch_checkselectedevent( $hash, "Next_Timer" );
+		$showevents = $hash->{helper}{mswSafemodeSilent} ? 0 : MSwitch_checkselectedevent( $hash, "Next_Timer" );
         readingsSingleUpdate( $hash, "Next_Timer", "no_timer", $showevents  );
         return;
     }
@@ -20376,22 +20370,22 @@ sub MSwitch_Createtimer($) {
     if ( defined $nexttimer[0] ) {
         my $nexttime = FmtDateTime( $nexttimer[0] );
         my @nt = split / /, $nexttime;
-		$showevents = MSwitch_checkselectedevent( $hash, "Next_Timer" );
+		$showevents = $hash->{helper}{mswSafemodeSilent} ? 0 : MSwitch_checkselectedevent( $hash, "Next_Timer" );
         readingsSingleUpdate( $hash, "Next_Timer", "no_timer_today", $showevents  ) if scalar(@nexttimer) == 0;
-		$showevents = MSwitch_checkselectedevent( $hash, "Next_Timer" );
+		$showevents = $hash->{helper}{mswSafemodeSilent} ? 0 : MSwitch_checkselectedevent( $hash, "Next_Timer" );
         readingsSingleUpdate( $hash, "Next_Timer", $nt[1], $showevents  ) if scalar(@nexttimer) > 0;
 
         my $timehash = $hash->{helper}{timer};
         my $timername = ( my @timerkeys = ( sort keys %{$timehash} ) )[0];
 
         my @arg = split( /-/, $hash->{helper}{timer}{$timername} );
-		$showevents = MSwitch_checkselectedevent( $hash, "Next_Timer_ARG" );
+		$showevents = $hash->{helper}{mswSafemodeSilent} ? 0 : MSwitch_checkselectedevent( $hash, "Next_Timer_ARG" );
         readingsSingleUpdate( $hash, "Next_Timer_ARG", $arg[2], $showevents  )
           if scalar(@nexttimer) > 0;
 
     }
     else {
-		$showevents = MSwitch_checkselectedevent( $hash, "Next_Timer" );
+		$showevents = $hash->{helper}{mswSafemodeSilent} ? 0 : MSwitch_checkselectedevent( $hash, "Next_Timer" );
         readingsSingleUpdate( $hash, "Next_Timer", "no_timer_today", $showevents  );
     }
 
@@ -20501,7 +20495,7 @@ sub MSwitch_Execute_Timer($) {
         MSwitch_LOG( $Name, 1,
 "$Name-> Timer blockiert, NOTIFYDEV deaktiviert - Versionskonflikt L:"
               . __LINE__ );
-        $hash->{NOTIFYDEV} = 'no_trigger';
+        MSwitch_NotifyDev_Set($hash, 'no_trigger');
         MSwitch_Clear_timer($hash);
         return;
     }
@@ -21233,7 +21227,7 @@ sub MSwitch_Check_Event($$) {
         }
     }
 
-    MSwitch_Notify( $hash, $dev_hash );
+    MSwitch_Notify_Dispatch( $hash, $dev_hash, 1 );
     delete $hash->{helper}{testevent_device};
     delete $hash->{helper}{testevent_event};
     return;
@@ -23251,8 +23245,108 @@ MSwitch_LOG( $name, 6, "-> Remove Delyadetails");
 # ======================================================================
 # Schutzmodus
 # ======================================================================
-sub MSwitch_Safemode($) {
+# MSW_SAFEMODE_UI: bestehende Sperren von normalen Wartezeiten unterscheiden.
+sub MSwitch_Safemode_Is1 {
     my ($hash) = @_;
+    my $name = $hash->{NAME};
+    return (($hash->{helper}{savemodeblock}{blocking} // '') eq 'on'
+        || ReadingsVal($name,'Safemode','') eq 'on'
+        || ReadingsVal($name,'state','') eq 'disabled(safemode)'
+        || ($hash->{STATE} // '') eq 'disabled(safemode)') ? 1 : 0;
+}
+sub MSwitch_Safemode_Status {
+    my ($hash) = @_;
+    my $name = $hash->{NAME};
+    my $state = ReadingsVal($name,'state',$hash->{STATE} // 'active');
+    my $until = $hash->{helper}{mswSafemodeUntil} // 0;
+    my ($stage,$token) = (0,'');
+    if (MSwitch_Safemode_Is1($hash)) {
+        $stage = 1;
+        $token = $hash->{helper}{mswSafemodeToken} // ReadingsTimestamp($name,'Safemode','0');
+        $token =~ s/[^0-9]//g;
+        $token = '0' unless length($token);
+    } elsif ($until > time && ReadingsVal($name,'waiting','0') eq "$until") {
+        $stage = 2;
+        $token = "$until";
+    }
+    my $disabled = IsDisabled($name) ? '1' : '0';
+    return (safeStage=>"$stage", safeToken=>$token, safeUntil=>($stage == 2 ? "$until" : '0'),
+        deviceState=>$state, disabled=>$disabled);
+}
+# Nur die vom Safemode gesetzte Wartezeit entfernen; normale wait-Befehle bleiben erhalten.
+sub MSwitch_Safemode_Forget2 {
+    my ($hash,$clear_wait) = @_;
+    my $until = delete $hash->{helper}{mswSafemodeUntil};
+    my $timer = delete $hash->{helper}{mswSafemodeTimer};
+    RemoveInternalTimer($timer) if $timer;
+    return unless defined $until;
+    if ($clear_wait && ReadingsVal($hash->{NAME},'waiting','0') eq "$until") {
+        delete $hash->{READINGS}{waiting};
+        delete $hash->{helper}{savemode};
+    }
+    MSwitch_Runtime_Queue($hash);
+}
+sub MSwitch_Safemode_Expire {
+    my ($timer) = @_;
+    my $hash = $defs{$timer->[0]};
+    return unless ref($hash) eq 'HASH' && $hash->{helper}{mswSafemodeTimer}
+        && $hash->{helper}{mswSafemodeTimer} == $timer;
+    # Einmaliger Ablauf, kein Polling. Keine Befehle und keine Reading-Events.
+    MSwitch_Safemode_Forget2($hash,1);
+}
+sub MSwitch_Safemode_Clear1 {
+    my ($hash) = @_;
+    return 0 unless MSwitch_Safemode_Is1($hash);
+    my $name = $hash->{NAME};
+    my $previous = delete $hash->{helper}{mswSafemodePrevious};
+    delete $hash->{helper}{mswSafemodeToken};
+    delete $hash->{helper}{savemodeblock};
+    delete $hash->{helper}{savemode};
+    delete $hash->{READINGS}{Safemode};
+    # Status reparieren, nicht schalten; unbekannter Altstatus wird neutral "active".
+    $previous = 'active' unless defined($previous) && $previous ne '' && $previous ne 'disabled(safemode)';
+    if (ReadingsVal($name,'state','') eq 'disabled(safemode)') {
+        readingsSingleUpdate($hash,'state',$previous,0);
+    }
+    if (($hash->{STATE} // '') eq 'disabled(safemode)') {
+        $hash->{STATE} = ReadingsVal($name,'state',$previous);
+    }
+    MSwitch_Runtime_Queue($hash);
+    return 1;
+}
+sub MSwitch_Safemode_Resume {
+    my ($hash,$silent) = @_;
+    local $hash->{helper}{mswSafemodeSilent} = $silent;
+    MSwitch_Createtimer($hash);
+    MSwitch_set_dev($hash);
+    MSwitch_Runtime_Queue($hash);
+}
+sub MSwitch_Safemode_Reset {
+    my ($hash,@args) = @_;
+    my %current = MSwitch_Safemode_Status($hash);
+    # Veralteter Button darf keine neuere oder manuell gesetzte Sperre aufheben.
+    return MSwitch_UI_JSON({error=>'MSW_SAFE_STALE'})
+        unless @args == 2 && $args[0] =~ /\A[12]\z/ && $args[0] eq $current{safeStage}
+        && $args[1] eq $current{safeToken};
+    if ($args[0] eq '1') {
+        MSwitch_Safemode_Clear1($hash);
+        # Nur die automatisch gesetzte Sperre aufheben. Wie bei der Ausloesung
+        # das Attribut direkt pflegen, ohne ATTR-/state-Event oder ON/OFF-Befehl.
+        $attr{$hash->{NAME}}{disable} = '0' if AttrVal($hash->{NAME},'disable','0') eq '1';
+        MSwitch_Safemode_Resume($hash,1);
+    } else {
+        MSwitch_Safemode_Forget2($hash,1);
+    }
+    return MSwitch_UI_JSON(MSwitch_Runtime_Snapshot($hash));
+}
+# Die öffentliche Signatur unverändert lassen: FHEM behält beim Reload
+# die alten Perl-Prototypen bis zur jeweiligen erneuten Subdefinition.
+sub MSwitch_Safemode($) {
+    return MSwitch_Safemode_Track($_[0], undef);
+}
+
+sub MSwitch_Safemode_Track {
+    my ($hash,$source) = @_;
     my $Name = $hash->{NAME};
 
     my $aktmode = AttrVal( $Name, 'MSwitch_Safemode', $startsafemode );
@@ -23272,7 +23366,24 @@ sub MSwitch_Safemode($) {
         }
     }
 
-    $hash->{helper}{savemode}{$time1} = $time1;
+    # Derselbe Zeitstempel bleibt wie bisher ein einziger Zugriff. Nur die Quelle
+    # wird statt des redundanten Zeitstempels gespeichert (nicht persistent).
+    $hash->{helper}{savemode}{$time1} = $source // 'unbekannt';
+    if ($count > $savecount && ($aktmode == 1 || $aktmode == 2)) {
+        my %sources;
+        for my $entry (values %{$hash->{helper}{savemode}}) {
+            $entry = 'unbekannt' if !defined($entry) || $entry =~ /\A[0-9.]+\z/;
+            $sources{$entry}++;
+        }
+        my @sorted = sort { $sources{$b} <=> $sources{$a} || $a cmp $b } keys %sources;
+        my @top = splice(@sorted,0,10);
+        my $summary = join(', ', map { "$_=$sources{$_}" } @top);
+        $summary .= ', weitere Quellen=' . scalar(@sorted) if @sorted;
+        my $last = $source // 'unbekannt';
+        # Nicht durch die optionale MSwitch-Debug-/Logauswahl unterdrücken.
+        Log3($Name,1,"MSwitch $Name: Safemode $aktmode, " . scalar(keys %{$hash->{helper}{savemode}})
+            . " Zugriffe in $savemodetime s; letzter Zugriff: $last; Quellen: $summary");
+    }
 
     if ( $count > $savecount && $aktmode == 1 ) {
 
@@ -23281,12 +23392,18 @@ sub MSwitch_Safemode($) {
               . $Name
               . " wurde automatisch deaktiviert ( Safemode 1 )" );
 		
+        unless (MSwitch_Safemode_Is1($hash)) {
+            $hash->{helper}{mswSafemodePrevious} = ReadingsVal($Name,'state','active');
+            my $token = sprintf("%.6f",$time1); $token =~ s/[^0-9]//g;
+            $hash->{helper}{mswSafemodeToken} = $token;
+        }
         $hash->{helper}{savemodeblock}{blocking} = 'on';
         readingsSingleUpdate( $hash, "Safemode", 'on', 1 );
         MSwitch_Delete_Delay( $hash, 'all' );
         MSwitch_Clear_timer($hash);
         readingsSingleUpdate( $hash, "state", 'disabled(safemode)', 1 );
         $attr{$Name}{disable} = '1';
+        MSwitch_Runtime_Queue($hash);
     }
 
     if ( $count > $savecount && $aktmode == 2 ) {
@@ -23309,7 +23426,14 @@ sub MSwitch_Safemode($) {
 
 
 $showevents = MSwitch_checkselectedevent( $hash, "waiting" );
-        readingsSingleUpdate( $hash, "waiting", ( time + $savemode2block ),$showevents );
+        my $until = time + $savemode2block;
+        MSwitch_Safemode_Forget2($hash,0);
+        my $timer = [$Name,$until];
+        $hash->{helper}{mswSafemodeUntil} = $until;
+        $hash->{helper}{mswSafemodeTimer} = $timer;
+        InternalTimer($until,"MSwitch_Safemode_Expire",$timer,0);
+        readingsSingleUpdate( $hash, "waiting", $until,$showevents );
+        MSwitch_Runtime_Queue($hash);
     }
 
     return;
@@ -23458,44 +23582,86 @@ sub MSwitch_sort(@) {
     return @devices;
 }
 # ======================================================================
-sub MSwitch_set_dev($) {
+# MSW_NOTIFY_ADMISSION: alle Änderungen des FHEM-Abonnements laufen hier zusammen.
+# undef bedeutet absichtlich alle Events; leer/no_device/undef als Text sind KEIN Trigger.
+sub MSwitch_Trigger_IsEmpty {
+    my ($value) = @_;
+    return !defined($value) || $value =~ /\A(?:\s*|no_trigger|no_device|undef)\z/;
+}
 
-    #PROTO
-    # setzt NOTIFYDEF
+sub MSwitch_NotifyDev_Set {
+    my ($hash,$value) = @_;
+    $value = 'no_trigger' if defined($value) && MSwitch_Trigger_IsEmpty($value);
+    my $old = $hash->{NOTIFYDEV};
+    return if !defined($old) && !defined($value) && !exists($hash->{NOTIFYDEV});
+    return if defined($old) && defined($value) && $old eq $value;
+    if (defined $value) { $hash->{NOTIFYDEV} = $value; }
+    else { delete $hash->{NOTIFYDEV}; }
+    %ntfyHash = ();
+    return;
+}
+
+sub MSwitch_set_dev($) {
     my ($hash) = @_;
     my $name = $hash->{NAME};
-    my $not = ReadingsVal( $name, '.Trigger_device', '' );
-    if ( $not ne 'no_trigger' ) {
-		MSwitch_LOG( $name, 6,"-> not $not");
-        if ( $not eq "all_events" ) 
-		{
-            delete $hash->{NOTIFYDEV};
-            my $argument = ReadingsVal( $name, '.Trigger_Whitelist', '' );
-			MSwitch_LOG( $name, 6,"-> argument $argument");
-            if ( $argument ne '' ) 
-			{
-                if ( $argument =~ m/\[(.*)\:(.*)\]/ ) 
-				{
-					
-					$argument =~ s/\$SELF/$name/g;
-					
-                    $argument = MSwitch_check_setmagic_i( $hash, $argument );
-                }
-                $hash->{NOTIFYDEV} = $argument;
+    my $not = ReadingsVal($name,'.Trigger_device','');
+    if (MSwitch_Trigger_IsEmpty($not)) {
+        MSwitch_NotifyDev_Set($hash,'no_trigger');
+    } elsif ($not eq 'all_events') {
+        my $argument = ReadingsVal($name,'.Trigger_Whitelist','');
+        if ($argument ne '') {
+            $argument =~ s/\$SELF/$name/g;
+            # Wie im bisherigen SetTrigger: auch verschachtelte dynamische Whitelists zulassen.
+            for (1..10) {
+                last unless $argument =~ /\[.*:.*\]/;
+                my $previous = $argument;
+                $argument = MSwitch_check_setmagic_i($hash,$argument);
+                last if !defined($argument) || $argument eq $previous;
             }
+            MSwitch_NotifyDev_Set($hash, $argument // 'no_trigger');
+        } else {
+            MSwitch_NotifyDev_Set($hash,undef);
         }
-        elsif ( $not eq "MSwitch_Self" ) 
-		{
-            $hash->{NOTIFYDEV} = $name;
+    } else {
+        MSwitch_NotifyDev_Set($hash, $not eq 'MSwitch_Self' ? $name : $not);
+    }
+    return;
+}
 
-        }
-        else {
-            $hash->{NOTIFYDEV} = $not;
-        }
+# Zweite Schutzebene unabhängig vom FHEM-Notify-Cache. Explizite Testevents
+# und die interne Log-/Selbsttrigger-Schnittstelle behalten ihre native Bedeutung.
+sub MSwitch_Notify_SourceAllowed {
+    my ($hash,$source,$simulated) = @_;
+    my $name = $hash->{NAME};
+    my $trigger = ReadingsVal($name,'.Trigger_device','no_trigger');
+    my $self = AttrVal($name,'MSwitch_Selftrigger_always',0);
+    if ($simulated) {
+        my $testsource = $hash->{helper}{testevent_device} // '';
+        return 0 if $testsource eq '';
+        return 1 if $testsource eq 'MSwitch_Self' && ($self > 0 || !MSwitch_Trigger_IsEmpty($trigger));
+        return 0 if MSwitch_Trigger_IsEmpty($trigger);
+        # Testereignisse sind explizite Aufrufe, keine versehentliche Eventweiterleitung.
+        return 1;
     }
-    else {
-        $hash->{NOTIFYDEV} = 'no_trigger';
+    return 0 if MSwitch_Trigger_IsEmpty($trigger);
+    # Eigenereignisse würden bei aktivem internen Selbsttrigger später ohnehin verworfen.
+    return 0 if $source eq $name && ($self > 0 || $trigger eq 'all_events');
+    my $subscription = $hash->{NOTIFYDEV};
+    if ($trigger ne 'all_events') {
+        return 0 if !defined($subscription) || MSwitch_Trigger_IsEmpty($subscription);
+        return 0 unless $source eq ($trigger eq 'MSwitch_Self' ? $name : $trigger);
+        return $source eq $subscription;
     }
+    return ReadingsVal($name,'.Trigger_Whitelist','') eq '' if !defined($subscription);
+    return 0 if MSwitch_Trigger_IsEmpty($subscription);
+    # Die effektive Whitelist kann aus exakten Namen, Regex oder FHEM-Devspec bestehen.
+    # Exakte Namen direkt prüfen, komplexe Ausdrücke mit FHEMs eigenem Resolver.
+    for my $part (split /,/, $subscription) {
+        return 1 if $part eq $source;
+        next if exists($defs{$part});
+        return 1 if grep { $_ eq $source } devspec2array($part);
+    }
+    return 0;
 }
 # ======================================================================
 sub MSwitch_clearlog($) {
@@ -24364,13 +24530,12 @@ sub MSwitch_notifyset($$) {
     my $string = $arg1;
 
     if ( $string eq "all_events" ) {
-        delete $hash->{NOTIFYDEV};
+        MSwitch_NotifyDev_Set($hash, undef);
     }
     else {
-        $hash->{NOTIFYDEV} = $string;
+        MSwitch_NotifyDev_Set($hash, $string);
     }
 
-    %ntfyHash = ();
     return $string;
 }
 # ======================================================================
@@ -24414,8 +24579,7 @@ sub MSwitch_reloadreadings($$) {
 sub MSwitch_whitelist($$) {
     my ( $hash, $arg1 ) = @_;
     my $Name = $hash->{NAME};
-    $hash->{NOTIFYDEV} = $arg1;
-    %ntfyHash = ();
+    MSwitch_NotifyDev_Set($hash, $arg1);
     return;
 }
 
@@ -24424,7 +24588,7 @@ sub MSwitch_whitelist($$) {
 sub MSwitch_savetemplate($$$) {
     my ( $hash, $arg1, $arg2 ) = @_;
     my $Name = $hash->{NAME};
-    $hash->{NOTIFYDEV} = $arg1;
+    MSwitch_NotifyDev_Set($hash, $arg1);
     if ( -d "FHEM/MSwitch" ) {
 
     }
@@ -25279,6 +25443,25 @@ sub MSwitch_HttpParams {
 # mode / modesince / template         | Sondermodus / Beginn / Vorlage
 # config / safeconf                   | Konfigurationsbezogene Hilfsdaten
 # savemode / savemodeblock            | Schutzmodus-Hilfsdaten
+# MSW_NOTIFY_ADMISSION: neue Devices nutzen no_trigger; no_device, leer und
+# undef bleiben als alte Platzhalter lesbar. Keine Änderung des V6.3-Formats.
+# MSwitch_NotifyDev_Set invalidiert %ntfyHash bei jeder Abonnementänderung;
+# undef als Perl-Wert erlaubt bewusst alle Events (z.B. global ohne Whitelist).
+# Notify prüft die tatsächliche Quelle vor Zähler und Eventverarbeitung; die
+# Lifecycle-Verarbeitung und Wizard-Erfassung bleiben davor. Explizite
+# MSwitch_Check_Event-Aufrufe (Test, Log, intern) werden gesondert behandelt.
+# savemode: Schlüssel weiterhin Zeitstempel, Wert nun Herkunft des Aufrufs.
+# Grenze und Zeitfenster unverändert; Level-1-Log nennt letzte Quelle und
+# maximal zehn häufigste Quellen, ohne Eventinhalte und ohne neue Readings.
+# Reload-Kompatibilität: MSwitch_Safemode($) und MSwitch_Notify($$) behalten
+# ihre bisherigen Perl-Prototypen. Erweiterte interne Aufrufe erfolgen über
+# MSwitch_Safemode_Track bzw. MSwitch_Notify_Dispatch.
+# MSW_SAFEMODE_UI: mswSafemodePrevious/Token (Stufe 1), mswSafemodeUntil/Timer
+# (Stufe 2, Besitz des waiting-Readings), mswSafemodeSilent (Timeraufbau ohne
+# Reading-Events) sind fluechtig. Keine neuen persistierten Felder. Einmaliger
+# Ablauf-Timer, Live-Push im vorhandenen uiRuntimeTiles; kein zusaetzliches Polling.
+# Reset prueft Stufe/Token, stellt state bei Stufe 1 ohne Schaltbefehl wieder
+# her; manuelles disable 1 uebernimmt die Sperre, normale wait-Zeiten bleiben.
 # selftriggermode / restartseltrigger | Selbsttrigger-Steuerung
 # trigwrite                           | set/noset-Steuerung
 # deepsave                            | Zwischengespeicherter Set-Befehl
@@ -25297,6 +25480,18 @@ sub MSwitch_HttpParams {
 #   Hilfsstrukturen, Schnittstellen und Lebensdauer dokumentieren.
 # - Neue dynamische Keys und Formate mit Erzeuger/Verbraucher ergaenzen.
 # - Cache/Timer bei Reset, Undef, Import, Restore und Undo pruefen.
+# - Vor jedem Deployment die Sub-Prototypen gegen den zuletzt geladenen
+#   Modulstand vergleichen (reload-prototype-check.py ALT.pm NEU.pm).
+#   Bestehende Signaturen erhalten; neue Parameter in neue interne Subs auslagern.
+# - Ein sauberer Perl-Syntaxcheck allein genügt nicht: Kandidat zusätzlich mit
+#   bereits bekannten alten Prototypen prüfen; vor Freigabe echter Reload-Test
+#   in FHEM mit zuvor geladenem Altstand (isolierte Testinstanz bevorzugt).
+# - Config-Service: Update-Phasen Datei-Update, Reload und Config-Refresh
+#   getrennt prüfen. Erst nach Erfolg zur Folgephase; Fehleranzeige und
+#   Wiederherstellungsweg bleiben im Browser (lokaler Speicher, kein Polling).
+#   Keine automatische Rücksicherung und kein weiterer Reload nach Fehler.
+#   Bei nicht darstellbarem Config-Service muss die FHEM-Befehlszeile zur
+#   Wiederherstellung der Moduldateien unabhängig verfügbar bleiben.
 # - Persistente Struktur nur mit gepruefter Migration aendern.
 # - Reservierten Index 19 vor Erweiterungen pruefen.
 # - Laufzeitreadings nicht mit garantiert fluechtigen helper-Daten

@@ -1,3 +1,11 @@
+MSwitch 8.0.20 Beta - 24.12.2026
+- Safemode 1 und 2: dynamische Warn- und Rücksetzbuttons, Countdown für Stufe 2; bei Rücksetzung über das Attribut wird auch die Anzeige im DeviceOverview bereinigt.
+- Vermeidung unbeabsichtigter Safemode-Auslösungen bei neu angelegten Geräten: tatsächliche Auslöser von internen Benachrichtigungen unterscheiden und leere Trigger korrekt behandeln.
+- Reload-Kompatibilität: bestehende Perl-Prototypen unverändert lassen; zusätzliche Prüfung der Aufrufstellen gegen die zuvor geladenen Signaturen.
+- Config-Service: Fehler beim Update sichtbar melden, Lösungswege anbieten und einen kopierbaren Supportbericht mit Updatephasen, Versionsständen, Dateiprüfsummen, relevanten Perl-Signaturen, Logauszügen und Quellcodekontext erzeugen.
+- UTF-8-Diagnose und Trennung der historischen Meldungen von Meldungen des tatsächlichen Updatezeitfensters; keine automatische Übertragung der Diagnosedaten.
+- Deutsche Sprachdatei und technische Dokumentation gepflegt. Datenstruktur weiterhin V6.3; keine Datenmigration.
+
 MSwitch 8.0.19 Beta - 24.12.2026
 - JavaScript-Generierung korrigiert: dynamische Reading-, Geraete-, Alias- und Eventdaten sowie Formular- und Importargumente zentral als ASCII-JSON kodiert; HTML-Texte und Attribute separat maskiert. Dadurch werden Syntaxfehler bei Anfuehrungszeichen, Zeilenumbruechen und Sonderzeichen vermieden.
 - Alle FW_directNotify-Aufrufstellen geprueft, 58 Altaufrufe zentral vereinheitlicht. UTF-8- und URI-Kodierung fuer Eventmonitor, Debug, Such- und Backup/Restore-Meldungen; vorhandene Live-Updates bleiben erhalten.
