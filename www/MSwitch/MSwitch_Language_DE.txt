@@ -1,4 +1,4 @@
-# MSwitch 8.0.18
+# MSwitch 8.0.19
 # Combined MSwitch language and help file (DE).
 # Translate the VALUES after -> in the UI sections; retain technical keys.
 # The final [help] section contains multiline help text. Translate its prose,
@@ -15,6 +15,17 @@
 # Technical values and device commands are not translated.
 
 [ui]
+runtime_last->Letzte Befehlsausführung
+runtime_next->Nächste geplante Aktion
+runtime_today->Heute
+runtime_no_last->Noch nicht erfasst
+runtime_no_next->Keine geplante Aktion
+runtime_disabled->Deaktiviert
+runtime_source_set->SET-Befehl
+runtime_source_event->Eventtrigger
+runtime_source_timer->Zeittrigger
+runtime_source_delay->Verzögerung
+runtime_source_repeat->Wiederholung
 section_configured->Konfiguriert
 section_configured_tip->Dieser Bereich enthält gespeicherte Einstellungen.
 section_enabled_tip->Dieser Bereich ist aktiviert.
@@ -1455,13 +1466,17 @@ zum einfachen togglen zwischen on und off würde hier folgende Angabe reichen
 [on,off]
 
 <strong>MSwitch_Safemode</strong>
-Bietet einen gewissen Schutz vor falschen Konfigurationen und dadurch entstehenden Endlosschleifen.
-Bei aktiviertem Attribut '1' beendet das Modul Endlosschleifen eines Devices.
-In diesem Fall erfolgt ein Logeintrag und das Device wird per Attribut auf 'Disabled' gesetzt.
-Es wird ein letztes Event generiert, auf das reagiert werden kann 2018-05-31 09:39:21 MSwitch <NAME> Safemode: on
-Im Webinterface erfolgt bei betroffenem Device ein entsprechender Hinweis.
-In der Grundkonfiguration ist dieses Attribut nicht gesetzt.
-Es empfiehlt sich aber, bei neuen bzw. komplizierten Devices, dieses zumindest anfänglich zu aktivieren. 
+Der Safemode schützt das FHEM-System vor möglichen Endlosschleifen und ungewöhnlich häufigen Zugriffen auf ein MSwitch-Device. Er kann jedoch nicht jeden Systemabsturz verhindern.
+
+0 - Schutz deaktiviert. Der Safemode begrenzt die Zugriffe auf dieses Device nicht.
+1 - Dauerhafte Sperre (Standardeinstellung). Bei Auslösung wird ein Logeintrag geschrieben und das Reading Safemode auf on gesetzt (mit Event). Die Routine löscht alle Delays und Timer des Devices, setzt state auf disabled(safemode) und das Attribut disable auf 1. Im Webinterface erscheint ein entsprechender Hinweis. Das Device muss anschließend manuell wieder aktiviert werden.
+2 - Vorübergehende Sperre. Bei Auslösung wird ein Logeintrag geschrieben und das Reading waiting auf den aktuellen Unix-Zeitstempel plus 60 Sekunden gesetzt. Weitere ON/OFF- und Notify-Zugriffe werden während dieser Zeit durch die Warteprüfung blockiert. Nach Ablauf der Sperre sind diese Zugriffe wieder möglich, sofern keine andere Sperre besteht. Bei aktivierter Statistik wird die Auslösung gezählt. Anders als bei Stufe 1 werden Delays und Timer durch die Schutzroutine nicht gelöscht.
+
+Auslösebedingung: Pro Device werden die Zeitpunkte der Aufrufe der Schutzroutine in einem gleitenden Zeitfenster von 3 Sekunden gespeichert. Sind vor dem aktuellen Aufruf bereits mehr als 60 unterschiedliche Zeitpunkte vorhanden, wird der Schutz ausgelöst. Bei unterschiedlichen Zeitpunkten innerhalb von 3 Sekunden ist das der 62. Zugriff. Gezählt werden Aufrufe aus der ON/OFF- und Notify-Verarbeitung, nicht ausschließlich tatsächlich ausgeführte Befehle.
+
+Grenzen: Der Safemode erkennt eine ungewöhnliche Zugriffshäufigkeit, nicht die Ursache einer Endlosschleife. Auch eine hohe Anzahl regulärer Zugriffe kann ihn auslösen. Der auslösende Aufruf wird durch die Schutzroutine selbst nicht unmittelbar abgebrochen. Die Stufe 2 ist keine generelle Sperre aller bereits geplanten Aktionen.
+
+Empfehlung: Stufe 1 insbesondere bei neuen oder komplexen Konfigurationen aktiviert lassen. Vor dem erneuten Aktivieren eines gesperrten Devices die Ursache ermitteln und beheben.
 
 <strong>MSwitch_Wait</strong>
 Bei gesetztem Attribut nimmt das MSwitch Device für den eingestellten Zeitraum nach Ausführung eines Befehlszweiges keine

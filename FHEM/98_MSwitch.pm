@@ -107,7 +107,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'on';                                 # off/on
-my $version      = '8.0.18';                               # version
+my $version      = '8.0.19';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $importnotify = 'on';                                 # on/off   - not in use
 my $importat     = 'on';                                 # on/off   - not in use
@@ -1900,6 +1900,7 @@ sub MSwitch_Get($$@) {
     return MSwitch_ConfigAttr_API($hash,$opt,@args) if defined($opt) && $opt eq 'configAttributes';
     # Reiner Lesezugriff aus der gecachten Sprachdatei, auch im Config-Service.
     return MSwitch_UI_HelpRequest($name,@args) if defined($opt) && $opt eq 'uiHelp';
+    return MSwitch_UI_JSON(MSwitch_Runtime_Snapshot($hash)) if defined($opt) && $opt eq 'uiRuntimeTiles' && !@args;
     # Lesender Abgleich nur bei zeitgleichen UI-Speichervorgaengen.
     if (defined($opt) && $opt eq 'liveEventChoices') {
         return MSwitch_UI_JSON({
@@ -2781,7 +2782,7 @@ sub MSwitch_Set_Writelog($@) {
 sub MSwitch_Set_wizard($@) {
     my ( $hash, $name, $cmd, @args ) = @_;
     Log3( "test2", 5, "args: @args - " . @args );
-    FW_directNotify( "FILTER=$name", "#FHEMWEB:WEB", "setargument('$args[0]')",
+    FW_directNotify( "FILTER=$name", "#FHEMWEB:WEB", MSwitch_UI_Notify_JS('setargument', "$args[0]"),
         "" );
     return;
 }
@@ -2798,7 +2799,7 @@ sub MSwitch_Set_wizard1($@) {
     my ( $hash, $name, $cmd, @args ) = @_;
     FW_directNotify(
         "FILTER=$name",                        "#FHEMWEB:WEB",
-        "setargument('$args[0]', '$args[1]')", ""
+        MSwitch_UI_Notify_JS('setargument', $args[0], $args[1]), ""
     );
     return;
 }
@@ -2879,7 +2880,7 @@ if ( $oldconf =~ m/$searchstring/ ) {
 FW_directNotify(
 					"FILTER=$found_devices[0]",
 					"#FHEMWEB:WEB",
-					"searchinformation('$name')",
+					MSwitch_UI_Notify_JS('searchinformation', "$name"),
 					""
 				);		
 				
@@ -2887,7 +2888,7 @@ FW_directNotify(
 			 FW_directNotify(
             "FILTER=$found_devices[0]",
             "#FHEMWEB:WEB",
-            "information('Suchtext gefunden im Device: $name ')",
+            MSwitch_UI_Notify_JS('information', "Suchtext gefunden im Device: $name "),
             ""
         );		
 				
@@ -2910,7 +2911,7 @@ FW_directNotify(
 				 FW_directNotify(
 					"FILTER=$found_devices[0]",
 					"#FHEMWEB:WEB",
-					"information('   -> Suchtext im Namen gefunden: $1 ')",
+					MSwitch_UI_Notify_JS('information', "   -> Suchtext im Namen gefunden: $1 "),
 					""
 				);	
 				next;
@@ -2922,7 +2923,7 @@ FW_directNotify(
 				 FW_directNotify(
 					"FILTER=$found_devices[0]",
 					"#FHEMWEB:WEB",
-					"information('   -> Suchtext im Trigger gefunden: $name ')",
+					MSwitch_UI_Notify_JS('information', "   -> Suchtext im Trigger gefunden: $name "),
 					""
 				);	
 				next;
@@ -2934,7 +2935,7 @@ FW_directNotify(
 				 FW_directNotify(
 					"FILTER=$found_devices[0]",
 					"#FHEMWEB:WEB",
-					"information('   -> Suchtext in den CMDs gefunden ( Befehlsausführung ) ')",
+					MSwitch_UI_Notify_JS('information', "   -> Suchtext in den CMDs gefunden ( Befehlsausführung ) "),
 					""
 				);	
 				next;
@@ -2951,7 +2952,7 @@ FW_directNotify(
 						  FW_directNotify(
 							 "FILTER=$found_devices[0]",
 							 "#FHEMWEB:WEB",
-							 "information('   -> Suchtext in den Conditions gefunden ( Bedingungen ) ')",
+							 MSwitch_UI_Notify_JS('information', "   -> Suchtext in den Conditions gefunden ( Bedingungen ) "),
 							 ""
 						 );	
 						 next;
@@ -2966,7 +2967,7 @@ FW_directNotify(
 				 FW_directNotify(
 					"FILTER=$found_devices[0]",
 					"#FHEMWEB:WEB",
-					"information('   -> Suchtext in einer Gruppendefinition gefunden ')",
+					MSwitch_UI_Notify_JS('information', "   -> Suchtext in einer Gruppendefinition gefunden "),
 					""
 				);	
 				next;
@@ -2982,7 +2983,7 @@ FW_directNotify(
          FW_directNotify(
              "FILTER=$found_devices[0]",
              "#FHEMWEB:WEB",
-             "information('____________________________________________\\n')",
+             MSwitch_UI_Notify_JS('information', "____________________________________________\n"),
              ""
          );
      }
@@ -3018,7 +3019,7 @@ sub MSwitch_Set_ChangeRenamed($@) {
         FW_directNotify(
             "FILTER=$found_devices[0]",
             "#FHEMWEB:WEB",
-            "information('Device $name angepasst')",
+            MSwitch_UI_Notify_JS('information', "Device $name angepasst"),
             ""
         );
     }
@@ -4708,6 +4709,7 @@ sub MSwitch_Cmd(@) {
 
     my ( $hash, @cmdpool ) = @_;
     my $Name = $hash->{NAME};
+    MSwitch_Runtime_Queue($hash);
     my @timers = split / /, $hash->{helper}{delaytimers};
     delete $hash->{helper}{delaytimers};
     my $fullstring = join( '[|]', @cmdpool );
@@ -4826,6 +4828,7 @@ sub MSwitch_Cmd(@) {
                 my $out;
                 {
                     no warnings;
+                    MSwitch_Runtime_Record($hash,$zweig,$devicedetails{$device . "_id"},$hash->{helper}{mswRuntimeSource} // "set");
                     $out = eval($cmds);
                     if ($@) {
                         MSwitch_LOG( $Name, 1,"MSwitch_Set: ERROR $cmds: $@ " . __LINE__ );
@@ -4834,6 +4837,7 @@ sub MSwitch_Cmd(@) {
             }
             else {
                 MSwitch_LOG( $Name, 6,"-> ausgeführter Befehl auf Fhemebene:\n-> $cmds \nL:". __LINE__ );
+                MSwitch_Runtime_Record($hash,$zweig,$devicedetails{$device . "_id"},$hash->{helper}{mswRuntimeSource} // "set");
                 my $errors = AnalyzeCommandChain( undef, $cmds );
                 if ( defined($errors) and $errors ne "OK" ) {
                 MSwitch_LOG( $Name, 1,"MSwitch_Set: ERROR $cmds: $errors " . __LINE__ );
@@ -5007,6 +5011,7 @@ sub MSwitch_Log_Event(@) {
 sub MSwitch_Attr(@) {
     my ( $cmd, $name, $aName, $aVal ) = @_;
     my $hash = $defs{$name};
+    MSwitch_Runtime_Queue($hash) if $aName =~ /\A(?:disable|disabledForIntervals|MSwitch_Debug)\z/;
 
     if ( !defined $aVal ) { $aVal = ""; }
 
@@ -5904,6 +5909,7 @@ sub MSwitch_Notify($$) {
     my $testtoggle = '';
     my ( $own_hash, $dev_hash ) = @_;
     my $ownName = $own_hash->{NAME};    # own name / hash
+    local $own_hash->{helper}{mswRuntimeSource} = "event";
     my $devName;
     $devName = $dev_hash->{NAME};
     my $devType   = $dev_hash->{TYPE};
@@ -7293,14 +7299,10 @@ sub MSwitch_fhemwebconf($$$$) {
 
     for (@found_devices) {
         my $test = getAllSets($_);
-        if ( $test =~ m/.*'.*/ ) {
-            MSwitch_LOG( $Name, 1,
-"der Fhembefehl 'getAllSets' verursacht eine ungültige Rückgabe des Devices $_ , bitte den Modulautor informieren . Hierfür bitte den Devicetypen des Devices $_ angeben. "
-            );
-            $test =~ s/'//g;
-        }
-        $cmds      .= "'" . $test . "',";
-        $devstring .= "'" . $_ . "',";
+        $test = '' unless defined $test;
+        $test =~ s/[\r\n]//g;
+        $cmds      .= MSwitch_UI_JSON($test) . ",";
+        $devstring .= MSwitch_UI_JSON($_) . ",";
     }
 
     chop $devstring;
@@ -7462,7 +7464,7 @@ sub MSwitch_fhemwebconf($$$$) {
         my @test = split( /:/, $akt );
 
         if ( !defined $test[1] ) { next; }
-        $j1 .= "ownattr['$test[0]']  = '$test[1]';\n";
+        $j1 .= "ownattr[" . MSwitch_UI_JSON($test[0]) . "] = " . MSwitch_UI_JSON($test[1]) . ";\n";
     }
 
     my $vupdatedigit = substr( $vupdate, 1, length($vupdate) - 1 );
@@ -7471,18 +7473,18 @@ sub MSwitch_fhemwebconf($$$$) {
 	var devices = " . $devstring . ";
 	var cmds = " . $cmds . ";
 	var i;
-	var templatefile='" . $templatefile . "';
+	var templatefile=" . MSwitch_UI_JSON($templatefile) . ";
 	var len = devices.length;
 	var o = new Object();
-	var devicename= '" . $Name . "';
-	var mVersion= '" . $version . "';
-	var MSDATAVERSION = '" . $vupdate . "';
+	var devicename= " . MSwitch_UI_JSON($Name) . ";
+	var mVersion= " . MSwitch_UI_JSON($version) . ";
+	var MSDATAVERSION = " . MSwitch_UI_JSON($vupdate) . ";
 	var MSDATAVERSIONDIGIT = " . $vupdatedigit . ";
 	var notify = " . $notify . ";
 	var at = " . $at . ";";
 
     if ( exists $hash->{helper}{template} ) {
-        $j1 .= "var templatesel ='" . $hash->{helper}{template} . "';";
+        $j1 .= "var templatesel =" . MSwitch_UI_JSON($hash->{helper}{template}) . ";";
     }
     else {
         $j1 .= "var templatesel ='';";
@@ -7490,7 +7492,7 @@ sub MSwitch_fhemwebconf($$$$) {
 
     $j1 .= "\$(document).ready(function() {
     \$(window).load(function() {
-	name = '$Name';
+	name = " . MSwitch_UI_JSON($Name) . ";
     loadScript(\"pgm2/MSwitch_Wizard.js?v=" . $fileend
       . "\", function(){start1(name)});";
 
@@ -7608,9 +7610,9 @@ sub MSwitch_fhemwebFn($$$$) {
         ## platzhalter fuer benoetigte readings (informid)
 		#$system="<div id=\"\$Nameweekdayreading\" style=\"display: none;\"></div><span id='\$Nameinnersystem'></span>".$system;
         $system =
-            "<script type=\"text/javascript\">var nameself ='"
-          . $Name
-          . "';</script>"
+            "<script type=\"text/javascript\">var nameself ="
+          . MSwitch_UI_JSON($Name)
+          . ";</script>"
           . $system;
 
 
@@ -7626,7 +7628,8 @@ sub MSwitch_fhemwebFn($$$$) {
                     my $reading = $args[0];
                     my $current = ReadingsVal( $Name, $reading, 'undef' );
                     my $widget  = "";
-                    $widget ="<span class=\"dval\" informid=\"$Name-$reading\">$current</span>";
+                    $widget = '<span class="dval" informid="' . MSwitch_Modern_Escape("$Name-$reading")
+                        . '">' . MSwitch_Modern_Escape($current) . '</span>';
                     $system =~ s/\[Reading:$orgwidget\]/$widget/g;
                 }
             }
@@ -7699,15 +7702,15 @@ sub MSwitch_fhemwebFn($$$$) {
 				}
                 my $widget =
                     "<div class='fhemWidget' cmd='"
-                  . $reading
+                  . MSwitch_Modern_Escape($reading)
                   . "' reading='"
-                  . $reading
+                  . MSwitch_Modern_Escape($reading)
                   . "' dev='"
-                  . $Name
+                  . MSwitch_Modern_Escape($Name)
                   . "' arg='"
-                  . $argumente
+                  . MSwitch_Modern_Escape($argumente)
                   . "' current='"
-                  . $current
+                  . MSwitch_Modern_Escape($current)
                   . "'></div>";
                 $system =~ s/\[Widget:$orgwidget\]/$widget/g;
             }
@@ -7927,33 +7930,34 @@ s/\[MSwitch_Widget:$a$lastpart\]/$data{MSwitch}{Widget}{$a}{script}$html/g;
     my $toc            = '';
 
   LOOP12: for (@eventsall) {
-        $alltriggers .= "<option value=\"$_\">" . $_ . "</option>";
-        $scripttriggers .= "\"$_\": 1 ,";
+        my $event_html = MSwitch_Modern_Escape($_);
+        $alltriggers .= "<option value=\"$event_html\">" . $event_html . "</option>";
+        $scripttriggers .= MSwitch_UI_JSON($_) . ': 1 ,';
 
         if ( $_ eq 'no_trigger' ) { next LOOP12; }
 
         if ( $triggeron eq $_ ) {
             $optionon =
                 $optionon
-              . "<option selected=\"selected\" value=\'$_\'>"
-              . $_
+              . "<option selected=\"selected\" value=\'$event_html\'>"
+              . $event_html
               . "</option>";
             $to = '1';
         }
         else {
-            $optionon .= "<option value=\'$_\'>" . $_ . "</option>";
+            $optionon .= "<option value=\'$event_html\'>" . $event_html . "</option>";
         }
 
         if ( $triggercmdon eq $_ ) {
             $optioncmdon =
                 $optioncmdon
-              . "<option selected=\"selected\" value=\'$_\'>"
-              . $_
+              . "<option selected=\"selected\" value=\'$event_html\'>"
+              . $event_html
               . "</option>";
             $toc = '1';
         }
         else {
-            $optioncmdon .= "<option value=\'$_\'>" . $_ . "</option>";
+            $optioncmdon .= "<option value=\'$event_html\'>" . $event_html . "</option>";
         }
 
     }
@@ -7969,7 +7973,8 @@ s/\[MSwitch_Widget:$a$lastpart\]/$data{MSwitch}{Widget}{$a}{script}$html/g;
 
     for my $op (@alloptions) {
         $op =~ s/\s+$//;
-        $optiongeneral .= "<option value=\'$op\'>" . $op . "</option>";
+        my $event_html = MSwitch_Modern_Escape($op);
+        $optiongeneral .= "<option value=\'$event_html\'>" . $event_html . "</option>";
     }
 
     chop($scripttriggers);
@@ -8003,24 +8008,25 @@ s/\[MSwitch_Widget:$a$lastpart\]/$data{MSwitch}{Widget}{$a}{script}$html/g;
     my $seqmatchcmdoff = '';
 
   LOOP14: for (@eventsall) {
+        my $event_html = MSwitch_Modern_Escape($_);
         if ( $_ eq 'no_trigger' ) { next LOOP14 }
 
         if ( $triggeroff eq $_ ) {
             $optionoff = $optionoff
-              . "<option selected=\"selected\" value=\'$_\'>$_</option>";
+              . "<option selected=\"selected\" value=\'$event_html\'>$event_html</option>";
             $to = '1';
         }
         else {
-            $optionoff .= "<option value=\'$_\'>$_</option>";
+            $optionoff .= "<option value=\'$event_html\'>$event_html</option>";
         }
 
         if ( $triggercmdoff eq $_ ) {
             $optioncmdoff = $optioncmdoff
-              . "<option selected=\"selected\" value=\'$_\'>$_</option>";
+              . "<option selected=\"selected\" value=\'$event_html\'>$event_html</option>";
             $toc = '1';
         }
         else {
-            $optioncmdoff .= "<option value=\'$_\'>$_</option>";
+            $optioncmdoff .= "<option value=\'$event_html\'>$event_html</option>";
         }
     }
 
@@ -8345,7 +8351,6 @@ s/\[MSwitch_Widget:$a$lastpart\]/$data{MSwitch}{Widget}{$a}{script}$html/g;
         push( @devicestotrigger, "$name" );
         my $inhalt = "$name (a:$devicealias t:$deviceTYPE)";
 
-        $inhalt =~ s/\'//g;
         push( @devicestotriggerzusatz, $inhalt );
 
         # filter auf argumente on oder off ;
@@ -8424,7 +8429,6 @@ s/\[MSwitch_Widget:$a$lastpart\]/$data{MSwitch}{Widget}{$a}{script}$html/g;
 
             # befehlssatz fuer device in scalar speichern
             $cmdsatz{$name} = $errors;
-            $devicealias =~ s/\'//g;
             push( @alldevicesalias, $devicealias );
             push( @alldevices,      $name );
             push( @alldevicestype,  InternalVal( $name, 'TYPE', '' ) );
@@ -9664,8 +9668,8 @@ MS-NAMESATZ
             $javaform = $javaform . "
 			
 			
-			if (!singleBranch || singleBranch === '$nopoint') {
-			akd = '$nopoint';
+			if (!singleBranch || singleBranch === " . MSwitch_UI_JSON($nopoint) . ") {
+			akd = " . MSwitch_UI_JSON($nopoint) . ";
 			akd = akd.replace(/\\./,'\\\\.');
 			
 			devices += \$(\"[name=devicename\"+akd+\"]\").val();
@@ -10736,7 +10740,7 @@ MS-cellhigh=30;
             }
             $MSCMDONTRIGGER .=
 "<input style='background-color:#e5e5e5;' name='info' readonly value='value = "
-              . $fieldon . "'>";
+              . MSwitch_Modern_Escape($fieldon) . "'>";
         }
 
         $MSCMDOFFTRIGGER =
@@ -10753,7 +10757,7 @@ MS-cellhigh=30;
             }
             $MSCMDOFFTRIGGER .=
 "<input style='background-color:#e5e5e5;' name='info' readonly value='value = "
-              . $fieldoff . "'>";
+              . MSwitch_Modern_Escape($fieldoff) . "'>";
         }
 
         $MSCMD1TRIGGER =
@@ -10770,7 +10774,7 @@ MS-cellhigh=30;
             }
             $MSCMD1TRIGGER .=
 "<input style='background-color:#e5e5e5;' name='info' readonly value='value = "
-              . $fieldcmdon . "'>";
+              . MSwitch_Modern_Escape($fieldcmdon) . "'>";
         }
 
         if ( $hash->{MSwitch_Init} ne 'define' ) {
@@ -10788,7 +10792,7 @@ MS-cellhigh=30;
                 }
                 $MSCMD2TRIGGER .=
 "<input style='background-color:#e5e5e5;' name='info' readonly value='value = "
-                  . $fieldcmdoff . "'>";
+                  . MSwitch_Modern_Escape($fieldcmdoff) . "'>";
             }
         }
 
@@ -11023,62 +11027,53 @@ MS-cellhigh=30;
         $exec1 = "1";
     }
 
+    # JAVAFORM bleibt ein String fuer externe Altvorlagen; keine manuelle Maskierung.
     my $javachange = $javaform;
-	
-	
-#	Log3( $Name, 0,  $javachange );
-    $javachange =~ s/\n//g;
-    $javachange =~ s/\t//g;
-    $javachange =~ s/'/\\'/g;
 
-
-
-# Log3( $Name, 0,  $javachange );
-
-
-    my $alldevices                = join( '\',\'', @alldevices );
-    my $alldevicesalias           = join( '\',\'', @alldevicesalias );
-    my $alldevicestype            = join( '\',\'', @alldevicestype );
-    my $alldevicesselected        = join( '\',\'', @alldevicesselected );
-    my $alldevicestotrigger       = join( '\',\'', @devicestotrigger );
-    my $alldevicestotriggerzusatz = join( '\',\'', @devicestotriggerzusatz );
+    # Historische leere Liste (ein leerer Eintrag) beibehalten.
+    my $alldevices                = MSwitch_UI_JSON(@alldevices ? \@alldevices : ['']);
+    my $alldevicesalias           = MSwitch_UI_JSON(@alldevicesalias ? \@alldevicesalias : ['']);
+    my $alldevicestype            = MSwitch_UI_JSON(@alldevicestype ? \@alldevicestype : ['']);
+    my $alldevicesselected        = MSwitch_UI_JSON(@alldevicesselected ? \@alldevicesselected : ['']);
+    my $alldevicestotrigger       = MSwitch_UI_JSON(@devicestotrigger ? \@devicestotrigger : ['']);
+    my $alldevicestotriggerzusatz = MSwitch_UI_JSON(@devicestotriggerzusatz ? \@devicestotriggerzusatz : ['']);
 
     $j1 = "<script type=\"text/javascript\">{";
     # Gemeinsame UI-Sprachdaten wurden bereits vor dem Layout ausgegeben.
     # Leerer Altname, damit aeltere externe Vorlagen nicht mit ReferenceError abbrechen.
     $j1 .= "var HELP = '';\n";
     $j1 .= "
-	var ALLDEVICESTOTRIGGER=['" . "$alldevicestotrigger" . "'];
-	var ALLDEVICESTOTRIGGERZUSATZ=['" . "$alldevicestotriggerzusatz" . "'];
-	var DEVICETOTRIGGERSELECT='$devicetotriggerselect';
-	var ALLDEVICES=['" . "$alldevices" . "'];
-	var ALLDEVICESALIAS=['" . "$alldevicesalias" . "'];
-	var ALLDEVICESTYPE=['" . "$alldevicestype" . "'];
-	var ALLDEVICESSELECTED=['" . "$alldevicesselected" . "'];
-	var HELPMODE = '" . $Helpmode . "';
-	var devicename = '" . $Name . "';
-	var mswitchname = '" . $Name . "';
+	var ALLDEVICESTOTRIGGER=" . $alldevicestotrigger . ";
+	var ALLDEVICESTOTRIGGERZUSATZ=" . $alldevicestotriggerzusatz . ";
+	var DEVICETOTRIGGERSELECT=" . MSwitch_UI_JSON($devicetotriggerselect) . ";
+	var ALLDEVICES=" . $alldevices . ";
+	var ALLDEVICESALIAS=" . $alldevicesalias . ";
+	var ALLDEVICESTYPE=" . $alldevicestype . ";
+	var ALLDEVICESSELECTED=" . $alldevicesselected . ";
+	var HELPMODE = " . MSwitch_UI_JSON($Helpmode) . ";
+	var devicename = " . MSwitch_UI_JSON($Name) . ";
+	var mswitchname = " . MSwitch_UI_JSON($Name) . ";
 	var editevent = window.MSwitch_UI_Texts.EDITEVENT;
 	var NOCONDITION = window.MSwitch_UI_Texts.NOCONDITION;
-	var CSRF = '" . $FW_CSRF . "';
+	var CSRF = " . MSwitch_UI_JSON($FW_CSRF) . ";
 	var RENAMEBUTTON = window.MSwitch_UI_Texts.RENAMEBUTTON;
 	var RELOADBUTTON = window.MSwitch_UI_Texts.RELOADBUTTON;
-	var LANGUAGE = '" . $language . "';
+	var LANGUAGE = " . MSwitch_UI_JSON($language) . ";
 	var EXECCMD = window.MSwitch_UI_Texts.EXECCMD;
-	var EXEC1 = '" . $exec1 . "';
-	var SCRIPTTRIGGERS = '" . $scripttriggers . "';
-	var DEVICETYP = '" . $devicetyp . "';
-	var TRIGGERDEVICEHTML = '" . $triggerdevicehtml . "';
-	var JAVAFORM='" . $javachange . "';
-	var HASHINIT = '" . $hash->{MSwitch_Init} . "';
-	var UNLOCK ='" . ReadingsVal( $Name, '.lock', 'undef' ) . "';
-	var RENAME = '" . $rename . "';
-	var DEBUGMODE = '" . $debugmode . "';
+	var EXEC1 = " . MSwitch_UI_JSON($exec1) . ";
+	var SCRIPTTRIGGERS = " . MSwitch_UI_JSON($scripttriggers) . ";
+	var DEVICETYP = " . MSwitch_UI_JSON($devicetyp) . ";
+	var TRIGGERDEVICEHTML = " . MSwitch_UI_JSON($triggerdevicehtml) . ";
+	var JAVAFORM=" . MSwitch_UI_JSON($javachange) . ";
+	var HASHINIT = " . MSwitch_UI_JSON($hash->{MSwitch_Init}) . ";
+	var UNLOCK =" . MSwitch_UI_JSON(ReadingsVal( $Name, '.lock', 'undef' )) . ";
+	var RENAME = " . MSwitch_UI_JSON($rename) . ";
+	var DEBUGMODE = " . MSwitch_UI_JSON($debugmode) . ";
 	var DISTRIBUTLINES = " . $distributline . ";
-	var CONFIGD = '" . $confdevice . "';
+	var CONFIGD = " . MSwitch_UI_JSON($confdevice) . ";
 
-	var webwidget= '"
-      . AttrVal( $Name, 'MSwitch_use_WebWidgets', $webwidget ) . "';
+	var webwidget= "
+      . MSwitch_UI_JSON(AttrVal( $Name, 'MSwitch_use_WebWidgets', $webwidget )) . ";
 	
 	\$(document).ready(function() {
     \$(window).load(function() {
@@ -11304,17 +11299,21 @@ MSW_IDFILTER_JS
 
             my $settimstamp = ReadingsTimestamp( $Name, $_, '' );
 
+            my $reading_html = MSwitch_Modern_Escape($_);
+            my $name_html = MSwitch_Modern_Escape($Name);
+            $setinhalt = MSwitch_Modern_Escape($setinhalt);
+            $settimstamp = MSwitch_Modern_Escape($settimstamp);
             $inhalt .=
                 "<tr class=\""
               . $oddeven
               . "\"><td><div class=\"dname\" data-name=\""
-              . $Name . "\">"
-              . $_
-              . "</div></td>\\
+              . $name_html . "\">"
+              . $reading_html
+              . "</div></td>
 				<td><div class=\"dval\" informid=\""
-              . $Name . "-" . $_ . "\">" . $setinhalt . "</div></td>\\
+              . $name_html . "-" . $reading_html . "\">" . $setinhalt . "</div></td>
 				<td><div informid=\""
-              . $Name . "-" . $_ . "-ts\">" . $settimstamp . "</div></td>\\
+              . $name_html . "-" . $reading_html . "-ts\">" . $settimstamp . "</div></td>
 				</tr>";
 
             if ( $oddeven eq "odd" ) {
@@ -11349,13 +11348,14 @@ MSW_IDFILTER_JS
 //            \$(\".makeTable.wide.readings\").css('display','none');
 
 var readings  = \$(\".makeTable.wide.readings\").html();
+if (typeof readings !== 'string') return;
 var newreadings = readings.replace(\/[\\r\\n]+\/g, 'TEST');
 var myRegEx = new RegExp('<tbody>.*');  
 treffer = newreadings.match(myRegEx);
 treffer='<table>'+treffer+'</table>';
 
 \$(\".makeTable.Radingcontainer\").html(treffer);
-\$(\".block.wide.readings\").html('" . $inhalt . "');
+\$(\".block.wide.readings\").html(" . MSwitch_UI_JSON($inhalt) . ");
 
 //dreht readings und internals 
 //	 var internals = \$(\".makeTable.wide.internals\").html();
@@ -11901,28 +11901,49 @@ sub MSwitch_UI_TranslationRows {
     } @$rows;
 }
 
-# Quelltext und bestehende FHEM-Ausgabe verwenden UTF-8-Bytes (kein global host
-# use utf8). Nur die eigenen Sprachdaten fuer JS in Unicode konvertieren.
-# ASCII-JSON verhindert </script>-Ausbruch und Encoding-Probleme.
+# MSW_JS_ENCODING: Perl-Daten nie als ungefilterten JavaScript-Quelltext ausgeben.
+# FHEM verwendet UTF-8-Bytes und teilweise bereits dekodierte Zeichen.
+# Auch verschachtelte Listen/Hashes und ihre Schluessel korrekt kodieren.
+# ASCII-JSON und die nachfolgende Maskierung verhindern Script-Abbrueche.
+sub MSwitch_UI_JSON_Value {
+    my ($value) = @_;
+    if (ref($value) eq 'ARRAY') {
+        return [map { MSwitch_UI_JSON_Value($_) } @$value];
+    }
+    if (ref($value) eq 'HASH') {
+        return {map { MSwitch_UI_JSON_Value($_) => MSwitch_UI_JSON_Value($value->{$_}) } keys %$value};
+    }
+    return $value if ref($value); # z.B. JSON-Boolean
+    $value = '' unless defined $value;
+    require Encode;
+    return utf8::is_utf8($value) ? $value : Encode::decode('UTF-8',$value);
+}
 sub MSwitch_UI_JSON {
     my ($value) = @_;
-    require Encode;
-    my $decoded;
-    if (ref($value) eq 'HASH') {
-        my %decoded = map {
-            my $v = $value->{$_};
-            $_ => (utf8::is_utf8($v) ? $v : Encode::decode('UTF-8',$v))
-        } keys %$value;
-        $decoded = \%decoded;
-    } else {
-        $value = '' unless defined $value;
-        $decoded = utf8::is_utf8($value) ? $value : Encode::decode('UTF-8',$value);
-    }
+    my $decoded = MSwitch_UI_JSON_Value($value);
     my $json = JSON->new->ascii->canonical->allow_nonref->encode($decoded);
     $json =~ s/</\\u003c/g;
     $json =~ s/>/\\u003e/g;
     $json =~ s/&/\\u0026/g;
     return $json;
+}
+# FHEMWEB-Live-Nachrichten: alte Empfaenger information/writeevent/writedebug
+# dekodieren genau einmal mit decodeURIComponent. Daher hier einheitlich UTF-8
+# und Prozentkodierung vor JSON; setargument/searchinformation erhalten Klartext.
+# Funktionsnamen sind feste interne Aufrufziele, keine dynamischen Daten.
+sub MSwitch_UI_Notify_JS {
+    my ($function, @args) = @_;
+    if ($function eq 'information' || $function eq 'writeevent' || $function eq 'writedebug') {
+        require Encode;
+        @args = map {
+            my $bytes = Encode::encode('UTF-8', MSwitch_UI_JSON_Value($_));
+            $bytes =~ s/([^A-Za-z0-9._~-])/sprintf("%%%02X",ord($1))/eg;
+            $bytes;
+        } @args;
+    } elsif ($function ne 'setargument' && $function ne 'searchinformation') {
+        die 'MSwitch: ungueltige interne Notify-Funktion';
+    }
+    return $function . '(' . join(', ', map { MSwitch_UI_JSON($_) } @args) . ')';
 }
 sub MSwitch_UI_Text_JSON {
     return MSwitch_UI_JSON($_[0]);
@@ -12124,7 +12145,7 @@ sub MSwitch_Generator_Open {
     # FHEMWEB-Longpoll lädt nur die Detailseite des betreffenden Geräts neu.
     # Andere Oberflächen oder deaktiviertes Longpoll können dem Link folgen oder neu laden.
     if (defined &FW_directNotify) {
-        my $js = "(function(){var r=document.getElementById('msw-modern-root');if(r&&r.getAttribute('data-msw-device')==='$name'){window.location.reload();}})()";
+        my $js = "(function(){var r=document.getElementById('msw-modern-root');if(r&&r.getAttribute('data-msw-device')===" . MSwitch_UI_JSON($name) . "){window.location.reload();}})()";
         FW_directNotify("FILTER=$name", "#FHEMWEB:WEB", $js, "");
     }
     my $label = MSwitch_Modern_Escape($texts->{manualOpen});
@@ -12865,13 +12886,13 @@ sub MSwitch_Generator_Legacy_Import_Sources {
                 next if ($athash->{PERIODIC}//($strict?'no':'')) eq 'no';
                 next if ($athash->{RELATIVE}//'no') eq 'yes';
             }
-            push @ats, "'" . $name . "'";
+            push @ats, MSwitch_UI_JSON($name);
         }
     }
     if ($want_notify) {
         for my $name (devspec2array("TYPE=notify")) {
             next if $strict && !MSwitch_Generator_Name_OK($name);
-            push @notifies, "'" . $name . "'";
+            push @notifies, MSwitch_UI_JSON($name);
         }
     }
     return ('[' . join(',',@ats) . ']', '[' . join(',',@notifies) . ']');
@@ -12900,12 +12921,7 @@ sub MSwitch_Generator_Legacy_Panel {
     for (@found_devices) {
         next unless MSwitch_Generator_Name_OK($_);
         my $test = getAllSets($_) // '';
-        if ( $test =~ m/.*'.*/ ) {
-            MSwitch_LOG( $Name, 1,
-"der Fhembefehl 'getAllSets' verursacht eine ungültige Rückgabe des Devices $_ , bitte den Modulautor informieren . Hierfür bitte den Devicetypen des Devices $_ angeben. "
-            );
-            $test =~ s/'//g;
-        }
+        $test =~ s/[\r\n]//g;
         $cmds      .= MSwitch_UI_Text_JSON($test) . ",";
         $devstring .= MSwitch_UI_Text_JSON($_) . ",";
     }
@@ -13067,12 +13083,12 @@ sub MSwitch_Generator_Legacy_Panel {
 	var devices = " . $devstring . ";
 	var cmds = " . $cmds . ";
 	var i;
-	var templatefile='" . $templatefile . "';
+	var templatefile=" . MSwitch_UI_JSON($templatefile) . ";
 	var len = devices.length;
 	var o = new Object();
-	var devicename= '" . $Name . "';
-	var mVersion= '" . $version . "';
-	var MSDATAVERSION = '" . $vupdate . "';
+	var devicename= " . MSwitch_UI_JSON($Name) . ";
+	var mVersion= " . MSwitch_UI_JSON($version) . ";
+	var MSDATAVERSION = " . MSwitch_UI_JSON($vupdate) . ";
 	var MSDATAVERSIONDIGIT = " . $vupdatedigit . ";
 	var notify = " . $notify . ";
 	var at = " . $at . ";";
@@ -13081,7 +13097,7 @@ sub MSwitch_Generator_Legacy_Panel {
 
     $j1 .= "\$(document).ready(function() {
     \$(window).load(function() {
-	name = '$Name';
+	name = " . MSwitch_UI_JSON($Name) . ";
     loadScript(\"pgm2/MSwitch_Wizard.js?v=" . $fileend
       . "\", function(){start1(name)});";
 
@@ -14746,7 +14762,8 @@ sub MSwitch_Modern_Layout {
 #msw-modern-root .msw-modern-stats {display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
 #msw-modern-root .msw-modern-stat {background:var(--msw-card);border:1px solid var(--msw-border);border-radius:8px;padding:8px 13px;flex:1 1 115px;min-width:0}
 #msw-modern-root .msw-modern-stat span {display:block;color:var(--msw-muted);font-size:12px}
-#msw-modern-root .msw-modern-stat strong {font-size:20px;font-weight:650}
+#msw-modern-root .msw-modern-stat strong {font-size:20px;font-weight:650;overflow-wrap:anywhere;display:block}
+#msw-modern-root .msw-modern-stat [data-msw-runtime-detail] {min-height:1.35em;overflow-wrap:anywhere;margin-top:3px}
 #msw-modern-root .msw-modern-tabs {display:flex;gap:5px;flex-wrap:wrap;padding:4px;background:var(--msw-card);border:1px solid var(--msw-border);border-radius:9px;margin-bottom:14px}
 #msw-modern-root .msw-modern-tabs button {flex:1 1 auto;padding:9px 14px;border:1px solid transparent;border-radius:6px;color:var(--msw-muted);background:transparent;font:inherit;cursor:pointer}
 #msw-modern-root .msw-modern-tabs button[aria-pressed="true"] {color:var(--msw-accent);background:var(--msw-soft);border-color:var(--msw-border);font-weight:600}
@@ -16039,9 +16056,10 @@ MSW_MODERN_CSS
         $html .= "<div class='msw-modern-card msw-modern-systemextension'>$system_html</div>";
     }
     unless ($module_view) {
-    $html .= "<div class='msw-modern-stats'><div class='msw-modern-stat'><span>" . (MSwitch_Modern_Escape($texts->{branches})) . "</span><strong data-msw-count='actions'>-</strong></div><div class='msw-modern-stat'><span>" . (MSwitch_Modern_Escape($texts->{routes})) . "</span><strong data-msw-count='routes'>-</strong></div>";
-    # MSW_MODERN_DYNAMIC_TILE_SLOT: Erweiterungspunkt fuer weitere dynamische Kopfzeilen-Kacheln.
-    # Bis auf Weiteres keine dritte Kachel; spaeter Live-Aktualisierung statt statischem Reading-Snapshot.
+    my $runtime_json = MSwitch_Modern_Escape(MSwitch_UI_JSON(MSwitch_Runtime_Snapshot($hash)));
+    my $last_label = MSwitch_Modern_Escape($texts->{runtime_last} // "Last command execution");
+    my $next_label = MSwitch_Modern_Escape($texts->{runtime_next} // "Next scheduled action");
+    $html .= "<div class='msw-modern-stats' data-msw-runtime='$runtime_json'><div class='msw-modern-stat'><span>$last_label</span><strong data-msw-runtime-value='last'>-</strong><span data-msw-runtime-detail='last'>&nbsp;</span></div><div class='msw-modern-stat'><span>$next_label</span><strong data-msw-runtime-value='next'>-</strong><span data-msw-runtime-detail='next'>&nbsp;</span></div>";
     $html .= "</div><nav class='msw-modern-tabs' aria-label='MSwitch'>";
     my $all_label = $texts->{tab_all};
     $all_label = $texts->{filter_all} if !defined($all_label) || $all_label eq '' || $all_label eq '[tab_all]';
@@ -16126,6 +16144,69 @@ MSW_MODERN_CSS
     $html .= <<'MSW_MODERN_JS';
     var root = document.getElementById('msw-modern-root');
     if (!root) return;
+    // MSW_RUNTIME_TILES_JS BEGIN
+    var runtimeTiles = root.querySelector('[data-msw-runtime]');
+    if (runtimeTiles) {
+        var runtimeStamp = 0, runtimePending = false;
+        function runtimeText(key,fallback) {
+            var value = texts[key];
+            return value && value !== '['+key+']' ? value : fallback;
+        }
+        function runtimeTime(at) {
+            var date = new Date(Number(at)*1000), now = new Date();
+            var locale = root.getAttribute('data-language') || undefined;
+            var time = date.toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+            var day = date.toDateString() === now.toDateString() ?
+                runtimeText('runtime_today','Today') : date.toLocaleDateString(locale,{day:'2-digit',month:'2-digit',year:'numeric'});
+            return day+', '+time;
+        }
+        function runtimeDetail(cmd,id,source) {
+            var parts = [];
+            if (cmd === 'both') parts.push('CMD1 + CMD2');
+            else if (cmd === '1' || cmd === '2') parts.push('CMD'+cmd);
+            if (id !== '' && id != null) parts.push('ID '+id);
+            var fallback = {set:'Set command',event:'Event trigger',timer:'Time trigger',delay:'Delay',repeat:'Repeat'};
+            if (fallback[source]) parts.push(runtimeText('runtime_source_'+source,fallback[source]));
+            return parts.join(' · ');
+        }
+        window.MSwitch_RuntimeTiles_Update = function (data) {
+            if (!data || data.device !== root.getAttribute('data-msw-device') || !root.isConnected ||
+                !Number.isFinite(Number(data.stamp)) || Number(data.stamp) < runtimeStamp) return;
+            runtimeStamp = Number(data.stamp);
+            ['last','next'].forEach(function (kind) {
+                var value = runtimeTiles.querySelector('[data-msw-runtime-value="'+kind+'"]');
+                var detail = runtimeTiles.querySelector('[data-msw-runtime-detail="'+kind+'"]');
+                var at = Number(data[kind+'At']);
+                if (at > 0) {
+                    value.textContent = runtimeTime(at);
+                    detail.textContent = runtimeDetail(data[kind+'Cmd'],data[kind+'Id'],data[kind+'Source']) || '\u00a0';
+                } else {
+                    value.textContent = kind === 'last' ? runtimeText('runtime_no_last','Not yet recorded') :
+                        data.disabled === '1' ? runtimeText('runtime_disabled','Disabled') : runtimeText('runtime_no_next','No scheduled action');
+                    detail.textContent = '\u00a0';
+                }
+            });
+        };
+        try {window.MSwitch_RuntimeTiles_Update(JSON.parse(runtimeTiles.getAttribute('data-msw-runtime')));} catch (e) {}
+        // Kein Polling: einmalige Synchronisation beim Laden, nach Rueckkehr zum
+        // Tab oder Netz-Wiederverbindung. Weitere Aenderungen kommen per Longpoll.
+        function runtimeRefresh() {
+            if (runtimePending || !root.isConnected || document.hidden) return;
+            runtimePending = true;
+            var url = new URL(location.pathname,location.href);
+            url.searchParams.set('cmd','get '+root.getAttribute('data-msw-device')+' uiRuntimeTiles');
+            url.searchParams.set('XHR','1');
+            if (typeof CSRF !== 'undefined' && CSRF) url.searchParams.set('fwcsrf',CSRF);
+            fetch(url.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
+                if (!response.ok) throw new Error('HTTP '+response.status);
+                return response.json();
+            }).then(window.MSwitch_RuntimeTiles_Update).catch(function () {}).finally(function () {runtimePending = false;});
+        }
+        window.addEventListener('load',runtimeRefresh,{once:true});
+        window.addEventListener('online',runtimeRefresh);
+        document.addEventListener('visibilitychange',function () {if (!document.hidden) runtimeRefresh();});
+    }
+    // MSW_RUNTIME_TILES_JS END
     var debugDetails = root.querySelector('.msw-modern-debug-details');
     if (debugDetails) {
         debugDetails.addEventListener('toggle', function () {
@@ -17253,11 +17334,7 @@ MSW_MODERN_CSS
     var formReady = false;
     function enrich() {
         if (formReady) refreshActionCards();
-        var count = root.querySelector('[data-msw-count="actions"]');
-        if (count) count.textContent = actions().length;
         var routes = routeSelects();
-        count = root.querySelector('[data-msw-count="routes"]');
-        if (count) count.textContent = routes.length;
         routes.forEach(function (select) {
             if (select.nextElementSibling && select.nextElementSibling.hasAttribute('data-msw-route')) return;
             var button = document.createElement('button');
@@ -17993,6 +18070,8 @@ sub MSwitch_Exec_Notif($$$$$) {
     #Inhalt Übergabe ->  push @cmdarray, $own_hash . ',on,check,' . $eventcopy1
     my ( $hash, $comand, $check, $event, $execids ) = @_;
     my $name = $hash->{NAME};
+    MSwitch_Runtime_Queue($hash);
+    my $runtime_source = $hash->{helper}{mswRuntimeSource} // "set";
     my $field = "";
     return "" if ( IsDisabled($name) );
 	
@@ -18076,6 +18155,7 @@ my $argbridge = $hash->{helper}{argbridge};
 
     my $lastdevice;
     my @execute;
+    my @runtime_ids;
     my @timers;
     my $timercounter = 0;
     my $eventcount   = 0;
@@ -18323,6 +18403,7 @@ MSwitch_LOG( $name, 6,"cs1: > $cs".__LINE__);
 									my $timerset = "[REPEATER][NUMBER$timercounter]$msg2";
 									$timers[$timercounter] = $timecond;
 									push( @execute, $timerset );
+                                push @runtime_ids, ($devicedetails{$device . "_id"} // "0");
 									$timercounter++;
 
 									if ( $out eq '1' ) 
@@ -18371,6 +18452,7 @@ MSwitch_LOG( $name, 6,"cs1: > $cs".__LINE__);
 					{
                         $cs =~ s/\[SR\]/\|/g;
                         push( @execute, $cs );
+                        push @runtime_ids, ($devicedetails{$device . "_id"} // "0");
                         if ( $out eq '1' ) 
 						{
                             MSwitch_LOG( $name, 6, "-> Abbruchbefehl ehalten von: ". $device . " \n" );
@@ -18391,6 +18473,7 @@ MSwitch_LOG( $name, 6,"cs1: > $cs".__LINE__);
 
 
                         push( @execute, $cs );
+                        push @runtime_ids, ($devicedetails{$device . "_id"} // "0");
                         if ( $out eq '1' ) 
 						{
                             MSwitch_LOG( $name, 6, "-> Abbruchbefehl ehalten von: ". $device . " \n" );
@@ -18660,6 +18743,7 @@ $savename= MSwitch_dec($hash,$savename);
                       "[TIMER][NAME_$savename][NUMBER_$timercounter]$msg2";
                     $timers[$timercounter] = $timecond;
                     push( @execute, $timerset );
+                                push @runtime_ids, ($devicedetails{$device . "_id"} // "0");
                     $timercounter++;
 
                     if ( $out eq '1' ) {
@@ -18718,6 +18802,7 @@ $savename= MSwitch_dec($hash,$savename);
 	{
          MSwitch_LOG( $name, 6,"-> anzahl vorhandener Befehle : ".@execute );
         for my $device (@execute) {
+            my $runtime_id = shift @runtime_ids;
 
             next if $device eq "";
             next if $device eq " ";
@@ -18784,6 +18869,7 @@ $savename= MSwitch_dec($hash,$savename);
                 $hash->{helper}{delaydetails}{$timecondition}{Indikator} =$delaydetails[3];
                 $hash->{helper}{delaydetails}{$timecondition}{cmdzweig} =$delaydetails[5];
                 $hash->{helper}{delaydetails}{$timecondition}{state} =$delaydetails[6];
+                $hash->{helper}{delaydetails}{$timecondition}{mswRuntimeId} = $runtime_id;
 
 $hash->{helper}{delaydetails}{$timecondition}{arg} =$timecondition . "-" . $delaydetails[1];
 				
@@ -18830,6 +18916,7 @@ $hash->{helper}{delaydetails}{$timecondition}{arg} =$timecondition . "-" . $dela
 			   
                 {
                     no warnings;
+                    MSwitch_Runtime_Record($hash,$comand,$runtime_id,$runtime_source);
                     eval($device);
                 }
                 if ( $@ and $@ ne "OK" ) 
@@ -18853,6 +18940,7 @@ $hash->{helper}{delaydetails}{$timecondition}{arg} =$timecondition . "-" . $dela
                   )
                 {
 
+                    MSwitch_Runtime_Record($hash,$comand,$runtime_id,$runtime_source);
                     fhem("$device");
                     MSwitch_LOG( $name, 6,
 "!!! bevorstehende DEEPRECURSION erkannt.\n   LOOP wird unterbrochen.\n   Die Einhaltung der Befehlsreihenfolge kann nicht Gewährleistet werden.\n   Befehl:$device wird neu gestaret."
@@ -18868,6 +18956,7 @@ $hash->{helper}{delaydetails}{$timecondition}{arg} =$timecondition . "-" . $dela
 			if ( AttrVal( $name, 'MSwitch_CMD_processing', $cmdprocessing ) eq "block" )
 			{			
 					MSwitch_LOG( $name, 6,"execute command BLOCKMODE-> $device " . __LINE__ ."\n");	
+                    MSwitch_Runtime_Record($hash,$comand,$runtime_id,$runtime_source);
                     $errors = AnalyzeCommandChain( undef, $device );
 			}
 					
@@ -18897,7 +18986,8 @@ $hash->{helper}{delaydetails}{$timecondition}{arg} =$timecondition . "-" . $dela
 				
 					MSwitch_LOG( $name, 6,"$name -$errors- -> LINEfromDEC -> $einzelline " . __LINE__ );	
 					
-					my $ret = AnalyzeCommandChain( undef,$einzelline );
+					MSwitch_Runtime_Record($hash,$comand,$runtime_id,$runtime_source) if $einzelline =~ /\S/;
+                    my $ret = AnalyzeCommandChain( undef,$einzelline );
 	
 					if (defined $ret)
 					{
@@ -19724,9 +19814,98 @@ sub MSwitch_Checkcond_day($$$$) {
 # ======================================================================
 # Timerverwaltung und Zeitsteuerung
 # ======================================================================
+# ======================================================================
+# MSW_RUNTIME_TILES: fluechtige Laufzeitinformationen, keine neuen Readings.
+# Der letzte Zeitpunkt beschreibt die tatsaechliche Uebergabe an FHEM/Perl,
+# nicht die Rueckmeldung eines physischen Geraets.
+sub MSwitch_Runtime_Cmd {
+    my ($cmd) = @_;
+    return "1" if defined($cmd) && $cmd =~ /\A(?:on|1|cmd_1)\z/;
+    return "2" if defined($cmd) && $cmd =~ /\A(?:off|2|cmd_2)\z/;
+    return "";
+}
+sub MSwitch_Runtime_Record {
+    my ($hash,$cmd,$id,$source) = @_;
+    return unless ref($hash) eq "HASH";
+    $hash->{helper}{mswRuntime}{last} = {
+        at => scalar gettimeofday(), cmd => MSwitch_Runtime_Cmd($cmd), id => $id // "", source => $source // "set"
+    };
+    MSwitch_Runtime_Queue($hash);
+}
+sub MSwitch_Runtime_Snapshot {
+    my ($hash) = @_;
+    my $name = $hash->{NAME};
+    my $now = gettimeofday();
+    my $last = $hash->{helper}{mswRuntime}{last} // {};
+    my %result = (device=>$name, stamp=>$now,
+        lastAt=>$last->{at} // "", lastCmd=>$last->{cmd} // "",
+        lastId=>$last->{id} // "", lastSource=>$last->{source} // "",
+        nextAt=>"", nextCmd=>"", nextId=>"", nextSource=>"", disabled=>"0");
+    if (IsDisabled($name)) { $result{disabled} = "1"; return \%result; }
+    my @candidates;
+    # Nur wirklich angelegte FHEM-Timer; Mitternachts-/Holiday-Wartung (5/51) ist keine Aktion.
+    my %timer_cmd = (1=>"1",3=>"1",6=>"1",2=>"2",4=>"2",7=>"2",9=>"both",10=>"both");
+    if (ReadingsVal($name,"timer","on") ne "off") {
+        for my $value (values %{ $hash->{helper}{timer} // {} }) {
+            next unless defined($value) && $value =~ /\A(\d+(?:\.\d+)?)-(\d+)(?:ID([^\-]+))?(?:-|\z)/;
+            my ($at,$param,$id) = ($1,$2,$3);
+            next unless exists $timer_cmd{$param} && $at >= $now;
+            # Schalt-Timer 1/2 rufen on/off mit ID 0 auf.
+            push @candidates, [$at,$timer_cmd{$param},($param == 1 || $param == 2 ? "0" : ($id // "0")),"timer",""];
+        }
+    }
+    for my $at (keys %{ $hash->{helper}{delaydetails} // {} }) {
+        next unless $at =~ /\A\d+(?:\.\d+)?\z/ && $at >= $now;
+        my $d = $hash->{helper}{delaydetails}{$at};
+        next unless ref($d) eq "HASH" && defined($d->{cmd}) && $d->{cmd} =~ /\S/;
+        push @candidates, [$at,MSwitch_Runtime_Cmd($d->{state}),$d->{mswRuntimeId} // "","delay",$d->{cmdzweig} // ""];
+    }
+    for my $at (keys %{ $hash->{helper}{repeats} // {} }) {
+        next unless $at =~ /\A\d+(?:\.\d+)?\z/ && $at >= $now;
+        my $v = $hash->{helper}{repeats}{$at};
+        next unless defined $v && $v =~ /\|([^|]+)\|(on|off)\z/;
+        push @candidates, [$at,MSwitch_Runtime_Cmd($2),"","repeat",$1];
+    }
+    if (@candidates) {
+        my ($at,$cmd,$id,$source,$branch) = @{(sort {$a->[0] <=> $b->[0] || $a->[3] cmp $b->[3] || $a->[1] cmp $b->[1]} @candidates)[0]};
+        if ($id eq "" && $branch ne "") {
+            my %details = MSwitch_makeCmdHash($name);
+            $id = $details{$branch . "_id"} // "";
+        }
+        @result{qw(nextAt nextCmd nextId nextSource)} = ($at,$cmd,$id,$source);
+    }
+    return \%result;
+}
+sub MSwitch_Runtime_Queue {
+    my ($hash) = @_;
+    return unless ref($hash) eq "HASH" && defined($hash->{NAME}) && defined &FW_directNotify;
+    return if $hash->{helper}{mswRuntime}{pending};
+    # Einmaliger, gebuendelter Push nach Abschluss des aktuellen Aufrufs.
+    # Eigenes Argument: RemoveInternalTimer($hash) loescht diesen UI-Timer nicht.
+    my $token = [$hash->{NAME}];
+    $hash->{helper}{mswRuntime}{pending} = $token;
+    InternalTimer(gettimeofday()+0.05,"MSwitch_Runtime_Publish",$token,0);
+}
+sub MSwitch_Runtime_Publish {
+    my ($token) = @_;
+    my $hash = $defs{$token->[0]};
+    return unless ref($hash) eq "HASH" && $hash->{helper}{mswRuntime}{pending}
+        && $hash->{helper}{mswRuntime}{pending} == $token;
+    delete $hash->{helper}{mswRuntime}{pending};
+    my $snapshot = MSwitch_Runtime_Snapshot($hash);
+    my %signature = %$snapshot; delete $signature{stamp};
+    my $signature = MSwitch_UI_JSON(\%signature);
+    return if ($hash->{helper}{mswRuntime}{signature} // "") eq $signature;
+    $hash->{helper}{mswRuntime}{signature} = $signature;
+    my $json = MSwitch_UI_JSON($snapshot);
+    FW_directNotify("FILTER=".$hash->{NAME},"#FHEMWEB:WEB",
+        "(function(){if(window.MSwitch_RuntimeTiles_Update)window.MSwitch_RuntimeTiles_Update(".$json.");})()","");
+}
+# ======================================================================
 sub MSwitch_Clear_timer($) {
     my ( $hash, $device ) = @_;
     my $name     = $hash->{NAME};
+    MSwitch_Runtime_Queue($hash);
     my $timehash = $hash->{helper}{timer};
     for my $a ( keys %$timehash ) {
         my $inhalt = $hash->{helper}{timer}{$a};
@@ -19746,6 +19925,7 @@ sub MSwitch_Clear_timer($) {
 sub MSwitch_Createtimer($) {
     my ($hash) = @_;
     my $Name = $hash->{NAME};
+    MSwitch_Runtime_Queue($hash);
     my $we           = AnalyzeCommand( 0, '{return $we}' );
     my $aktuellezeit = gettimeofday();
     my $timerexist   = 0;
@@ -20309,6 +20489,9 @@ sub MSwitch_Execute_Timer($) {
     my $showevents = AttrVal( $Name, "MSwitch_generate_Events", 0 );
     if ( AttrVal( $Name, 'MSwitch_Debug', '0' ) ne "0" ) { $showevents = 1 }
     my $hash = $defs{$Name};
+    return unless ref($hash) eq "HASH";
+    MSwitch_Runtime_Queue($hash);
+    local $hash->{helper}{mswRuntimeSource} = "timer";
     return "" if ( IsDisabled($Name) );
 
     MSwitch_LOG( $Name, 6,"\n ".localtime."\n---------- Moduleinstieg > MSwitch_Execute_Time ----------\n- timecondition: $timecond \n- parameter: $param   ");
@@ -20755,6 +20938,7 @@ sub MSwitch_Delete_Delay($$) {
 	
    my ( $hash, $device ) = @_;
     my $Name     = $hash->{NAME};
+    MSwitch_Runtime_Queue($hash);
 	
 		MSwitch_LOG( $Name, 6, "@_" . __LINE__ );
 
@@ -20886,6 +21070,7 @@ sub MSwitch_Delete_Delay($$) {
 # ======================================================================
 sub MSwitch_Delete_specific_Delay($$$) {
     my ( $hash, $name, $indikator ) = @_;
+    MSwitch_Runtime_Queue($hash);
     my $timehash = $hash->{helper}{delays};
     my $expertmode = AttrVal( $name, 'MSwitch_Expert', "0" );
 	my $showevents;
@@ -21737,7 +21922,7 @@ sub MSwitch_FullBackup(@) {
     my $MONKEYS = join( "|", keys(%MONATE) );
     if ( $arg ne "save" ) {
         FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB",
-            "information('- $newtime')", "" );
+            MSwitch_UI_Notify_JS('information', "- $newtime"), "" );
     }
     $newtime =~ s/($MONKEYS)/$MONATE{$1}/g;
 	$newtime =~ s/://g;
@@ -21753,7 +21938,7 @@ sub MSwitch_FullBackup(@) {
 
         if ( $arg ne "save" ) {
             FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB",
-                "information('- schreibe Daten für $testdevice')", "" );
+                MSwitch_UI_Notify_JS('information', "- schreibe Daten für $testdevice"), "" );
         }
 
         my $devhash     = $defs{$testdevice};
@@ -21836,7 +22021,7 @@ if(-d $pfad) {
         }
         if (!$written) {
             FW_directNotify("FILTER=$Name", "#FHEMWEB:WEB",
-                "information('Backup fehlgeschlagen. Keine Devices geloescht.')", "");
+                MSwitch_UI_Notify_JS('information', "Backup fehlgeschlagen. Keine Devices geloescht."), "");
             return "MSwitch-Backup fehlgeschlagen: $backup_path";
         }
 
@@ -21847,35 +22032,32 @@ if(-d $pfad) {
             next if ReadingsVal($testdevice, '.msconfig', '0') eq '1';
             my $error = AnalyzeCommand($hash, "delete " . $testdevice);
             if (defined($error) && length($error)) {
-                my $encoded = urlEncode($error);
                 FW_directNotify("FILTER=$Name", "#FHEMWEB:WEB",
-                    "information('Loeschen fehlgeschlagen: $encoded')", "");
+                    MSwitch_UI_Notify_JS('information', "Loeschen fehlgeschlagen: $error"), "");
             } else {
                 FW_directNotify("FILTER=$Name", "#FHEMWEB:WEB",
-                    "information('- delete $testdevice')", "");
+                    MSwitch_UI_Notify_JS('information', "- delete $testdevice"), "");
             }
         }
 
-        FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", "information(' ')",
+        FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", MSwitch_UI_Notify_JS('information', " "),
             "" );
         FW_directNotify(
             "FILTER=$Name",
             "#FHEMWEB:WEB",
-"information('############################################################################')",
+MSwitch_UI_Notify_JS('information', "############################################################################"),
             ""
         );
         FW_directNotify(
             "FILTER=$Name",
             "#FHEMWEB:WEB",
-            "information('Backupdatei "
-              . $pfad
-              . "MSwitch_Full_$newtime wurde geschrieben.')",
+            MSwitch_UI_Notify_JS('information', "Backupdatei ".$pfad."MSwitch_Full_$newtime wurde geschrieben."),
             ""
         );
         FW_directNotify(
             "FILTER=$Name",
             "#FHEMWEB:WEB",
-"information('############################################################################')",
+MSwitch_UI_Notify_JS('information', "############################################################################"),
             ""
         );
         return "MSwitch_" . $newtime . ".txt";
@@ -21911,11 +22093,11 @@ sub MSwitch_fullrestorelocal(@) {
     my $string = $arg1;
 
     if ( $string eq "makefile" ) {
-        FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", "information(' ')",
+        FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", MSwitch_UI_Notify_JS('information', " "),
             "" );
         FW_directNotify(
             "FILTER=$Name",                                   "#FHEMWEB:WEB",
-            "information('Datei wird auf Server angelegt.')", ""
+            MSwitch_UI_Notify_JS('information', "Datei wird auf Server angelegt."), ""
         );
 		
 		my $pfad =  AttrVal( 'global', 'backupdir', $restoredirn ) ;
@@ -21940,11 +22122,11 @@ sub MSwitch_uploadlocal(@)
     my $string = $args[0];
 	my $filename = $args[1];
     if ( $string eq "makefile" ) {
-        FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", "information(' ')",
+        FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", MSwitch_UI_Notify_JS('information', " "),
             "" );
         FW_directNotify(
             "FILTER=$Name",                                   "#FHEMWEB:WEB",
-            "information('Datei $filename wird auf Server angelegt.')", ""
+            MSwitch_UI_Notify_JS('information', "Datei $filename wird auf Server angelegt."), ""
         );
 		
 		my $pfad =  AttrVal( 'global', 'backupdir', $restoredirn ) ;
@@ -21968,7 +22150,6 @@ sub MSwitch_fullrestore(@) {
     my $Zeilen  = "";
     my $aktname = "", my $devhash;
     my @devicenames;
-    my $encoded;
     my $mode = "";
 	my $pfad =  AttrVal( 'global', 'backupdir', $restoredirn ) ;
 	$pfad.="/MSwitch/";
@@ -22012,14 +22193,14 @@ $Zeilen=MSwitch_Asc($Zeilen);
     if ( $found[0] =~ m/#T -> Einzelrestore/ ) {
         FW_directNotify(
             "FILTER=$Name",                        "#FHEMWEB:WEB",
-            "information('modus: Einzelrestore')", ""
+            MSwitch_UI_Notify_JS('information', "modus: Einzelrestore"), ""
         );
         $mode = "einzel";
     }
     else {
         FW_directNotify(
             "FILTER=$Name",                      "#FHEMWEB:WEB",
-            "information('modus: Fullrestore')", ""
+            MSwitch_UI_Notify_JS('information', "modus: Fullrestore"), ""
         );
         $data{MSwitch}{runningbackup} = "ja";
 
@@ -22028,38 +22209,38 @@ $Zeilen=MSwitch_Asc($Zeilen);
         $mode = "full";
 
         FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB",
-            "information('Das System wird für den Restore vorbereitet.')",
+            MSwitch_UI_Notify_JS('information', "Das System wird für den Restore vorbereitet."),
             "" );
         FW_directNotify(
             "FILTER=$Name",
             "#FHEMWEB:WEB",
-"information('Aus Sicherheitsgünden werden verschiedene Dienste gestoppt')",
+MSwitch_UI_Notify_JS('information', "Aus Sicherheitsgünden werden verschiedene Dienste gestoppt"),
             ""
         );
-        FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", "information(' ')",
+        FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", MSwitch_UI_Notify_JS('information', " "),
             "" );
         FW_directNotify(
             "FILTER=$Name",
             "#FHEMWEB:WEB",
-"information('MSwitch-Systemvorbereitung: Notifyverarbeitung gestoppt.')",
+MSwitch_UI_Notify_JS('information', "MSwitch-Systemvorbereitung: Notifyverarbeitung gestoppt."),
             ""
         );
         FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB",
-            "information('MSwitch-Systemvorbereitung: Init-Check gestoppt.')",
+            MSwitch_UI_Notify_JS('information', "MSwitch-Systemvorbereitung: Init-Check gestoppt."),
             "" );
         FW_directNotify(
             "FILTER=$Name",
             "#FHEMWEB:WEB",
-            "information('MSwitch-Systemvorbereitung: Load-helper gestoppt.')",
+            MSwitch_UI_Notify_JS('information', "MSwitch-Systemvorbereitung: Load-helper gestoppt."),
             ""
         );
         FW_directNotify(
             "FILTER=$Name",
             "#FHEMWEB:WEB",
-            "information('MSwitch-Systemvorbereitung: Alexadevices gestoppt.')",
+            MSwitch_UI_Notify_JS('information', "MSwitch-Systemvorbereitung: Alexadevices gestoppt."),
             ""
         );
-        FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", "information(' ')",
+        FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", MSwitch_UI_Notify_JS('information', " "),
             "" );
     }
 
@@ -22090,9 +22271,8 @@ $Zeilen=MSwitch_Asc($Zeilen);
 			my $error1 = AnalyzeCommand( $hash, "define " . $aktname . " mswitch" );
             if ( defined($error1) ) 
 			{
-                $encoded = urlEncode($error1);
                 FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB",
-                    "information('!!! Fehler aufgetreten: $encoded')", "" );
+                    MSwitch_UI_Notify_JS('information', "!!! Fehler aufgetreten: $error1"), "" );
                 $data{MSwitch}{runningbackuperror} .= "\n - $error1";
             }
 			
@@ -22111,10 +22291,10 @@ $Zeilen=MSwitch_Asc($Zeilen);
         FW_directNotify(
             "FILTER=$Name",
             "#FHEMWEB:WEB",
-"information('Die Devices wurden erstellt, beginne Datenimport ...')",
+MSwitch_UI_Notify_JS('information', "Die Devices wurden erstellt, beginne Datenimport ..."),
             ""
         );
-        FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", "information(' ')",
+        FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", MSwitch_UI_Notify_JS('information', " "),
             "" );
 
         return;
@@ -22140,13 +22320,11 @@ sub MSwitch_fullrestore1($) {
     my $aktnametorestore = shift(@devices);
     my $aktname          = "";
     my $Zeilen;
-    my $encoded;
     my $notif;
 
     $notif   = " - Importiere Daten fuer $aktnametorestore";
-    $encoded = urlEncode($notif);
 
-    FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", "information('$encoded')","" );
+    FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", MSwitch_UI_Notify_JS('information', "$notif"),"" );
 
     if ( @devices > 0 ) {
         $devnames = join( '|', @devices );
@@ -22196,9 +22374,9 @@ if ( $_ =~ m/#UUID -> (.*)/ )    # setreading
             my $cs = "attr $aktname $aktattr $inhalt";
             my $errors = AnalyzeCommandChain( undef, $cs );
             if ( defined($errors) ) {
-                $encoded = urlEncode($errors);
+
                 FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB",
-                    "information('!!! Fehler aufgetreten: $encoded')", "" );
+                    MSwitch_UI_Notify_JS('information', "!!! Fehler aufgetreten: $errors"), "" );
                 $data{MSwitch}{runningbackuperror} .= "\n - $errors";
             }
         }
@@ -22241,9 +22419,9 @@ if ( $_ =~ m/#UUID -> (.*)/ )    # setreading
                 my $cs = "setreading $aktname $reading $Zeilen1";
                 my $errors = AnalyzeCommandChain( undef, $cs );
                 if ( defined($errors) ) {
-                    $encoded = urlEncode($errors);
+
                     FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB",
-                        "information('!!! Fehler aufgetreten: $encoded')", "" );
+                        MSwitch_UI_Notify_JS('information', "!!! Fehler aufgetreten: $errors"), "" );
                     $data{MSwitch}{runningbackuperror} .=
                       "\n - $aktname: $errors";
                     $data{MSwitch}{runningbackuperror} .=
@@ -22275,7 +22453,7 @@ sub MSwitch_fullrestore_end($) {
     my $devnames   = $data{MSwitch}{$Name}{backupdeviceskompl};
     my @devices    = split( /\|/, $devnames );
     my $anzdevices = @devices;
-    my $encoded    = urlEncode( "\n" . $data{MSwitch}{runningbackuperror} );
+    my $restore_errors = "\n" . $data{MSwitch}{runningbackuperror};
 
     $data{MSwitch}{$Name}{backupdeviceskompl} = "";
     $data{MSwitch}{$Name}{backupdevices}      = "";
@@ -22283,49 +22461,49 @@ sub MSwitch_fullrestore_end($) {
     $data{MSwitch}{$Name}{runningbackuperror} = "";
 
     FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB",
-        "information('CLEARSCREEN')", "" );
+        MSwitch_UI_Notify_JS('information', "CLEARSCREEN"), "" );
     FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB",
-        "information('###################################################')",
+        MSwitch_UI_Notify_JS('information', "###################################################"),
         "" );
     FW_directNotify(
         "FILTER=$Name",                    "#FHEMWEB:WEB",
-        "information('Restore beendet.')", ""
+        MSwitch_UI_Notify_JS('information', "Restore beendet."), ""
     );
     FW_directNotify(
         "FILTER=$Name",
         "#FHEMWEB:WEB",
-"information('Achtung , das MSwitch-Modul befindet sich in einem Restoremodus und ist nicht funktionsfähig.')",
+MSwitch_UI_Notify_JS('information', "Achtung , das MSwitch-Modul befindet sich in einem Restoremodus und ist nicht funktionsfähig."),
         ""
     );
     FW_directNotify(
         "FILTER=$Name",
         "#FHEMWEB:WEB",
-"information('Bitte ein fhem.save dürchführen und Fhem neu starten ')",
+MSwitch_UI_Notify_JS('information', "Bitte ein fhem.save dürchführen und Fhem neu starten "),
         ""
     );
-    FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", "information(' ')", "" );
+    FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", MSwitch_UI_Notify_JS('information', " "), "" );
     FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB",
-        "information('es wurden $anzdevices Devices wiederhergestellt')", "" );
+        MSwitch_UI_Notify_JS('information', "es wurden $anzdevices Devices wiederhergestellt"), "" );
 
     for (@devices) {
         FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB",
-            "information(' - $_')", "" );
+            MSwitch_UI_Notify_JS('information', " - $_"), "" );
     }
 
-    FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", "information(' ')", "" );
+    FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", MSwitch_UI_Notify_JS('information', " "), "" );
     FW_directNotify(
         "FILTER=$Name",                                      "#FHEMWEB:WEB",
-        "information('Folgende Fehler sind aufgetreten: ')", ""
+        MSwitch_UI_Notify_JS('information', "Folgende Fehler sind aufgetreten: "), ""
     );
-    FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", "information('$encoded')",
+    FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", MSwitch_UI_Notify_JS('information', "$restore_errors"),
         "" );
-    FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", "information(' ')", "" );
+    FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", MSwitch_UI_Notify_JS('information', " "), "" );
     FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB",
-        "information('###################################################')",
+        MSwitch_UI_Notify_JS('information', "###################################################"),
         "" );
 
  FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB",
-        "information('   ')",
+        MSwitch_UI_Notify_JS('information', "   "),
         "" );
 		
 		
@@ -22335,7 +22513,7 @@ sub MSwitch_fullrestore_end($) {
 	
 	
 	  FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB",
-        "information('Neuinitialisierung aller Mswitches:')",
+        MSwitch_UI_Notify_JS('information', "Neuinitialisierung aller Mswitches:"),
         "" );
 
 	
@@ -22344,7 +22522,7 @@ sub MSwitch_fullrestore_end($) {
 	for (@found_devices) {
 		
 		FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB",
-        "information('Initialisiere $_:')",
+        MSwitch_UI_Notify_JS('information', "Initialisiere $_:"),
         "" );
 			
 	my $bridge = ReadingsVal( $_, '.Distributor', 'undef' );
@@ -22726,6 +22904,7 @@ sub MSwitch_repeat($) {
     my $incomming = $msg;
     my @msgarray = split( /\|/, $incomming );
     $name = $msgarray[1];
+    MSwitch_Runtime_Queue($defs{$name}) if defined $name;
 
     # Ohne weitere Aktion zurückkehren, wenn das Modul deaktiviert ist.
     return "" if ( IsDisabled($name) );
@@ -22776,6 +22955,7 @@ sub MSwitch_repeat($) {
             $cs = MSwitch_dec( $hash, $cs );
             {
                 no warnings;
+                MSwitch_Runtime_Record($hash,$cmd,$devicedetails{$device . "_id"},"repeat");
                 eval($cs);
             }
             if ($@) {
@@ -22786,6 +22966,7 @@ sub MSwitch_repeat($) {
         else {
             $cs = MSwitch_dec( $hash, $cs );
 
+            MSwitch_Runtime_Record($hash,$cmd,$devicedetails{$device . "_id"},"repeat");
             my $errors = AnalyzeCommandChain( undef, $cs );
             if ( defined($errors) ) {
                 MSwitch_LOG( $name, 1,
@@ -22838,6 +23019,7 @@ sub MSwitch_Restartcmdnew($) {
     my $incomming = $_[0];
     my ( $timecondition, $name ) = split( /-/, $incomming );
     my $hash = $modules{MSwitch}{defptr}{$name};
+    MSwitch_Runtime_Queue($hash);
     my $showevents = AttrVal( $name, "MSwitch_generate_Events", 0 );
     if ( AttrVal( $name, 'MSwitch_Debug', '0' ) ne "0" ) { $showevents = 1 }
     return "" if ( IsDisabled($name) );
@@ -22874,6 +23056,7 @@ sub MSwitch_Restartcmdnew($) {
     my $delaytime    = $timecondition;
 
     my %devicedetails = MSwitch_makeCmdHash($name);
+    my $runtime_id = $hash->{helper}{delaydetails}{$timecondition}{mswRuntimeId} // $devicedetails{$device . "_id"} // "";
 
     if ( AttrVal( $name, 'MSwitch_RandomNumber', '' ) ne '' ) {
         MSwitch_Createnumber1($hash);
@@ -22980,7 +23163,8 @@ sub MSwitch_Restartcmdnew($) {
 						$cs = MSwitch_makefreecmd( $hash, $cs );
 						$msg = $cs;
 						no warnings;
-						eval($cs);
+						MSwitch_Runtime_Record($hash,$cmdzweig,$runtime_id,"delay");
+                        eval($cs);
 					}
                 if ($@) 
 					{ 
@@ -22996,7 +23180,8 @@ sub MSwitch_Restartcmdnew($) {
 							{			
 									MSwitch_LOG( $name, 6,"execute command BLOCKMODE-> $cs " . __LINE__ ."\n");	
 									$cs = MSwitch_dec( $hash, $cs );
-									$errors = AnalyzeCommandChain( undef, $cs );
+									MSwitch_Runtime_Record($hash,$cmdzweig,$runtime_id,"delay");
+                                    $errors = AnalyzeCommandChain( undef, $cs );
 									$msg=$cs;
 							}
 
@@ -23011,7 +23196,8 @@ sub MSwitch_Restartcmdnew($) {
 								 {
 									MSwitch_LOG( $name, 6,"LINE -> $einzelline " . __LINE__ );		
 									$einzelline = MSwitch_dec( $hash, $einzelline );
-									$errors = AnalyzeCommandChain( undef, $einzelline );
+									MSwitch_Runtime_Record($hash,$cmdzweig,$runtime_id,"delay") if $einzelline =~ /\S/;
+                                    $errors = AnalyzeCommandChain( undef, $einzelline );
 									$msg.=$einzelline.";";
 								 }
 								 
@@ -23183,8 +23369,7 @@ sub MSwitch_EventBulk($$$$) {
         $Eventupdate = 0;
     }
 
-    my $encoded = urlEncode($evtfull);
-    FW_directNotify( "FILTER=$name", "#FHEMWEB:WEB", "writeevent('$encoded')",
+    FW_directNotify( "FILTER=$name", "#FHEMWEB:WEB", MSwitch_UI_Notify_JS('writeevent', "$evtfull"),
         "" );
 
 	$showevents = MSwitch_checkselectedevent( $hash, "EVTFULL" );
@@ -23365,9 +23550,8 @@ sub MSwitch_debug2($$) {
     if ( exists $hash->{helper}{aktivelog}
         && $hash->{helper}{aktivelog} eq 'on' )
     {
-        my $encoded = urlEncode($write);
         FW_directNotify( "FILTER=$name", "#FHEMWEB:WEB",
-            "writedebug('$encoded')", "" );
+            MSwitch_UI_Notify_JS('writedebug', "$write"), "" );
     }
     return;
 }
@@ -24880,6 +25064,7 @@ return $data;
 
 sub MSwitch_DeleteRepeats {
     my ($hashref) = @_;
+    MSwitch_Runtime_Queue($hashref);
     my $inhalt = $hashref->{helper}{repeats};
     for my $a ( sort keys %$inhalt ) {
         my $key = $hashref->{helper}{repeats}{$a};
@@ -25029,6 +25214,22 @@ sub MSwitch_HttpParams {
 # EVENT / EVENT_ORG / EVENTCONF       | Eventkontext / Konfiguration
 # EVTFULL / EVTPART1 ... 3            | Zerlegtes Event
 # EVT_CMD1_COUNT / EVT_CMD2_COUNT     | Eventzaehler
+# MSW_JS_ENCODING (2026-12-24): dynamische JS-Daten als ASCII-JSON, auch
+# Listen und verschachtelte Strukturen; HTML-Texte/Attribute separat maskieren.
+# Reading-Tabelle im Modulmodus: HTML zuerst erzeugen, danach als JSON-String.
+# [RAW:] / [ReadingVal:] und eigene Systemerweiterungs-Skripte bleiben Rohcode.
+# Keine persistente Aenderung, keine neuen Readings, Format V6.3 unveraendert.
+# MSW_JS_NOTIFY (2026-12-24): FW_directNotify verwendet fuer alte UI-Aufrufe
+# MSwitch_UI_Notify_JS. URI-Kodierung fuer die drei decodeURIComponent-
+# Empfaenger genau einmal; JSON-Kodierung fuer alle JS-Argumente. Bestehende
+# FILTER-Ziele, Live-Events, Debug, Backup/Restore und Generator-Verhalten
+# bleiben unveraendert. Keine Readings, Timer oder V6.3-Felder hinzugefuegt.
+# MSW_RUNTIME_TILES: helper.mswRuntime (letzte Uebergabe, Push-Signatur,
+# ausstehender UI-Timer), helper.mswRuntimeSource (lokaler Aufrufkontext)
+# und delaydetails.mswRuntimeId sind ausschliesslich fluechtig. Keine
+# neuen Readings oder V6.3-Felder. Timer/Delays/Repeats aus vorhandenen
+# Laufzeitstrukturen; Wartungstimer ausgeschlossen. GET uiRuntimeTiles
+# synchronisiert nur lesend; FW_directNotify schickt Aenderungen ohne Polling.
 # last_ID / last_cmd                  | Letzte ID / letzter Befehl
 # last_exec_cmd                       | Letzter ausgefuehrter Befehl
 # last_device_trigger                 | Letzte Triggerquelle
