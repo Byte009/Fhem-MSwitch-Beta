@@ -1,3 +1,11 @@
+MSwitch 8.0.21 Beta - 24.12.2026
+- Statuswerte in MSwitch_Set korrigiert: Full- und Dummy-Modus erzeugen keine unbeabsichtigten abschließenden Leerzeichen; beabsichtigte Leerzeichen in Befehlsargumenten bleiben erhalten.
+- Eigenständiges Debug-Log über globales Attribut MSwitch_LogLevel steuerbar (6, 7 oder 6+7). Ohne Attribut gilt Level 7. Level 6 vereinheitlicht, Level 7 zeigt Entscheidungen, CMD-Zweige, Delays, Wiederholungen und Fehler strukturiert an.
+- Modulaufrufe mit eindeutiger ID, Beginn und Ende sowie Laufzeit und Zuordnung verschachtelter Aufrufe gekennzeichnet.
+- Fehler in der verzögerten FreeCmd-Ausführung und Befehlswiederholung korrigiert; Perl-Variablen bleiben erhalten.
+- Bedingungsdiagnose zeigt tatsächlich ausgewertete Werte und Gründe für erfüllte oder nicht erfüllte Bedingungen einschließlich sichtbarer Leerzeichen.
+- Debug-Aufbereitung bei inaktiver Protokollierung frühzeitig beendet, um Laufzeiten zu optimieren. Deutsche Sprachdatei und technische Dokumentation gepflegt; Datenstruktur V6.3 unverändert.
+
 MSwitch 8.0.20 Beta - 24.12.2026
 - Safemode 1 und 2: dynamische Warn- und Rücksetzbuttons, Countdown für Stufe 2; bei Rücksetzung über das Attribut wird auch die Anzeige im DeviceOverview bereinigt.
 - Vermeidung unbeabsichtigter Safemode-Auslösungen bei neu angelegten Geräten: tatsächliche Auslöser von internen Benachrichtigungen unterscheiden und leere Trigger korrekt behandeln.

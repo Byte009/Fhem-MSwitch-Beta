@@ -1339,6 +1339,12 @@ Erweiterte Optionen zur Fehlersuche
 3 - Es erfolgt eine Protokollierung in einer separaten Datei. Diese wird direkt im Device angezeigt.
 4 - erweitertes Debug für Entwickler mit wechselnden Funktionen
 
+Die Auswahl der Einträge im separaten MSwitch-Log erfolgt global (für alle MSwitch-Geräte im Debug-Modus 2 oder 3):
+attr global MSwitch_LogLevel 6 - technische Detaildiagnose
+attr global MSwitch_LogLevel 7 - verständliches Entscheidungsprotokoll (Standard auch ohne gesetztes Attribut) mit CMD-Zweig, ID, Bedingungen, geplanten Delays, Wiederholungen und tatsächlicher Befehlsübergabe.
+attr global MSwitch_LogLevel 6+7 - beide Protokollarten gleichzeitig.
+Jeder neue Eintrag enthält Zeit, Level, Device und Routine. Die Diagnose wird bei MSwitch_Debug 0 oder 1 bereits vor der Aufbereitung der Logtexte beendet; auch bei Level 6 wird dann nichts an das FHEM-Log weitergereicht. Die global ausgewählte Stufe wird sofort berücksichtigt. Reguläre FHEM-Fehler und Warnungen bleiben erhalten. Die Bedingungsdiagnose in Level 7 nennt CMD/ID und Prüfzeitpunkt, konfigurierte Bedingung, tatsächlich eingesetzte Werte (inklusive Länge), den ausgewerteten Vergleich und das Ergebnis. Rand-Leerzeichen erscheinen als \x20; Steuerzeichen werden sichtbar maskiert. Leere Bedingungen, übersprungene Prüfungen und Syntaxfehler werden ausdrücklich erklärt. Es erfolgt keine zweite Auswertung des Perl-Codes. Protokollierte Modulaufrufe beginnen mit AUFRUF START und enden mit AUFRUF ENDE, derselben Aufruf-ID und Laufzeit. Verschachtelte Aufrufe zeigen zusätzlich ihre Eltern-ID. Das Ende ist keine Bestätigung der erfolgreichen Befehlsausführung. Bei Perl-Befehlen unterscheidet das Entscheidungsprotokoll zusätzlich geschützte Delay-Aufbereitung, Befehlsübergabe und Beendigung mit oder ohne Perl-Ausnahme. Ein bereits vor der Korrektur angelegter fehlerhafter Delay muss neu ausgelöst werden. Debug 2 bleibt eine Simulation. Die Befehlsübergabe ist keine Bestätigung des physischen Gerätes. Level 7 wird nicht ins FHEM-Log geschrieben.
+
 <strong>MSwitch_Expert</strong>
 Expertenmodus
 

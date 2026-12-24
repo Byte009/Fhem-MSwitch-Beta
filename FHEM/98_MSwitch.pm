@@ -44,6 +44,9 @@ use Color;
 
 
 my @msw;
+# Rein fluechtige Log-Aufrufkontexte, keine Readings oder Helper-Daten.
+my %mswLogScopes;
+my $mswLogSerial = 0;
 my $codelenght    = 100; # abbruch der ansicht ( schnellansicht ) nach x zeichen
 
 # Dezente Markierung gespeicherter Einstellungen in den Ausklappreitern.
@@ -107,7 +110,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'on';                                 # off/on
-my $version      = '8.0.20';                               # version
+my $version      = '8.0.21';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $importnotify = 'on';                                 # on/off   - not in use
 my $importat     = 'on';                                 # on/off   - not in use
@@ -632,6 +635,7 @@ sub MSwitch_Initialize($) {
     $hash->{NotifyOrderPrefix}       = "50-";
     $hash->{DelayedShutdownFn}       = "MSwitch_delayed_Shutdown";
     $hash->{AttrList}                = $attrresetlist;
+    addToAttrList("MSwitch_LogLevel:6,7,6+7");
     # Bei reload koennen bereits vorhandene Devices noch eigene alte Attributlisten haben.
     # Nur veraltete UI-Attribute entfernen und die modusspezifische Liste aktualisieren.
     if ($init_done) {
@@ -977,6 +981,7 @@ sub MSwitch_RefreshConfig($) {
 sub MSwitch_Shutdown($) {
     my ($hash) = @_;
     my $Name = $hash->{NAME};
+    my $mswLogCall = MSwitch_Log_Enabled($Name) ? MSwitch_Log_CallBegin($Name,"SHUTDOWN") : undef;
 
 
 
@@ -1263,6 +1268,7 @@ sub MSwitch_summary($) {
 sub MSwitch_check_init($) {
     my ($hash) = @_;
     my $Name = $hash->{NAME};
+    my $mswLogCall = MSwitch_Log_Enabled($Name) ? MSwitch_Log_CallBegin($Name,"check_init") : undef;
 
     if ( exists $data{MSwitch}{runningbackup}
         && $data{MSwitch}{runningbackup} eq "ja" )
@@ -1287,6 +1293,7 @@ sub MSwitch_check_init($) {
 sub MSwitch_LoadHelper($) {
     my ($hash) = @_;
     my $Name = $hash->{NAME};
+    my $mswLogCall = MSwitch_Log_Enabled($Name) ? MSwitch_Log_CallBegin($Name,"LoadHelper") : undef;
 
     if ( exists $data{MSwitch}{runningbackup}
         && $data{MSwitch}{runningbackup} eq "ja" )
@@ -1339,7 +1346,7 @@ sub MSwitch_LoadHelper($) {
 
     if ( $oldtrigger ne 'undef' ) {
 
-        MSwitch_LOG( $Name, 6,"->$Name oldtrigger $oldtrigger  " . __LINE__ );	
+        MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"->$Name oldtrigger $oldtrigger  " . __LINE__ );	
 
         MSwitch_NotifyDev_Set($hash, $oldtrigger);
         readingsSingleUpdate( $hash, ".Trigger_device", $oldtrigger, 0 );
@@ -1461,6 +1468,7 @@ sub MSwitch_Define($$) {
     my $loglevel   = 0;
     my @a          = split( "[ \t][ \t]*", $def );
     my $name       = $a[0];
+    my $mswLogCall = MSwitch_Log_Enabled($name) ? MSwitch_Log_CallBegin($name,"DEFINE") : undef;
     # Warten, bis fhem.cfg und fhem.save eingelesen wurden.
     if ($name eq "MSwitch_Config") {
         InternalTimer(gettimeofday() + 1, "MSwitch_RefreshConfig", "startup", 0);
@@ -1907,6 +1915,7 @@ sub MSwitch_ConfigAttr_API {
 # ======================================================================
 sub MSwitch_Get($$@) {
     my ( $hash, $name, $opt, @args ) = @_;
+    my $mswLogCall = MSwitch_Log_Enabled($name) ? MSwitch_Log_CallBegin($name,"GET ".($opt // "?")) : undef;
     return MSwitch_ConfigAttr_API($hash,$opt,@args) if defined($opt) && $opt eq 'configAttributes';
     # Reiner Lesezugriff aus der gecachten Sprachdatei, auch im Config-Service.
     return MSwitch_UI_HelpRequest($name,@args) if defined($opt) && $opt eq 'uiHelp';
@@ -2012,13 +2021,13 @@ sub MSwitch_Get($$@) {
         else 
 		{
             my $cs = $args[1];
-	MSwitch_LOG( $name, 6,"----- CS> $cs " . __LINE__ );		
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"----- CS> $cs " . __LINE__ );		
 
             if ( $cs =~ m/^(\{)(.*)(\})/s )
 			{
 
 
-	MSwitch_LOG( $name, 6,"PERLMODE" . __LINE__ );
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"PERLMODE" . __LINE__ );
                 #perlmod
                 $cs =~ s/#\[sp\]/ /g;
                 $cs =~ s/#\[se\]/;/g;
@@ -2046,7 +2055,7 @@ sub MSwitch_Get($$@) {
             else 
 			{
                 #fhemmode
-				MSwitch_LOG( $name, 6,"FHEMMODE" . __LINE__ );
+				MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"FHEMMODE" . __LINE__ );
                 $cs =~ s/#\[sp\]/ /g;
                 $cs =~ s/#\[se\]/;/g;
                 $cs =~ s/#\[nl\]//g;
@@ -2177,7 +2186,7 @@ sub MSwitch_Get($$@) {
               $eventteile[1] . ":" . $eventteile[2];
         }
 
-        my $ret1 = MSwitch_checkcondition( $condstring, $name, $eventstring );
+        my $ret1 = MSwitch_Condition_Check($condstring,$name,$eventstring,"Manueller Bedingungstest");
         my $condstring1 = $hash->{helper}{conditioncheck};
         my $condstring2 = $hash->{helper}{conditioncheck1};
         my $errorstring = $hash->{helper}{conditionerror};
@@ -3059,7 +3068,7 @@ sub MSwitch_Set_ExecCmd($@) {
 	
 	
     if ( $args[0] eq "" ) {
-         MSwitch_LOG( $name, 6,"### Aufruf SUB_Exec_Notif mit event : --- ". __LINE__ );
+         MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"### Aufruf SUB_Exec_Notif mit event : --- ". __LINE__ );
         MSwitch_Exec_Notif( $hash, $comand, 'nocheck', '', 0 );
         return;
     }
@@ -3077,13 +3086,13 @@ sub MSwitch_Set_ExecCmd($@) {
    $hash->{helper}{argbridge} =  $args[2];
 
 
- MSwitch_LOG( $name, 6,"übergebenes argument gefunden $args[2] L:" . __LINE__ );
+ MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"übergebenes argument gefunden $args[2] L:" . __LINE__ );
  }
 
     # cmd1 abarbeiten
-    MSwitch_LOG( $name, 6,"ausführung exec_cmd_1 $args[1] L:" . __LINE__ );
-    MSwitch_LOG( $name, 6,"### Aufruf SUB_Exec_Notif mit event :--- ". __LINE__ );
-	MSwitch_LOG( $name, 6,"### Aufruf SUB_Exec_Notif mit ID : $execids ". __LINE__ );
+    MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"ausführung exec_cmd_1 $args[1] L:" . __LINE__ );
+    MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"### Aufruf SUB_Exec_Notif mit event :--- ". __LINE__ );
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"### Aufruf SUB_Exec_Notif mit ID : $execids ". __LINE__ );
 	
     MSwitch_Exec_Notif( $hash, $comand, 'nocheck', '', $execids );
     return;
@@ -3138,19 +3147,19 @@ sub MSwitch_Set_DelDelays($@) {
     my ( $hash, $name, $cmd, @args ) = @_;
 	
 	
-	MSwitch_LOG( $name, 6, "-> args !!! -" . ($args[0] // '') . "-   L:" . __LINE__ );
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> args !!! -" . ($args[0] // '') . "-   L:" . __LINE__ );
 	
 	
     if ( !defined $args[0] || $args[0] eq "" ) {
 		
-		MSwitch_LOG( $name, 6, "-> Jump delete   L:" . __LINE__ );
+		MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> Jump delete   L:" . __LINE__ );
 		
 		
         #MSwitch_Delete_Delay( $hash, $name,"all" );
 		MSwitch_Delete_Delay( $hash,"all" );
     }
     else {
-		MSwitch_LOG( $name, 6, "-> Jump delete specific   L:" . __LINE__ );
+		MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> Jump delete specific   L:" . __LINE__ );
         MSwitch_Delete_specific_Delay( $hash, $name, $args[0] );
     }
     return;
@@ -3275,7 +3284,7 @@ sub MSwitch_Set_SetTrigger($@) {
 	my $oldtrigger = ReadingsVal( $name, '.Trigger_device', '' );
     readingsSingleUpdate( $hash, ".Trigger_device", $args[0], 0 );
 
-    MSwitch_LOG( $name, 6,"settrigger".__LINE__);
+    MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"settrigger".__LINE__);
 	readingsBeginUpdate($hash);
     readingsBulkUpdate( $hash, ".Trigger_condition", $args[6], 0 );
     readingsBulkUpdate( $hash, ".Trigger_time_1",    '',       0 );
@@ -3310,7 +3319,7 @@ sub MSwitch_Set_SetTrigger($@) {
     }
     else {
 
-        MSwitch_LOG( $name, 6,"Whitelist :   $args[7]".__LINE__);
+        MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"Whitelist :   $args[7]".__LINE__);
         readingsSingleUpdate( $hash, ".Trigger_Whitelist", $args[7], 0 );
     }
 
@@ -3832,6 +3841,7 @@ sub MSwitch_CreateSet($$$) {
 # ======================================================================
 sub MSwitch_Set($@) {
     my ( $hash, $name, $cmd, @args ) = @_;
+    my $mswLogCall = MSwitch_Log_Enabled($name) ? MSwitch_Log_CallBegin($name,"SET ".($cmd // "?"), defined($cmd) && $cmd !~ /\A(?:\?|clearlog|writelog)\z/) : undef;
     if (defined $cmd && $cmd eq 'safemodeReset') {
         return MSwitch_Safemode_Reset($hash,@args);
     }
@@ -3860,7 +3870,7 @@ sub MSwitch_Set($@) {
     if ( IsDisabled($name) && ( $cmd eq 'on' || $cmd eq 'off' ) );    # Return without any further action if the module is disabled
 
     if ( $cmd ne "?" && $cmd ne "clearlog" && $cmd ne "writelog" ) {
-        MSwitch_LOG( $name, 6,"\n ".localtime."\n---------- Moduleinstieg > SUB SET ----------\n- eingehender Setbefehl: $cmd \n- eingehende Argumente: @args   ");
+        MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"\n ".localtime."\n---------- Moduleinstieg > SUB SET ----------\n- eingehender Setbefehl: $cmd \n- eingehende Argumente: @args   ");
     }
 
    my $ic = 'leer';
@@ -4186,13 +4196,13 @@ if ( $cmd eq "toggle" && ReadingsVal( $name, "state", 'undef' ) eq "off" ) {$cmd
     if ( $cmd eq 'exec_cmd_1' ) {
 		
 		
-		MSwitch_LOG( $name, 6,"-> execute cmd1");
+		MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"-> execute cmd1");
 
         MSwitch_Set_ExecCmd( $hash, $name, $cmd, @args );
         return;
     }
     if ( $cmd eq 'exec_cmd_2' ) {
-		MSwitch_LOG( $name, 6,"-> execute cmd2");
+		MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"-> execute cmd2");
         MSwitch_Set_ExecCmd( $hash, $name, $cmd, @args );
         return;
     }
@@ -4207,8 +4217,8 @@ if ( $cmd eq "toggle" && ReadingsVal( $name, "state", 'undef' ) eq "off" ) {$cmd
     if ( $cmd eq 'del_delays' ) {
 		
 		
-		MSwitch_LOG( $name, 6, "-> deldelays L:" . __LINE__ );
-		MSwitch_LOG( $name, 6, "-> args @args " .@args );
+		MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> deldelays L:" . __LINE__ );
+		MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> args @args " .@args );
 		
 		
         MSwitch_Set_DelDelays( $hash, $name, $cmd, @args );
@@ -4227,7 +4237,7 @@ if ( $cmd eq "toggle" && ReadingsVal( $name, "state", 'undef' ) eq "off" ) {$cmd
 		$showevents = MSwitch_checkselectedevent( $hash, "state" );
         readingsSingleUpdate( $hash, "state", 'inactive', 1 );
         MSwitch_Clear_timer($hash);
-        MSwitch_LOG( $name, 6, "-> Timer gelöscht L:" . __LINE__ );
+        MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> Timer gelöscht L:" . __LINE__ );
         return;
     }
 
@@ -4236,7 +4246,7 @@ if ( $cmd eq "toggle" && ReadingsVal( $name, "state", 'undef' ) eq "off" ) {$cmd
         readingsSingleUpdate( $hash, "state", 'active', $showevents );
         MSwitch_Clear_timer($hash);
         MSwitch_Createtimer($hash);
-        MSwitch_LOG( $name, 6, "-> Timer neu berechnet L:" . __LINE__ );
+        MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> Timer neu berechnet L:" . __LINE__ );
         return;
     }
 
@@ -4365,7 +4375,7 @@ if ( $cmd eq "toggle" && ReadingsVal( $name, "state", 'undef' ) eq "off" ) {$cmd
 			my $errors = AnalyzeCommandChain( undef, $setting );
 				if ( defined($errors)) 
 				{
-					MSwitch_LOG( $name, 6,"LastState-ERROR : $errors -> Comand: $setting" );
+					MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"LastState-ERROR : $errors -> Comand: $setting" );
 				}
 				
 			}
@@ -4384,7 +4394,7 @@ if ( $cmd eq "toggle" && ReadingsVal( $name, "state", 'undef' ) eq "off" ) {$cmd
 					my $errors = AnalyzeCommandChain( undef, $setting );
 					if ( defined($errors)) 
 					{
-						MSwitch_LOG( $name, 6,"LastState-ERROR : $errors -> Comand: $setting" );
+						MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"LastState-ERROR : $errors -> Comand: $setting" );
 					}
 			}
 		}
@@ -4563,6 +4573,10 @@ $lastStates="restore_lastStates:cmd1,cmd2";
 
         # bearbeite setlist und readinglist
         if ( $cmd ne "?" ) {
+            # Ein leeres erstes Argument wird oben absichtlich erzeugt.
+            # Trennzeichen nur bei nichtleerem Argumenttext; echte Leerzeichen erhalten.
+            my $stateargs = join(" ", @args);
+            my $statevalue = length($stateargs) ? "$cmd $stateargs" : $cmd;
             my @sl       = split( " ", AttrVal( $name, "setList", "" ) );
             my $re       = qr/$cmd/;
             my @gefischt = grep( /$re/, @sl );
@@ -4577,7 +4591,7 @@ $lastStates="restore_lastStates:cmd1,cmd2";
                 else {
 					$showevents = MSwitch_checkselectedevent( $hash, "state" );
 					
-                    readingsSingleUpdate( $hash, "state", $cmd . " @args", $showevents );
+                    readingsSingleUpdate( $hash, "state", $statevalue, $showevents );
 					MSwitch_triggerkorrektur($hash, $cmd);
                 }
 				
@@ -4596,7 +4610,7 @@ $lastStates="restore_lastStates:cmd1,cmd2";
             if ( $devicemode eq "Dummy" ) {
                 if ( $cmd eq "on" || $cmd eq "off" ) {
 					$showevents = MSwitch_checkselectedevent( $hash, $cmd );
-                    readingsSingleUpdate( $hash, "state", $cmd . " @args", $showevents );
+                    readingsSingleUpdate( $hash, "state", $statevalue, $showevents );
 					MSwitch_triggerkorrektur($hash, $cmd);
                     return;
                 }
@@ -4652,7 +4666,7 @@ $lastStates="restore_lastStates:cmd1,cmd2";
             }
             else 
 			{
-			MSwitch_LOG( $name, 6, "$setline " . $setList. " $zusatz");
+			MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "$setline " . $setList. " $zusatz");
 			return "Unknown argument $cmd, choose one of $setline" . " " . " $zusatz";
             }
         }
@@ -4670,14 +4684,14 @@ my ( $hash, $cmd ) = @_;
     my $name = $hash->{NAME};
     # teste auf dynamischen trigger und änderung
     my $argument = ReadingsVal( $name, '.Trigger_Whitelist', '' );
-	MSwitch_LOG( $name, 6,"-> check dynamic trigger : $argument");
-	MSwitch_LOG( $name, 6,"-> cmd : $cmd");
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"-> check dynamic trigger : $argument");
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"-> cmd : $cmd");
     if ( $argument =~ m/\[(.*)\:(.*)\]/ ) {
         $argument =~ s/\$SELF/$name/g;
         my $test1 = "[$name:$cmd]";
         if ( $test1 eq $argument ) {
             $argument = MSwitch_check_setmagic_i( $hash, $argument );
-			MSwitch_LOG( $name, 6,"-> return from setmagic: $argument");
+			MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"-> return from setmagic: $argument");
             MSwitch_NotifyDev_Set($hash, $argument);
         }
     }
@@ -4689,6 +4703,7 @@ sub MSwitch_Cmd(@) {
 
     my ( $hash, @cmdpool ) = @_;
     my $Name = $hash->{NAME};
+    my $mswLogCall = MSwitch_Log_Enabled($Name) ? MSwitch_Log_CallBegin($Name,"CMD-Stapel") : undef;
     MSwitch_Runtime_Queue($hash);
     my @timers = split / /, $hash->{helper}{delaytimers};
     delete $hash->{helper}{delaytimers};
@@ -4697,7 +4712,7 @@ sub MSwitch_Cmd(@) {
 	
 	
 	
-	MSwitch_LOG( $Name, 6,"##########################\n##########################-> TESTE AUF Switching Once L:" . __LINE__ );
+	MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"##########################\n##########################-> TESTE AUF Switching Once L:" . __LINE__ );
 	
 	
 	
@@ -4705,7 +4720,8 @@ sub MSwitch_Cmd(@) {
     if ( AttrVal( $Name, 'MSwitch_Switching_once', 0 ) == 1
         && $fullstring eq $hash->{helper}{lastexecute} )
     {
-        MSwitch_LOG( $Name, 6,"-> Ausführung Befehlsstapel abgebrochen, Stapel wurde bereits ausgeführt\n(attr MSwitch_Switching_once gesetzt) L:" . __LINE__ );
+        MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"-> Ausführung Befehlsstapel abgebrochen, Stapel wurde bereits ausgeführt\n(attr MSwitch_Switching_once gesetzt) L:" . __LINE__ );
+        MSwitch_Log_Enabled($Name,7) && MSwitch_LOG($Name,7,"Befehlsstapel abgebrochen: MSwitch_Switching_once");
         return;
     }
 
@@ -4722,9 +4738,10 @@ sub MSwitch_Cmd(@) {
             $string =~ s/#\[MSNL\]/\n/g;
             my $timecondition = $timers[$number];
             $string =~ s/TIMECOND/$timecondition/g;
-            MSwitch_LOG( $Name, 6, "-> setze Timer: $string L:" . __LINE__ );
+            MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6, "-> setze Timer: $string L:" . __LINE__ );
             $hash->{helper}{delays}{$string} = $timecondition;
             InternalTimer( $timecondition, "MSwitch_Restartcmd", $string );
+            MSwitch_Log_Enabled($Name,7) && MSwitch_LOG($Name,7,"Delay geplant: ".FmtDateTime($timecondition)." | $string");
             next;
         }
 
@@ -4789,8 +4806,9 @@ sub MSwitch_Cmd(@) {
                   ( ( $i + 1 ) * $devicedetails{ $device . '_repeattime' } );
                 $msg .= "|" . $timecond . "|" . $device . "|" . $zweig;
                 $hash->{helper}{repeats}{$timecond} = "$msg";
-                MSwitch_LOG( $Name, 6, "-> setze Wiederholungen L:" . __LINE__ );
+                MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6, "-> setze Wiederholungen L:" . __LINE__ );
                 InternalTimer( $timecond, "MSwitch_repeat", $msg );
+                MSwitch_Log_Enabled($Name,7) && MSwitch_LOG($Name,7,MSwitch_Log_Branch($zweig)." | Wiederholung geplant: ".FmtDateTime($timecond));
             }
         }
 
@@ -4799,16 +4817,17 @@ sub MSwitch_Cmd(@) {
 
         # debug2 mode , kein execute
         if ( AttrVal( $Name, 'MSwitch_Debug', "0" ) eq '2' ) {
-            MSwitch_LOG( $Name, 6,"-> ausgeführter Befehl:\n-> $cmds \nL:" . __LINE__ );
+            MSwitch_Log_Enabled($Name,7) && MSwitch_LOG($Name,7,MSwitch_Log_Branch($zweig)." | SIMULATION (Debug 2): $cmds");
+            MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"-> simulierter Befehl (Debug 2):\n-> $cmds \nL:" . __LINE__ );
         }
         else {
             if ( $cmds =~ m/(\{)(.*)(\})/ ) {
                 $cmds =~ s/\[SR\]/\|/g;
-                MSwitch_LOG( $Name, 6,"-> ausgeführter Befehl auf Perlebene:\n-> $cmds L:" . __LINE__ );
+                MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"-> ausgeführter Befehl auf Perlebene:\n-> $cmds L:" . __LINE__ );
                 my $out;
                 {
                     no warnings;
-                    MSwitch_Runtime_Record($hash,$zweig,$devicedetails{$device . "_id"},$hash->{helper}{mswRuntimeSource} // "set");
+                    MSwitch_Runtime_Record($hash,$zweig,$devicedetails{$device . "_id"},$hash->{helper}{mswRuntimeSource} // "set",$cmds);
                     $out = eval($cmds);
                     if ($@) {
                         MSwitch_LOG( $Name, 1,"MSwitch_Set: ERROR $cmds: $@ " . __LINE__ );
@@ -4816,8 +4835,8 @@ sub MSwitch_Cmd(@) {
                 }
             }
             else {
-                MSwitch_LOG( $Name, 6,"-> ausgeführter Befehl auf Fhemebene:\n-> $cmds \nL:". __LINE__ );
-                MSwitch_Runtime_Record($hash,$zweig,$devicedetails{$device . "_id"},$hash->{helper}{mswRuntimeSource} // "set");
+                MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"-> ausgeführter Befehl auf Fhemebene:\n-> $cmds \nL:". __LINE__ );
+                MSwitch_Runtime_Record($hash,$zweig,$devicedetails{$device . "_id"},$hash->{helper}{mswRuntimeSource} // "set",$cmds);
                 my $errors = AnalyzeCommandChain( undef, $cmds );
                 if ( defined($errors) and $errors ne "OK" ) {
                 MSwitch_LOG( $Name, 1,"MSwitch_Set: ERROR $cmds: $errors " . __LINE__ );
@@ -4850,35 +4869,35 @@ sub MSwitch_toggle($$) {
     my $showevents = AttrVal( $Name, "MSwitch_generate_Events", 0 );
     if ( AttrVal( $Name, 'MSwitch_Debug', '0' ) ne "0" ) { $showevents = 1 }
 
-	MSwitch_LOG( $Name, 6,"\n---------- SUB TOGGLE ----------\n- ausführung Toggle");
-	MSwitch_LOG( $Name, 6,"-> cmds $cmds ");
+	MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"\n---------- SUB TOGGLE ----------\n- ausführung Toggle");
+	MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"-> cmds $cmds ");
 
     $cmds =~ s/#\[SR\]/|/g;
     $cmds =~ m/(set) (.*)( )MSwitchtoggle (.*)/;
 
     my $devicename = $2;
     my $newcomand  = $1 . " " . $2 . " ";
-	MSwitch_LOG( $Name, 6,"-> cmds $cmds ");
-	MSwitch_LOG( $Name, 6,"-> devicename $devicename ");
-	MSwitch_LOG( $Name, 6,"-> s4 $4 ");
+	MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"-> cmds $cmds ");
+	MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"-> devicename $devicename ");
+	MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"-> s4 $4 ");
 
     if ( $2 eq "MSwitch_Self" ) {
         $newcomand  = $1 . " " . $Name . " ";
         $devicename = $Name;
     }
 
-	MSwitch_LOG( $Name, 6,"-> newcomand $newcomand ");
+	MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"-> newcomand $newcomand ");
 
 
     my @togglepart = split( /:/, $4 );
     my $trenner = ",";
 
-	MSwitch_LOG( $Name, 6,"-> trenner $trenner ");
-	MSwitch_LOG( $Name, 6,"-> togglepart @togglepart ");
+	MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"-> trenner $trenner ");
+	MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"-> togglepart @togglepart ");
 
     if ( $togglepart[0] =~ m/^\[(.)\]/ ) 
 	{
-		MSwitch_LOG( $Name, 6,"-> Option 1 ");
+		MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"-> Option 1 ");
         if ( $togglepart[0] =~ m/^\[\|\]/ ) 
 		{
             $togglepart[0] = "\\|";
@@ -4891,7 +4910,7 @@ sub MSwitch_toggle($$) {
 
     if ( $togglepart[0] ) 
 	{
-		MSwitch_LOG( $Name, 6,"-> Option 2 ");
+		MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"-> Option 2 ");
         $togglepart[0] =~ s/\[//g;
         $togglepart[0] =~ s/\]//g;
         @cmds = split( /$trenner/, $togglepart[0] );
@@ -4900,7 +4919,7 @@ sub MSwitch_toggle($$) {
 
     if ( $togglepart[1] )
 	{
-		MSwitch_LOG( $Name, 6,"-> Option 3 ");
+		MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"-> Option 3 ");
 
         $togglepart[1] =~ s/\[//g;
         $togglepart[1] =~ s/\]//g;
@@ -4909,7 +4928,7 @@ sub MSwitch_toggle($$) {
     }
     else 
 	{
-	MSwitch_LOG( $Name, 6,"-> Option 4 ");
+	MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"-> Option 4 ");
 
         @muster    = @cmds;
         $anzmuster = $anzcmds;
@@ -4917,7 +4936,7 @@ sub MSwitch_toggle($$) {
 	
 	
     if ( $togglepart[2] ) {
-			MSwitch_LOG( $Name, 6,"-> Option 5 ");
+			MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"-> Option 5 ");
 	
         $togglepart[2] =~ s/\[//g;
         $togglepart[2] =~ s/\]//g;
@@ -4928,13 +4947,13 @@ sub MSwitch_toggle($$) {
     if ( $reading eq "MSwitch_Self" or $reading eq "MSwitch_self" ) 
 	{
        $aktstate = ReadingsVal( $Name, 'last_toggle_state', 'undef' );
-       MSwitch_LOG( $Name, 6, "-> aktueller state des devices: $aktstate L:" . __LINE__ );
+       MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6, "-> aktueller state des devices: $aktstate L:" . __LINE__ );
     }
     else {
        $aktstate = ReadingsVal( $devicename, $reading, 'undef' );
-		MSwitch_LOG( $Name, 6, "-> reading $reading L:" . __LINE__ );
-		MSwitch_LOG( $Name, 6, "-> devicename $devicename L:" . __LINE__ );
-		MSwitch_LOG( $Name, 6, "-> aktueller state des devices: $aktstate L:" . __LINE__ );
+		MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6, "-> reading $reading L:" . __LINE__ );
+		MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6, "-> devicename $devicename L:" . __LINE__ );
+		MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6, "-> aktueller state des devices: $aktstate L:" . __LINE__ );
     }
 
     my $foundmuster;
@@ -4954,7 +4973,7 @@ sub MSwitch_toggle($$) {
     $newcomand .= $nextcmd;
 	$showevents = MSwitch_checkselectedevent( $hash, "last_toggle_state" );
     readingsSingleUpdate( $hash, "last_toggle_state", $nextcmd, $showevents );
-    MSwitch_LOG( $Name, 6, "-> Toggle Rückgabe:\n-> $newcomand \nL:" . __LINE__ );
+    MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6, "-> Toggle Rückgabe:\n-> $newcomand \nL:" . __LINE__ );
     return $newcomand;
 }
 
@@ -4990,6 +5009,7 @@ sub MSwitch_Log_Event(@) {
 # ======================================================================
 sub MSwitch_Attr(@) {
     my ( $cmd, $name, $aName, $aVal ) = @_;
+    my $mswLogCall = MSwitch_Log_Enabled($name) ? MSwitch_Log_CallBegin($name,"ATTR ".($aName // "")) : undef;
     my $hash = $defs{$name};
     MSwitch_Runtime_Queue($hash) if $aName =~ /\A(?:disable|disabledForIntervals|MSwitch_Debug)\z/;
 
@@ -5537,6 +5557,7 @@ sub MSwitch_Attr(@) {
 # ======================================================================
 sub MSwitch_Delete($$) {
     my ( $hash, $name ) = @_;
+    my $mswLogCall = MSwitch_Log_Enabled($name) ? MSwitch_Log_CallBegin($name,"DELETE") : undef;
     MSwitch_Delete_Delay( $hash, $name );
     MSwitch_DeleteRepeats($hash);
     RemoveInternalTimer($hash);
@@ -5549,6 +5570,7 @@ sub MSwitch_Delete($$) {
 
 sub MSwitch_Undef($$) {
     my ( $hash, $name ) = @_;
+    my $mswLogCall = MSwitch_Log_Enabled($name) ? MSwitch_Log_CallBegin($name,"UNDEF") : undef;
     MSwitch_Safemode_Forget2($hash,0);
     MSwitch_Delete_Delay( $hash, $name );
     MSwitch_DeleteRepeats($hash);
@@ -5856,6 +5878,7 @@ sub MSwitch_Notify_Dispatch {
     my $testtoggle = '';
     my ( $own_hash, $dev_hash, $simulated ) = @_;
     my $ownName = $own_hash->{NAME};    # own name / hash
+    my $mswLogCall = MSwitch_Log_Enabled($ownName) ? MSwitch_Log_CallBegin($ownName,"NOTIFY") : undef;
     local $own_hash->{helper}{mswRuntimeSource} = "event";
     return unless ref($dev_hash) eq "HASH";
     my $devName;
@@ -6043,7 +6066,8 @@ sub MSwitch_Notify_Dispatch {
         $own_hash->{helper}{statistics}{notifyloop_startdelay_blocked}++
           if $statistic == 1;    #statistik
 
-        MSwitch_LOG( $ownName, 6,"-> Event blockiert - Startverzögerung $diff " );
+        MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG( $ownName, 6,"-> Event blockiert - Startverzögerung $diff " );
+        MSwitch_Log_Enabled($ownName,7) && MSwitch_LOG($ownName,7,"Event blockiert: Startverzögerung ($diff)");
         return;
     }
 	
@@ -6063,7 +6087,8 @@ sub MSwitch_Notify_Dispatch {
 
     # test wait attribut
     if ( ReadingsVal( $ownName, "waiting", '0' ) > time ) {
-        MSwitch_LOG( $ownName, 6, "-> Event blockiert - Wait gesetzt " . ReadingsVal( $ownName, "waiting", '0' ) . " " );
+        MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG( $ownName, 6, "-> Event blockiert - Wait gesetzt " . ReadingsVal( $ownName, "waiting", '0' ) . " " );
+        MSwitch_Log_Enabled($ownName,7) && MSwitch_LOG($ownName,7,"Event blockiert: Wartezeit/Safemode aktiv");
         # teste auf attr waiting verlesse wenn gesetzt
         $own_hash->{helper}{statistics}{notifyloop_wait_blocked}++
           if $statistic == 1;    #statistik
@@ -6185,7 +6210,7 @@ sub MSwitch_Notify_Dispatch {
             $own_hash->{helper}{statistics}{eventloop_jason_blocked}++
               if $statistic == 1;    #statistik
             MSwitch_LOG( $ownName, 4, "$ownName:    found jason -> $event  " );
-			MSwitch_LOG( $ownName, 6, "-> jsonformatierung gefunden\n-> ignoriere event -> $event  " );
+			MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG( $ownName, 6, "-> jsonformatierung gefunden\n-> ignoriere event -> $event  " );
             next EVENT;
         }
 
@@ -6283,6 +6308,7 @@ readingsSingleUpdate( $own_hash, "last_device_trigger", "event" , $showevents ) 
 $own_hash->{helper}{trigwrite}="noset";
 
         my $ignore = "docondition";
+        MSwitch_Log_Enabled($ownName,7) && MSwitch_LOG($ownName,7,"Event empfangen: $eventcopy");
 
         if ( exists $own_hash->{helper}{selftriggermode}
             && $own_hash->{helper}{selftriggermode} == 2 )
@@ -6294,14 +6320,17 @@ $own_hash->{helper}{trigwrite}="noset";
 		{
             $triggercondition =~ s/#\[sp\]/ /g;
 	
-            my $ret = MSwitch_checkcondition( $triggercondition, $ownName, $eventcopy );
+            my $ret = MSwitch_Condition_Check($triggercondition,$ownName,$eventcopy,"Triggerbedingung / Event");
             if ( $ret eq 'false' ) {
+                MSwitch_Log_Enabled($ownName,7) && MSwitch_LOG($ownName,7,"Event verworfen: Triggerbedingung nicht erfüllt");
                 next EVENT;
             }
+        } else {
+            MSwitch_Log_Enabled($ownName,7) && MSwitch_LOG($ownName,7,"Triggerbedingung nicht geprüft: ".($ignore ne "docondition" ? "Selbsttrigger-Modus 2 ignoriert die Triggerbedingung" : "keine Triggerbedingung konfiguriert"));
         }
 
-MSwitch_LOG( $ownName, 6, "\n-> eingehendes Event:\n$eventcopy:" );
-MSwitch_LOG( $ownName, 6, "\n");
+MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG( $ownName, 6, "\n-> eingehendes Event:\n$eventcopy:" );
+MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG( $ownName, 6, "\n");
 
 
         $own_hash->{helper}{statistics}{eventloop_firstcondition_passed}++
@@ -6310,6 +6339,7 @@ MSwitch_LOG( $ownName, 6, "\n");
 ### ab hier ist das event durch condition akzeptiert
 
 
+        MSwitch_Log_Enabled($ownName,7) && MSwitch_LOG($ownName,7,"Event hat Triggerbedingungsprüfung passiert.");
         MSwitch_EventBulk( $own_hash, $eventcopy, '0', 'MSwitch_Notify' );
         # teste auf mswitch-reading - evtl umsetzen -> nach triggercondition
         MSwitch_Readings( $own_hash, $ownName, $eventteile[1] );
@@ -6335,6 +6365,7 @@ MSwitch_LOG( $ownName, 6, "\n");
             my $newdiff = $lastincomming + $eventsollwaitwild - time;
             if ( $newdiff > 0 ) {
                 my $lasttime = time + $eventsollwaitwild - $lastincomming;
+                MSwitch_Log_Enabled($ownName,7) && MSwitch_LOG($ownName,7,"Event blockiert: $eventcopy | Event-Wartezeit noch $newdiff Sekunden");
                 next EVENT;
             }
             else {
@@ -6356,7 +6387,7 @@ MSwitch_LOG( $ownName, 6, "\n");
             my $result = eval($condition);
 
             if ($result) {
-                MSwitch_LOG($ownName,6,"-> CONDITION $result erfüllt ");
+                MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG($ownName,6,"-> CONDITION $result erfüllt ");
                 ### bedingung erfüllt
                 my $ersatzevent = $checklast . ":" . $line;
                 $lastincomming =
@@ -6369,7 +6400,8 @@ MSwitch_LOG( $ownName, 6, "\n");
                 if ( $newdiff > 0 ) {
                     my $lasttime =
                       time + $eventsollwaitwildcond - $lastincomming;
-                    MSwitch_LOG($ownName,6,"-> Event $eventcopy wird noch $newdiff sekunden blockiert");
+                    MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG($ownName,6,"-> Event $eventcopy wird noch $newdiff sekunden blockiert");
+                    MSwitch_Log_Enabled($ownName,7) && MSwitch_LOG($ownName,7,"Event blockiert: $eventcopy | Event-Wartezeit noch $newdiff Sekunden");
                     next EVENT;
                 }
                 else {
@@ -6392,7 +6424,8 @@ MSwitch_LOG( $ownName, 6, "\n");
             my $newdiff = $lastincomming + $eventsollwait - time;
             if ( $newdiff > 0 ) {
                 my $lasttime = time + $eventsollwait - $lastincomming;
-                MSwitch_LOG($ownName,6,"-> Event $eventcopy wird noch $newdiff sekunden blockiert");
+                MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG($ownName,6,"-> Event $eventcopy wird noch $newdiff sekunden blockiert");
+                    MSwitch_Log_Enabled($ownName,7) && MSwitch_LOG($ownName,7,"Event blockiert: $eventcopy | Event-Wartezeit noch $newdiff Sekunden");
                 next EVENT;
             }
             else {
@@ -6411,7 +6444,7 @@ MSwitch_LOG( $ownName, 6, "\n");
                 for my $test (@sequenzarrayfull) 
 				{
 					
-					MSwitch_LOG($ownName,6,"test -> $test");
+					MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG($ownName,6,"test -> $test");
 					
                     if ( $eventcopy =~ /$test/ ) 
 					{
@@ -6422,17 +6455,17 @@ MSwitch_LOG( $ownName, 6, "\n");
                 my $aktsequenz = "";
                 for my $seq ( sort keys %$seqhash )
 				{
-					MSwitch_LOG($ownName,6,"seq -> $seq");
+					MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG($ownName,6,"seq -> $seq");
                     $aktsequenz .= $own_hash->{helper}{sequenz}{$x}{$seq} . " ";
-					MSwitch_LOG($ownName,6,"aktsequenz -> $aktsequenz");
+					MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG($ownName,6,"aktsequenz -> $aktsequenz");
 
                 }
-					MSwitch_LOG($ownName,6,"aktsequenzready -> $aktsequenz");
+					MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG($ownName,6,"aktsequenzready -> $aktsequenz");
 
                 if ( $aktsequenz =~ /$sequenz/ ) 
 				{
-					MSwitch_LOG($ownName,6,"FOUND SEQUENZ -> $aktsequenz - $sequenz");
-					MSwitch_LOG($ownName,6,"----------------------------------------\n");
+					MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG($ownName,6,"FOUND SEQUENZ -> $aktsequenz - $sequenz");
+					MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG($ownName,6,"----------------------------------------\n");
 					
                     delete $own_hash->{helper}{sequenz}{$x};
 					$showevents = MSwitch_checkselectedevent( $own_hash, "SEQUENCE" );
@@ -6513,6 +6546,7 @@ MSwitch_LOG( $ownName, 6, "\n");
         if ( $triggeron ne 'no_trigger' ) {
             $testvar = MSwitch_checktrigger_new( $own_hash, $triggeron, 'on' );
             if ( defined $testvar && $testvar ne 'undef' ) {
+                MSwitch_Log_Enabled($ownName,7) && MSwitch_LOG($ownName,7,"Trigger passt: CMD1 mit Zustandswechsel | Event: $eventcopy");
                 $own_hash->{helper}{statistics}{eventloop_cmd1}++
                   if $statistic == 1;    #statistik
                 $set       = $testvar;
@@ -6526,6 +6560,7 @@ MSwitch_LOG( $ownName, 6, "\n");
             $testvar =
               MSwitch_checktrigger_new( $own_hash, $triggeroff, 'off' );
             if ( defined $testvar && $testvar ne 'undef' ) {
+                MSwitch_Log_Enabled($ownName,7) && MSwitch_LOG($ownName,7,"Trigger passt: CMD2 mit Zustandswechsel | Event: $eventcopy");
 
                 $own_hash->{helper}{statistics}{eventloop_cmd2}++
                   if $statistic == 1;    #statistik
@@ -6544,6 +6579,7 @@ MSwitch_LOG( $ownName, 6, "\n");
             $testvar =
               MSwitch_checktrigger_new( $own_hash, $triggercmdoff, 'offonly' );
             if ( defined $testvar && $testvar ne 'undef' ) {
+                MSwitch_Log_Enabled($ownName,7) && MSwitch_LOG($ownName,7,"Trigger passt: CMD2 ohne Zustandswechsel | Event: $eventcopy");
                 $data{MSwitch}{$ownName}{setdata}{last_cmd}    = "cmd_2";
                 $data{MSwitch}{$ownName}{setdata}{last_switch} = "no switch";
                 $own_hash->{helper}{statistics}{eventloop_cmd4}++
@@ -6559,6 +6595,7 @@ MSwitch_LOG( $ownName, 6, "\n");
             $testvar =
               MSwitch_checktrigger_new( $own_hash, $triggercmdon, 'ononly' );
             if ( defined $testvar && $testvar ne 'undef' ) {
+                MSwitch_Log_Enabled($ownName,7) && MSwitch_LOG($ownName,7,"Trigger passt: CMD1 ohne Zustandswechsel | Event: $eventcopy");
                 $data{MSwitch}{$ownName}{setdata}{last_cmd}    = "cmd_1";
                 $data{MSwitch}{$ownName}{setdata}{last_switch} = "no switch";
                 $own_hash->{helper}{statistics}{eventloop_cmd3}++
@@ -6569,6 +6606,7 @@ MSwitch_LOG( $ownName, 6, "\n");
             }
         }
 
+        MSwitch_Log_Enabled($ownName,7) && MSwitch_LOG($ownName,7,"Kein CMD-Trigger passt: $eventcopy") if $check != 1;
         $own_hash->{helper}{statistics}{eventignored}++
           if $statistic == 1 && $check != 1;    #statistik
         my $statevent = $eventteile[0] . ":" . $eventteile[1];
@@ -6632,7 +6670,7 @@ MSwitch_LOG( $ownName, 6, "\n");
 "$ownName MSwitch_Notify: Fehler bei Befehlsausführung $errors -> Comand: $_ "
                           . __LINE__ );
 						  
-					MSwitch_LOG( $ownName, 6,
+					MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG( $ownName, 6,
 "-> Fehler bei Befehlsausführung $errors -> Comand: $_ "
                           . __LINE__ );	  
 						  
@@ -6649,7 +6687,7 @@ MSwitch_LOG( $ownName, 6, "\n");
     # schalte blocking an , wenn anzahl grösser 0 und MSwitch_Wait gesetzt
 
     if ( ( $foundcmd1 eq "1" || $foundcmd2 eq "1" ) && $mswait > 0 ) {
-        MSwitch_LOG( $ownName, 6, "-> Wait auf $mswait gesetzt");
+        MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG( $ownName, 6, "-> Wait auf $mswait gesetzt");
         $data{MSwitch}{$ownName}{setdata}{waiting} = ( time + $mswait );
     }
 
@@ -6699,12 +6737,12 @@ MSwitch_LOG( $ownName, 6, "\n");
     # ACHTUNG
     if ( $anzahl && $anzahl != 0 ) {
 
-        MSwitch_LOG( $ownName, 6, "-> $anzahl auszuführende Befehle gefunden");
+        MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG( $ownName, 6, "-> $anzahl auszuführende Befehle gefunden");
         #aberabeite aller befehlssätze in cmdarray
 
       LOOP31: for (@cmdarray) {
             my $test = $_;
-		    MSwitch_LOG( $ownName, 6, "    - $test");
+		    MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG( $ownName, 6, "    - $test");
             if ( $_ eq 'undef' ) { next LOOP31; }
             my ( $ar1, $ar2, $ar3, $ar4 ) = split( /,/, $test );
             if ( !defined $ar2 ) { $ar2 = ''; }
@@ -6730,11 +6768,11 @@ MSwitch_LOG( $ownName, 6, "\n");
                 }
 
                 if ( $debugmode ne '2' ) {
-                     MSwitch_LOG( $ownName, 6,"Befehlsausführung:\n$_ ");
+                     MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG( $ownName, 6,"Befehlsausführung:\n$_ ");
                     my $errors = AnalyzeCommandChain( undef, $_ );
                     if ( defined($errors) ) {
                          MSwitch_LOG( $ownName, 1,"$ownName MSwitch_Notify: Fehler bei Befehlsausführung $errors -> Comand: $_ " . __LINE__ );
-                         MSwitch_LOG( $ownName, 6,"-> Fehler bei Befehlsausführung $errors -> Comand: $_ ");
+                         MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG( $ownName, 6,"-> Fehler bei Befehlsausführung $errors -> Comand: $_ ");
 
 				   }
                 }
@@ -6810,7 +6848,7 @@ MSwitch_LOG( $ownName, 6, "\n");
     }
 
     if ( $debugmode ne '2' ) {
-        MSwitch_LOG( $ownName, 6, "-> Befehlsausführung ON/OFF mit Event $eventcopy:\n$cs" );
+        MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG( $ownName, 6, "-> Befehlsausführung ON/OFF mit Event $eventcopy:\n$cs" );
         my $errors = AnalyzeCommandChain( undef, $cs );
     }
     MSwitch_setdata( $own_hash, $ownName );
@@ -7027,7 +7065,7 @@ sub MSwitch_checkbridge($$$) {
 
 
 
-MSwitch_LOG( $name, 6,"->> starte ccheckbridge: " );	
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"->> starte ccheckbridge: " );	
 
     for my $a ( sort keys %$etikeys ) 
 	{
@@ -7037,7 +7075,7 @@ MSwitch_LOG( $name, 6,"->> starte ccheckbridge: " );
 		
 		
 		
-	MSwitch_LOG( $name, 6,"->> teste Eventhandler(Bridge): $a " );	
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"->> teste Eventhandler(Bridge): $a " );	
         @bridge         = ();
         $foundkey       = "undef";
         $orgkey         = $a;
@@ -7051,13 +7089,13 @@ MSwitch_LOG( $name, 6,"->> starte ccheckbridge: " );
 
 
 
-MSwitch_LOG( $name, 6,"->starte Test auf  Zusatzbedingung:" );
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"->starte Test auf  Zusatzbedingung:" );
         if ( $a =~ m/(.*)\[(.*)\]/ ) {
 
             $foundcond      = "1";
             $eventpart      = $1;
             $eventbedingung = $2;
-            MSwitch_LOG( $name, 6,"-> Zusatzbedingung gefunden: $a " );
+            MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"-> Zusatzbedingung gefunden: $a " );
             $a = $eventpart;
         }
 
@@ -7076,11 +7114,11 @@ MSwitch_LOG( $name, 6,"->starte Test auf  Zusatzbedingung:" );
 		$foundkey = $orgkey; 
 		}
 		
-		MSwitch_LOG( $name, 6, "\n-> SUB BRIDGE foundkey " );
-		MSwitch_LOG( $name, 6, "ORGKEY: $orgkey "  );
-		MSwitch_LOG( $name, 6, "KEY: $oldkey "  );
-		MSwitch_LOG( $name, 6, "VERGL 1: $re"  );
-		MSwitch_LOG( $name, 6, "VERGL 2: $event"  );
+		MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "\n-> SUB BRIDGE foundkey " );
+		MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "ORGKEY: $orgkey "  );
+		MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "KEY: $oldkey "  );
+		MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "VERGL 1: $re"  );
+		MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "VERGL 2: $event"  );
 		
 		
 		
@@ -7095,14 +7133,15 @@ MSwitch_LOG( $name, 6,"->starte Test auf  Zusatzbedingung:" );
         $zweig = "on"  if $bridge[0] eq "cmd1";
         $zweig = "off" if $bridge[0] eq "cmd2";
 
-        MSwitch_LOG( $name, 6,"\n->> ID Bridge gefunden: zweig: $bridge[0] , ID:$bridge[2] ");
-		MSwitch_LOG( $name, 6, "      - BEDINGUNG: $re\n      - EVENT: $event");
+        MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"\n->> ID Bridge gefunden: zweig: $bridge[0] , ID:$bridge[2] ");
+        MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,"Eventverteiler: $bridge[0] | ID $bridge[2] | Event: $event");
+		MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "      - BEDINGUNG: $re\n      - EVENT: $event");
 		
 		$showevents = MSwitch_checkselectedevent( $hash, "last_ID" );
 		
 		
 		
-		 MSwitch_LOG( $name, 6,"Showevents ID Update-> : ".$showevents);
+		 MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"Showevents ID Update-> : ".$showevents);
        # readingsSingleUpdate( $hash, "last_ID", "ID_" . $bridge[2], $showevents );
 
 #### bis hier ok
@@ -7114,7 +7153,7 @@ MSwitch_LOG( $name, 6,"->starte Test auf  Zusatzbedingung:" );
 	
 	
 	
-	MSwitch_LOG( $name, 6,"****** ok bis hier  +++++");
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"****** ok bis hier  +++++");
 	
 	#return;
 	
@@ -7124,8 +7163,8 @@ MSwitch_LOG( $name, 6,"->starte Test auf  Zusatzbedingung:" );
             my $eventparts = $hash->{helper}{evtparts}{parts};
             my @eventteile = split( /:/, $eventpart, $eventparts );
 			
-			MSwitch_LOG( $name, 6,"Eventteile-> : "."@eventteile");
-			MSwitch_LOG( $name, 6,"Eventparts-> : "."$eventparts");
+			MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"Eventteile-> : "."@eventteile");
+			MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"Eventparts-> : "."$eventparts");
 			
 			
 			
@@ -7134,7 +7173,7 @@ MSwitch_LOG( $name, 6,"->starte Test auf  Zusatzbedingung:" );
             for ( my $i = 0 ; $i < $eventparts ; $i++ ) 
 			{
 				
-					MSwitch_LOG( $name, 6,"Eventteile i-> : ". $eventteile[$i] );
+					MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"Eventteile i-> : ". $eventteile[$i] );
 				
                 if ( $eventteile[$i] =~ m/^.*$/ ) 
 				{
@@ -7170,7 +7209,7 @@ MSwitch_LOG( $name, 6,"->starte Test auf  Zusatzbedingung:" );
                 }
             }
   
-            my $ret = MSwitch_checkcondition( $newcondition, $name, $event );
+            my $ret = MSwitch_Condition_Check($newcondition,$name,$event,"Eventverteiler");
             next if $ret ne "true";
         }
 	
@@ -7442,6 +7481,7 @@ sub MSwitch_fhemwebFn($$$$) {
       @_;    # pageHash is set for summaryFn.
     my $hash          = $defs{$d};
     my $Name          = $hash->{NAME};
+    my $mswLogCall = MSwitch_Log_Enabled($Name) ? MSwitch_Log_CallBegin($Name,"OBERFLÄCHE") : undef;
     my $language = MSwitch_UI_Language($Name);
     my $ui_text = MSwitch_UI_Texts($language);
     my $jsvarset      = '';
@@ -18063,18 +18103,20 @@ sub MSwitch_Exec_Notif($$$$$) {
     #Inhalt Übergabe ->  push @cmdarray, $own_hash . ',on,check,' . $eventcopy1
     my ( $hash, $comand, $check, $event, $execids ) = @_;
     my $name = $hash->{NAME};
+    my $mswLogCall = MSwitch_Log_Enabled($name) ? MSwitch_Log_CallBegin($name,"CMD-Ausführung ".MSwitch_Log_Branch($comand)) : undef;
     MSwitch_Runtime_Queue($hash);
     my $runtime_source = $hash->{helper}{mswRuntimeSource} // "set";
     my $field = "";
-    return "" if ( IsDisabled($name) );
+    if (IsDisabled($name)) { MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($comand)." | Abgebrochen: Device deaktiviert"); return ""; }
 	
 	#ACHTUNG
 	if (!defined $event ) { $event = "";}
-	MSwitch_LOG( $name, 6,"\n----------  SUB Exec_Notif ----------\n->  event: $event\n-> comand: $comand");
+    MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($comand)." | ANGEFORDERT | Quelle: $runtime_source | Event: $event | IDs: ".($execids || "0"));
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"\n----------  SUB Exec_Notif ----------\n->  event: $event\n-> comand: $comand");
 
 
 
-MSwitch_LOG( $name, 6,"akteventbridge ".($hash->{helper}{argbridge} // '') );
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"akteventbridge ".($hash->{helper}{argbridge} // '') );
 
 my $argbridge = $hash->{helper}{argbridge};
 
@@ -18133,7 +18175,7 @@ my $argbridge = $hash->{helper}{argbridge};
     }
 
     my %devicedetails = MSwitch_makeCmdHash($name);
-    return if ReadingsVal( $name, '.Device_Affected', 'no_device' ) eq 'no_device';
+    if (ReadingsVal($name,'.Device_Affected','no_device') eq 'no_device') { MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($comand)." | Keine Zielgeräte konfiguriert"); return; }
 
     # betroffene geräte suchen
     my @devices =
@@ -18170,6 +18212,9 @@ my $argbridge = $hash->{helper}{argbridge};
         # teste auf on kommando
         my $key      = $device . "_" . $comand;
         my $timerkey = $device . "_time" . $comand;
+        my $logbranch = MSwitch_Log_Enabled($name,7)
+            ? MSwitch_Log_Branch($comand)." | $device | ID ".($devicedetails{$device."_id"} // "0") : "";
+        MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,"$logbranch | Prüfe Aktion: ".($devicedetails{$key} // ""));
 
         my ( $evtparts1, $evtparts2, $evtparts3 ) = split( /:/, $event, 3 );
         my $evtfull = $event;
@@ -18201,7 +18246,7 @@ my $argbridge = $hash->{helper}{argbridge};
             $devicedetails{$timerkey} = $firstpart . $setmagic . $lastpart;
         }
 
-MSwitch_LOG( $name,6,"firsttimerkeyorg > ".$devicedetails{$timerkey}.__LINE__);
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name,6,"firsttimerkeyorg > ".$devicedetails{$timerkey}.__LINE__);
 
 #my $orgtimer =$devicedetails{$timerkey};
 
@@ -18247,12 +18292,14 @@ MSwitch_LOG( $name,6,"firsttimerkeyorg > ".$devicedetails{$timerkey}.__LINE__);
 		if ( $devicedetails{$key} eq "no_action" )
 			{
 				$conditionkey = $device . "_condition" . $comand;
-                my $execute =MSwitch_checkcondition( $devicedetails{$conditionkey},$name, $event );
+                my $execute =MSwitch_Condition_Check($devicedetails{$conditionkey},$name,$event,"$logbranch | no_action");
+                MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,"$logbranch | Keine Aktion (no_action), Bedingung: ".$execute);
                 if ( $execute eq 'true' ){
 				if ( $out eq '1' ) {
                         #abbruchbefehl erhalten von $device
-                        MSwitch_LOG( $name, 6, "-> Abbruchbefehl erhalten von ". $device . " ");
+                        MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> Abbruchbefehl erhalten von ". $device . " ");
                         $lastdevice = $device;
+                        MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,"$logbranch | Weitere Zweige abgebrochen (Abbruchoption)");
                         last LOOP45;
                     }
 				}
@@ -18264,7 +18311,7 @@ MSwitch_LOG( $name,6,"firsttimerkeyorg > ".$devicedetails{$timerkey}.__LINE__);
             my $cs = '';
 			
 			
-			MSwitch_LOG( $name, 6,"cs: > $cs".__LINE__);
+			MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"cs: > $cs".__LINE__);
 			
 			
 			
@@ -18286,13 +18333,13 @@ MSwitch_LOG( $name,6,"firsttimerkeyorg > ".$devicedetails{$timerkey}.__LINE__);
 "$devicedetails{$device.'_'.$comand} $devicedetails{$device.'_'.$comand.'arg'}";
 
 
-MSwitch_LOG( $name, 6,"cs: > $cs".__LINE__);
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"cs: > $cs".__LINE__);
 
                 $cs = MSwitch_change_snippet( $hash, $cs );
                 my $pos = index( $cs, "[FREECMD]" );
                 if ( $pos >= 0 ) {
                     $hash->{helper}{aktevent} = $event;
-				MSwitch_LOG( $name, 6,"aufruf freecmdonly: > ".__LINE__);
+				MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"aufruf freecmdonly: > ".__LINE__);
 
                     $cs = MSwitch_makefreecmdonly( $hash, $cs );
                     delete $hash->{helper}{aktevent};
@@ -18302,7 +18349,7 @@ MSwitch_LOG( $name, 6,"cs: > $cs".__LINE__);
                 }
             }
 
-MSwitch_LOG( $name, 6,"cs1: > $cs".__LINE__);
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"cs1: > $cs".__LINE__);
             #Variabelersetzung
             if (   $devicedetails{$timerkey} eq "0" || $devicedetails{$timerkey} eq "" )
             {
@@ -18315,11 +18362,11 @@ MSwitch_LOG( $name, 6,"cs1: > $cs".__LINE__);
                 # antwort $execute 1 oder 0 ;
                 $conditionkey = $device . "_condition" . $comand;
                 my $execute =
-                  MSwitch_checkcondition( $devicedetails{$conditionkey},
-                    $name, $event );
+                  MSwitch_Condition_Check($devicedetails{$conditionkey},$name,$event,"$logbranch | Sofortausführung");
                 $testtoggle = 'undef';
+                MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,"$logbranch | ".($execute eq "true" ? "Ausführung freigegeben" : "Übersprungen: Bedingung nicht erfüllt"));
 				
-	MSwitch_LOG( $name, 6,"cs2: > $cs".__LINE__);			
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"cs2: > $cs".__LINE__);			
                 if ( $execute eq 'true' ) 
 				{
                     $lastdevice = $device;
@@ -18392,7 +18439,7 @@ MSwitch_LOG( $name, 6,"cs1: > $cs".__LINE__);
 										  $devicedetails{ $device . '_repeattime' }
 									  );
 									$msg2 .= "|[TIMECOND]|$device|$comand";
-									MSwitch_LOG( $name, 6,"-> Befehlswiederholungen gesetzt: $timecond");
+									MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"-> Befehlswiederholungen gesetzt: $timecond");
 									my $timerset = "[REPEATER][NUMBER$timercounter]$msg2";
 									$timers[$timercounter] = $timecond;
 									push( @execute, $timerset );
@@ -18402,6 +18449,7 @@ MSwitch_LOG( $name, 6,"cs1: > $cs".__LINE__);
 									if ( $out eq '1' ) 
 										{
 											$lastdevice = $device;
+											MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,"$logbranch | Weitere Zweige abgebrochen (Abbruchoption)");
 											last LOOP45;
 										}
 								}
@@ -18410,7 +18458,7 @@ MSwitch_LOG( $name, 6,"cs1: > $cs".__LINE__);
                         $cs =~ s/#\[MSNL\]/\n/g;
 
                     }
-		MSwitch_LOG( $name, 6,"cs3: > $cs".__LINE__);				
+		MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"cs3: > $cs".__LINE__);				
 		
 					
 					
@@ -18423,7 +18471,7 @@ MSwitch_LOG( $name, 6,"cs1: > $cs".__LINE__);
 					}
 					
 					
-				MSwitch_LOG( $name, 6,"cs3a: > $cs".__LINE__);	
+				MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"cs3a: > $cs".__LINE__);	
 					
                     if ( $cs =~ m/(^set.*)(\{.*\}$)/ ) {
                         my $exec = $2;
@@ -18439,7 +18487,7 @@ MSwitch_LOG( $name, 6,"cs1: > $cs".__LINE__);
                     }
 					
 					
-		MSwitch_LOG( $name, 6,"cs5: > $cs".__LINE__);				
+		MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"cs5: > $cs".__LINE__);				
 
                     if ( $cs =~ m/{.*}/ ) 
 					{
@@ -18448,15 +18496,16 @@ MSwitch_LOG( $name, 6,"cs1: > $cs".__LINE__);
                         push @runtime_ids, ($devicedetails{$device . "_id"} // "0");
                         if ( $out eq '1' ) 
 						{
-                            MSwitch_LOG( $name, 6, "-> Abbruchbefehl ehalten von: ". $device . " \n" );
+                            MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> Abbruchbefehl ehalten von: ". $device . " \n" );
                             $lastdevice = $device;
+                            MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,"$logbranch | Weitere Zweige abgebrochen (Abbruchoption)");
                             last LOOP45;
                         }
 
                     }
                     else 
 					{
-                        MSwitch_LOG( $name, 6,"-> finaler Befehl auf Ausführungsstapel geschoben:\n$cs ".__LINE__);
+                        MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"-> finaler Befehl auf Ausführungsstapel geschoben:\n$cs ".__LINE__);
 						
 						
 						
@@ -18469,8 +18518,9 @@ MSwitch_LOG( $name, 6,"cs1: > $cs".__LINE__);
                         push @runtime_ids, ($devicedetails{$device . "_id"} // "0");
                         if ( $out eq '1' ) 
 						{
-                            MSwitch_LOG( $name, 6, "-> Abbruchbefehl ehalten von: ". $device . " \n" );
+                            MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> Abbruchbefehl ehalten von: ". $device . " \n" );
                             $lastdevice = $device;
+                            MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,"$logbranch | Weitere Zweige abgebrochen (Abbruchoption)");
                             last LOOP45;
                         }
                     }
@@ -18485,7 +18535,7 @@ MSwitch_LOG( $name, 6,"cs1: > $cs".__LINE__);
                 if (   $attrrandomtime ne ''
                     && $devicedetails{$timerkey} eq '[random]' )
                 {
-                    MSwitch_LOG( $name, 6, "-> setze zufälligen Timer");
+                    MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> setze zufälligen Timer");
                     $devicedetails{$timerkey} =
                       MSwitch_Execute_randomtimer($hash);
                 }
@@ -18493,7 +18543,7 @@ MSwitch_LOG( $name, 6,"cs1: > $cs".__LINE__);
                     && $devicedetails{$timerkey} eq '[random]' )
                 {
 
-                    MSwitch_LOG( $name, 6, "-> setze zufälligen Timer 0 - Attr nicht definiert " );
+                    MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> setze zufälligen Timer 0 - Attr nicht definiert " );
                     $devicedetails{$timerkey} = 0;
                 }
 
@@ -18519,7 +18569,7 @@ MSwitch_LOG( $name, 6,"cs1: > $cs".__LINE__);
 
 
 
-MSwitch_LOG( $name, 6,"cs4: > $cs".__LINE__);				
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"cs4: > $cs".__LINE__);				
 #MSwitch_LOG( $name, 6,"todec4: > $todec".__LINE__);	
 
 
@@ -18528,10 +18578,10 @@ MSwitch_LOG( $name, 6,"cs4: > $cs".__LINE__);
 
                 if ( $delayinhalt ne "delay2" && $delayinhalt ne "at02" ) {
                     $execute =
-                      MSwitch_checkcondition( $devicedetails{$conditionkey},
-                        $name, $event );
+                      MSwitch_Condition_Check($devicedetails{$conditionkey},$name,$event,"$logbranch | Delay-Planung");
                 }
 
+                MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,"$logbranch | Delay: ".($delayinhalt eq "delay2" || $delayinhalt eq "at02" ? "Bedingung erst bei Ausführung prüfen" : ($execute eq "true" ? "Planung freigegeben" : "Übersprungen: Bedingung nicht erfüllt")));
 #MSwitch_LOG( $name, 6,  "-> STARTKEY2: ".$devicedetails{$timerkey} );
 
                 if ( $execute eq "true" ) 
@@ -18544,7 +18594,7 @@ MSwitch_LOG( $name, 6,"cs4: > $cs".__LINE__);
                     if ( $delayinhalt eq 'at0' || $delayinhalt eq 'at1' ) 
 					{
 
-                         MSwitch_LOG( $name, 6,  "-> setze Verzögerung1 $teststateorg" );
+                         MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,  "-> setze Verzögerung1 $teststateorg" );
 
 						# teststateorg muss time im zeitformat xx:xx:xx enzhalten !
 					
@@ -18570,9 +18620,9 @@ MSwitch_LOG( $name, 6,"cs4: > $cs".__LINE__);
                       . $comand;
 
                     $testtoggle = 'undef';
-                    MSwitch_LOG( $name, 6,  "-> setze Verzögerung2 $timecond" );
+                    MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,  "-> setze Verzögerung2 $timecond" );
 					
-					MSwitch_LOG( $name, 6,  "-> KEY2: ".$devicedetails{$timerkey} );
+					MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,  "-> KEY2: ".$devicedetails{$timerkey} );
 					
 					
 					
@@ -18742,8 +18792,9 @@ $savename= MSwitch_dec($hash,$savename);
                     if ( $out eq '1' ) {
 
                         #abbruchbefehl erhalten von $device
-                        MSwitch_LOG( $name, 6, "-> Abbruchbefehl erhalten von ". $device . " ");
+                        MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> Abbruchbefehl erhalten von ". $device . " ");
                         $lastdevice = $device;
+                        MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,"$logbranch | Weitere Zweige abgebrochen (Abbruchoption)");
                         last LOOP45;
                     }
                 }
@@ -18757,13 +18808,13 @@ $savename= MSwitch_dec($hash,$savename);
     my $fullstring = join( '[|]', @execute );
     my $msg;
 
-    MSwitch_LOG( $name, 6, "-> Ausführung Befehlsstapel ".__LINE__ );
-	MSwitch_LOG( $name, 6, "-> ____________________________________________________ ".__LINE__ );
+    MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> Ausführung Befehlsstapel ".__LINE__ );
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> ____________________________________________________ ".__LINE__ );
 	#MSwitch_LOG( $name, 6,"cs4: > $cs".__LINE__);	
-	MSwitch_LOG( $name, 6, "->FULLSTR $fullstring ".__LINE__ );
-	MSwitch_LOG( $name, 6, "->HASH  ".($hash->{helper}{lastexecute} // '')." ".__LINE__ );
-	MSwitch_LOG( $name, 6, "-> ____________________________________________________ ".__LINE__ );
-	MSwitch_LOG( $name, 6, "-> ____________________________________________________ ".__LINE__ );
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "->FULLSTR $fullstring ".__LINE__ );
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "->HASH  ".($hash->{helper}{lastexecute} // '')." ".__LINE__ );
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> ____________________________________________________ ".__LINE__ );
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> ____________________________________________________ ".__LINE__ );
 
 
 
@@ -18785,7 +18836,8 @@ $savename= MSwitch_dec($hash,$savename);
        eq
        join('[|]', sort map { s/^\s+|\s+$//gr } split(/\[\|\]/, $hash->{helper}{lastexecute}) ) )
 {
-    MSwitch_LOG( $name, 6,"-> Ausfuehrung Befehlsstapel abgebrochen - Stapel wurde bereits ausgeführt (MSwitch_Switching_once)".__LINE__ );
+    MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"-> Ausfuehrung Befehlsstapel abgebrochen - Stapel wurde bereits ausgeführt (MSwitch_Switching_once)".__LINE__ );
+    MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($comand)." | Abgebrochen: MSwitch_Switching_once");
 }
 	
 	
@@ -18793,7 +18845,8 @@ $savename= MSwitch_dec($hash,$savename);
 	
     else 
 	{
-         MSwitch_LOG( $name, 6,"-> anzahl vorhandener Befehle : ".@execute );
+         MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"-> anzahl vorhandener Befehle : ".@execute );
+         MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($comand)." | ".scalar(@execute)." Aktionen/Timer im Ausführungsstapel");
         for my $device (@execute) {
             my $runtime_id = shift @runtime_ids;
 
@@ -18802,58 +18855,44 @@ $savename= MSwitch_dec($hash,$savename);
             next if $device eq "  ";
 
             if ( $debugmode eq '2' ) {
-                MSwitch_LOG( $name, 6, "-> nicht Ausgefuehrter (Debug2) Befehl: $device" );
+                MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> nicht Ausgefuehrter (Debug2) Befehl: $device" );
+                MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($comand)." | SIMULATION (Debug 2) | ID ".($runtime_id // "-")." | Nicht ausgefuehrt: $device");
                 next;
             }
             else {
             }
 
-            if ( $device =~ m/\[REPEATER\].*/ ) {
-                MSwitch_LOG( $name, 6, "-> Repeaterhandling: $device");
+            if ( $device =~ m/\A\[REPEATER\]/ ) {
+                MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> Repeaterhandling: $device");
                 $device =~ m/\[NUMBER(.*?)](.*)/;
                 my $number = $1;
                 my $string = $2;
                 $string =~ s/#\[MSNL\]/\n/g;
                 my $timecondition = $timers[$number];
                 $string =~ s/\[TIMECOND\]/$timecondition/g;
-                MSwitch_LOG( $name, 6, "-> setze Repeat: $string L:");
+                MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> setze Repeat: $string L:");
                 $hash->{helper}{repeats}{$timecondition} = "$string";
                 InternalTimer( $timecondition, "MSwitch_repeat", $string );
+                MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($comand)." | Wiederholung geplant: ".FmtDateTime($timecondition)." | ID ".($runtime_id // "-"));
                 next;
             }
 
-            if ( $device =~ m/\[TIMER\].*/ ) {
-				
-				 $device = MSwitch_dec($hash,$device);
-				
-				
-				
-                $device =~ m/\[NAME_(.*?)_\d/;
-                my $identifier = $1;
-				
-				#MSwitch_dec($$)
-				#$identifier = MSwitch_dec($hash,$1);
-				
-#[TIMER][NAME_[$SELF:EVTPART1]_0][NUMBER_0]set MSwitch_Self exec_cmd_1 ID 1 [$SELF:EVTPART1[tr]LampenLimit#[tr]MSwitch_Self-AbsCmd1_conditionon#[tr]Wandlampe_Wohnen:state:on#[tr]TIMECOND#[tr]MSwitch_Self-AbsCmd1#[tr]on L:
-
-#[$SELF:EVTPART1 L:
-				
-				MSwitch_LOG( $name, 6, "->>>>>> device: $device L:");
-				MSwitch_LOG( $name, 6, "->>>>>> identifier: $identifier L:");
-				
-				
-				
-                $device =~ m/\[NUMBER_(.*?)](.*)/;
-                my $number = $1;
-                my $string = $2;
-                $string =~ s/#\[MSNL\]/\n/g;
-
+            if ( $device =~ m/\A\[TIMER\]/ ) {
+                my ($rawname,$number,$payload) = MSwitch_Delay_Unpack($device);
+                if (!defined $number || !defined $timers[$number]) {
+                    MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($comand)." | Delay nicht angelegt: ungültiger Timer-Datenblock");
+                    next;
+                }
                 my $timecondition = $timers[$number];
-                $string =~ s/TIMECOND/$timecondition/g;
-                #################### new#
-
-                my @delaydetails = split( /#\[tr\]/, $string );
-
+                my @delaydetails = MSwitch_Delay_Decode($hash,$rawname,$number,$payload,$timecondition);
+                if (!@delaydetails) {
+                    MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($comand)." | Delay nicht angelegt: unvollständige Timer-Daten");
+                    next;
+                }
+                my $identifier = shift @delaydetails;
+                if ($delaydetails[0] =~ /\A\{/) {
+                    MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($comand)." | Perl-Delay: Befehlsblock und Timer-Metadaten getrennt; Systemvariablen und Eventkontext erhalten");
+                }
                 $hash->{helper}{delaydetails}{$timecondition}{name} =$identifier;
                 $hash->{helper}{delaydetails}{$timecondition}{cmd} =$delaydetails[0];
                 $hash->{helper}{delaydetails}{$timecondition}{device} =$delaydetails[1];
@@ -18866,15 +18905,16 @@ $savename= MSwitch_dec($hash,$savename);
 
 $hash->{helper}{delaydetails}{$timecondition}{arg} =$timecondition . "-" . $delaydetails[1];
 				
-				MSwitch_LOG( $name, 6, "-> setze delay: $timecondition L:");
+				MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> setze delay: $timecondition L:");
 				
-				MSwitch_LOG( $name, 6, "-> $timecondition - $delaydetails[1]");
+				MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> $timecondition - $delaydetails[1]");
 				
 				
 				
 				
                 InternalTimer( $timecondition, "MSwitch_Restartcmdnew",
                     $timecondition . "-" . $delaydetails[1] );
+                MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($comand)." | Delay geplant: ".FmtDateTime($timecondition)." | ID ".($runtime_id // "-")." | Befehl: $delaydetails[0]");
                 next;
             }
 
@@ -18900,22 +18940,25 @@ $hash->{helper}{delaydetails}{$timecondition}{arg} =$timecondition . "-" . $dela
 		{
 			   
 			   $device = MSwitch_dec( $hash, $device );
-			   MSwitch_LOG( $name, 6,"aufruf freecmd: > ".__LINE__);
+			   MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"aufruf freecmd: > ".__LINE__);
 
                $device = MSwitch_makefreecmd( $hash, $device );
 				
-			MSwitch_LOG( $name, 6,"Perlcodierung erkannt " . __LINE__ );		
-			MSwitch_LOG( $name, 6,"---$device----" . __LINE__ ); 	   
+			MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"Perlcodierung erkannt " . __LINE__ );		
+			MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"---$device----" . __LINE__ ); 	   
 			   
                 {
                     no warnings;
-                    MSwitch_Runtime_Record($hash,$comand,$runtime_id,$runtime_source);
+                    MSwitch_Runtime_Record($hash,$comand,$runtime_id,$runtime_source,$device);
                     eval($device);
                 }
                 if ( $@ and $@ ne "OK" ) 
 				{
-                    MSwitch_LOG( $name, 1,"$name MSwitch_Set: ERROR $device: $@ " . __LINE__ );
-					MSwitch_LOG( $name, 6,"!!!!!!!!!!!!!!!!\nERROR $name $device: $@ " . __LINE__ ."\n!!!!!!!!!!!!!!!!");		
+                    MSwitch_LOG($name,1,MSwitch_Log_Branch($comand)." | Perl-Befehl fehlgeschlagen | ID ".($runtime_id // "-").": $@\nBefehl: $device");
+					MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"!!!!!!!!!!!!!!!!\nERROR $name $device: $@ " . __LINE__ ."\n!!!!!!!!!!!!!!!!");		
+                }
+                if (!$@) {
+                    MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($comand)." | Perl-Befehl ohne Perl-Ausnahme beendet | ID ".($runtime_id // "-"));
                 }
             }
             else 
@@ -18933,9 +18976,9 @@ $hash->{helper}{delaydetails}{$timecondition}{arg} =$timecondition . "-" . $dela
                   )
                 {
 
-                    MSwitch_Runtime_Record($hash,$comand,$runtime_id,$runtime_source);
+                    MSwitch_Runtime_Record($hash,$comand,$runtime_id,$runtime_source,$device);
                     fhem("$device");
-                    MSwitch_LOG( $name, 6,
+                    MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,
 "!!! bevorstehende DEEPRECURSION erkannt.\n   LOOP wird unterbrochen.\n   Die Einhaltung der Befehlsreihenfolge kann nicht Gewährleistet werden.\n   Befehl:$device wird neu gestaret."
                     );
                     next;
@@ -18948,8 +18991,8 @@ $hash->{helper}{delaydetails}{$timecondition}{arg} =$timecondition . "-" . $dela
 			
 			if ( AttrVal( $name, 'MSwitch_CMD_processing', $cmdprocessing ) eq "block" )
 			{			
-					MSwitch_LOG( $name, 6,"execute command BLOCKMODE-> $device " . __LINE__ ."\n");	
-                    MSwitch_Runtime_Record($hash,$comand,$runtime_id,$runtime_source);
+					MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"execute command BLOCKMODE-> $device " . __LINE__ ."\n");	
+                    MSwitch_Runtime_Record($hash,$comand,$runtime_id,$runtime_source,$device);
                     $errors = AnalyzeCommandChain( undef, $device );
 			}
 					
@@ -18958,9 +19001,9 @@ $hash->{helper}{delaydetails}{$timecondition}{arg} =$timecondition . "-" . $dela
 			
 			$msg ="";
 			$hash->{helper}{aktevent} = $event;
-				MSwitch_LOG( $name, 6,"$name -> execute command LINEMODE-> $device " . __LINE__ );		
+				MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"$name -> execute command LINEMODE-> $device " . __LINE__ );		
 				my @lines = split( /;/, $device );	
-				MSwitch_LOG( $name, 6,"$name -> LINES-> \n\n@lines\n\n" . __LINE__ );	
+				MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"$name -> LINES-> \n\n@lines\n\n" . __LINE__ );	
 
 				
 				 for my $einzelline (@lines) 
@@ -18969,17 +19012,17 @@ $hash->{helper}{delaydetails}{$timecondition}{arg} =$timecondition . "-" . $dela
 					$einzelline =~ s/\n//g;
 					if ($einzelline eq "" )
 					{
-					MSwitch_LOG( $name, 6,"$name -> leerzeile übersprungen -> $einzelline " . __LINE__ );	
+					MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"$name -> leerzeile übersprungen -> $einzelline " . __LINE__ );	
 					next;
 					}
 					
-					MSwitch_LOG( $name,6,"$name -> LINE -> $einzelline " . __LINE__ );		
+					MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name,6,"$name -> LINE -> $einzelline " . __LINE__ );		
 					
 					$einzelline = MSwitch_dec( $hash, $einzelline );
 				
-					MSwitch_LOG( $name, 6,"$name -$errors- -> LINEfromDEC -> $einzelline " . __LINE__ );	
+					MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"$name -$errors- -> LINEfromDEC -> $einzelline " . __LINE__ );	
 					
-					MSwitch_Runtime_Record($hash,$comand,$runtime_id,$runtime_source) if $einzelline =~ /\S/;
+					MSwitch_Runtime_Record($hash,$comand,$runtime_id,$runtime_source,$einzelline) if $einzelline =~ /\S/;
                     my $ret = AnalyzeCommandChain( undef,$einzelline );
 	
 					if (defined $ret)
@@ -19003,7 +19046,7 @@ $hash->{helper}{delaydetails}{$timecondition}{arg} =$timecondition . "-" . $dela
                         }
                         else 
 						{
-						MSwitch_LOG( $name, 6,"\n! CommandAnswer $name $device $errors " . __LINE__ ."\n");	
+						MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"\n! CommandAnswer $name $device $errors " . __LINE__ ."\n");	
 						if ($errors eq "Executing the update the background.")
 							{
 							asyncOutput( $hash->{CL},"<html><center><br>Update laeuft im Hintergrund<br>Modul wird in 10 Sekunden neu geladen,Fhemneustart wird empfohlen.</html>");
@@ -19035,21 +19078,76 @@ $hash->{helper}{delaydetails}{$timecondition}{arg} =$timecondition . "-" . $dela
 # ======================================================================
 # Bedingungsauswertung
 # ======================================================================
+# Ausschliesslich Diagnose, keine erneute Auswertung oder Reading-Abfrage.
+our $MSwitch_Condition_LogContext;
+
+sub MSwitch_Condition_Check {
+    my ($condition,$name,$event,$context) = @_;
+    local $MSwitch_Condition_LogContext = $context;
+    return MSwitch_checkcondition($condition,$name,$event);
+}
+
+sub MSwitch_Condition_LogEnabled {
+    return MSwitch_Log_Enabled($_[0],7);
+}
+
+sub MSwitch_Condition_LogValue {
+    my ($value) = @_;
+    return "<undef> (nicht definiert)" unless defined $value;
+    return "<".ref($value)."> (Referenz)" if ref($value);
+    my $length = length($value);
+    my $text = $value;
+    $text =~ s/\\/\\\\/g;
+    $text =~ s/"/\\"/g;
+    $text =~ s/([\x00-\x1f\x7f])/sprintf("\\x%02X",ord($1))/ge;
+    # Rand-Leerzeichen sichtbar machen, ohne den Originalwert zu veraendern.
+    $text =~ s/\A( +)/"\\x20" x length($1)/e;
+    $text =~ s/( +)\z/"\\x20" x length($1)/e;
+    return '"'.$text.'" (Länge: '.$length.')';
+}
+
+sub MSwitch_Condition_Report {
+    my ($name,$context,$original,$event,$result,$expression,$details,$reason) = @_;
+    local $@; local $!; local $?;
+    return unless MSwitch_Condition_LogEnabled($name);
+    my $text = "BEDINGUNG | ".($context // "Auswertung")." | $result";
+    my $configured = $original;
+    if (defined $configured) {
+        $configured =~ s/#\[dp\]/:/g;
+        $configured =~ s/#\[sp\]/ /g;
+    }
+    $text .= "\n  Konfiguriert: ".(defined($configured) && length($configured) ? $configured : "<keine>");
+    $text .= "\n  Eventkontext: ".MSwitch_Condition_LogValue($event) if defined($event) && length($event);
+    $text .= "\n  ".$_ for @{$details // []};
+    $text .= "\n  Tatsächlicher Vergleich: $expression" if defined($expression) && length($expression);
+    $text .= "\n  Grund: $reason" if defined($reason) && length($reason);
+    MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,$text);
+}
+
 sub MSwitch_checkcondition($$$) {
 
     my ( $condition, $name, $event ) = @_;
     my $conditionorg = $condition;
     my $hash         = $modules{MSwitch}{defptr}{$name};
     my $answer;
+    my $logcontext = $MSwitch_Condition_LogContext;
+    # Verschachtelte, eigenstaendige Auswertungen nicht falsch beschriften.
+    local $MSwitch_Condition_LogContext;
+    my $trace7 = MSwitch_Condition_LogEnabled($name);
+    my @trace;
 
-    # abbruch bei leerer condition
-    if ( !defined($condition) ) { return 'true'; }
-    if ( $condition eq '' )     { return 'true'; }
-	MSwitch_LOG( $name, 6,"\n----------  SUB MSwitch_checkcondition ----------");
+    # Leere/fehlende Bedingung wurde bisher als true behandelt.
+    if (!defined($condition) || $condition eq '') {
+        MSwitch_Condition_Report($name,$logcontext,$condition,$event,"ERFÜLLT",undef,undef,
+            defined($condition) ? "Keine Bedingung konfiguriert – Ausführung ohne Einschränkung erlaubt."
+                : "Keine Bedingung vorhanden (undef) – bisherige Standardentscheidung erlaubt die Ausführung.") if $trace7;
+        return 'true';
+    }
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"\n----------  SUB MSwitch_checkcondition ----------");
 	
 	
 	
-	MSwitch_LOG( $name, 6,"condition: $condition ");
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"condition: $condition ");
 	
 	
 	$condition =~ s/#\[dp\]/:/g;
@@ -19061,6 +19159,7 @@ sub MSwitch_checkcondition($$$) {
     my $anzahlk2 = $condition =~ tr/}//;
 
     if ( $anzahlk1 ne $anzahlk2 ) {
+        MSwitch_Condition_Report($name,$logcontext,$conditionorg,$event,"NICHT ERFÜLLT",undef,undef,"Syntaxfehler: ungleiche Anzahl geschweifte Klammern { }") if $trace7;
         $hash->{helper}{conditioncheck} = "Klammerfehler";
         return "false";
     }
@@ -19069,6 +19168,7 @@ sub MSwitch_checkcondition($$$) {
     $anzahlk2 = $condition =~ tr/)//;
 
     if ( $anzahlk1 ne $anzahlk2 ) {
+        MSwitch_Condition_Report($name,$logcontext,$conditionorg,$event,"NICHT ERFÜLLT",undef,undef,"Syntaxfehler: ungleiche Anzahl runde Klammern ( )") if $trace7;
         $hash->{helper}{conditioncheck} = "Klammerfehler";
         return "false";
     }
@@ -19077,6 +19177,7 @@ sub MSwitch_checkcondition($$$) {
     $anzahlk2 = $condition =~ tr/]//;
 
     if ( $anzahlk1 ne $anzahlk2 ) {
+        MSwitch_Condition_Report($name,$logcontext,$conditionorg,$event,"NICHT ERFÜLLT",undef,undef,"Syntaxfehler: ungleiche Anzahl eckige Klammern [ ]") if $trace7;
         $hash->{helper}{conditioncheck} = "Klammerfehler";
         return "false";
     }
@@ -19170,7 +19271,7 @@ sub MSwitch_checkcondition($$$) {
     }
 
 
-	MSwitch_LOG( $name, 6,"condition3: $condition ");
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"condition3: $condition ");
 
 
 
@@ -19253,8 +19354,8 @@ m/(.*[START|AND|OR|\&\&|\|\|\s|\(|\)]?)(\[.*::\d{1,}_time\])(.*?[\d|"|\]])(\s[EN
 
 
 
-MSwitch_LOG( $name, 6,"condition: $condition ");
-MSwitch_LOG( $name, 6,"change: $change ");
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"condition: $condition ");
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"change: $change ");
 
     # perlersetzung
     while ( $change =~ m/\{(.*?)\}/ )    #z.b $WE
@@ -19266,6 +19367,7 @@ MSwitch_LOG( $name, 6,"change: $change ");
 		#MSwitch_LOG( $name, 6,"orgstring: $orgstring ");
 		#MSwitch_LOG( $name, 6,"tochange: $tochange ");
         eval($tochange);
+        my $field_error = $@;
 		
 		#MSwitch_LOG( $name, 6,"tochange: $tochange ");
 		#MSwitch_LOG( $name, 6,"field: $field ");
@@ -19281,6 +19383,10 @@ MSwitch_LOG( $name, 6,"change: $change ");
 		
 		
 		
+        if ($trace7) {
+            push @trace, "Perl-Ausdruck {".$orgstring."} => ".MSwitch_Condition_LogValue($field);
+            push @trace, "Fehler bei Perl-Auflösung: $field_error" if $field_error;
+        }
         # ersetze alle metazeichen
         $orgstring =~ s/(\\|\||\(|\)|\[|\]|\^|\$|\*|\+|\?|\.|\<|\>)/\\$1/ig;
         $change =~ s/\{$orgstring\}/$field/ig;
@@ -19289,7 +19395,7 @@ MSwitch_LOG( $name, 6,"change: $change ");
         #notausstieg
     }
 
-MSwitch_LOG( $name, 6,"change1: $change ");
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"change1: $change ");
 
 
 
@@ -19305,7 +19411,7 @@ my %setmarray;
 #    [ECHO_SZ:musicwecker_01]
 
 		
-		MSwitch_LOG( $name, 6,"SCHLEIFE SetMagic");
+		MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"SCHLEIFE SetMagic");
 			
 		$x = 0;
 	    #while ( $change =~ m/(\[["a-zA-Z0-9:\.\|_-]+\])/ ) 
@@ -19321,15 +19427,15 @@ my %setmarray;
 				$setmarray{$aktarg} = $treffer;
 				my $convertreffer = $treffer;
 				$convertreffer =~ s/(\\|\||\(|\)|\[|\]|\^|\$|\*|\+|\?|\.|\<|\>)/\\$1/ig;
-				MSwitch_LOG( $name, 6,"FUTaktarg: $aktarg ");
-				MSwitch_LOG( $name, 6,"FUTconvertreffer: $convertreffer ");
+				MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"FUTaktarg: $aktarg ");
+				MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"FUTconvertreffer: $convertreffer ");
 				$change =~ s/$convertreffer/ $aktarg /ig;
 				$x++;    # notausstieg notausstieg
 				last if $x > 100;    # notausstieg notausstieg
 			}
 	#}
 
-MSwitch_LOG( $name, 6,"change2: $change ");
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"change2: $change ");
 
     my %setnewmarray;
     my %setnewminhaltarray;
@@ -19341,7 +19447,7 @@ MSwitch_LOG( $name, 6,"change2: $change ");
         $testarg =~ s/[0-9]+//gs;
 
 
-MSwitch_LOG( $name, 6,"testarg: $testarg ");
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"testarg: $testarg ");
 
 
 
@@ -19350,10 +19456,11 @@ MSwitch_LOG( $name, 6,"testarg: $testarg ");
           )
         {
 			
-		MSwitch_LOG( $name, 6,"auslöser: 1 ");	
+		MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"auslöser: 1 ");	
 			
             my $evalstring = "$1('$2','$3','$4')";
             my $inhalt     = eval($evalstring);
+            push @trace, "Fehler bei Auflösung $arg: $@" if $trace7 && $@;
             $setnewmarray{$key}       = $evalstring;
             $setnewminhaltarray{$key} = $inhalt;
             next;
@@ -19367,7 +19474,7 @@ MSwitch_LOG( $name, 6,"testarg: $testarg ");
         {
 			
 			
-			MSwitch_LOG( $name, 6,"auslöser: 2 ");	
+			MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"auslöser: 2 ");	
 			
 			
             $setnewmarray{$key} = MSwitch_Checkcond_history( $arg, $name );
@@ -19392,7 +19499,7 @@ MSwitch_LOG( $name, 6,"testarg: $testarg ");
 			
 			
 			
-			MSwitch_LOG( $name, 6,"auslöser: 3 ");	
+			MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"auslöser: 3 ");	
 			
 			
 			
@@ -19400,6 +19507,7 @@ MSwitch_LOG( $name, 6,"testarg: $testarg ");
             $arg =~ s/'//gs;
             $setnewmarray{$key} = MSwitch_Checkcond_state( $arg, $name );
             $setnewminhaltarray{$key} = eval( $setnewmarray{$key} );
+            push @trace, "Fehler bei Auflösung $arg: $@" if $trace7 && $@;
             next;
         }
         $setnewmarray{$key}       = $setmarray{$key};
@@ -19412,8 +19520,14 @@ MSwitch_LOG( $name, 6,"testarg: $testarg ");
 
 
     my $change1 = $change;
+    if ($trace7) {
+        # Reihenfolge aus Platzhalter-Nummern, nicht aus Hash-Iteration.
+        for my $key (sort { substr($a,9) <=> substr($b,9) } keys %setmarray) {
+            push @trace, "Wert ".$setmarray{$key}." => ".MSwitch_Condition_LogValue($setnewminhaltarray{$key});
+        }
+    }
 
-MSwitch_LOG( $name, 6,"changeX: $change ");
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"changeX: $change ");
 
 
     for my $key ( ( keys %setmarray ) ) {
@@ -19424,13 +19538,13 @@ MSwitch_LOG( $name, 6,"changeX: $change ");
         my $aktkey = $key;
 
         if ( $setnewminhaltarray{$key} =~ '^[\d\.]+$' ) {
-						MSwitch_LOG( $name, 6,"auslöser: 4 ");	
+						MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"auslöser: 4 ");	
 
             $change =~ s/ $key /$setnewminhaltarray{$key}/g;
             $change1 =~ s/ $key /$setnewminhaltarray{$key}/g;
         }
         elsif ( $setnewminhaltarray{$key} =~ '\d\d:\d\d' ) {
-						MSwitch_LOG( $name, 6,"auslöser: 5 ");	
+						MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"auslöser: 5 ");	
 
             $change =~ s/ $key /$setnewminhaltarray{$key}/g;
             $change1 =~ s/ $key /$setnewminhaltarray{$key}/g;
@@ -19438,9 +19552,9 @@ MSwitch_LOG( $name, 6,"changeX: $change ");
         else {
 			
 			
-MSwitch_LOG( $name, 6,"auslöser: 6 ");	
-MSwitch_LOG( $name, 6,"auslöser: 6 -> key $key");
-MSwitch_LOG( $name, 6,"auslöser: 6 ->".$setnewminhaltarray{$key}."-");
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"auslöser: 6 ");	
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"auslöser: 6 -> key $key");
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"auslöser: 6 ->".$setnewminhaltarray{$key}."-");
 
 # auslöser: 6 ->[test]-
 
@@ -19448,7 +19562,7 @@ MSwitch_LOG( $name, 6,"auslöser: 6 ->".$setnewminhaltarray{$key}."-");
 		if ( $setnewminhaltarray{$key} =~ '[test]' ) 
 			{
 				
-				MSwitch_LOG( $name, 6,"OPTION: 1 ");
+				MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"OPTION: 1 ");
 				
 			$change =~ s/ $key /"$setnewminhaltarray{$key}"/g;
             $change1 =~ s/ $key /$setnewmarray{$key}/g;
@@ -19456,7 +19570,7 @@ MSwitch_LOG( $name, 6,"auslöser: 6 ->".$setnewminhaltarray{$key}."-");
 			else
 			{
 				
-				MSwitch_LOG( $name, 6,"OPTION: 2 ");
+				MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"OPTION: 2 ");
 				
 			$change =~ s/ $key /"$setnewminhaltarray{$key}"/g;
             $change1 =~ s/ $key /$setnewmarray{$key}/g;
@@ -19473,7 +19587,7 @@ MSwitch_LOG( $name, 6,"auslöser: 6 ->".$setnewminhaltarray{$key}."-");
     }
 
 
-MSwitch_LOG( $name, 6,"changeX: $change ");
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"changeX: $change ");
 
 
 
@@ -19490,6 +19604,7 @@ m/(\[!?\d{2}:\d{2}-\d{2}:\d{2}\|[!0-7]+?\]|\[!?\d{2}:\d{2}-\d{2}:\d{2}\])/
         #convertreffer
         $akttimer =~ s/(\\|\||\(|\)|\[|\]|\^|\$|\*|\+|\?|\.|\<|\>)/\\$1/ig;
         my $newtimer = MSwitch_Checkcond_time( $orgtimer, $name );
+        push @trace, "Zeitfenster $orgtimer | Uhrzeit: $hms | Vergleich: $newtimer" if $trace7;
         $change =~ s/$akttimer/$newtimer/g;
         $x++;    # notausstieg notausstieg
         last if $x > 20;    # notausstieg notausstieg
@@ -19543,8 +19658,8 @@ m/(^\d\d:\d\d:\d\d\s|\s\d\d:\d\d:\d\d\s|\s\d\d:\d\d:\d\d$|^\d\d:\d\d:\d\d$)/
 
 
 
-MSwitch_LOG( $name, 6,"condition8: $condition ");
-MSwitch_LOG( $name, 6,"change: $change ");
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"condition8: $condition ");
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"change: $change ");
 
 $change =~ s/@/\\@/g;
 $change =~ s/$//g;
@@ -19559,9 +19674,9 @@ $change =~ s/$//g;
 	
 	# MSwitch_LOG( $name, 6, "\n-> Bedingungsprüfung (final):\n$finalstring !");
 	
-	MSwitch_LOG( $name, 6,"condition9: $condition ");
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"condition9: $condition ");
 	
-    MSwitch_LOG( $name, 6, "\n-> Bedingungsprüfung (final):\n$finalstring !");
+    MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "\n-> Bedingungsprüfung (final):\n$finalstring !");
 
     my $ret;
     {
@@ -19570,29 +19685,33 @@ $change =~ s/$//g;
     }
 
     if ($@) {
+        MSwitch_Condition_Report($name,$logcontext,$conditionorg,$event,"NICHT ERFÜLLT",$finalstring2,\@trace,"Perl-Auswertung fehlerhaft: $@") if $trace7;
         MSwitch_LOG( $name, 1, "aufruf condcheck ############# " . __LINE__ );
         MSwitch_LOG( $name, 1, "$name EERROR: $@ " );
         MSwitch_LOG( $name, 1, "Finalstring: $finalstring" );
         MSwitch_LOG( $name, 1, "Event: $event" );
         MSwitch_LOG( $name, 1, "Eventfull: $evtfull" );
         MSwitch_LOG( $name, 1, "############# \n" );
-        MSwitch_LOG( $name, 6, "############# " . __LINE__ );
-        MSwitch_LOG( $name, 6, "$name EERROR: $@ " );
-        MSwitch_LOG( $name, 6, "Finalstring: $finalstring" );
-        MSwitch_LOG( $name, 6, "Event: $event" );
-        MSwitch_LOG( $name, 6, "Eventfull: $evtfull" );
-        MSwitch_LOG( $name, 6, "############# \n" );
+        MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "############# " . __LINE__ );
+        MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "$name EERROR: $@ " );
+        MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "Finalstring: $finalstring" );
+        MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "Event: $event" );
+        MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "Eventfull: $evtfull" );
+        MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "############# \n" );
 
         $hash->{helper}{conditionerror} = $@;
         return 'false';
     }
 
     if ( $ret ne "true" ) {
-        MSwitch_LOG( $name, 6, "-> Befehlsabbruch - Bedingung nicht erfüllt " );
+        MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> Befehlsabbruch - Bedingung nicht erfüllt " );
     }
 	else{
-		MSwitch_LOG( $name, 6, "-> Bedingung erfüllt " );
+		MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> Bedingung erfüllt " );
 	}
+    MSwitch_Condition_Report($name,$logcontext,$conditionorg,$event,
+        $ret eq "true" ? "ERFÜLLT" : "NICHT ERFÜLLT",$finalstring2,\@trace,
+        $ret eq "true" ? "Der tatsächliche Vergleich ergab wahr (true)." : "Der tatsächliche Vergleich ergab falsch (false).") if $trace7;
     $hash->{helper}{conditioncheck}  = $finalstring2;
     $hash->{helper}{conditioncheck1} = $finalstring1;
     return $ret;
@@ -19818,11 +19937,15 @@ sub MSwitch_Runtime_Cmd {
     return "";
 }
 sub MSwitch_Runtime_Record {
-    my ($hash,$cmd,$id,$source) = @_;
+    my ($hash,$cmd,$id,$source,$command) = @_;
     return unless ref($hash) eq "HASH";
     $hash->{helper}{mswRuntime}{last} = {
         at => scalar gettimeofday(), cmd => MSwitch_Runtime_Cmd($cmd), id => $id // "", source => $source // "set"
     };
+    if (MSwitch_Log_Enabled($hash->{NAME},7)) {
+        my %sources = (set=>"Set-Befehl", event=>"Event", timer=>"Timer", delay=>"Delay", repeat=>"Wiederholung");
+        MSwitch_LOG($hash->{NAME},7,MSwitch_Log_Branch($cmd)." | AUSFÜHRUNG: an FHEM/Perl übergeben | ID ".($id // "-")." | ".($sources{$source // "set"} // $source // "set")."\nBefehl: ".($command // ""));
+    }
     MSwitch_Runtime_Queue($hash);
 }
 sub MSwitch_Runtime_Snapshot {
@@ -19918,6 +20041,7 @@ sub MSwitch_Clear_timer($) {
 sub MSwitch_Createtimer($) {
     my ($hash) = @_;
     my $Name = $hash->{NAME};
+    my $mswLogCall = MSwitch_Log_Enabled($Name) ? MSwitch_Log_CallBegin($Name,"TIMER-BERECHNUNG") : undef;
     MSwitch_Runtime_Queue($hash);
     my $we           = AnalyzeCommand( 0, '{return $we}' );
     my $aktuellezeit = gettimeofday();
@@ -20484,11 +20608,12 @@ sub MSwitch_Execute_Timer($) {
     if ( AttrVal( $Name, 'MSwitch_Debug', '0' ) ne "0" ) { $showevents = 1 }
     my $hash = $defs{$Name};
     return unless ref($hash) eq "HASH";
+    my $mswLogCall = MSwitch_Log_Enabled($Name) ? MSwitch_Log_CallBegin($Name,"TIMER ".($param // "")) : undef;
     MSwitch_Runtime_Queue($hash);
     local $hash->{helper}{mswRuntimeSource} = "timer";
     return "" if ( IsDisabled($Name) );
 
-    MSwitch_LOG( $Name, 6,"\n ".localtime."\n---------- Moduleinstieg > MSwitch_Execute_Time ----------\n- timecondition: $timecond \n- parameter: $param   ");
+    MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"\n ".localtime."\n---------- Moduleinstieg > MSwitch_Execute_Time ----------\n- timecondition: $timecond \n- parameter: $param   ");
 
     if ( ReadingsVal( $Name, '.V_Check', $vupdate ) ne $vupdate ) {
         my $ver = ReadingsVal( $Name, '.V_Check', '' );
@@ -20510,17 +20635,18 @@ sub MSwitch_Execute_Timer($) {
        MSwitch_LOG( "MSwitch_Error", 5,"Routine abgebrochen");
        MSwitch_LOG( "MSwitch_Error", 5,"##################################"  );
 	 
-	   MSwitch_LOG( "MSwitch_Error", 6,"##################################"  );
-       MSwitch_LOG( "MSwitch_Error", 6,"MSwitch_Error in exec_timer " );
-       MSwitch_LOG( "MSwitch_Error", 6,"eingehende daten: $input " );
-       MSwitch_LOG( "MSwitch_Error", 6,"eingehender Hash: $hash " );
-       MSwitch_LOG( "MSwitch_Error", 6,"eingehender Name: $Name ");
-       MSwitch_LOG( "MSwitch_Error", 6,"Routine abgebrochen");
-       MSwitch_LOG( "MSwitch_Error", 6,"##################################"  );
+	   MSwitch_Log_Enabled("MSwitch_Error",6) && MSwitch_LOG( "MSwitch_Error", 6,"##################################"  );
+       MSwitch_Log_Enabled("MSwitch_Error",6) && MSwitch_LOG( "MSwitch_Error", 6,"MSwitch_Error in exec_timer " );
+       MSwitch_Log_Enabled("MSwitch_Error",6) && MSwitch_LOG( "MSwitch_Error", 6,"eingehende daten: $input " );
+       MSwitch_Log_Enabled("MSwitch_Error",6) && MSwitch_LOG( "MSwitch_Error", 6,"eingehender Hash: $hash " );
+       MSwitch_Log_Enabled("MSwitch_Error",6) && MSwitch_LOG( "MSwitch_Error", 6,"eingehender Name: $Name ");
+       MSwitch_Log_Enabled("MSwitch_Error",6) && MSwitch_LOG( "MSwitch_Error", 6,"Routine abgebrochen");
+       MSwitch_Log_Enabled("MSwitch_Error",6) && MSwitch_LOG( "MSwitch_Error", 6,"##################################"  );
        return;
     }
 
-    MSwitch_LOG( $Name, 6,"---- ausführung Timer $timecond, $param L:" . __LINE__ );
+    MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"---- ausführung Timer $timecond, $param L:" . __LINE__ );
+    MSwitch_Log_Enabled($Name,7) && MSwitch_LOG($Name,7,"Timer fällig: ".FmtDateTime($timecond)." | Typ $param");
 
 	my @arg ;
 
@@ -20534,7 +20660,7 @@ sub MSwitch_Execute_Timer($) {
 			@arg = split( /-/, $hash->{helper}{timer}{ $timecond . "-" . $param } );
 		}
 
-    MSwitch_LOG( $Name, 6,"-> ausführung Timer arg $arg[2] L:" . __LINE__ ) if (defined $arg[2]);
+    MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"-> ausführung Timer arg $arg[2] L:" . __LINE__ ) if (defined $arg[2]);
     $hash->{helper}{timerarag} = $arg[2];
 
     if ( defined $hash->{helper}{wrongtimespec}
@@ -20542,6 +20668,7 @@ sub MSwitch_Execute_Timer($) {
     {
         my $ret = $hash->{helper}{wrongtimespec};
         $ret .= " - Timer werden nicht ausgefuehrt ";
+        MSwitch_Log_Enabled($Name,7) && MSwitch_LOG($Name,7,"Timer abgebrochen: $ret");
         return;
     }
     my @string = split( /ID/, $param );
@@ -20581,8 +20708,9 @@ readingsSingleUpdate( $hash, "last_device_trigger", "timer" , $showevents ) if A
     }
 
     if ( ReadingsVal( $Name, 'timer', 'on' ) eq "off" ) {
-        MSwitch_LOG( $Name, 6,
+        MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,
             "ausführung Timer abgebrochen ( deaktiviert ) L:" . __LINE__ );
+        MSwitch_Log_Enabled($Name,7) && MSwitch_LOG($Name,7,"Timer abgebrochen: Timer deaktiviert");
         return;
     }
 
@@ -20627,12 +20755,16 @@ readingsSingleUpdate( $hash, "last_device_trigger", "timer" , $showevents ) if A
 		my $triggercondition = MSwitch_Load_Tcond($hash);
         if ( $triggercondition ne '' ) {
 
-            my $ret = MSwitch_checkcondition( $triggercondition, $Name,
-                $hash->{helper}{evtparts}{evtfull} );
+            my $ret = MSwitch_Condition_Check($triggercondition,$Name,$hash->{helper}{evtparts}{evtfull},"Triggerbedingung / Timer");
             if ( $ret eq 'false' ) {
+                MSwitch_Log_Enabled($Name,7) && MSwitch_LOG($Name,7,"Timer abgebrochen: Triggerbedingung nicht erfüllt");
                 return;
             }
+        } else {
+            MSwitch_Log_Enabled($Name,7) && MSwitch_LOG($Name,7,"Timer: keine Triggerbedingung konfiguriert");
         }
+    } else {
+        MSwitch_Log_Enabled($Name,7) && MSwitch_LOG($Name,7,"Timer: Triggerbedingung nicht geprüft (MSwitch_Condition_Time nicht aktiviert)");
     }
 
     # ############ timerhash anpassen , nächstes timerevent melden
@@ -20661,7 +20793,7 @@ readingsSingleUpdate( $hash, "last_device_trigger", "timer" , $showevents ) if A
 
 	
     if ( exists $nexttimer[0] ) {
-	MSwitch_LOG( $Name, 6,"-> next timer  : $nexttimer[0]\n L:" . __LINE__ );
+	MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"-> next timer  : $nexttimer[0]\n L:" . __LINE__ );
         my @aktset   = split( /-/, $nexttimer[0] );
 
 		if ($aktset[1] eq "5" )
@@ -20692,7 +20824,7 @@ $hash->{helper}{trigwrite}="noset";
 
     if ( $param eq '1' ) {
         my $cs = "set $Name on";
-        MSwitch_LOG( $Name, 6,"-> finale Befehlsausführung auf Fhemebene:\n$cs\n L:" . __LINE__ );
+        MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"-> finale Befehlsausführung auf Fhemebene:\n$cs\n L:" . __LINE__ );
         my $errors = AnalyzeCommandChain( undef, $cs );
         if ( defined($errors) ) {
             MSwitch_LOG( $Name, 1,
@@ -20703,7 +20835,7 @@ $hash->{helper}{trigwrite}="noset";
     }
     if ( $param eq '2' ) {
         my $cs = "set $Name off";
-        MSwitch_LOG( $Name, 6,
+        MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,
             "-> finale Befehlsausführung auf Fhemebene:\n$cs\n L:" . __LINE__ );
 
 
@@ -20934,7 +21066,7 @@ sub MSwitch_Delete_Delay($$) {
     my $Name     = $hash->{NAME};
     MSwitch_Runtime_Queue($hash);
 	
-		MSwitch_LOG( $Name, 6, "@_" . __LINE__ );
+		MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6, "@_" . __LINE__ );
 
 	
 	
@@ -20943,9 +21075,9 @@ sub MSwitch_Delete_Delay($$) {
 	
 	#return;
 	
-	MSwitch_LOG( $Name, 6, "   ---------------------------------" . __LINE__ );
-	MSwitch_LOG( $Name, 6, "-> Aufruf Delete_Delay  L:" . __LINE__ );
-	MSwitch_LOG( $Name, 6, "device $device" . __LINE__ );
+	MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6, "   ---------------------------------" . __LINE__ );
+	MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6, "-> Aufruf Delete_Delay  L:" . __LINE__ );
+	MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6, "device $device" . __LINE__ );
 	
 	
    # my $timehash = $hash->{helper}{delays};
@@ -20955,12 +21087,13 @@ sub MSwitch_Delete_Delay($$) {
     if ( $device eq 'all' )
 	{
 		
-		MSwitch_LOG( $Name, 6, "starte timehashloop ALL ...... " . __LINE__ );
+		MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6, "starte timehashloop ALL ...... " . __LINE__ );
         for my $a ( keys %$timehash ) 
 		{
 			
 			my $targ = $hash->{helper}{delaydetails}{$a}{arg};
 			RemoveInternalTimer($targ);
+            MSwitch_Log_Enabled($Name,7) && MSwitch_LOG($Name,7,"Delay gelöscht: $device | Zeitpunkt ".FmtDateTime($a));
 			delete $hash->{helper}{delaydetails}{$a};
 			delete $hash->{helper}{delaydetails};
 			
@@ -21029,8 +21162,9 @@ sub MSwitch_Delete_Delay($$) {
 			
 			if ($device eq ($tcmdzweig // ''))
 			{
-				MSwitch_LOG( $Name, 6, "----- > Delay deleted" . __LINE__ );
+				MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6, "----- > Delay deleted" . __LINE__ );
 				RemoveInternalTimer($targ);
+            MSwitch_Log_Enabled($Name,7) && MSwitch_LOG($Name,7,"Delay gelöscht: $device | Zeitpunkt ".FmtDateTime($a));
 				delete $hash->{helper}{delaydetails}{$a};
 			}
             # my $pos = index( $a, "$device", 0 );
@@ -21044,7 +21178,7 @@ sub MSwitch_Delete_Delay($$) {
         for my $countdown ( keys %{ $hash->{helper}{countdown} } ) 
 		{
 			
-			MSwitch_LOG( $Name, 6, "countdown $countdown" . __LINE__ );
+			MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6, "countdown $countdown" . __LINE__ );
             delete $hash->{helper}{countdown}{$countdown};
             my $format =AttrVal( $Name, 'MSwitch_Format_Lastdelay', "HH:MM:SS" );
             $format =~ s/HH/00/g;
@@ -21070,36 +21204,36 @@ sub MSwitch_Delete_specific_Delay($$$) {
 	my $showevents;
 	
 	
-	MSwitch_LOG( $name, 6, "Aufruf MSwitch_Delete_specific_Delay ------------ $indikator  -------------" . __LINE__ );
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "Aufruf MSwitch_Delete_specific_Delay ------------ $indikator  -------------" . __LINE__ );
 	
     if ( $indikator =~ m/.*:.*:.*/ ) {
         my $delaydindikatorhash = $hash->{helper}{delaydetails};
         for my $a ( sort keys %$delaydindikatorhash ) {
 			
-			MSwitch_LOG( $name, 6, "- $a" . __LINE__ );
+			MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "- $a" . __LINE__ );
 			
             my $checkname    = $hash->{helper}{delaydetails}{$a}{Indikator};
             my $checkcounter = $hash->{helper}{delaydetails}{$a}{name};
 			
-				MSwitch_LOG( $name, 6, "- checkname $checkname" . __LINE__ );
-				MSwitch_LOG( $name, 6, "- checkcounter $checkcounter" . __LINE__ );
-			MSwitch_LOG( $name, 6, "- indikator $indikator" . __LINE__ );
+				MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "- checkname $checkname" . __LINE__ );
+				MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "- checkcounter $checkcounter" . __LINE__ );
+			MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "- indikator $indikator" . __LINE__ );
 			
             if ( $checkname eq $indikator ) {
 				
 				
 				
-				MSwitch_LOG( $name, 6, "---" . __LINE__ );
-				MSwitch_LOG( $name, 6, "---" . __LINE__ );
-				MSwitch_LOG( $name, 6, "Foind delay to delete" . __LINE__ );
+				MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "---" . __LINE__ );
+				MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "---" . __LINE__ );
+				MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "Foind delay to delete" . __LINE__ );
 				
                 my $delete = $a . "-" . $name;
-				MSwitch_LOG( $name, 6, "Foind delay to delete TIMER $delete" . __LINE__ );
-				MSwitch_LOG( $name, 6, "Foind delay to delete HASH $a" . __LINE__ );
+				MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "Foind delay to delete TIMER $delete" . __LINE__ );
+				MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "Foind delay to delete HASH $a" . __LINE__ );
                 RemoveInternalTimer($delete);
                 delete $hash->{helper}{delaydetails}{$a};
-MSwitch_LOG( $name, 6, "---" . __LINE__ );
-MSwitch_LOG( $name, 6, "---" . __LINE__ );
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "---" . __LINE__ );
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "---" . __LINE__ );
 
 
 
@@ -21155,6 +21289,7 @@ MSwitch_LOG( $name, 6, "---" . __LINE__ );
 sub MSwitch_Check_Event($$) {
     my ( $hash, $eventin ) = @_;
     my $Name = $hash->{NAME};
+    my $mswLogCall = MSwitch_Log_Enabled($Name) ? MSwitch_Log_CallBegin($Name,"Check_Event") : undef;
 
     if ( !defined $eventin ) { $eventin = ""; }
 
@@ -21264,16 +21399,16 @@ sub MSwitch_checktrigger_new(@) {
 
     return if !defined $eventcopy;
 
-	MSwitch_LOG( $ownName, 6, "-> ---> checktrigger $triggerfield, $zweig  L:" . __LINE__ );
+	MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG( $ownName, 6, "-> ---> checktrigger $triggerfield, $zweig  L:" . __LINE__ );
 
 	if ( $triggerfield =~ m/\[(.*)\:(.*)\]/ ) {
 		
-		MSwitch_LOG( $ownName, 6, "-> teste auf SM $triggerfield, $zweig  L:" . __LINE__ );
+		MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG( $ownName, 6, "-> teste auf SM $triggerfield, $zweig  L:" . __LINE__ );
 		
 		
         $triggerfield = MSwitch_check_setmagic_i( $own_hash, $triggerfield );
 		
-		MSwitch_LOG( $ownName, 6, "-> nach SM $triggerfield, $zweig  L:" . __LINE__ );
+		MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG( $ownName, 6, "-> nach SM $triggerfield, $zweig  L:" . __LINE__ );
     }
 
     my @eventsplit =
@@ -21355,11 +21490,11 @@ sub MSwitch_checktrigger_new(@) {
             }
         }
 
-        my $ret = MSwitch_checkcondition( $newcondition, $ownName, $eventcopy );
+        my $ret = MSwitch_Condition_Check($newcondition,$ownName,$eventcopy,"Triggervergleich");
 		
 		if ($ret ne "true"){
-		MSwitch_LOG( $ownName, 6, "-> checktrigger answer = nicht wahr  L:" . __LINE__ );	
-		MSwitch_LOG( $ownName, 6, "-> event: $eventcopy - condition: $newcondition  L:" . __LINE__ );	
+		MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG( $ownName, 6, "-> checktrigger answer = nicht wahr  L:" . __LINE__ );	
+		MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG( $ownName, 6, "-> event: $eventcopy - condition: $newcondition  L:" . __LINE__ );	
         return 'undef' ;
 		
 		}
@@ -21386,8 +21521,8 @@ sub MSwitch_checktrigger_new(@) {
     if ( $eventcopy =~ m/^$triggerfield/ ) 
 	{
         $answer = "wahr";
-		MSwitch_LOG( $ownName, 6, "-> checktrigger answer = wahr  L:" . __LINE__ );	
-		MSwitch_LOG( $ownName, 6, "-> event: $eventcopy - triggerfeld: $triggerfield  L:" . __LINE__ );			
+		MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG( $ownName, 6, "-> checktrigger answer = wahr  L:" . __LINE__ );	
+		MSwitch_Log_Enabled($ownName,6) && MSwitch_LOG( $ownName, 6, "-> event: $eventcopy - triggerfeld: $triggerfield  L:" . __LINE__ );			
     }
 
     if (   $zweig eq 'on'
@@ -21872,6 +22007,7 @@ sub MSwitch_fileerror($) {
 sub MSwitch_FullBackup_save(@) {
     my ($hash) = @_;
     my $Name = $hash->{NAME};
+    my $mswLogCall = MSwitch_Log_Enabled($Name) ? MSwitch_Log_CallBegin($Name,"FullBackup_save") : undef;
     MSwitch_LOG( $Name, 1, "$Name delayed Shutdown: start MSwitch_Save" );
     MSwitch_FullBackup( $hash, "save" );
     CancelDelayedShutdown($Name);
@@ -22306,6 +22442,7 @@ sub MSwitch_fullrestore1($) {
 
     my ($hash)      = @_;
     my $Name        = $hash->{NAME};
+    my $mswLogCall = MSwitch_Log_Enabled($Name) ? MSwitch_Log_CallBegin($Name,"fullrestore1") : undef;
     my $devnames    = $data{MSwitch}{$Name}{backupdevices};
     my $backupdatei = $data{MSwitch}{$Name}{backupdatei};
     my @devices = split( /\|/, $devnames );
@@ -22444,6 +22581,7 @@ if ( $_ =~ m/#UUID -> (.*)/ )    # setreading
 sub MSwitch_fullrestore_end($) {
     my ($hash) = @_;
     my $Name = $hash->{NAME};
+    my $mswLogCall = MSwitch_Log_Enabled($Name) ? MSwitch_Log_CallBegin($Name,"fullrestore_end") : undef;
     my $devnames   = $data{MSwitch}{$Name}{backupdeviceskompl};
     my @devices    = split( /\|/, $devnames );
     my $anzdevices = @devices;
@@ -22845,6 +22983,7 @@ sub MSwitch_saveconf($$) {
 sub MSwitch_Execute_randomtimer($) {
     my ($hash) = @_;
     my $Name = $hash->{NAME};
+    my $mswLogCall = MSwitch_Log_Enabled($Name) ? MSwitch_Log_CallBegin($Name,"ZUFALLSTIMER") : undef;
     my $showevents = AttrVal( $Name, "MSwitch_generate_Events", 0 );
     if ( AttrVal( $Name, 'MSwitch_Debug', '0' ) ne "0" ) { $showevents = 1 }
     my $param = AttrVal( $Name, 'MSwitch_RandomTime', '0' );
@@ -22891,37 +23030,23 @@ sub MSwitch_replace_delay($$) {
 # ======================================================================
 sub MSwitch_repeat($) {
 
-    my ( $msg, $name ) = @_;
-
-    # 4 - on / off
-
+    my ($msg) = @_;
     my $incomming = $msg;
-    my @msgarray = split( /\|/, $incomming );
-    $name = $msgarray[1];
-    MSwitch_Runtime_Queue($defs{$name}) if defined $name;
-
-    # Ohne weitere Aktion zurückkehren, wenn das Modul deaktiviert ist.
-    return "" if ( IsDisabled($name) );
-
-    if ( !exists $defs{$name} ) {
-        return;
+    my ($cs,$name,$time,$device,$cmd) = MSwitch_Repeat_Unpack($msg);
+    return unless defined $name && exists $defs{$name};
+    my $mswLogCall = MSwitch_Log_Enabled($name) ? MSwitch_Log_CallBegin($name,"WIEDERHOLUNG ".MSwitch_Log_Branch($cmd)) : undef;
+    MSwitch_Runtime_Queue($defs{$name});
+    if (IsDisabled($name)) {
+        MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($cmd)." | Wiederholung abgebrochen: Device deaktiviert");
+        return "";
     }
-
-    my $hash   = $defs{$name};
-    my $time   = $msgarray[2];
-    my $cs     = $msgarray[0];
-    my $device = $msgarray[3];
-
-    if ( !defined $device ) {
-        return;
-    }
-
-    my $cmd = $msgarray[4];
+    my $hash = $defs{$name};
+    MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($cmd)." | Wiederholung fällig | $device");
 
     my %devicedetails = MSwitch_makeCmdHash($name);
 	
 	
-	MSwitch_LOG( $name, 6,"\n ".localtime."\n---------- Moduleinstieg > MSwitch_repeat ----------\n- incomming: $incomming ");
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"\n ".localtime."\n---------- Moduleinstieg > MSwitch_repeat ----------\n- incomming: $incomming ");
 
     my $conditionkey = $device . "_condition" . $cmd;
     my $repconkey    = $device . "_repeatcondition";
@@ -22930,13 +23055,17 @@ sub MSwitch_repeat($) {
         my $execute = "true";
 
         $execute =
-          MSwitch_checkcondition( $devicedetails{$conditionkey}, $name, "" )
-          if $devicedetails{$conditionkey} ne '';
+          MSwitch_Condition_Check($devicedetails{$conditionkey},$name,"",
+              MSwitch_Log_Enabled($name,7) ? MSwitch_Log_Branch($cmd)." | Wiederholung | $device | ID ".($devicedetails{$device."_id"} // "-") : undef);
         if ( $execute ne "true" ) {
-            MSwitch_LOG( $name, 6,"-> Repeat abgebrochen , Bedingung nicht erfüllt L:" . __LINE__ );
+            MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"-> Repeat abgebrochen , Bedingung nicht erfüllt L:" . __LINE__ );
+            MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($cmd)." | Wiederholung abgebrochen: Bedingung nicht erfüllt");
             return;
         }
+    } else {
+        MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($cmd)." | Wiederholung: Bedingung nicht erneut geprüft (Wiederholungsprüfung nicht aktiviert)");
     }
+    $cs =~ s/#\[MSNL\]/\n/g;
     $cs =~ s/\n//g;
     $cs =~ s/MSwitch_Self/$name/g;
     if ( $cs =~ m/set (.*)(MSwitchtoggle)(.*)/ ) {
@@ -22944,23 +23073,26 @@ sub MSwitch_repeat($) {
     }
 
     if ( AttrVal( $name, 'MSwitch_Debug', "0" ) ne '2' ) {
-        MSwitch_LOG( $name, 6,"-> Befehlswiederholungen ausgeführt: $cs  L:" . __LINE__ );
+        MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"-> Befehlswiederholungen ausgeführt: $cs  L:" . __LINE__ );
         if ( $cs =~ m/{.*}/ ) {
             $cs = MSwitch_dec( $hash, $cs );
+            $cs =~ s/\[SR\]/|/g;
+            MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($cmd)." | Perl-Wiederholung: Befehlsblock separat verarbeitet");
             {
                 no warnings;
-                MSwitch_Runtime_Record($hash,$cmd,$devicedetails{$device . "_id"},"repeat");
+                MSwitch_Runtime_Record($hash,$cmd,$devicedetails{$device . "_id"},"repeat",$cs);
                 eval($cs);
             }
             if ($@) {
-                MSwitch_LOG( $name, 1,
-                    "$name MSwitch_repeat: ERROR $cs: $@ " . __LINE__ );
+                MSwitch_LOG($name,1,MSwitch_Log_Branch($cmd)." | Perl-Wiederholung fehlgeschlagen: $@\nBefehl: $cs");
+            } else {
+                MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($cmd)." | Perl-Wiederholung ohne Perl-Ausnahme beendet");
             }
         }
         else {
             $cs = MSwitch_dec( $hash, $cs );
 
-            MSwitch_Runtime_Record($hash,$cmd,$devicedetails{$device . "_id"},"repeat");
+            MSwitch_Runtime_Record($hash,$cmd,$devicedetails{$device . "_id"},"repeat",$cs);
             my $errors = AnalyzeCommandChain( undef, $cs );
             if ( defined($errors) ) {
                 MSwitch_LOG( $name, 1,
@@ -22970,7 +23102,8 @@ sub MSwitch_repeat($) {
     }
 
     else {
-        MSwitch_LOG( $name, 6,"-> nicht ausgeführte Befehlswiederholungen (Debug2): $cs  L:" . __LINE__ );
+        MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"-> nicht ausgeführte Befehlswiederholungen (Debug2): $cs  L:" . __LINE__ );
+        MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($cmd)." | Wiederholung SIMULATION (Debug 2): $cs");
 
     }
     delete $hash->{helper}{repeats}{$time};
@@ -22983,6 +23116,7 @@ sub MSwitch_RestartselftriggerTimer(@) {
 
     my ($hash) = @_;
     my $Name = $hash->{NAME};
+    my $mswLogCall = MSwitch_Log_Enabled($Name) ? MSwitch_Log_CallBegin($Name,"SELBSTTRIGGER") : undef;
     return "" if ( IsDisabled($Name) );
 
     my $selftrigger = $hash->{helper}{restartseltrigger};
@@ -23008,15 +23142,62 @@ sub MSwitch_Restartselftrigger(@) {
 
 # ======================================================================
 
+# Timerhuelle und Nutzdaten getrennt behandeln. Der Laufzeit-Datenblock
+# bleibt unveraendert; insbesondere darf Perlcode nie als FHEM-Text dekodiert werden.
+sub MSwitch_Delay_Unpack {
+    my ($block) = @_;
+    return unless defined $block;
+    return ($1,$2,$3) if $block =~ /\A\[TIMER\]\[NAME_(.*?)\]\[NUMBER_(\d+)\](.*)\z/s;
+    return;
+}
+
+sub MSwitch_Delay_Decode {
+    my ($hash,$rawname,$number,$payload,$at) = @_;
+    my ($header,@details);
+    my $rawheader = "[TIMER][NAME_".$rawname."][NUMBER_".$number."]";
+    if ($payload =~ /\A\{/) {
+        # Nur den Namen dekodieren. Originalcode und Originalevent bleiben Daten.
+        $header = MSwitch_dec($hash,$rawheader);
+        $payload =~ s/#\[MSNL\]/\n/g;
+        @details = split(/#\[tr\]/,$payload,-1);
+        return unless @details == 7;
+        $details[4] = $at;
+    } else {
+        # Kompatibilitaet: FHEM-Timer behalten ihre bisherige Aufbereitung.
+        my $block = MSwitch_dec($hash,$rawheader.$payload);
+        my ($decoded_name,$decoded_number,$decoded_payload) = MSwitch_Delay_Unpack($block);
+        return unless defined $decoded_number && $decoded_number eq $number;
+        $header = "[TIMER][NAME_".$decoded_name."][NUMBER_".$number."]";
+        $decoded_payload =~ s/#\[MSNL\]/\n/g;
+        $decoded_payload =~ s/TIMECOND/$at/g;
+        @details = split(/#\[tr\]/,$decoded_payload,-1);
+        return unless @details == 7;
+    }
+    my ($decoded_name) = MSwitch_Delay_Unpack($header);
+    return unless defined $decoded_name;
+    my ($identifier) = $decoded_name =~ /\A(.*?)_\d/;
+    return ($identifier // $decoded_name,@details);
+}
+
+# Wiederholungsformat bleibt unveraendert; von rechts lesen, weil Perlcode
+# und Eventwerte selbst Pipes enthalten koennen (z.B. || oder "a|b").
+sub MSwitch_Repeat_Unpack {
+    my ($msg) = @_;
+    return unless defined $msg;
+    return ($1,$2,$3,$4,$5) if $msg =~ /\A(.*)\|([^|]+)\|([^|]+)\|([^|]+)\|([^|]+)\z/s;
+    return;
+}
+
 sub MSwitch_Restartcmdnew($) {
 
     my $incomming = $_[0];
     my ( $timecondition, $name ) = split( /-/, $incomming );
+    my $mswLogCall = MSwitch_Log_Enabled($name) ? MSwitch_Log_CallBegin($name,"DELAY") : undef;
     my $hash = $modules{MSwitch}{defptr}{$name};
     MSwitch_Runtime_Queue($hash);
     my $showevents = AttrVal( $name, "MSwitch_generate_Events", 0 );
     if ( AttrVal( $name, 'MSwitch_Debug', '0' ) ne "0" ) { $showevents = 1 }
-    return "" if ( IsDisabled($name) );
+    if (IsDisabled($name)) { MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,"Delay abgebrochen: Device deaktiviert"); return ""; }
     $hash->{MSwitch_Eventsave} = 'unsaved';
 
     # checke versionskonflikt der datenstruktur
@@ -23026,9 +23207,10 @@ sub MSwitch_Restartcmdnew($) {
         return;
     }
 	
-	MSwitch_LOG( $name, 6,"\n ".localtime."\n---------- Moduleinstieg > SUB_Restartcmd ----------\n- verzögerte Befehlswiederholungen ausgeführt: $incomming  ");
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"\n ".localtime."\n---------- Moduleinstieg > SUB_Restartcmd ----------\n- verzögerte Befehlswiederholungen ausgeführt: $incomming  ");
 
     if ( !exists $hash->{helper}{delaydetails}{$timecondition}{cmd} ) {
+        MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,"Delay abgebrochen: kein gespeicherter Befehl vorhanden");
 
         MSwitch_LOG( $name, 5, "ABBRUCH FILE not Found" );
 
@@ -23041,13 +23223,19 @@ sub MSwitch_Restartcmdnew($) {
     my $cs = $hash->{helper}{delaydetails}{$timecondition}{cmd};
     $cs =~ s/##/,/g;
 
-	MSwitch_LOG( $name, 6, "-> restarted CMD  -> " . $cs );
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> restarted CMD  -> " . $cs );
 
     my $conditionkey = $hash->{helper}{delaydetails}{$timecondition}{check};
     my $event        = $hash->{helper}{delaydetails}{$timecondition}{Indikator};
     my $device       = $hash->{helper}{delaydetails}{$timecondition}{device};
     my $cmdzweig     = $hash->{helper}{delaydetails}{$timecondition}{state};
+    MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($cmdzweig)." | Delay fällig | Befehl: $cs");
     my $delaytime    = $timecondition;
+    # Bei Perl die beim Planen erfassten Eventdaten verwenden, nicht das
+    # zuletzt eingegangene (moeglicherweise fremde) Event.
+    local $hash->{helper}{aktevent} = $event if $cs =~ /\A\{/;
+    local $hash->{helper}{evtparts}{device} = (split(/:/,$event // "",3))[0] // ""
+        if $cs =~ /\A\{/;
 
     my %devicedetails = MSwitch_makeCmdHash($name);
     my $runtime_id = $hash->{helper}{delaydetails}{$timecondition}{mswRuntimeId} // $devicedetails{$device . "_id"} // "";
@@ -23061,11 +23249,14 @@ sub MSwitch_Restartcmdnew($) {
     $devicedetails{$conditionkey} = "nocheck" if $conditionkey eq "nocheck";
     if ( $conditionkey ne 'nocheck' )    # msgarray[2]
     {
-        $execute = MSwitch_checkcondition( $devicedetails{$conditionkey}, $name,
-            $event );
+        $execute = MSwitch_Condition_Check($devicedetails{$conditionkey},$name,$event,
+            MSwitch_Log_Enabled($name,7) ? MSwitch_Log_Branch($cmdzweig)." | Delay fällig | ".($hash->{helper}{delaydetails}{$timecondition}{cmdzweig} // "")." | ID $runtime_id" : undef);
+    } else {
+        MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($cmdzweig)." | Delay | ID $runtime_id | Bedingung nicht erneut geprüft (Delay-Modus: Prüfung nur bei Planung)");
     }
 
     my $toggle = '';
+    MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($cmdzweig)." | Delay | ID $runtime_id | ".($execute eq "true" ? "Ausführung freigegeben" : "Ausführung abgebrochen"));
     if ( $execute eq 'true' ) {
 
         if ( $cs =~ m/set (.*)(MSwitchtoggle)(.*)/ ) {
@@ -23133,8 +23324,9 @@ sub MSwitch_Restartcmdnew($) {
                   ( ( $i + 1 ) * $devicedetails{ $device . '_repeattime' } );
                 $msg = $msg . "|" . $timecond . "|$device|$cmdzweig";    #on/off
                 $hash->{helper}{repeats}{$timecond} = "$msg";
-                MSwitch_LOG( $name, 6,"-> Setze Befehlswiederholung $timecond" );
+                MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"-> Setze Befehlswiederholung $timecond" );
                 InternalTimer( $timecond, "MSwitch_repeat", $msg );
+                MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($cmdzweig)." | Wiederholung geplant: ".FmtDateTime($timecond));
             }
         }
 
@@ -23144,37 +23336,39 @@ sub MSwitch_Restartcmdnew($) {
 
         if ( AttrVal( $name, 'MSwitch_Debug', "0" ) eq '2' ) 
 		{
-            MSwitch_LOG( $name, 6, "-> Befehlsausführung -> " . $cs );
+            MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> Befehlsausführung -> " . $cs );
+            MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($cmdzweig)." | Delay SIMULATION (Debug 2): $cs");
         }
         else 
 		{
 			if ( $cs =~ m/^\{/ )
 			{
                 $cs =~ s/\[SR\]/\|/g;
-                MSwitch_LOG( $name, 6,"-> finale verzögerte Befehlsausführung auf Perlebene:\n\n$cs\n\n");
+                MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"-> finale verzögerte Befehlsausführung auf Perlebene:\n\n$cs\n\n");
 					{
 						$cs = MSwitch_dec( $hash, $cs );
 						$cs = MSwitch_makefreecmd( $hash, $cs );
 						$msg = $cs;
 						no warnings;
-						MSwitch_Runtime_Record($hash,$cmdzweig,$runtime_id,"delay");
+						MSwitch_Runtime_Record($hash,$cmdzweig,$runtime_id,"delay",$cs);
                         eval($cs);
 					}
-                if ($@) 
-					{ 
-					MSwitch_LOG( $name, 1,"$name MSwitch_Set: ERROR $cs: $@ " . __LINE__ );
-					}
+                if ($@) {
+                    MSwitch_LOG($name,1,MSwitch_Log_Branch($cmdzweig)." | Perl-Delay fehlgeschlagen | ID $runtime_id: $@\nBefehl: $cs");
+                } else {
+                    MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($cmdzweig)." | Perl-Delay ohne Perl-Ausnahme beendet | ID $runtime_id");
+                }
             }
             else 
 			{
 				
 				my $errors;
-                MSwitch_LOG( $name, 6, "-> finale verzögerte Befehlsausführung auf Fhemebene:\n\n$cs\n\n");
+                MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> finale verzögerte Befehlsausführung auf Fhemebene:\n\n$cs\n\n");
 				if ( AttrVal( $name, 'MSwitch_CMD_processing', $cmdprocessing ) eq "block" )
 							{			
-									MSwitch_LOG( $name, 6,"execute command BLOCKMODE-> $cs " . __LINE__ ."\n");	
+									MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"execute command BLOCKMODE-> $cs " . __LINE__ ."\n");	
 									$cs = MSwitch_dec( $hash, $cs );
-									MSwitch_Runtime_Record($hash,$cmdzweig,$runtime_id,"delay");
+									MSwitch_Runtime_Record($hash,$cmdzweig,$runtime_id,"delay",$cs);
                                     $errors = AnalyzeCommandChain( undef, $cs );
 									$msg=$cs;
 							}
@@ -23183,14 +23377,14 @@ sub MSwitch_Restartcmdnew($) {
 				if ( AttrVal( $name, 'MSwitch_CMD_processing', $cmdprocessing ) eq "line" )
 							{		
 							
-								MSwitch_LOG( $name, 6,"execute command LINEMODE-> $device " . __LINE__ );		
+								MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"execute command LINEMODE-> $device " . __LINE__ );		
 								my @lines = split( /;/, $cs );	
-								MSwitch_LOG( $name, 6,"LINES-> @lines " . __LINE__ );		
+								MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"LINES-> @lines " . __LINE__ );		
 								 for my $einzelline (@lines) 
 								 {
-									MSwitch_LOG( $name, 6,"LINE -> $einzelline " . __LINE__ );		
+									MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"LINE -> $einzelline " . __LINE__ );		
 									$einzelline = MSwitch_dec( $hash, $einzelline );
-									MSwitch_Runtime_Record($hash,$cmdzweig,$runtime_id,"delay") if $einzelline =~ /\S/;
+									MSwitch_Runtime_Record($hash,$cmdzweig,$runtime_id,"delay",$einzelline) if $einzelline =~ /\S/;
                                     $errors = AnalyzeCommandChain( undef, $einzelline );
 									$msg.=$einzelline.";";
 								 }
@@ -23222,7 +23416,7 @@ sub MSwitch_Restartcmdnew($) {
     }
 
 
-MSwitch_LOG( $name, 6, "-> Remove Delyadetails");
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> Remove Delyadetails");
 
     #RemoveInternalTimer($delaytime);
     delete $hash->{helper}{delaydetails}{$delaytime};
@@ -23408,14 +23602,14 @@ sub MSwitch_Safemode_Track {
 
     if ( $count > $savecount && $aktmode == 2 ) {
 
-		MSwitch_LOG( $Name, 6,"----------  SUB MSwitch_Safemode ----------");
+		MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"----------  SUB MSwitch_Safemode ----------");
         MSwitch_LOG( $Name, 1,
                 "Das Device "
               . $Name
               . " wurde automatisch für $savemode2block sekunden blockiert ( Safemode 2 )"
         );
 
-        MSwitch_LOG( $Name, 6,
+        MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,
                 "-> Das Device "
               . $Name
               . " wurde automatisch für $savemode2block sekunden blockiert ( Safemode 2 )"
@@ -23704,12 +23898,33 @@ sub MSwitch_setbridge($$) {
 }
 # ======================================================================
 
+# Schneller Diagnose-Gate: keine Attribut- oder Textaufbereitung bei Debug 0/1.
+# Rueckgabe der aktuell ausgewaehlten Stufe (wahr) oder undef (aus).
+# Direkter, lesender Zugriff auf FHEMs Attributhash: keine Cache-Invalidierung.
+sub MSwitch_Log_Enabled {
+    my ($name,$level) = @_;
+    return unless defined $name;
+    my $deviceattr = $attr{$name};
+    return unless $deviceattr;
+    my $debug = $deviceattr->{MSwitch_Debug} // "";
+    return unless $debug eq "2" || $debug eq "3";
+    return unless ref($defs{$name}) eq "HASH";
+    my $target = $data{MSwitch}{Log} // "";
+    return unless $target eq "all" || $target eq $name;
+    my $globalattr = $attr{global};
+    my $selection = $globalattr ? ($globalattr->{MSwitch_LogLevel} // "7") : "7";
+    $selection = "7" unless $selection eq "6" || $selection eq "7" || $selection eq "6+7";
+    return unless !defined($level) || $selection eq $level || $selection eq "6+7";
+    return $selection;
+}
+
 sub MSwitch_debug2($$) {
     my ( $hash, $cs ) = @_;
     my $name = $hash->{NAME};
+    return unless MSwitch_Log_Enabled($name);
     return if $cs eq '';
 	my $pfad =  AttrVal( 'global', 'logdir', './log/' ) ;
-	open( my $fh, ">>".$pfad."/MSwitch_debug_$name.log" )|| Log3( $name, 0, "ERROR" );
+	open( my $fh, ">>".$pfad."/MSwitch_debug_$name.log" ) or do { Log3($name,0,"MSwitch: Diagnoselog kann nicht geoeffnet werden: $!"); return; };
 	print $fh  "$cs\n";
     close $fh;
 	my $write =  $cs;
@@ -23722,49 +23937,136 @@ sub MSwitch_debug2($$) {
     return;
 }
 # ======================================================================
-sub MSwitch_LOG($$$) {
-    my ( $name, $level, $cs ) = @_;
-    my $hash      = $defs{$name};
-	
-	
-	#return if $name ne "Haushaltsstrom";
-	
-	
-    my $showlevel = 6;
+# Einheitliche Anzeige der bestehenden technischen und neuen Entscheidungslogs.
+# Die globale Auswahl gilt nur fuer das separate MSwitch-Diagnoselog (Debug 2/3).
+# Aufrufgrenzen fuer Diagnose 6/7. Der Guard besitzt den Kontext, der
+# Stack nur die Datenreferenz. DESTROY laeuft auch bei return/die.
+sub MSwitch_Log_CallBegin {
+    my ($name,$kind,$enabled) = @_;
+    return if defined($enabled) && !$enabled;
+    return unless MSwitch_Log_Enabled($name);
+    local $@; local $!; local $?;
+    my $now = gettimeofday();
+    my $scope = {
+        name=>$name, kind=>$kind, at=>$now, id=>sprintf("%.6f",$now)."-".(++$mswLogSerial),
+    };
+    push @{$mswLogScopes{$name}},$scope;
+    return bless [$scope], "MSwitch::LogCallGuard";
+}
 
+sub MSwitch_Log_CallMarker {
+    my ($scope,$phase,$selection) = @_;
+    local $@; local $!; local $?;
+    my $name = $scope->{name};
+    return unless MSwitch_Log_Enabled($name);
+    my $hash = $defs{$name};
+    my $stamp = POSIX::strftime("%Y-%m-%d %H:%M:%S", CORE::localtime());
+    my $parent = defined($scope->{parent}) ? " | Eltern-Aufruf ".$scope->{parent} : "";
+    my $duration = $phase eq "ENDE" ? sprintf(" | Dauer: %.3f s",gettimeofday()-$scope->{at}) : "";
+    # Ein Marker auch bei 6+7; kein FHEM-Log, keine doppelten Trennlinien.
+    my $entry = "$stamp [$selection] ===== AUFRUF $phase | $name | $scope->{kind} | ID $scope->{id}$parent$duration =====";
+    eval { MSwitch_debug2($hash,$entry); };
+    return;
+}
 
-
-
-    if ( exists $data{MSwitch}{perlteste}{loglevel} ) {
-
-        $showlevel = $data{MSwitch}{perlteste}{loglevel};
+sub MSwitch_Log_CallContext {
+    my ($name,$selection) = @_;
+    my $stack = $mswLogScopes{$name};
+    return unless $stack && @$stack;
+    my $parent;
+    # Aussenliegenden Aufruf vor einem eventuell ersten verschachtelten
+    # Eintrag beginnen, auch wenn dieser selbst noch nichts geloggt hat.
+    for my $scope (@$stack) {
+        if (!$scope->{started}) {
+            $scope->{parent} = $parent;
+            $scope->{started} = $selection;
+            MSwitch_Log_CallMarker($scope,"START",$selection);
+        }
+        $parent = $scope->{id};
     }
+    return $stack->[-1]{id};
+}
 
-    my $logname = $data{MSwitch}{Log};
-    if ( $logname eq "all" ) { $logname = $name; }
+sub MSwitch_Log_CallEnd {
+    my ($scope) = @_;
+    local $@; local $!; local $?;
+    return unless ref($scope) eq "HASH";
+    my $name = $scope->{name};
+    my $stack = $mswLogScopes{$name};
+    return unless $stack;
+    @$stack = grep { $_ != $scope } @$stack;
+    delete $mswLogScopes{$name} unless @$stack;
+    # 'ENDE' meldet nur das Ende des Aufrufs, keine Erfolge von Befehlen.
+    MSwitch_Log_CallMarker($scope,"ENDE",$scope->{started}) if $scope->{started};
+    return;
+}
 
-	if ( $logname ne $name ) {
+sub MSwitch::LogCallGuard::DESTROY {
+    my ($guard) = @_;
+    local $@; local $!; local $?;
+    return if defined(${^GLOBAL_PHASE}) && ${^GLOBAL_PHASE} eq "DESTRUCT";
+    eval { main::MSwitch_Log_CallEnd($guard->[0]); };
+    return;
+}
+
+sub MSwitch_Log_Text {
+    my ($level,$cs) = @_;
+    $cs //= "";
+    return "" if $level eq '6' && $cs =~ /\A\s*[-_#!=]{4,}\s*(?:L:\s*)?\d*\s*\z/;
+    return "" unless $cs =~ /\S/;
+    $cs =~ s/\A(?:[ \t]*\r?\n)+//;
+    $cs =~ s/(?:\r?\n[ \t]*)+\z//;
+    return $cs;
+}
+
+sub MSwitch_Log_Format {
+    my ($name, $level, $cs, $routine, $callid) = @_;
+    $routine //= "";
+    $routine =~ s/^main::MSwitch_//;
+    my $stamp = POSIX::strftime("%Y-%m-%d %H:%M:%S", CORE::localtime());
+    my $kind = $level eq '7' ? "ENTSCHEIDUNG" : "TECHNIK";
+    my $context = defined($callid) ? " | ID $callid" : "";
+    return "$stamp [$level] $kind | $name$context | $routine | $cs";
+}
+
+sub MSwitch_Log_Branch {
+    my ($cmd) = @_;
+    my $number = MSwitch_Runtime_Cmd($cmd);
+    return $number ne "" ? "CMD$number" : "CMD (".($cmd // "?").")";
+}
+
+sub MSwitch_LOG($$$) {
+    my ($name, $level, $cs) = @_;
+    # Level 6/7 weder aufbereiten noch ins FHEM-Log umleiten, wenn nicht angefordert.
+    if ($level eq "6" || $level eq "7") {
+        my $selection = MSwitch_Log_Enabled($name,$level);
+        return unless $selection;
+        local $@; local $!; local $?;
+        $cs = MSwitch_Log_Text($level,$cs);
+        return if $cs eq "";
+        my $callid = MSwitch_Log_CallContext($name,$selection);
+        my $routine = (caller(1))[3] // "";
+        MSwitch_debug2($defs{$name},MSwitch_Log_Format($name,$level,$cs,$routine,$callid));
         return;
     }
-
-    if ((AttrVal( $name, 'MSwitch_Debug', "0" ) eq '2' || AttrVal( $name, 'MSwitch_Debug', "0" ) eq '3')&& ( $level eq $showlevel ) )
-    {
-		 MSwitch_debug2( $hash, $cs );
-        return if $level eq $showlevel;
+    # Bestehende FHEM-Fehler, Warnungen und sonstige Level 0..5 erhalten.
+    local $@; local $!; local $?;
+    my $logname = $data{MSwitch}{Log} // "";
+    return unless $logname eq "all" || $logname eq $name;
+    my $selection = MSwitch_Log_Enabled($name);
+    my $showlevel = $data{MSwitch}{perlteste}{loglevel} // 6;
+    if ($selection && $level eq $showlevel) {
+        MSwitch_debug2($defs{$name},$cs);
+        return;
     }
-
     $level = 5 if $level eq $showlevel;
-    my %UMLAUTE = (
-        'Ä' => 'Ae',
-        'Ö' => 'Oe',
-        'Ü' => 'Ue',
-        'ä' => 'ae',
-        'ö' => 'oe',
-        'ü' => 'ue'
-    );
-    my $UMLKEYS = join( "|", keys(%UMLAUTE) );
-
-    Log3( $name, $level, $cs );
+    Log3($name,$level,$cs);
+    if ($selection && ($selection eq "7" || $selection eq "6+7") && $level =~ /\A[01]\z/) {
+        my $callid = MSwitch_Log_CallContext($name,$selection);
+        my $routine = (caller(1))[3] // "";
+        my $entry = MSwitch_Log_Format($name,7,MSwitch_Log_Text(7,"FEHLER: ".($cs // "")),$routine,$callid);
+        MSwitch_debug2($defs{$name},$entry);
+    }
     return;
 }
 
@@ -23803,7 +24105,7 @@ sub MSwitch_dec1($$) {
 
 
 
-MSwitch_LOG( $name, 6,"todec: > $todec".__LINE__);
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"todec: > $todec".__LINE__);
 
 
     if ( exists $hash->{helper}{aktevent} ) {
@@ -23859,7 +24161,7 @@ MSwitch_LOG( $name, 6,"todec: > $todec".__LINE__);
 
     # ersetzung für beide codes
     # setmagic ersetzung
-	MSwitch_LOG( $name, 6,"todec1: > $todec".__LINE__);
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"todec1: > $todec".__LINE__);
 	
 	$todec =~ s/\[FREECMD\]//g;
 
@@ -23883,7 +24185,7 @@ MSwitch_LOG( $name, 6,"todec: > $todec".__LINE__);
 
 	$todec = MSwitch_check_setmagic_i($hash,$todec);
 
-MSwitch_LOG( $name, 6,"todec2: > $todec".__LINE__);
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"todec2: > $todec".__LINE__);
 
 
     if ( $todec =~ m/^\{.*\}$/ )
@@ -23891,7 +24193,7 @@ MSwitch_LOG( $name, 6,"todec2: > $todec".__LINE__);
     }
 	elsif( $todec =~ m/\[.*\]/)
 	{
-		MSwitch_LOG( $name, 6,"FOUND >");
+		MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"FOUND >");
 	}
     else 
 	{
@@ -23936,10 +24238,10 @@ MSwitch_LOG( $name, 6,"todec2: > $todec".__LINE__);
 	
 	
 	
-	MSwitch_LOG( $name, 6,"todec3: > $todec".__LINE__);
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"todec3: > $todec".__LINE__);
 	
-	MSwitch_LOG( $name, 6,"timerarag: > ".($hash->{helper}{timerarag} // '')." ".__LINE__);
-	MSwitch_LOG( $name, 6,"argbridge: > ".($hash->{helper}{argbridge} // '')." ".__LINE__);
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"timerarag: > ".($hash->{helper}{timerarag} // '')." ".__LINE__);
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"argbridge: > ".($hash->{helper}{argbridge} // '')." ".__LINE__);
 	
 	my $argvar = ($hash->{helper}{timerarag} // '') . ($hash->{helper}{argbridge} // '');
 	
@@ -23958,7 +24260,7 @@ MSwitch_LOG( $name, 6,"todec2: > $todec".__LINE__);
 	#$todec =~ s/\$month2/$month2/g;
 	
 	
-	MSwitch_LOG( $name, 6,"todec4: > $todec".__LINE__);
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"todec4: > $todec".__LINE__);
     return $todec;
 }
 
@@ -24067,7 +24369,7 @@ my $newcode = "";
 
         if ( exists $hash->{helper}{evtparts}{device} ) {
 			
-			if ( $cs !~ m/my \$NAME = \"\"/ ){
+			if ( $cs !~ m/my \$NAME =/ ){
 			
             $newcode .="my \$NAME = \"" . $hash->{helper}{evtparts}{device} . "\";\n";
 			}
@@ -24075,7 +24377,7 @@ my $newcode = "";
         else 
 		{
 			
-			if ( $cs !~ m/my \$NAME = \"\"/ ){
+			if ( $cs !~ m/my \$NAME =/ ){
 			
             $newcode .= "my \$NAME = \"\";\n";
 			}
@@ -24125,7 +24427,7 @@ sub MSwitch_check_setmagic_i($$) {
 	my $incomming = $msg;
     # setmagic ersetzung
 
-MSwitch_LOG( $name, 6, "-> SM Test $incomming  L:" . __LINE__ );
+MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> SM Test $incomming  L:" . __LINE__ );
 
 
 	$msg =~ s/\[Snippet:/[Snippet/g;
@@ -24823,12 +25125,12 @@ sub MSwitch_Countdown_new(@) {
     my $hash     = $defs{$name};
     my $jump     = AttrVal( $name, "MSwitch_Delay_Count", 10 );
     my $fulltime = 0;
-                MSwitch_LOG( $name, 6, "->------------ COUNTDOWN L:");
+                MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "->------------ COUNTDOWN L:");
 
     readingsBeginUpdate($hash);
     for my $countdown ( keys %{ $hash->{helper}{countdown} } ) {
 		
-	MSwitch_LOG( $name, 6, "->------------ COUNTDOWN $countdown L:");
+	MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "->------------ COUNTDOWN $countdown L:");
 
 		
 		
@@ -24953,7 +25255,7 @@ sub MSwitch_assoziation($) {
 	my @affecteddevices =  MSwitch_Load_Details($hash);
 	my $conditions;
 	my $assos;
-	MSwitch_LOG( $Name, 6, "--- Execute sub MSwitch_assoziation --- L:" . __LINE__ );
+	MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6, "--- Execute sub MSwitch_assoziation --- L:" . __LINE__ );
 
 	if ($triggercond ne "undef")
 	{
@@ -25233,6 +25535,7 @@ sub MSwitch_DeleteRepeats {
     for my $a ( sort keys %$inhalt ) {
         my $key = $hashref->{helper}{repeats}{$a};
         RemoveInternalTimer($key);
+        MSwitch_Log_Enabled($hashref->{NAME},7) && MSwitch_LOG($hashref->{NAME},7,"Wiederholung gelöscht: ".FmtDateTime($a));
     }
     delete $hashref->{helper}{repeats};
     return;
@@ -25475,6 +25778,56 @@ sub MSwitch_HttpParams {
 #                                     | until, started)
 # mswRefreshBusy                      | Config-Refresh-Sperre
 # mswServiceSeq / mswServiceOffer     | Anfragefolge / Config-Angebot
+# SET-Zustandsbildung (MSwitch_Set, setList und Dummy-Fallback)
+# - state besteht aus Befehlsname und optionalem Argumenttext. Bei leerem
+#   Argumenttext (auch intern erzeugtem leerem args[0]) kein Trennleerzeichen.
+# - Vorhandene Argument-Leerzeichen, ReadingList, Eventsteuerung und
+#   Selbsttrigger bleiben unveraendert. Standard-on/off bleibt in Set_OnOff.
+# - Keine Migration bestehender Zustandswerte: erneutes SET schreibt korrekt.
+# - Datenstruktur V6.3, SET-Signatur und Modulversion bleiben unveraendert.
+# DIAGNOSE-LOG (V6.3 unveraendert):
+# - Globales Attribut MSwitch_LogLevel 7 (Standard), 6 oder 6+7.
+#   Fehlende oder ungueltige Werte fallen auf 7 zurueck.
+# - Zentrale Formatierung mit Zeit, Level, Device und Routine; keine neuen Readings.
+# - Level 7 protokolliert Entscheidungen und Uebergabe an FHEM/Perl, nicht
+#   die physische Bestaetigung. Debug 2 bleibt Simulation; Level 7 nie im FHEM-Log.
+# - Bestehende separate Logdatei und Live-Ausgabe bleiben unveraendert.
+# PERL-TIMER / FREECMD (V6.3 unveraendert):
+# - MSwitch_Delay_Unpack/Decode trennen Timerhuelle und Perl-Nutzdaten.
+#   Timername wird dekodiert, Perlblock und ausloesendes Event unveraendert
+#   uebernommen; FHEM-Timer behalten ihre bisherige Aufbereitung.
+# - Bestehende Perl-Systemvariablen (auch NAME) nicht erneut deklarieren.
+#   Beim faelligen Perl-Delay Eventkontext temporaer wiederherstellen.
+# - Wiederholungsargumente von rechts auslesen, da Code Pipes enthalten kann.
+#   Keine Aenderung des Timerformats, der Readings oder der persistenten Daten.
+# - Log 7: geschuetzte Aufbereitung, Abbruch, Perl-Ausnahme bzw. fehlerfreies eval.
+# LOG-AUFRUFGRENZEN (Diagnose 6/7):
+# - Scope-Guard fuer Set, Get, Notify, Ausfuehrung, Timer/Delay/Repeat und
+#   weitere Modul-Einstiege; nur bei tatsaechlicher Ausgabe Start/Ende schreiben.
+# - Eindeutige ID, Eltern-ID bei Verschachtelung, Dauer, Scope-Ende bei
+#   normaler Rueckgabe/return/die. Kein Erfolgsindikator fuer Geraetebefehle.
+# - Scope-Daten nur lexikal im Modul, keine Readings, keine Timer, kein Polling.
+# - Bei jeder funktionalen Aenderung Log-Level 7 und Aufrufgrenzen mitpflegen.
+# BEDINGUNGSDIAGNOSE (V6.3 unveraendert):
+# - Zentraler Level-7-Bericht fuer Trigger, CMD, Eventverteiler, Delay und Repeat:
+#   konfigurierte Bedingung, Originalevent, tatsaechlich aufgeloeste Werte,
+#   abschliessender Vergleich, Ergebnis, Syntaxfehler oder leer/undef.
+# - Nur vorhandene Auswertungswerte verwenden; keine zweite eval/Reading-
+#   Abfrage (auch Perl-Ausdruecke und Zufallswerte werden nicht wiederholt).
+# - Rand-Leerzeichen/Steuerzeichen sichtbar maskieren, niemals Daten trimmen.
+# - Abweichende Delay-/Repeat-Pruefzeitpunkte separat protokollieren.
+# DIAGNOSE-PERFORMANCE (V6.3 unveraendert):
+# - MSwitch_Log_Enabled prueft die aktuellen FHEM-Attribute direkt und
+#   ohne Cache; Level 6/7 nur bei Debug 2/3 und passender globaler Auswahl.
+# - Alle statischen Log6/7-Aufrufe vor der Argumentauswertung absichern:
+#   MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,...);
+# - Kein Level-6-Fallback ins FHEM-Log mehr. Normale Level 0..5 bleiben.
+# - Keine Diagnose-Scope-Erzeugung, Zeitstempel, I/O oder Browser-Pushs
+#   bei deaktivierter Diagnose; dynamisches Abschalten wird sofort erkannt.
+# - Bei neuen Log7-Aufrufen den Gate vor die Textaufbereitung setzen.
+# - Offline-Mikrobenchmark (Debug 0, FHEM-Aufrufe simuliert, Median aus 5):
+#   3000 Bedingungsauswertungen 1,019 -> 0,312 s, gleiche Reading-Aufrufe;
+#   100000 Log6/7-Paare 1,771 -> 0,090 s. Keine Live-Pi-Gesamtmessung.
 # WARTUNGSREGELN
 # - Jede funktionale Aenderung samt betroffenen Datenfeldern, Readings,
 #   Hilfsstrukturen, Schnittstellen und Lebensdauer dokumentieren.

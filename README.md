@@ -1,4 +1,4 @@
-# MSwitch 8.0.20 Beta für FHEM
+# MSwitch 8.0.21 Beta für FHEM
 
 **Release 24.12.2026 · Datenstruktur V6.3**
 
