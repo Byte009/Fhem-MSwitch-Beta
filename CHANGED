@@ -1,3 +1,13 @@
+MSwitch 8.0.18 Beta - 24.12.2026
+- Triggerdetails, Eventverteiler und Geraeteverwaltung asynchron ohne Seitenreload speichern; abhaengige Trigger- und Verteilerfelder sowie Befehlszweige gezielt nachladen.
+- Config-Service erstmalig ohne Seitenreload installieren; Fortschritts- und Fehlermeldungen anzeigen; Luecken in der Kopfzeile beseitigen.
+- Eventverteiler optisch vereinheitlicht, auch dynamisch erzeugte Eingaben und Schaltflaechen; Event-Aktionsbuttons einheitlich gestaltet.
+- Bei permanenter Eventspeicherung die Event-Auswahllisten der Triggerdetails und weitere abhaengige Auswahlen laufend aktualisieren.
+- Sortierung der Befehlszweige ohne Reload; gespeicherte Serverreihenfolge bestaetigen und vorhandene DOM-Zweige verschieben, ungespeicherte Eingaben, Filter und Monitorzustand erhalten.
+- Hilfetexte auf Bedarf ueber lesenden GET uiHelp nachladen (Kontext-, SET-, GET-, Attribut-, Variablen- und Config-Service-Hilfe); bereits geladene Hilfe im Browser vorhalten.
+- UI-Sprachdaten zentral nur einmal uebertragen; Variablenerklaerungen erst beim Aufklappen abrufen. Deutsche Sprachdatei und technische Dokumentation gepflegt.
+- Datenstruktur weiterhin V6.3; keine Datenmigration.
+
 MSwitch 8.0.17 Beta - 23.12.2026
 - Kopfbereich der modernen Ansicht auf Mobilgeraeten kompakter gestaltet; Desktopansicht unveraendert.
 - Config-Service: Darstellung der Backup-Uhrzeit auf Mobilgeraeten korrigiert.

@@ -1,4 +1,4 @@
-# MSwitch 8.0.13
+# MSwitch 8.0.18
 # Combined MSwitch language and help file (DE).
 # Translate the VALUES after -> in the UI sections; retain technical keys.
 # The final [help] section contains multiline help text. Translate its prose,
@@ -98,6 +98,9 @@ trigger_source->Trigger
 trigger_or_self->or MSwitch_Self
 toggle_cmd->toggle %DEVICE% and execute cmd1/cmd2
 reset_warning->Durch Bestaetigung mit "Reset" wird das Device komplett zurueckgesetzt (incl. Readings und Attributen) und alle Daten werden geloescht !
+js_help_loading->Hilfe wird geladen …
+js_help_failed->Hilfetext konnte nicht geladen werden. Bitte erneut versuchen.
+js_help_retry->Erneut versuchen
 js_help_missing->dieser Hilfetext ist nicht vorhanden
 js_events_live->eingehende events:
 js_eventmonitor_pause->Eventmonitor anhalten
@@ -119,6 +122,20 @@ js_eventadd_success->Event eingefügt. Trigger-Details und Eventauswahl aktualis
 js_eventadd_failed->Einfügen konnte nicht bestätigt werden. Bitte vor einem erneuten Versuch prüfen.
 js_eventadd_refresh_failed->Event-Befehl angenommen, aber die Auswahllisten konnten nicht aktualisiert werden. Erneut auf Event einfügen klicken, um nur die Aktualisierung zu wiederholen.
 js_eventadd_wait->Bitte zuerst den laufenden Eventvorgang abschließen. Falls die Aktualisierung fehlgeschlagen ist, erneut auf Event einfügen klicken.
+js_sort_pending->Befehlszweige werden sortiert …
+js_sort_success->Befehlszweige sortiert.
+js_sort_mismatch->Sortierung gespeichert, aber die angezeigten Befehlszweige stimmen nicht mit dem Serverstand überein.
+js_sort_failed->Sortierung konnte nicht bestätigt werden. Bitte erneut versuchen.
+js_section_saving->Wird gespeichert …
+js_section_refreshing->Gespeichert – abhängige Daten werden aktualisiert …
+js_section_success->Gespeichert. Abhängige Daten aktualisiert.
+js_section_refresh_failed->Speicherbefehl angenommen, aber das Nachladen ist fehlgeschlagen. Bitte nur die Aktualisierung wiederholen.
+js_section_failed->Speichern konnte nicht bestätigt werden. Bitte vor einem erneuten Versuch prüfen.
+js_section_wait->Bitte zuerst den laufenden Speicher- oder Aktualisierungsvorgang abschließen.
+js_section_devices_dirty->Bitte zunächst die ungespeicherten Befehlszweige und Event-Zuordnungen speichern. Beim Ändern der Geräteliste werden diese Bereiche neu geladen.
+js_section_unavailable->Bitte die aktualisierte MSwitch-Detailansicht öffnen.
+js_section_id_unavailable->nicht verfügbar
+js_live_events_failed->Gespeicherte Events konnten nicht in die Auswahllisten übernommen werden.
 js_var_1->nur an Wochenenden / Wochentagen
 js_var_2->Tag / nicht Tag
 js_var_3->Jahr
@@ -211,7 +228,10 @@ js_doubleclick->Doppelklick zum Ausführen
 js_restore->on – letzten Speicherstand wiederherstellen
 js_undo->on – letzte Änderung rückgängig machen
 js_openconf->installiert – Gerät öffnen
-js_installconf->nicht installiert (zum Installieren klicken)
+js_installconf->Nicht installiert – jetzt installieren
+js_config_installing->Config-Service wird installiert …
+js_config_installed->Config-Service erfolgreich installiert.
+js_config_failed->Installation nicht bestätigt. Bitte FHEM-Log prüfen, bevor du es erneut versuchst.
 KLAMMERFEHLER->Fehler in der Klammersetzung, die Anzahl öffnender und schliessender Klammern stimmt nicht überein.
 CONDTRUE->Bedingung ist Wahr und wird ausgeführt
 CONDTRUE1->Bedingung ist nicht Wahr und wird nicht ausgeführt

@@ -1,6 +1,8 @@
-# MSwitch 8.0.4 Beta für FHEM
+# MSwitch 8.0.18 Beta für FHEM
 
-**Stand 21.12.2026 · Datenstruktur V6.3**
+**Release 24.12.2026 · Datenstruktur V6.3**
+
+Aktuelle Änderungen: [CHANGED](CHANGED). Der nachfolgende Handbuchteil entspricht in Teilen noch dem Stand vom 21.12.2026.
 
 Vor dem Wechsel ein vollständiges MSwitch-Backup erstellen und die FHEM-Konfiguration speichern. Diese Beta kann Fehler enthalten. Für die Rückkehr zu Versionen vor 7.5 ist ein passendes Backup erforderlich.
 

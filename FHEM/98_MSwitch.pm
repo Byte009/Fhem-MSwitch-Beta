@@ -107,7 +107,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'on';                                 # off/on
-my $version      = '8.0.17';                               # version
+my $version      = '8.0.18';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $importnotify = 'on';                                 # on/off   - not in use
 my $importat     = 'on';                                 # on/off   - not in use
@@ -1898,6 +1898,17 @@ sub MSwitch_ConfigAttr_API {
 sub MSwitch_Get($$@) {
     my ( $hash, $name, $opt, @args ) = @_;
     return MSwitch_ConfigAttr_API($hash,$opt,@args) if defined($opt) && $opt eq 'configAttributes';
+    # Reiner Lesezugriff aus der gecachten Sprachdatei, auch im Config-Service.
+    return MSwitch_UI_HelpRequest($name,@args) if defined($opt) && $opt eq 'uiHelp';
+    # Lesender Abgleich nur bei zeitgleichen UI-Speichervorgaengen.
+    if (defined($opt) && $opt eq 'liveEventChoices') {
+        return MSwitch_UI_JSON({
+            device => $name,
+            source => ReadingsVal($name,'.Trigger_device',''),
+            state => ReadingsVal($name,'.Trigger_log','off'),
+            events => ReadingsVal($name,'.Device_Events',''),
+        });
+    }
     my $ret;
     if (defined($opt)) {
         return MSwitch_Generator_Open($hash, @args) if $opt eq 'deviceAssistant';
@@ -3931,8 +3942,30 @@ my $showevents = MSwitch_checkselectedevent( $hash, "Parameter" );
     }
 	
 	if ( $cmd eq 'createconf' ) {
-       my $ret = MSwitch_restore_this( $hash,"configdevice" );
-        return $ret;
+        # Die asynchrone Installation nutzt die vorhandene lokale Vorlage.
+        # Bei Wiederholung niemals einen vorhandenen Config-Service ueberschreiben.
+        if ( ($args[0] // '') eq 'ajax' ) {
+            my @existing = devspec2array("TYPE=MSwitch:FILTER=.msconfig=1");
+            if (@existing) {
+                my $device = $existing[0];
+                return "MSW_CONFIG_OK:$device" if ReadingsVal($device,'.sysconf','') ne '';
+                return "MSW_CONFIG_ERROR: Config-Service unvollstaendig; FHEM-Log pruefen.";
+            }
+            return "MSW_CONFIG_ERROR: Name MSwitch_Config bereits belegt." if exists $defs{MSwitch_Config};
+            local $data{MSwitch}{runningbackuperror} = '';
+            my $ret = MSwitch_restore_this($hash,"configdevice");
+            if ($ret || $data{MSwitch}{runningbackuperror}) {
+                Log3($name,1,"Config-Service Installation: ".($ret // '').$data{MSwitch}{runningbackuperror});
+                return "MSW_CONFIG_ERROR: Installation fehlgeschlagen; FHEM-Log pruefen.";
+            }
+            return "MSW_CONFIG_OK:MSwitch_Config" if $defs{MSwitch_Config}
+                && ($defs{MSwitch_Config}{TYPE} // '') eq 'MSwitch'
+                && ReadingsVal('MSwitch_Config','.msconfig','0') eq '1'
+                && ReadingsVal('MSwitch_Config','.V_Check','') eq $vupdate
+                && ReadingsVal('MSwitch_Config','.sysconf','') ne '';
+            return "MSW_CONFIG_ERROR: Installation nicht bestaetigt; FHEM-Log pruefen.";
+        }
+        return MSwitch_restore_this($hash,"configdevice");
     }
 	
 	if ( $cmd eq 'extractbackup1' ) {
@@ -4073,6 +4106,21 @@ my $showevents = MSwitch_checkselectedevent( $hash, "Parameter" );
         return;
     }
     if ( $cmd eq 'sort_device' ) {
+        # MSW_SORT_AJAX: Nur den vorhandenen Sortiermodus speichern und die
+        # Reihenfolge der bestehenden Zweige bestaetigen (keine V6.3-Aenderung).
+        if ( ($args[1] // '') eq 'ajax' ) {
+            my $mode = $args[0] // '';
+            return "MSW_SORT_INVALID" unless @args == 2 && $mode =~ /\A(?:none|priority|show)\z/;
+            return "MSW_SORT_INVALID" if $mode eq 'priority' && AttrVal($name, 'MSwitch_Expert', '0') ne '1';
+            return "MSW_SORT_INVALID" if $devicemode eq 'Dummy' && !AttrVal($name, 'MSwitch_Selftrigger_always', 0);
+            my @branches = split(/,/, ReadingsVal($name, '.Device_Affected', 'no_device'));
+            return "MSW_SORT_INVALID" if !@branches || $branches[0] eq 'no_device';
+            @branches = MSwitch_sort($hash, '_priority', @branches) if $mode eq 'priority';
+            @branches = MSwitch_sort($hash, '_showreihe', @branches) if $mode eq 'show';
+            readingsSingleUpdate($hash, ".sortby", $mode, 0);
+            return "MSW_SORT_INVALID" unless ReadingsVal($name, '.sortby', 'none') eq $mode;
+            return MSwitch_UI_JSON({device => $name, mode => $mode, order => join(',', @branches)});
+        }
         readingsSingleUpdate( $hash, ".sortby", $args[0], 0 );
         return;
     }
@@ -5810,6 +5858,12 @@ sub MSwitch_setdata(@) {
     my ( $hash, $name ) = @_;
     my $setdatahash = $data{MSwitch}{$name}{setdata};
     my $showevents = AttrVal( $name, "MSwitch_generate_Events", 0 );
+    # Nur bei neuer, permanent gespeicherter Eventliste ein UI-Delta bilden.
+    # Der Eventmonitor sendet separat und kann auch ausgeschaltet/pausiert sein.
+    my $old_events;
+    if (exists $setdatahash->{'.Device_Events'} && ReadingsVal($name,'.Trigger_log','off') eq 'on') {
+        $old_events = ReadingsVal($name,'.Device_Events','');
+    }
 	
 	
 	
@@ -5823,6 +5877,21 @@ sub MSwitch_setdata(@) {
 	
 	readingsEndUpdate( $hash, 1 );
     delete $data{MSwitch}{$name}{setdata};
+    if (defined $old_events && ReadingsVal($name,'.Trigger_log','off') eq 'on' && defined &FW_directNotify) {
+        my $stored = ReadingsVal($name,'.Device_Events','');
+        if ($stored ne $old_events) {
+            my %before = map { $_ => 1 } split /#\[tr\]/, $old_events;
+            my @added = grep { length($_) && !$before{$_}++ } split /#\[tr\]/, $stored;
+            if (@added) {
+                my $payload = MSwitch_UI_JSON({
+                    device => $name, source => ReadingsVal($name,'.Trigger_device',''),
+                    events => join('#[tr]', @added)
+                });
+                FW_directNotify("FILTER=$name", "#FHEMWEB:WEB",
+                    "if(typeof MSwitch_LiveStoredEvents==='function') MSwitch_LiveStoredEvents($payload)", "");
+            }
+        }
+    }
     return;
 }
 
@@ -8712,7 +8781,7 @@ MS-NAMESATZ
             my $sort_priority = $ui_text->{sort_priority};
             my $sort_show = $ui_text->{sort_show};
             $sortierung .=
-'<select name="sort" id="sort" onchange="changesort()" ><option value="none" '
+'<select name="sort" id="sort" onchange="changesort(this)" ><option value="none" '
               . $nonef
                . '>' . $sort_none . '</option>';
 
@@ -10467,6 +10536,16 @@ MS-cellhigh=30;
                   "<option $idsel value='$i' data-mswitch-id-color='$farbe'>$i</option>";
             }
 
+            # Eine nach Geraeteentfernung nicht mehr angebotene ID bleibt als
+            # gespeicherte Zuordnung sichtbar, bis der Benutzer sie bewusst aendert.
+            if (defined $toid[2] && $toid[2] =~ /\A[0-9]+\z/ && ($toid[2] < 1 || $toid[2] > $anzahl)) {
+                my $missing_id = $toid[2];
+                my $missing_label = $ui_text->{js_section_id_unavailable};
+                $missing_label = 'ID unavailable' if !defined($missing_label) || $missing_label eq '[js_section_id_unavailable]';
+                $missing_label = MSwitch_Modern_Escape($missing_label);
+                $dist_idfarbe = MSwitch_ID_Farbe($missing_id);
+                $finaloptionid .= "<option selected value='$missing_id' data-mswitch-id-color='$dist_idfarbe'>$missing_id ($missing_label)</option>";
+            }
             $dist .= "<tr class=\"even\">
 				<td id='line1-" . $distributline . "'nowrap>
 				$dist_event_label
@@ -10934,11 +11013,11 @@ MS-cellhigh=30;
     my $devicetyp = AttrVal( $Name, 'MSwitch_Mode', 'Notify' );
 
     my $Helpmode = AttrVal( $Name, 'MSwitch_Help', '0' );
-    my $Help = '';
-
-    if ( $Helpmode eq '1' || $confdevice eq $Name ) {
-        $Help = MSwitch_UI_Help($language);
-    }
+    # MSW_LAZY_HELP: Keine ausfuehrlichen Hilfetexte im Seiten-HTML.
+    # Auch Config-Service und Variablenhilfe verwenden bei Bedarf den GET uiHelp.
+    my $page_texts = MSwitch_UI_PageTexts($ui_text);
+    my $ui_script = '<script type="text/javascript">window.MSwitch_UI_Texts = '
+        . MSwitch_UI_Text_JSON($page_texts) . ";</script>";
 
     if ( $affecteddevices[0] ne 'no_device' and $hash->{MSwitch_Init} ne 'define' ) {
         $exec1 = "1";
@@ -10965,11 +11044,9 @@ MS-cellhigh=30;
     my $alldevicestotriggerzusatz = join( '\',\'', @devicestotriggerzusatz );
 
     $j1 = "<script type=\"text/javascript\">{";
-    # MSW_UI_I18N: Sprachdaten fuer die separat geladene MSwitch_Web.js.
-    $j1 .= "window.MSwitch_UI_Texts = " . MSwitch_UI_Text_JSON($ui_text) . ";\n";
-    # Sichere JSON-Uebergabe des gecachten Hilfetextes, auch mit UTF-8 und HTML.
-    # HELP und die alte Marker-Syntax fuer MSwitch_Web.js bleiben kompatibel.
-    $j1 .= "var HELP = " . MSwitch_UI_JSON($Help) . ";\n";
+    # Gemeinsame UI-Sprachdaten wurden bereits vor dem Layout ausgegeben.
+    # Leerer Altname, damit aeltere externe Vorlagen nicht mit ReferenceError abbrechen.
+    $j1 .= "var HELP = '';\n";
     $j1 .= "
 	var ALLDEVICESTOTRIGGER=['" . "$alldevicestotrigger" . "'];
 	var ALLDEVICESTOTRIGGERZUSATZ=['" . "$alldevicestotriggerzusatz" . "'];
@@ -11035,8 +11112,12 @@ MS-cellhigh=30;
     $j1 .= "
 	function formsubmit(singleBranch){	
 	var nm = \$(t).attr(\"nm\");
+    if (typeof mswSectionBusy !== 'undefined' && (mswSectionBusy || mswSectionPending)) { MSwitch_Section_Wait(); return; }
 	devices = '';
+    if (typeof MSwitch_SerializeBranches === 'function' && document.querySelector('#msw-modern-root .msw-modern-actions')) devices = MSwitch_SerializeBranches(singleBranch);
+    else {
 	$javaform
+    }
 	devices = devices.replace(/\\(/g,'#[EK1]');
 	devices = devices.replace(/\\)/g,'#[EK2]');
 	devices = devices.replace(/ /g,'#[sp]');
@@ -11072,14 +11153,12 @@ MS-cellhigh=30;
     }
 	";
     {
-        $j1 .= "var MSW_IDFILTER_TEXTS = " . MSwitch_UI_Text_JSON($ui_text) . ";\n";
+        $j1 .= "var MSW_IDFILTER_TEXTS = window.MSwitch_UI_Texts;\n";
         $j1 .= <<'MSW_IDFILTER_JS';
 (function () {
     var toolbar = document.getElementById('mswitch-id-filter');
-    if (!toolbar) return;
     var activeId = null;
     var texts = MSW_IDFILTER_TEXTS;
-    toolbar.setAttribute('aria-label', texts.filter_aria);
 
     function rows() {
         return Array.from(document.querySelectorAll("div[t='1'][name='noshow'][idnumber]"))
@@ -11131,6 +11210,9 @@ MS-cellhigh=30;
     }
 
     function renderButtons() {
+        toolbar = document.getElementById('mswitch-id-filter');
+        if (!toolbar) return;
+        toolbar.setAttribute('aria-label',texts.filter_aria);
         var used = new Map();
         rows().forEach(function (row) {
             var id = branchId(row);
@@ -11178,6 +11260,7 @@ MS-cellhigh=30;
     });
 
 
+    window.MSwitch_Modern_RefreshIDFilter = renderButtons;
     renderButtons();
 })();
 MSW_IDFILTER_JS
@@ -11376,7 +11459,7 @@ treffer='<table>'+treffer+'</table>';
     my $native_settings_end = $modmode =~ /id='msw-modern-root'/
         ? "<span id='msw-native-settings-end' hidden></span>" : '';
     my $native_settings_spacer = $native_settings_end ne '' ? "<br class='msw-native-settings-spacer'>" : '<br>';
-    return "$debughtml$offlinemsg$system$modmode$helpfile$native_settings_spacer$j1$hidecode$native_settings_end";
+    return "$ui_script$debughtml$offlinemsg$system$modmode$helpfile$native_settings_spacer$j1$hidecode$native_settings_end";
 }
 
 
@@ -11504,6 +11587,7 @@ sub MSwitch_UI_LoadLanguages {
         js_condition2 js_delay1 js_delay2 js_delete js_doubleclick js_dsi js_events_live
         js_forum_link js_help js_help_enable js_help_enabled js_help_link js_help_missing js_help_text
         js_hide js_icon js_installconf js_openconf js_rawdef js_reload_page js_repeatdelay
+        js_config_installing js_config_installed js_config_failed
         js_repeats js_reset js_restore js_show js_trigger_off js_trigger_on js_trigger_same
         js_truncated js_undo js_var_1 js_var_10 js_var_11 js_var_12 js_var_13
         js_var_14 js_var_15 js_var_16 js_var_17 js_var_18 js_var_19 js_var_2
@@ -11713,6 +11797,79 @@ sub MSwitch_UI_Help {
             if exists $MSwitch_UI_HelpCache{$lang};
     }
     return '';
+}
+
+# Die Werte der Variablenhilfe stehen weiterhin im normalen Sprachcache.
+# Nur die Browser-Uebertragung wird bis zum Oeffnen des Hilfebereichs verschoben.
+sub MSwitch_UI_PageTexts {
+    my ($texts) = @_;
+    my %page = map { $_ => $texts->{$_} }
+        grep { !/\A(?:js_var_\d+|js_vars_(?:date|device|time|reading|ops))\z/ } keys %$texts;
+    return \%page;
+}
+
+# Bestehende Marker exakt auswerten, nicht aus kompletten HTML-Seiten extrahieren.
+# Der bereits geladene Sprachcache und seine Sprach-Fallbacks bleiben unveraendert.
+sub MSwitch_UI_HelpTopic {
+    my ($language,$topic) = @_;
+    my $collect = 0;
+    my @lines;
+    for my $line (split /#\[LINE\]/, MSwitch_UI_Help($language), -1) {
+        if ($line =~ /\A[ \t]*<-[ \t]*([A-Za-z0-9_-]+)-[ \t]*\z/) {
+            last if $collect;
+            $collect = $1 eq $topic;
+            next;
+        }
+        next unless $collect;
+        last if $line =~ /\A[ \t]*->[ \t]*\z/;
+        push @lines,$line;
+    }
+    return undef unless $collect;
+    my $text = join "\n", @lines;
+    $text =~ s/#\[A\]/'/gi;
+    $text =~ s/#\[DA\]/"/gi;
+    return $text;
+}
+
+sub MSwitch_UI_HelpEntry {
+    my ($language,$kind,$key) = @_;
+    my $text = MSwitch_UI_HelpTopic($language,$kind);
+    return undef unless defined $text;
+    # Technische Namen wortgenau vergleichen (z.B. on und on|off, nicht ontime).
+    # Wie bisher reicht ein Eintrag bis zur naechsten strong-Ueberschrift.
+    my $alias;
+    while ($text =~ m{<strong>([^<]*)</strong>(.*?)(?=<strong>|\z)}gs) {
+        my ($heading,$body) = ($1,$2);
+        if ($kind eq 'attr') {
+            return $body if $heading eq $key;
+        } elsif ($heading =~ /\A\Q$kind\E DEVICE[ \t]+([^ \t:]+)(?:[: \t]|\z)/) {
+            my @commands = split /\|/, $1;
+            return $body if @commands == 1 && $commands[0] eq $key;
+            $alias //= $body if grep { $_ eq $key } @commands;
+        }
+    }
+    return $alias;
+}
+
+# GET uiHelp topic <Thema> | set/get/attr <Name> | variables
+# Kein Set, keine Readings, keine Aenderung der Datenstruktur V6.3.
+sub MSwitch_UI_HelpRequest {
+    my ($name,$kind,$key,@extra) = @_;
+    $kind //= '';
+    $key //= '';
+    my $lang = MSwitch_UI_Language($name);
+    my $text;
+    if (!@extra && $kind eq 'variables' && $key eq '') {
+        my $texts = MSwitch_UI_Texts($lang);
+        my %vars = map { $_ => $texts->{$_} }
+            grep { /\A(?:js_var_\d+|js_vars_(?:date|device|time|reading|ops))\z/ } keys %$texts;
+        $text = MSwitch_UI_JSON(\%vars);
+    } elsif (!@extra && $key =~ /\A[A-Za-z0-9_.:-]{1,128}\z/) {
+        $text = MSwitch_UI_HelpTopic($lang,$key) if $kind eq 'topic';
+        $text = MSwitch_UI_HelpEntry($lang,$kind,$key) if $kind =~ /\A(?:set|get|attr)\z/;
+    }
+    return MSwitch_UI_JSON({device=>$name,language=>$lang,kind=>$kind,key=>$key,
+        found=>defined($text) ? '1' : '0',text=>$text // ''});
 }
 
 sub MSwitch_UI_TranslationRows {
@@ -14551,30 +14708,29 @@ sub MSwitch_Modern_Layout {
 #msw-modern-root .msw-header-dirty {background:color-mix(in srgb,var(--msw-card) 86%,#d89c2b);border-color:#b98525;color:var(--msw-ink)}
 #msw-modern-root .msw-header-dirty .msw-header-config-icon {color:#b98525}
 #msw-modern-root .msw-header-dirty[hidden] {display:none!important}
-/* Eventspeicherwarnung: Platz auch im ausgeblendeten Zustand reservieren.
-   Keine Layoutaenderung bei Umschaltung. Rueckmeldungen schweben ausserhalb des Layouts. */
-#msw-modern-root .msw-header-eventsave {flex:0 1 300px;width:300px;max-width:100%;min-width:0}
+/* Nur sichtbare Kopfleisten-Buttons nehmen Platz ein. Rueckmeldungen
+   schweben ausserhalb des Layouts; keine reservierten Leerfelder. */
+#msw-modern-root .msw-header-eventsave {flex:0 1 auto;max-width:300px;min-width:0}
 #msw-modern-root .msw-header-eventsave strong {overflow-wrap:anywhere}
 #msw-modern-root .msw-header-eventsave:disabled {opacity:.75;cursor:wait}
-#msw-modern-root .msw-header-dirty.msw-header-eventsave[hidden] {display:flex!important;visibility:hidden;pointer-events:none}
+#msw-modern-root .msw-header-tools > [hidden] {display:none!important}
+#msw-modern-root #msw-header-config-service[aria-busy="true"] {cursor:wait;opacity:.85}
 #msw-modern-root .msw-header-eventsave-status[hidden] {display:none!important}
 #msw-modern-root .msw-header-tools {flex-wrap:wrap}
 @media (max-width:720px) {
- /* Nur Handyansicht: Warnplatz seitlich statt als leere, eigene Zeile.
-    Die Warnung behält ihre Größe auch ausgeblendet; keine Verschiebung beim Umschalten. */
+ /* Handyansicht: nur sichtbare Buttons kompakt umbrechen. */
  #msw-modern-root .msw-modern-header {gap:5px;margin-bottom:8px;align-items:flex-start}
  #msw-modern-root .msw-modern-header > div:first-child {flex:1 1 100%}
  #msw-modern-root .msw-modern-title {font-size:19px;line-height:1.15}
  #msw-modern-root .msw-modern-sub {font-size:10px;line-height:1.3;margin-top:3px}
- #msw-modern-root .msw-header-tools {display:grid;grid-template-columns:minmax(0,0.9fr) minmax(0,1.1fr);gap:5px;flex:1 1 100%;width:100%;margin-left:0;max-width:100%;align-items:stretch}
- #msw-modern-root .msw-header-config {width:100%;max-width:100%;min-height:44px;padding:4px 6px;gap:5px;line-height:1.15}
+ #msw-modern-root .msw-header-tools {display:flex;flex-wrap:wrap;justify-content:flex-start;gap:5px;flex:1 1 100%;width:100%;margin-left:0;max-width:100%;align-items:stretch}
+ #msw-modern-root .msw-header-config {flex:0 1 auto;max-width:100%;min-height:44px;padding:4px 6px;gap:5px;line-height:1.15}
  #msw-modern-root .msw-header-config-icon {font-size:18px}
  #msw-modern-root .msw-header-config-text {gap:2px}
  #msw-modern-root .msw-header-config-text strong {font-size:11px;overflow-wrap:anywhere}
  #msw-modern-root .msw-header-config-text small {font-size:9px;line-height:1.15}
- #msw-modern-root .msw-header-eventsave {order:1;width:100%;max-width:100%;min-width:0}
- #msw-modern-root .msw-header-undo {order:2;font-size:11px}
- #msw-modern-root #msw-header-dirty {order:3}
+ #msw-modern-root .msw-header-eventsave {max-width:100%;min-width:0}
+ #msw-modern-root .msw-header-undo {font-size:11px}
  #msw-modern-root .msw-header-disabled {font-size:10px;margin-top:3px;padding:3px 5px}
 }
 /* Die Anzeige folgt exakt der bestehenden mobilen CSS-Breakpoint-Grenze. */
@@ -14910,7 +15066,12 @@ sub MSwitch_Modern_Layout {
 #msw-modern-root .msw-modern-event-form .msw-evt-control {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 #msw-modern-root .msw-modern-event-form .msw-evt-check input[type="checkbox"] {width:20px;height:20px;accent-color:var(--msw-accent);margin:0;cursor:pointer}
 #msw-modern-root .msw-modern-event-form #add_event {flex:1 1 180px;width:100%;min-width:0;min-height:32px;background:var(--msw-card);padding:6px 9px}
-#msw-modern-root .msw-modern-event-form #aw_addevent {flex:0 1 auto;color:var(--msw-accent);font-weight:600;min-height:32px}
+#msw-modern-root .msw-modern-event-form #aw_addevent {flex:0 1 auto}
+ /* Eventliste loeschen / Event einfuegen: beide neutrale Aktionen verwenden
+    dieselbe zentrale Schriftfarbe und Button-Typografie. */
+#msw-modern-root .msw-modern-event-form :is(#aw_addevent,#aw_md20) {
+ color:var(--msw-ink)!important;font-size:12px!important;font-weight:400!important;line-height:1.3;min-height:32px;
+}
 /* Dynamische Legacy-Inhalte in log/log1/log2/log3
    unveraendert lassen und ausschliesslich die Darstellung zusammenfassen. */
 #msw-modern-root .msw-modern-event-form .msw-evt-log {
@@ -15013,7 +15174,7 @@ sub MSwitch_Modern_Layout {
  #msw-modern-root .msw-modern-trigger-form #trigdevnew,
  #msw-modern-root .msw-modern-event-form #add_event,
  #msw-modern-root .msw-modern-event-form #eventtest {min-height:44px;font-size:16px}
- #msw-modern-root .msw-modern-event-form #aw_addevent {min-height:44px}
+ #msw-modern-root .msw-modern-event-form :is(#aw_addevent,#aw_md20) {min-height:44px;font-size:14px!important}
  #msw-modern-root .msw-modern-trigger-form #searchstringtrigger {max-width:100%}
  #msw-modern-root .msw-modern-trigger-form #aw_trig {width:100%}
  #msw-modern-root .msw-modern-event-form .msw-evt-check {grid-template-columns:auto minmax(0,1fr) 44px}
@@ -15096,7 +15257,7 @@ sub MSwitch_Modern_Layout {
  #msw-modern-root .msw-modern-device-form :is(#affected_second_devices,#affected_third_devices) {height:185px!important;font-size:16px}
  #msw-modern-root .msw-modern-device-form .msw-dev-footer :is(#aw_dev,#aw_new_dev) {width:100%;min-height:44px}
 }
-#msw-modern-root .msw-modern-route {margin-left:4px;white-space:nowrap;color:var(--msw-accent)!important}
+#msw-modern-root .msw-modern-route {margin-left:4px;white-space:nowrap}
 #msw-modern-root .msw-modern-diagnostic {display:grid;grid-template-columns:minmax(100px,160px) minmax(0,1fr);gap:8px 12px}
 #msw-modern-root .msw-modern-diagnostic dt {color:var(--msw-muted)}
 #msw-modern-root .msw-modern-diagnostic dd {margin:0;overflow-wrap:anywhere}
@@ -15505,7 +15666,40 @@ sub MSwitch_Modern_Layout {
   display:block!important;visibility:visible!important;width:auto!important;max-width:100%;
  }
 }
-/* Mobile Event-Zuordnung: jede bestehende oder neu angelegte Zeile als Karte.
+/* Event-Verteiler: dieselben zentralen MSwitch-Farben und Bedienelemente.
+   Die FHEMWEB-Altstyles (auch native Button-Verlaeufe) nur hier neutralisieren.
+   Selektoren greifen auch fuer aus rawcode erzeugte und per XHR nachgeladene Zeilen.
+   ID-Farbe bleibt ueber das vorhandene Inline-Attribut und onchange erhalten. */
+#msw-modern-root #Distributor {color:var(--msw-ink);min-width:0;max-width:100%}
+#msw-modern-root #Distributor > table {width:100%;margin:0;border-spacing:0}
+#msw-modern-root #Distributor > table > tbody > tr > td {vertical-align:middle}
+#msw-modern-root #Distributor :is(select,input[type="text"],textarea) {
+ font:inherit;font-size:13px;line-height:1.3;min-height:32px;min-width:0;max-width:100%;
+ padding:6px 9px;border:1px solid var(--msw-border)!important;border-radius:5px!important;
+ background:var(--msw-card)!important;color:var(--msw-ink)!important;
+ box-shadow:none!important;vertical-align:middle;
+}
+#msw-modern-root #Distributor select {appearance:auto}
+#msw-modern-root #Distributor select option {background:var(--msw-card);color:var(--msw-ink)}
+#msw-modern-root #Distributor :is(input[type="button"],button.msw-modern-control):not(#aw_dist,.msw-context-help) {
+ appearance:none;font:inherit;font-size:12px;line-height:1.3;font-weight:400;
+ min-height:32px;padding:5px 8px;max-width:100%;vertical-align:middle;
+ background:var(--msw-card)!important;color:var(--msw-ink)!important;
+ border:1px solid var(--msw-border)!important;border-radius:5px!important;
+ box-shadow:none!important;text-shadow:none!important;cursor:pointer;
+}
+#msw-modern-root #Distributor :is(input[type="button"],button.msw-modern-control):not(#aw_dist,.msw-context-help):not(:disabled):hover {
+ background:var(--msw-soft)!important;
+}
+#msw-modern-root #Distributor input#aw_dist {
+ appearance:none;min-height:32px;box-shadow:none!important;text-shadow:none!important;vertical-align:middle;
+}
+#msw-modern-root #Distributor :is(input[type="button"],button.msw-modern-control):disabled {opacity:.55;cursor:default}
+#msw-modern-root #Distributor input[type="checkbox"] {accent-color:var(--msw-accent);width:20px;height:20px;margin:0;vertical-align:middle;cursor:pointer}
+#msw-modern-root #Distributor :is(input,select,textarea,button):focus-visible {outline:2px solid var(--msw-accent);outline-offset:1px}
+#msw-modern-root #Distributor :is(.msw-dist-event-label,.msw-dist-id-label,.msw-dist-cmd-label) {color:var(--msw-muted);font-weight:600}
+#msw-modern-root #Distributor .msw-dist-header-label {font-weight:600}
+ /* Mobile Event-Zuordnung: jede bestehende oder neu angelegte Zeile als Karte.
    Originale IDs, Werte, Handler und ID-Farbe bleiben erhalten. */
 @media (max-width:720px) {
  #msw-modern-root #Distributor,
@@ -15548,9 +15742,12 @@ sub MSwitch_Modern_Layout {
  #msw-modern-root #Distributor select[id^="ideventCMD"] {grid-area:2/2}
  #msw-modern-root #Distributor button.msw-modern-route {grid-area:3/1}
  #msw-modern-root #Distributor input[onclick^="deletedistributor("] {grid-area:3/2}
- #msw-modern-root #Distributor :is(select,input[type="button"],button.msw-modern-route) {
+ #msw-modern-root #Distributor :is(select,input[type="text"],textarea,input[type="button"],button.msw-modern-route) {
   min-height:44px;min-width:0;max-width:100%;font-size:14px;white-space:normal;
  }
+ #msw-modern-root #Distributor :is(input[type="button"],button.msw-modern-control):not(#aw_dist,.msw-context-help) {min-height:44px;font-size:14px}
+ #msw-modern-root #Distributor :is(select,input[type="text"],textarea) {font-size:16px}
+ #msw-modern-root #Distributor input[type="checkbox"] {width:24px;height:24px}
  #msw-modern-root #Distributor :is(select,button.msw-modern-route,input[onclick^="deletedistributor("]) {width:100%!important;margin:0!important}
  #msw-modern-root #Distributor select[id^="ideventNR"] {font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  #msw-modern-root #Distributor > table > tbody > tr:has(#aw_dist) {border-top:1px solid var(--msw-border);padding-top:10px;margin-bottom:0}
@@ -15761,7 +15958,17 @@ MSW_MODERN_CSS
     $html .= "<style>#msw-modern-root{--msw-section-color:$MSwitch_SectionColor;--msw-section-opacity:$MSwitch_SectionOpacity}</style>";
     my $native_overview = " data-msw-native-overview='1'";
     my $module_marker = $module_view ? " data-msw-module-view='1'" : '';
-    $html .= "<div id='msw-modern-root' data-msw-device='$modern_device' data-language='" . lc($language) . "'$native_overview$module_marker>";
+    # MSW_SECTION_AJAX: gespeicherte V6.3-Readings als nicht ausfuehrbare JSON-Daten
+    # fuer die Bestaetigung der drei asynchronen Speicherfunktionen bereitstellen.
+    my $saved_config = MSwitch_Modern_Escape(MSwitch_UI_JSON({
+        devices => ReadingsVal($name, '.Device_Affected', 'no_device'),
+        distributor => ReadingsVal($name, '.Distributor', ''),
+        trigger_on => ReadingsVal($name, '.Trigger_on', 'no_trigger'),
+        trigger_off => ReadingsVal($name, '.Trigger_off', 'no_trigger'),
+        trigger_cmd_on => ReadingsVal($name, '.Trigger_cmd_on', 'no_trigger'),
+        trigger_cmd_off => ReadingsVal($name, '.Trigger_cmd_off', 'no_trigger'),
+    }));
+    $html .= "<div id='msw-modern-root' data-msw-device='$modern_device' data-language='" . lc($language) . "' data-msw-saved-config='$saved_config'$native_overview$module_marker>";
     # Bei einer aelteren Sprachdatei bleibt die Ansichtsbezeichnung lesbar.
     my $style_label = $texts->{style_modern};
     $style_label = 'modern' if !defined($style_label) || $style_label eq '' || $style_label eq '[style_modern]';
@@ -15777,7 +15984,8 @@ MSW_MODERN_CSS
     $view_desktop = MSwitch_Modern_Escape($view_desktop);
     # Config-Service-Status aus der vorhandenen .msconfig-Abfrage ableiten, nicht aus einem Internal.
     my $config_installed = defined($confdevice) && length($confdevice);
-    my $config_action = $config_installed ? 'openconf()' : 'instconf()';
+    my $config_action = $config_installed ? 'openconf(this)' : 'instconf(this)';
+    my $config_device_attr = MSwitch_Modern_Escape($confdevice // '');
     my $config_class = $config_installed ? ' is-installed' : '';
     my $config_key = $config_installed ? 'js_openconf' : 'js_installconf';
     my $config_label = $texts->{$config_key};
@@ -15808,7 +16016,7 @@ MSW_MODERN_CSS
         $html .= "<button type='button' class='msw-header-config msw-header-dirty msw-header-eventsave' id='msw-header-eventsave' data-msw-eventsave='$eventsave' title='$eventsave_tip'$eventsave_hidden><span class='msw-header-config-icon' aria-hidden='true'>&#9888;</span><span class='msw-header-config-text'><strong>$eventsave_warning</strong><small>$eventsave_disable</small></span></button>";
         $html .= "<span id='msw-eventsave-status' class='msw-header-eventsave-status' role='status' aria-live='polite' hidden></span>";
     }
-    $html .= "<button type='button' class='msw-header-config$config_class' onclick='$config_action' title='$config_label'><span class='msw-header-config-icon' aria-hidden='true'>&#9881;</span><span class='msw-header-config-text'><strong>Config-Service</strong><small>$config_label</small></span></button>";
+    $html .= "<button type='button' id='msw-header-config-service' class='msw-header-config$config_class' data-msw-config-device='$config_device_attr' onclick='$config_action' title='$config_label'><span class='msw-header-config-icon' aria-hidden='true'>&#9881;</span><span class='msw-header-config-text'><strong>Config-Service</strong><small>$config_label</small></span></button>";
     if (MSwitch_UndoEnabled()) {
         my $undo_label = $language eq 'DE' ? 'Letzte Aenderung rueckgaengig machen?' : 'Undo last change?';
         my $undo_ready = MSwitch_UndoAvailable($hash);
@@ -15914,7 +16122,7 @@ MSW_MODERN_CSS
     }
     $html .= "</div>";
     $html .= "<script type='text/javascript'>(function () {\n";
-    $html .= "var texts = " . MSwitch_UI_Text_JSON($texts) . ";\n";
+    $html .= "var texts = window.MSwitch_UI_Texts;\n";
     $html .= <<'MSW_MODERN_JS';
     var root = document.getElementById('msw-modern-root');
     if (!root) return;
@@ -16843,9 +17051,6 @@ MSW_MODERN_CSS
         // Speichern) verwirft den nicht verwendeten Marker.
         saveIntent = null;
     },true);
-    root.addEventListener('change',function (event) {
-        if (event.isTrusted && event.target.id === 'sort') rememberView(5000);
-    },true);
     document.addEventListener('keydown',function (event) {
         if (event.key === 'F5' || (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'r')
             saveIntent = null;
@@ -17033,7 +17238,12 @@ MSW_MODERN_CSS
                 document.addEventListener('input',onEdit,true);
                 document.addEventListener('change',onEdit,true);
                 document.addEventListener('click',onEdit,true);
-                new MutationObserver(update).observe(saveRow,{attributes:true,attributeFilter:['style']});
+                var saveObserver = new MutationObserver(update);
+                saveObserver.observe(saveRow,{attributes:true,attributeFilter:['style']});
+                row.mswCleanup = function () {
+                    ['input','change','click'].forEach(function (type) { document.removeEventListener(type,onEdit,true); });
+                    saveObserver.disconnect();
+                };
                 save.addEventListener('click',function(e){e.stopPropagation();formsubmit(saveRow.id.slice(0,-12));});
                 saveRow.style.setProperty('visibility','collapse');update();
             }
@@ -17378,6 +17588,103 @@ MSW_MODERN_CSS
         var first = changed[0].getAttribute('data-msw-view-key') === 'branches' && firstBranch ? firstBranch.row : changed[0];
         first.scrollIntoView({block:'nearest'});
     });
+    var branchObserver;
+    function observeBranches() {
+        if (branchObserver) branchObserver.disconnect();
+        var branchArea = root.querySelector('.msw-modern-actions');
+        if (branchArea && typeof MutationObserver !== 'undefined') {
+            branchObserver = new MutationObserver(function (records) {
+                if (records.some(function (record) {
+                    return record.target.matches('tr[name$="-EDIT"],input.msw-branch-edit-proxy');
+                })) refreshActionCards();
+            });
+            branchObserver.observe(branchArea,{subtree:true,attributes:true,attributeFilter:['style','hidden','disabled']});
+        }
+    }
+    // MSW_SECTION_AJAX: Nur gespeicherte Abschnitte ersetzen, keine globale
+    // Initialisierung und keine Veraenderung von Eventmonitor, Tabs oder Fremdeingaben.
+    window.MSwitch_Modern_DirtyGroups = dirtyGroups;
+    window.MSwitch_Modern_RefreshSavedPanels = function (fresh, kind) {
+        if (!fresh || fresh.getAttribute('data-msw-device') !== viewDevice) throw new Error('MSwitch detail mismatch');
+        function detail(container,key) { return container.querySelector('details[data-msw-view-key="'+key+'"]'); }
+        var keys = kind === 'devices' ? ['branches','distributor'] : [kind];
+        var pairs = [];
+        keys.forEach(function (key) {
+            var old = detail(root,key), next = detail(fresh,key);
+            if (!old && !next && key === 'distributor') return;
+            if (!old || !next) throw new Error('Section missing: '+key);
+            pairs.push({key:key,old:old,next:next});
+        });
+        var devices = kind === 'devices' ? detail(root,'devices') : null;
+        var nextDevices = kind === 'devices' ? detail(fresh,'devices') : null;
+        if (kind === 'devices' && (!devices || !nextDevices)) throw new Error('Device selection missing');
+        var branchStates = kind === 'devices' ? actions().map(branchEditor).filter(Boolean).filter(function (b) {return b.expanded;}).map(function (b) {return b.key;}) : [];
+        // Neue Knoten vor dem Einsetzen importieren und keine Skripte aus der Antwort ausfuehren.
+        pairs.forEach(function (pair) {
+            pair.nodes = Array.from(pair.next.childNodes).map(function (node) {return document.importNode(node,true);});
+            pair.nodes.forEach(function (node) { if (node.querySelectorAll) node.querySelectorAll('script').forEach(function (script) {script.remove();}); });
+            pair.nodes = pair.nodes.filter(function (node) {return node.nodeName !== 'SCRIPT';});
+        });
+        if (kind === 'devices') {
+            if (branchObserver) branchObserver.disconnect();
+            actions().forEach(function (row) { if (row.mswCleanup) row.mswCleanup(); });
+        }
+        pairs.forEach(function (pair) {
+            pair.old.replaceChildren.apply(pair.old,pair.nodes);
+            pair.old.setAttribute('data-msw-configured',pair.next.getAttribute('data-msw-configured'));
+        });
+        if (devices) {
+            devices.setAttribute('data-msw-configured',nextDevices.getAttribute('data-msw-configured'));
+            devices.querySelector('summary').replaceWith(document.importNode(nextDevices.querySelector('summary'),true));
+            // Die bereits bestaetigte Auswahl und den Filter der Geraeteverwaltung erhalten.
+            ALLDEVICESSELECTED = Array.from(root.querySelector('#affected_third_devices').options).map(function (option) {return option.value;}).filter(Boolean);
+            MSwitch_Init_RefreshedBranches();
+            if (window.MSwitch_Modern_RefreshIDFilter) window.MSwitch_Modern_RefreshIDFilter();
+            refreshActionCards();
+            // Offene Editoren nur fuer weiterhin vorhandene Zweige wiederherstellen.
+            actions().forEach(function (row) {
+                var branch = branchEditor(row);
+                if (branch && !branch.button.disabled && branchStates.includes(branch.key) !== branch.expanded) {
+                    if (branch.expanded) hideedit(branch.key.slice(0,-5));
+                    else showedit(branch.key.slice(0,-5));
+                }
+            });
+            refreshActionCards();
+            observeBranches();
+        }
+        if (kind === 'distributor' || kind === 'devices') {
+            distributorDetails = detail(root,'distributor');
+            DISTRIBUTLINES = Array.from(root.querySelectorAll('#Distributor select[id^="ideventNR"]')).reduce(function (max,element) {
+                var n = Number(element.id.slice('ideventNR'.length));
+                return Number.isInteger(n) ? Math.max(max,n+1) : max;
+            },0);
+            observeTriggerDistributor();
+        }
+        if (kind === 'trigger-3') {
+            MSwitch_Trigger_BindDetails(root);
+            var oldWarnings = root.querySelector('#msw-trigger-notices'), nextWarnings = fresh.querySelector('#msw-trigger-notices');
+            if (oldWarnings && nextWarnings) oldWarnings.replaceWith(document.importNode(nextWarnings,true));
+            // Testevent-Auswahl aktualisieren, dabei die aktuelle Auswahl erhalten.
+            root.querySelectorAll('.msw-modern-actions select[id^="checkon"],.msw-modern-actions select[id^="checkoff"]').forEach(function (select) {
+                var next = Array.from(fresh.querySelectorAll('.msw-modern-actions select[id^="checkon"],.msw-modern-actions select[id^="checkoff"]')).find(function (entry) {return entry.id === select.id;});
+                if (!next) return;
+                var value = select.value, old = select.options[select.selectedIndex];
+                var options = Array.from(next.options).map(function (option) {return document.importNode(option,true);});
+                if (old && !options.some(function (option) {return option.value === value;})) options.unshift(document.importNode(old,true));
+                select.replaceChildren.apply(select,options);
+                if (old) select.value = value;
+            });
+        }
+        var undo = root.querySelector('.msw-header-undo'), nextUndo = fresh.querySelector('.msw-header-undo');
+        if (undo && nextUndo) undo.replaceWith(document.importNode(nextUndo,true));
+        root.setAttribute('data-msw-saved-config',fresh.getAttribute('data-msw-saved-config'));
+        MSwitch_Trigger_UpdateDependencyBaseline(kind);
+        window.MSwitch_Modern_DirtySaved(kind === 'devices' ? ['devices','distributor'] : [kind]);
+        enrich();
+        syncAllDisclosures();
+        saveIntent = null;
+    };
+
     // Erst nach MSwitch_Web.js/teststart die gemeinsamen Formularfelder auswerten.
     window.MSwitch_Modern_Init = function () {
         applyFhemTheme();
@@ -17394,15 +17701,7 @@ MSW_MODERN_CSS
             savedView = null;
         }
         syncAllDisclosures();
-        var branchArea = root.querySelector('.msw-modern-actions');
-        if (branchArea && typeof MutationObserver !== 'undefined') {
-            var branchObserver = new MutationObserver(function (records) {
-                if (records.some(function (record) {
-                    return record.target.matches('tr[name$="-EDIT"],input.msw-branch-edit-proxy');
-                })) refreshActionCards();
-            });
-            branchObserver.observe(branchArea,{subtree:true,attributes:true,attributeFilter:['style','hidden','disabled']});
-        }
+        observeBranches();
         // Neue Event-Verteiler aus rawcode werden weiterhin vom alten JS erzeugt.
         observeTriggerDistributor();
     };
@@ -21040,28 +21339,28 @@ sub MSwitch_restore_this($$) {
 	my $ret = "MSwitch $Name restored.\nPlease refresh device.";
 	$Zeilen = $data{MSwitch}{$Name}{backupdatei};
 
- if ( $arg eq "configdevice" ) 
+ if ( $arg eq "configdevice" )
  {
-	$aktname = "MSwitch_Config";
-    my $error1 = AnalyzeCommand( $hash, "define " . $aktname . " mswitch" );
-    if ( defined($error1) ) {
-                my $encoded = urlEncode($error1);
-                FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB",
-                    "information('!!! Fehler aufgetreten: $encoded')", "" );
-                
-        }
-
-	 
-	if ( open( HELP, "<./$conffile" ) ) 
-	{
-    while (<HELP>) {
-        $Zeilen .= $_;
-    }
-    close(HELP);
-	}
-	$ret = "MSwitch_Configdefice $Name wurde installiert.";
-	}
-
+    $aktname = "MSwitch_Config";
+    return "Config-Service bereits vorhanden" if exists $defs{$aktname};
+    # Erst Vorlage lesen und pruefen, dann definieren. Kein Inhalt aus dem
+    # Backup-Puffer des aufrufenden Devices darf in den Service gelangen.
+    open(my $fh, '<:raw', "./$conffile") or return "Config-Vorlage nicht lesbar";
+    { local $/; $Zeilen = <$fh>; }
+    close $fh;
+    return "Config-Vorlage fehlt oder ist ungueltig" unless defined $Zeilen
+        && $Zeilen =~ /\A[0-9a-fA-F]+\s*\z/;
+    $Zeilen =~ s/\s+\z//;
+    return "Config-Vorlage unvollstaendig" if length($Zeilen) % 2;
+    my $src = MSwitch_Asc($Zeilen);
+    return "Config-Vorlage unvollstaendig" unless $src =~ /^#N -> MSwitch_Config\r?$/m
+        && $src =~ /^#S \.msconfig -> 1\r?$/m
+        && $src =~ /^#S \.V_Check -> \Q$vupdate\E\r?$/m
+        && $src =~ /^#S \.sysconf -> .+/m;
+    my $error1 = AnalyzeCommand($hash, "define $aktname mswitch");
+    return $error1 if defined($error1) && $error1 ne '';
+    return "Config-Service konnte nicht angelegt werden" unless $defs{$aktname};
+ }
 
     if ( $arg eq "configfile" ) {
         $Zeilen = $data{MSwitch}{$Name}{backupdatei};
@@ -24654,6 +24953,36 @@ sub MSwitch_HttpParams {
 # Diese Tabelle beschreibt Befehlszweige, nicht alle Laufzeitdaten.
 # ======================================================================
 
+# UI-LAUFZEIT (2026-12-24): Triggerdetails, Event-Verteiler und Geraeteauswahl
+# werden in der modernen Ansicht per XHR mit den vorhandenen Set-Befehlen gespeichert.
+# Serverantwort und Readings pruefen; nur betroffene Detailbereiche neu laden.
+# Geraeteauswahl: Befehlszweige, ID-Filter und Verteiler gemeinsam aktualisieren;
+# ungespeicherte Zweige/Verteiler vorab sichern, nicht ueberschreiben.
+# Bei Fehler nach Set nur lesenden Abruf wiederholen. Eventmonitor, andere
+# Formulare und Ansichtsstatus bleiben bestehen. Keine neuen Readings/Felder.
+# Befehlszweige weiterhin 23 Felder einschliesslich Kennung, Index 19 neutral 0.
+# ======================================================================
+
+# UI-LAUFZEIT: Config-Service erstmals per createconf ajax installieren.
+# Lokale Vorlage und Ergebnis pruefen; vorhandenen Service nicht ueberschreiben.
+# Nur Kopfzeilen-Button/Status aktualisieren, kein Reload, keine neuen Readings.
+# Ausgeblendete Kopfleisten-Elemente belegen keinen Platz.
+# ======================================================================
+# UI-STYLES: Event-Verteiler (Desktop/Mobil) verwendet zentrale MSwitch-Farbwerte
+# fuer Dropdowns, Eingaben, Checkboxen und gleichartige Buttons. Primaerbutton
+# aw_dist folgt dem gemeinsamen Speicherstil. ID-Farben bleiben erhalten.
+# CSS gilt auch fuer rawcode-Kopien und nachgeladene Verteilerzeilen;
+# keine Aenderung an DOM-IDs, Handlern, Readings oder Datenformat V6.3.
+# ======================================================================
+# UI-LAUFZEIT: nach Speicherung von .Device_Events nur neue Eventwerte via
+# FHEMWEB-Longpoll melden. Triggerdetails, Event-Verteiler und Testevent-Listen
+# im DOM ergaenzen; unabhaengig vom Monitorstatus, ohne Reload/Set-Befehl.
+# Bei paralleler UI-Speicherung lesend ueber get liveEventChoices abgleichen.
+# Keine neuen persistierten Felder, keine Aenderung der Event-Kodierung.
+# ======================================================================
+# UI-STYLES: Eingehende Events, aw_md20 / aw_addevent gemeinsame neutrale
+# Schriftfarbe und Typografie auf Desktop und Mobil; Funktionen unveraendert.
+# ======================================================================
 # PERSISTENTE READINGS / KONFIGURATION (V6.3)
 # Reading                             | Bedeutung
 # .V_Check                            | Strukturversion / Migration
@@ -24670,7 +24999,16 @@ sub MSwitch_HttpParams {
 # .Device_Affected_Details_new        | HEX-Zweigdaten, Tabelle oben
 # .Device_Affected_Details            | Altformat / Migration
 # .Distributor                        | Eventverteiler / ID-Zuordnung
-# .sortby                             | Sortiermodus
+# UI-Hilfe (MSW_LAZY_HELP): GET uiHelp liefert nur angeforderte Themen,
+# SET/GET/Attribut-Eintraege oder Variablenhilfe aus dem Sprachcache.
+# Die Detailseite sendet die bereinigten UI-Sprachdaten nur einmal. Die
+# Browser-Hilfe speichert erfolgreiche Abrufe pro Seite/Sprache im RAM;
+# die Config-Service-Attributhilfe nutzt dieselbe lesende Schnittstelle.
+# Keine zusaetzlichen Readings, keine Aenderung der V6.3-Struktur.
+# .sortby                             | Sortiermodus (none / priority / show)
+#   sort_device <Modus> ajax: bestaetigte Reihenfolge aus bestehenden
+#   Zweigdaten; nur .sortby wird geschrieben. Browser verschiebt originale
+#   DOM-Zweige, ohne Eingaben, Filter oder Editor-/Monitorstatus zu ersetzen.
 # .sysconf                            | Systemkonfiguration (HEX)
 # .msconfig                           | Config-Service-Kennung
 # .mswConfigStamp                     | Stand der Config-Service-Daten
