@@ -5,6 +5,22 @@
 
 
 [ui]
+diag_finish->Finish and create report
+diag_external->External calls are enabled. Run one command in a second FHEMWEB tab. Append ID and a number, e.g. ID 417, to target a branch. Without an ID several branches may run. Actions are real. Configuration stays locked.
+diag_confirm->Start level 8 with configuration locked and automation and FHEMWEB actions enabled?
+help_topic_diaglevel->Level 8 help
+diag_fix->Review correction
+diag_apply->Save this change? Only the missing parenthesis will be added.
+diag_more->Saved. More verified corrections available
+diag_saved->Saved. Run level 8 again. The report shows the previous state.
+diag_stale->Save not confirmed. Check configuration and rerun level 8.
+diag_unsaved->Review and save pending changes first.
+ext_off->Not loaded
+ext_active->Loaded · active
+ext_idle->Loaded · idle
+diag_start->Start level 8
+diag_report->Download report
+help_topic_logdiagnose->Log and diagnostics
 section_configured->Configured
 section_configured_tip->This section contains saved settings.
 section_enabled_tip->This section is enabled.
@@ -561,6 +577,14 @@ modernImportSwitchNotice->Switching import type discards unsaved entries.
 modernImportApplyNotice->Importing replaces the current MSwitch configuration.
 
 [help]
+<- diaglevel-
+<strong>Level 8 help</strong><br>
+The configuration is checked first. Device activity is then recorded for the displayed duration. Trigger events yourself if needed. Finish early or wait and download the report. Pending delays continue.<br>External calls are enabled. Run one command in a second FHEMWEB tab. Append ID and a number, e.g. ID 417, to target a branch. Without an ID several branches may run. Actions are real. Configuration stays locked.<br>Review the proposed missing outer parenthesis before confirming. Mixed AND and OR require manual review.
+->
+<- logdiagnose-
+<strong>Log and diagnostics</strong><br>
+Clear log deletes stored entries. Clear window only clears the display. With log level 7 or 6+7, level 8 checks this device and records events for the displayed duration. Configuration stays locked and FHEMWEB test commands remain available while automations continue. Download the report and check branch, ID and CMD. Remove private data before sharing.
+->
 
 #################################################################################################
 <- eventdistributor-

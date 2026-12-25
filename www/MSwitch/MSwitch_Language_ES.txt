@@ -1,0 +1,1160 @@
+# MSwitch language and help file: ES
+# UTF-8. Keep section names, keys, topic delimiters and technical identifiers unchanged.
+# [help] must be the last section.
+# Independent snapshot: 2026-12-20 (MSwitch Generator V13). Update only on explicit manual request; DE/EN development updates are separate.
+
+[ui]
+diag_finish->Finalizar y crear informe
+diag_external->Se permiten llamadas externas. Ejecute un comando en otra pestaña de FHEMWEB. Añada ID y el número, por ejemplo ID 417. Sin ID pueden ejecutarse varias ramas. Las acciones son reales. La configuración sigue bloqueada.
+diag_confirm->¿Iniciar nivel 8 con la configuración bloqueada y las automatizaciones y llamadas FHEMWEB activas?
+help_topic_diaglevel->Ayuda del nivel 8
+diag_fix->Revisar corrección
+diag_apply->¿Guardar el paréntesis que falta?
+diag_more->Guardado. Hay más correcciones disponibles
+diag_saved->Guardado. Repita el nivel 8. El informe muestra el estado anterior.
+diag_stale->Guardado sin confirmar. Revise la configuración y repita el nivel 8.
+diag_unsaved->Revise y guarde los cambios pendientes.
+ext_off->Sin cargar
+ext_active->Cargado · activo
+ext_idle->Cargado · en espera
+diag_start->Iniciar nivel 8
+diag_report->Descargar informe
+help_topic_logdiagnose->Registro y diagnóstico
+view_mobile->Móvil
+view_desktop->Vista de escritorio
+branches_unavailable->Primero selecciona y guarda al menos un dispositivo en Gestionar dispositivos. Después estarán disponibles las ramas de comandos.
+branches_unavailable_dummy->En modo Dummy, las ramas de comandos están disponibles al habilitar el autodisparador.
+triggerdetails_unavailable->Primero selecciona y guarda un dispositivo disparador en Control por dispositivo y horario. Después estarán disponibles los detalles del disparador.
+triggerdetails_unavailable_dummy->En modo Dummy, los detalles del disparador están disponibles al habilitar el autodisparador.
+disclosure_expand_all->Expandir todo
+disclosure_collapse_all->Contraer todo
+statistics_heading->Estadísticas
+statistics_loading->Cargando estadísticas ...
+statistics_error->No se pudieron cargar las estadísticas.
+filter_aria->Filtrar ramas de comandos por ID
+filter_all->todos
+filter_clear->Quitar filtro de ID (las ramas vacías permanecen visibles)
+filter_none->Sin ID
+event_heading->Disparador por evento
+time_hint->Haz clic en un campo de hora para editar la programación.
+condition_heading->Condición
+devices_add->Añadir
+devices_remove->Quitar
+timing_mode->Modo temporal
+timing_value->Valor de tiempo
+reading_ident->Nombre de reading (ident)
+command_label->Comando
+condition_label->Condición
+log_heading->Registro de depuración
+autoscroll->Desplazamiento automático
+debug2->Debug 2
+debug3->Debug 3
+log_delete->Borrar el registro almacenado
+log_clear->Limpiar el registro mostrado
+expert->Modo experto
+normal->Modo normal
+tab_trigger->Disparadores
+tab_distributor->Distribución de eventos
+tab_lock->Doble clic: mantener abierta esta sección
+tab_unlock->Doble clic: desbloquear y cerrar esta sección
+tab_all->Todo
+tab_lock_all->Abrir y bloquear todas las secciones disponibles
+tab_unlock_all->Desbloquear todas las secciones
+tab_actions->Acciones
+tab_diagnosis->Diagnóstico
+development->Vista de desarrollo
+style_modern->Vista moderna
+module->Módulo
+branches->Ramas de comandos
+routes->Asignaciones de eventos
+section_trigger->Dispositivo y horario
+section_events->Eventos entrantes
+section_distributor->Asignar eventos a ID y CMD
+section_triggerdetails->Detalles del disparador
+section_devices->Gestionar dispositivos
+diagnosis_heading->Estado al cargar la página
+device_controls->Controles del dispositivo
+branch_collapse->Contraer rama de comandos
+branch_expand->Expandir rama de comandos
+route_title->Mostrar ramas de comandos del ID seleccionado
+edited->Modificado desde la carga de la página
+sort_none->Ninguno
+sort_priority->Campo Prioridad
+sort_show->Campo Mostrar
+execute_id->ejecutar ID
+trigger_source->Disparador
+trigger_or_self->o MSwitch_Self
+toggle_cmd->alternar %DEVICE% y ejecutar cmd1/cmd2
+reset_warning->¡Al confirmar «Restablecer», se restablecerá el dispositivo, incluidos sus readings y atributos, y se borrarán todos los datos!
+js_help_missing->Este texto de ayuda no está disponible
+js_events_live->Eventos entrantes:
+js_var_1->Solo fines de semana / días laborables
+js_var_2->De día / no de día
+js_var_3->Año
+js_var_4->Mes (1–12)
+js_var_5->Día del mes (1–30/31)
+js_var_6->Día de la semana (1–7)
+js_var_7->Día del año (1–366)
+js_var_8->Hora actual (hh:mm:ss)
+js_var_9->Hora actual como marca de tiempo Unix
+js_var_10->Contiene el nombre del dispositivo
+js_var_11->Contiene un argumento (ARG) pasado por temporizadores
+js_var_12->Conmuta solo dentro del intervalo indicado
+js_var_13->Conmuta solo dentro del intervalo y en los días indicados
+js_var_14->Conmuta solo fuera del intervalo indicado
+js_var_15->Contiene el último evento entrante
+js_var_16->Contiene las partes correspondientes del último evento
+js_var_17->Contiene eventos anteriores; * indica el número, 0 el más reciente
+js_var_18->Devuelve el valor de un reading
+js_var_19->Devuelve el valor numérico de un reading
+js_var_20->Accede a un reading
+js_var_21->Accede a un reading (numérico)
+js_var_22->Accede a la antigüedad de un reading
+js_var_23->Accede a un atributo
+js_var_24->Accede a un Internal
+js_vars->Variables y expresiones disponibles
+js_show->mostrar
+js_hide->ocultar
+help_topic_eventdistributor->Distribución de eventos
+help_topic_whitelist->Restringir dispositivos disparadores (GLOBAL)
+help_topic_cmd2on->Encender MSwitch y ejecutar CMD1
+help_topic_cmd2off->Apagar MSwitch y ejecutar CMD2
+help_topic_cmd2ononly->Ejecutar solo CMD1
+help_topic_cmd2offonly->Ejecutar solo CMD2
+help_topic_eventmonitor->Monitor de eventos
+help_topic_repeats->Repeticiones de comandos
+help_topic_execcmd->Detener tras la ejecución
+help_topic_saveevent->Guardar eventos entrantes
+help_topic_addevent->Añadir eventos manualmente
+help_topic_priority->Prioridad, ID y orden de visualización
+help_topic_timer->Retardo y temporización
+help_topic_condition->Condiciones de comandos
+help_topic_onoff->Comando y argumentos
+help_topic_affected->Gestionar dispositivos
+help_topic_triggercondition->Condiciones del disparador
+help_topic_trigger->Dispositivo y horario
+help_topic_attr->Atributos
+help_topic_get->Comandos Get
+help_topic_set->Comandos Set
+js_help->Ayuda
+js_help_link->Ayuda de MSwitch
+js_forum_link->Copiar para forum.fhem.de
+js_rawdef->Definición sin procesar
+js_reset->Restablecer dispositivo
+js_icon->Seleccionar icono
+js_dsi->Ampliar devStateIcon
+js_delete->Eliminar
+js_help_text->Texto de ayuda
+js_help_enable->MSwitch dispone de ayuda integrada.<br><br>Establece el atributo MSwitch_Help en 1.<br>¿Activar ahora?
+js_yes->Sí
+js_help_enabled->Se ha activado la ayuda.
+js_reload_page->Recargar página
+js_widget_error->No se puede mostrar el widget con los valores indicados
+js_trigger_on->¡Los dos disparadores de CMD1 no pueden ser idénticos!
+js_trigger_off->¡Los dos disparadores de CMD2 no pueden ser idénticos!
+js_trigger_same->¡Los disparadores de encendido y apagado no pueden ser idénticos!
+js_condition1->Condición 1:
+js_condition2->Condición 2:
+js_delay1->Retardo 1:
+js_delay2->Retardo 2:
+js_repeats->Repeticiones:
+js_repeatdelay->Intervalo de repetición (s):
+js_truncated->... (truncado)
+js_doubleclick->Doble clic para ejecutar
+js_restore->on – restaurar último guardado
+js_undo->on – deshacer último cambio
+js_openconf->instalado – abrir dispositivo
+js_installconf->no instalado (clic para instalar)
+KLAMMERFEHLER->Paréntesis no equilibrados: el número de aperturas y cierres difiere.
+CONDTRUE->La condición es verdadera y se ejecutará
+CONDTRUE1->La condición no es verdadera y no se ejecutará
+KLARZEITEN->Sentencia if de Perl (horas resueltas):
+READINGSTATE->Estados de los readings comprobados:
+NOREADING->¡Reading no disponible!
+INHALT->contenido:
+INCOMMINGSTRING->Cadena entrante:
+STATEMENTPERL->Sentencia if de Perl:
+SYNTAXERROR->Error de sintaxis:
+DELAYDELETE->INFO: Se han recalculado todos los temporizadores pendientes y eliminado todos los retardos
+NOTIMER->No hay temporizadores en ejecución
+SYSTEMZEIT->hora del sistema:
+SCHALTZEIT->Horas de conmutación (comandos at)
+EXECUTEDCMD->Comando ejecutado
+WARNINGS->errores
+WARNINGSOUT->sin errores
+DUMMYMODE->El dispositivo está en modo Dummy pasivo; para el modo activo, establece el atributo 'MSwitch_Selftrigger_always' en '1'.
+MSDISTRIBUTORTEXT->Distribuidor de eventos a ID
+MSDISTRIBUTOREVENT->Evento entrante:
+LOOPTEXT->ATENCIÓN: El modo seguro ha detectado un bucle infinito que podría provocar un fallo.<br> Este dispositivo se ha desactivado automáticamente (ATTR 'disable').<br>&nbsp;
+ATERROR->¡No se pueden ejecutar los comandos AT!
+PROTOKOLL2->El dispositivo está en modo Debug 2; los comandos solo se registran, no se ejecutan.
+PROTOKOLL3->El dispositivo está en modo Debug 3. Se registran todas las acciones.
+CLEARLOG->borrar registro
+CLEARWINDOW->limpiar ventana
+STOPLOG->En directo
+WRONGSPEC1->Formato HH: MM <br> HH debe ser menor que 24 <br> MM debe ser <60 <br> Los temporizadores no se ejecutan
+WRONGSPEC2->Formato HH: MM <br> HH debe ser <24 <br> MM debe ser <60 <br> La condición se considera siempre FALSE
+HELPNEEDED->¡Se requiere intervención!
+WRONGCONFIG->¡No se puede importar el archivo de configuración! <br> número de versión incorrecto:
+VERSIONCONFLICT->¡Conflicto de versiones detectado! <br> El dispositivo no ejecuta acciones actualmente. Actualízalo. <br> Versión de estructura esperada: %EXPECTED% <br> Versión existente: %ACTUAL%
+INACTIVE->El dispositivo está inactivo
+OFFLINE->El dispositivo está desactivado; la configuración está disponible
+NOCONDITION->No hay condición definida; el comando se ejecuta siempre
+NOSPACE->No se puede probar el comando. El último carácter no puede ser un espacio.
+EXECCMD->comando ejecutado:
+RELOADBUTTON->recargar
+RENAMEBUTTON->renombrar
+EDITEVENT->editar evento seleccionado
+MSDELETE->eliminar
+MSADDDISTRI->añadir asignación
+MSSAVEDISTRI->modificar asignación
+classic_sort_none->Ninguno
+classic_sort_priority->Campo Prioridad
+classic_sort_show->Campo Mostrar
+reset_button->Restablecer
+save_changes->guardar cambios
+required_version->Versión requerida
+try_update->intentar actualizar a
+classic_autoscroll->desplazamiento automático
+
+[branches]
+long code - press info for more details->código largo: pulsa Info para más detalles
+action unsaved - save all actions->acción sin guardar: guardar todas las acciones
+info->info
+edit action->editar acción
+close action->cerrar acción
+Set->Set
+Hidden command branches are available->Hay ramas de comandos ocultas
+condition:->condición:
+show hidden cmds->mostrar comandos ocultos
+show IDs->mostrar ID
+execute and exit if applies->ejecutar y terminar si se cumple
+Repeats:->Repeticiones:
+Repeatdelay in sec:->Intervalo de repetición en s:
+delay with Cond-check immediately and delayed:->retardo con comprobación ahora y al ejecutar:
+delay with Cond-check immediately only:->retardo con comprobación solo ahora:
+delay with Cond-check delayed only:->retardo con comprobación solo al ejecutar:
+readingname(ident)->nombre del reading (ident)
+at with Cond-check immediately and delayed:->hora fija con comprobación ahora y al ejecutar:
+at with Cond-check immediately only:->hora fija con comprobación solo ahora:
+at with Cond-check delayed only->hora fija con comprobación solo al ejecutar
+with Cond-check->con comprobación de condición
+check condition->comprobar condición
+with->con
+modify Actions->Guardar acciones
+device actions sortby:->ordenar acciones por:
+add action->añadir acción
+delete action->eliminar acción
+edit all->editar todo
+close all->cerrar todo
+priority:->prioridad:
+displaysequence:->orden de visualización:
+hide display->ocultar de la vista
+test comand->Probar comando
+Info->Info
+hide display:->ocultar de la vista:
+readingname(ident):->nombre del reading (ident):
+at with Cond-check delayed only:->hora fija con comprobación solo al ejecutar:
+None->Ninguno
+Field Priority->Campo Prioridad
+Field Show->Campo Mostrar
+showdevices->Mostrar dispositivos
+umbenennen->Renombrar
+Widget/Text->Widget/Texto
+
+[trigger]
+search devices->buscar dispositivos
+trigger device/time->dispositivo/hora de disparo
+trigger device->dispositivo disparador
+trigger time->hora de disparo
+modify Trigger Device->Guardar dispositivo disparador
+switch MSwitch on and execute CMD1 at->encender MSwitch y ejecutar CMD1 a las
+switch MSwitch off and execute CMD2 at->apagar MSwitch y ejecutar CMD2 a las
+execute CMD1 only->ejecutar solo CMD1
+execute CMD2 only->ejecutar solo CMD2
+execute CMD1 and CMD2 only->ejecutar solo CMD1 y CMD2
+Trigger Device Global Whitelist->Lista de dispositivos disparadores GLOBAL
+Trigger condition->Condición del disparador
+time&events->horario y eventos
+events only->solo eventos
+check condition->comprobar condición
+Trigger condition (events only)->Condición del disparador (solo eventos)
+Trigger condition (time&events)->Condición del disparador (horario y eventos)
+
+[events]
+Save incomming events permanently->Guardar eventos entrantes permanentemente
+Add event manually->Añadir evento manualmente
+event details:->detalles del evento:
+test event->probar evento
+add event->añadir evento
+clear saved events->borrar eventos guardados
+event monitor->monitor de eventos
+
+[triggerdetails]
+execute only cmd1->ejecutar solo cmd1
+execute only cmd2->ejecutar solo cmd2
+switch $Name on and execute cmd1->encender $Name y ejecutar cmd1
+switch $Name off and execute cmd2->apagar $Name y ejecutar cmd2
+trigger details:->detalles del disparador:
+modify Trigger->Guardar detalles del disparador
+toggle $Name and execute cmd1/cmd2->alternar $Name y ejecutar cmd1/cmd2
+
+[devices]
+selected devices->dispositivos seleccionados
+available devices->dispositivos disponibles
+search devices->buscar dispositivos
+edit list->editar lista
+filter->filtro
+all devicecomands saved->Todos los comandos guardados
+modify Devices->Guardar dispositivos
+reload->recargar
+affected devices->dispositivos afectados
+filter (TYPE)->filtrar (TYPE)
+
+[wizard]
+title->Asistente de configuración del dispositivo
+nameTitle->Configurar MSwitch
+nameHint->Elige el modo de funcionamiento y configura dos disparadores con las ramas de comandos CMD1 y CMD2.
+name->Nombre del dispositivo
+triggerTitle1->CMD1: Configurar disparador
+triggerTitle2->CMD2: Configurar disparador
+actionTitle1->CMD1: Seleccionar acción
+actionTitle2->CMD2: Seleccionar acción
+sharedSource->Si los dispositivos disparadores son diferentes, se configura automáticamente la lista de permitidos de MSwitch.
+kind->Tipo de disparador
+kindEvent->Evento de dispositivo
+kindTime->Hora programada
+source->Dispositivo disparador
+events->Eventos registrados de MSwitch
+eventHint->Actualiza desde los registros de eventos existentes de MSwitch. Solo se muestran eventos ya recibidos y guardados por un MSwitch.
+readings->Sugerencias de los readings actuales (eventos no confirmados)
+refresh->Actualizar eventos
+event->Evento (reading:value)
+matchHint->Un evento exacto, p. ej. state:on. No se admiten expresiones regulares en este borrador.
+clock->Hora
+days->Repetición
+daily->Todos los días
+weekdays->Lunes a viernes
+weekend->Sábado y domingo
+timeHint->La rama de comandos correspondiente se ejecuta a la hora seleccionada. Elige entre 00:01 y 23:59 según la hora del sistema FHEM.
+actionTitle->Seleccionar acción
+target->Dispositivo de destino
+command->Comando Set
+argument->Argumento
+review->Revisar configuración
+safeHint->Después de aplicar, el dispositivo permanece desactivado. Para activarlo, establece disable en 0 más tarde y guarda la configuración de FHEM.
+openDevice->Recargar dispositivo
+cancel->Cancelar
+back->Atrás
+next->Siguiente
+create->Aplicar configuración
+choose->Seleccionar …
+none->Sin entradas
+loading->Cargando...
+step->Paso
+invalidEvent->Selecciona un dispositivo disparador y un evento en formato reading:value.
+invalidTime->Selecciona una hora entre 00:01 y 23:59.
+invalidAction->Selecciona un dispositivo de destino y un comando disponible.
+requestError->Error en la solicitud FHEM: 
+created->Dispositivo configurado (desactivado).
+range->Rango / paso
+noCommands->No hay comandos Set simples disponibles.
+creating->Aplicando configuración...
+mode->Modo de funcionamiento
+modeNotify->Notify: ejecuta CMD1 y CMD2 sin cambiar su propio estado de encendido/apagado.
+modeFull->Full: el disparador de encendido enciende MSwitch y ejecuta CMD1. El de apagado lo apaga y ejecuta CMD2.
+confirmReplace->Quiero sustituir los disparadores, horarios, condiciones, distribución de eventos y ramas de comandos anteriores por esta configuración sencilla.
+restricted->Este dispositivo MSwitch especial o bloqueado admite vista previa, pero no se puede sobrescribir.
+stale->La configuración ha cambiado desde la vista previa. Retrocede y revísala de nuevo.
+kindBoth->Evento u hora programada
+kindManual->Solo control manual
+manualHint->Sin disparador automático. CMD1/CMD2 se podrán ejecutar manualmente más tarde.
+exact->Evento exacto
+anyReading->Con cada evento de este reading
+match->Coincidencia de evento
+readingName->Reading
+anyHint->Se ejecuta con cada valor notificado de este reading, no solo al cambiar el valor.
+schedule->Programación
+fixed->Hora(s) fija(s)
+intervalSchedule->Repetir dentro de un intervalo horario
+randomSchedule->Una vez a una hora aleatoria dentro de un intervalo
+moreTimes->Horas adicionales (opcional)
+clock2->Segunda hora
+clock3->Tercera hora
+from->Desde
+to->Hasta
+intervalMinutes->Intervalo en minutos
+rangeHint->El intervalo debe empezar y terminar el mismo día. La repetición excluye la hora de fin.
+customDays->Días de la semana personalizados
+day1->Lun
+day2->Mar
+day3->Mié
+day4->Jue
+day5->Vie
+day6->Sáb
+day7->Dom
+extra->Opciones adicionales (opcional)
+logging->Registrar eventos en el monitor de eventos de MSwitch
+globalWindowHint->Opcional: permitir disparadores automáticos solo dentro de este intervalo. Deja ambos campos vacíos para permitir a cualquier hora.
+windowFrom->Permitido desde
+windowTo->Permitido hasta
+action1->Acción 1
+action2->Acción 2
+action3->Acción 3
+actionOptions->Retardo, condiciones y más opciones
+delayHint->0 segundos = inmediato. Debe cumplirse la condición de la acción.
+delaySeconds->Retardo en segundos
+checkCondition->Cuándo comprobar la condición de una acción retardada
+checkBefore->Al dispararse
+checkBoth->Al dispararse y al ejecutarse
+checkAfter->Solo al ejecutarse
+conditionEnabled->Ejecutar solo si un reading cumple una condición
+condDevice->Dispositivo para la condición
+comparison->Comparación
+opEq->Texto igual a
+opNe->Texto distinto de
+opNumEq->Número igual a
+opNumNe->Número distinto de
+opLt->Número menor que
+opLe->Número menor o igual que
+opGt->Número mayor que
+opGe->Número mayor o igual que
+comparisonValue->Valor de comparación
+actionWindowHint->Opcional: ejecutar esta acción solo dentro del intervalo. No afecta al estado de encendido/apagado del modo Full.
+repeatCount->Repeticiones adicionales (0 = ninguna)
+repeatSeconds->Intervalo en segundos
+repeatCheck->Volver a comprobar la condición en las repeticiones
+repeatHint->Las repeticiones solo están disponibles sin retardo inicial. MSwitch activa el modo experto automáticamente.
+stopFollowing->Detener las acciones restantes de la rama cuando se cumpla esta condición (solo acción inmediata, experto)
+addAction->Añadir otra acción
+removeAction->Quitar última acción
+globalCondition->Intervalo horario global
+expertHint->Se activará el modo experto para repeticiones y detención.
+logEnabled->Registro de eventos activado
+random->aleatorio
+anyValue->cualquier valor
+seconds->segundos
+delayLabel->Retardo
+conditionLabel->Condición
+repeatLabel->Repeticiones
+stopLabel->Detener acciones restantes
+invalidDays->Selecciona días de la semana.
+invalidWindow->Elige un intervalo horario válido.
+manual->Manual
+invalidReading->Selecciona un reading.
+checkLabel->Comprobación
+repeatCheckLabel->Recomprobar condición
+disabled->desactivado
+fullOn->Encendido
+fullOff->Apagado
+minutesAbbr->min
+transportUnavailable->FHEMWEB no disponible.
+transportTimeout->Se ha agotado el tiempo de espera de FHEM.
+invalidResponse->Respuesta no válida de FHEM.
+invalidConfiguration->Configuración no válida.
+errMissingTrigger->Falta el disparador.
+errTriggerType->Tipo de disparador no válido.
+errTriggerDevice->No se encuentra el dispositivo disparador.
+errEventMatch->Coincidencia de evento no válida.
+errReading->Selecciona un reading válido.
+errEvent->Evento no válido: usa reading:value.
+errDays->Selecciona al menos un día válido de la semana.
+errSchedule->Programación no válida.
+errTimesCount->Selecciona entre una y tres horas.
+errTime->Hora no válida: usa de 00:01 a 23:59.
+errDuplicateTime->Hora duplicada.
+errTimeWindow->Elige un intervalo dentro del mismo día (inicio anterior al fin, desde 00:01).
+errInterval->El intervalo de repetición debe ser de 5 a 240 minutos.
+errWindow->Elige ambas horas del intervalo permitido.
+errMissingAction->Falta una acción.
+errTarget->Dispositivo de destino no válido.
+errCommand->Comando no válido.
+errUnavailableCommand->Comando no disponible en el destino.
+errArgument->Argumento de comando no válido.
+errNoArgument->Este comando no requiere argumentos.
+errChooseArgument->Elige un argumento disponible.
+errNumericArgument->Argumento numérico no válido.
+errSliderStep->El valor no coincide con el paso del control deslizante.
+errEnterArgument->Introduce un argumento para el comando.
+errDelay->El retardo debe ser de 0 a 86400 segundos.
+errDelayCheck->Comprobación de condición de retardo no válida.
+errRepeatCount->El número de repeticiones debe ser de 0 a 5.
+errRepeatInterval->El intervalo de repetición debe ser de 10 a 3600 segundos.
+errRepeatCheck->Comprobación de condición de repetición no válida.
+errStop->Opción de detención no válida.
+errRepeatDelay->Una acción repetida no puede tener retardo inicial.
+errStopDelayRepeat->La detención de acciones posteriores solo está disponible para acciones inmediatas sin repeticiones.
+errReadingCondition->Condición de reading no válida.
+errConditionDevice->Selecciona un dispositivo y un reading existentes para la condición.
+errComparison->Comparación no válida.
+errComparisonValue->Valor de comparación no válido.
+errTextComparison->Usa un valor de texto simple para la comparación.
+errNumericComparison->Usa un número para esta comparación.
+errDevice->Dispositivo MSwitch no válido.
+errRequest->Solicitud no válida.
+errName->Nombre de dispositivo no válido.
+errMode->Modo MSwitch no válido.
+errBothBranches->Se requieren CMD1 y CMD2.
+errLogging->Opción de registro no válida.
+errActionCount->Cada rama necesita entre una y tres acciones.
+errFeedback->Un destino no puede ser también una fuente de eventos.
+errEventOverlap->Los disparadores por evento de CMD1 y CMD2 se solapan.
+errTimeOverlap->Las horas programadas de CMD1 y CMD2 se solapan.
+errConfirmation->Se requiere confirmación explícita.
+errPreview->Vista previa no válida o ausente.
+errRestricted->Este dispositivo MSwitch especial solo admite vista previa.
+errStale->La configuración ha cambiado desde la vista previa. Retrocede y revísala de nuevo.
+errDisable->No se pudo desactivar el dispositivo.
+errChangeMode->No se pudo cambiar el modo.
+errExpert->No se pudo activar el modo experto.
+errNotFound->Dispositivo no encontrado.
+errUnknownRequest->Solicitud desconocida del generador.
+errGeneratorRequest->Solicitud no válida del generador.
+
+manualOpen->Abrir asistente de configuración
+manualRefresh->El asistente se abre en la siguiente vista de detalles. Actualiza la página si es necesario.
+errAssistantUnavailable->El asistente no está disponible para este dispositivo o estilo.
+errLegacyWizardBlank->El asistente anterior con captura de eventos requiere un dispositivo sin cambios. Las opciones de importación siguen disponibles.
+importOptions->Usar una configuración o plantilla existente (opcional)
+importHint->En lugar de configurar desde cero, puedes usar las funciones de importación existentes.
+importChoice->Método de configuración
+importAt->Importar AT
+importNotify->Importar Notify
+importConfig->Importar configuración de MSwitch
+importWizard->Asistente anterior / plantillas
+importWarning->Los dispositivos AT y Notify de origen no se modifican. Importa archivos de configuración solo de fuentes de confianza. El asistente anterior con captura de eventos requiere un dispositivo sin cambios.
+importOpen->Abrir opción
+importConfirm->¿Abrir la vista de importación seleccionada? La configuración actual solo se sustituye al guardar.
+returnAssistant->Volver al asistente de configuración
+legacyPageHint->Esta vista opcional usa las funciones de importación existentes. Revisa los datos antes de guardar. Los dispositivos AT y Notify de origen no se modifican.
+legacySaveConfirm->¿Sustituir ahora la configuración existente por la importada? El importador anterior no valida completamente las configuraciones. Asegúrate de tener una copia válida y evita automatizaciones duplicadas.
+
+importExpired->Esta vista de importación ha caducado. Ciérrala y vuelve a abrir la opción.
+errImportAlreadyOpen->Ya hay una vista de importación abierta para este dispositivo. Ciérrala primero.
+importFrameFailed->No se pudo completar la carga de la vista de importación. Ciérrala e inténtalo de nuevo.
+importHexRequired->Antes de guardar, la configuración debe estar en formato HEX válido.
+importSaving->Guardando importación …
+importSaveUncertain->Falta la respuesta del guardado. Comprueba la configuración del dispositivo antes de volver a importar.
+importSaved->Comando de importación completado. Actualizando dispositivo.
+importClosing->Cerrando vista de importación …
+importDialogUnsupported->Este navegador no admite la ventana de importación integrada.
+importLoading->Cargando vista de importación …
+errImportSession->La sesión de importación ha caducado o ya se ha guardado. Comprueba el dispositivo.
+errImportFormat->Faltan campos obligatorios de MSwitch en la configuración.
+
+modernImportTitle->Importar configuración
+modernImportTabAt->AT
+modernImportTabNotify->Notify
+modernImportTabConfig->Configuración
+modernImportSwitchConfirm->¿Cambiar tipo de importación? Se descartarán los datos de este formulario.
+modernImportIntroAt->Importa un AT recurrente existente como acción programada. Los segundos no se tienen en cuenta.
+modernImportIntroNotify->Importa un Notify existente con su disparador y acción.
+modernImportIntroConfig->Pega una configuración MSwitch existente. Se muestra la configuración predeterminada como punto de partida.
+modernImportChooseAt->Seleccionar AT
+modernImportChooseNotify->Seleccionar Notify
+modernImportSelect->Seleccionar …
+modernImportCommand->Comando de acción
+modernImportTimespec->Programación (Timespec)
+modernImportTriggerTime->Hora de disparo
+modernImportDetails->Detalles técnicos y configuración
+modernImportDefinition->Definición original
+modernImportDefFlag->Indicador de definición
+modernImportRaw->Configuración MSwitch sin procesar
+modernImportTriggerDevice->Dispositivo disparador
+modernImportTriggerEvent->Evento disparador
+modernImportControl->Condición global del disparador
+modernImportMappedCommand->Comando convertido
+modernImportConfigLabel->Configuración (texto o HEX)
+modernImportToHex->Convertir a HEX
+modernImportToText->Convertir a texto
+modernImportHex->Formato: HEX
+modernImportText->Formato: texto · convertir a HEX antes de importar
+modernImportWarningTitle->Ten en cuenta
+modernImportWarnAt->El AT original no se modifica y puede seguir activo. Evita la ejecución duplicada.
+modernImportWarnNotify->El Notify original no se modifica y puede seguir activo. Evita la ejecución duplicada.
+modernImportWarnConfig->Importa solo configuraciones de confianza. Un contenido no válido puede alterar FHEM. Comprueba dispositivos, disparadores y acciones y crea primero una copia de seguridad.
+modernImportSourceLoading->Cargando datos de origen …
+modernImportSourceError->No se pudieron leer o analizar los datos de origen. Vuelve a seleccionar el dispositivo.
+modernImportConversionError->No se pudieron leer los datos HEX como texto UTF-8. La entrada no se ha modificado.
+
+modernImportSwitchNotice->Al cambiar de tipo de importación se descartan los cambios sin guardar.
+modernImportApplyNotice->La importación sustituye la configuración actual de MSwitch.
+
+[help]
+<- diaglevel-
+<strong>Ayuda del nivel 8</strong><br>
+Se comprueba la configuración y se registra la actividad durante el tiempo indicado. Genere eventos si es necesario. Finalice antes o espere y descargue el informe. Los retardos pendientes continúan.<br>Se permiten llamadas externas. Ejecute un comando en otra pestaña de FHEMWEB. Añada ID y el número, por ejemplo ID 417. Sin ID pueden ejecutarse varias ramas. Las acciones son reales. La configuración sigue bloqueada.<br>Compare las expresiones antes de confirmar el paréntesis exterior. Si se combinan AND y OR, revise manualmente.
+->
+<- logdiagnose-
+<strong>Registro y diagnóstico</strong><br>
+Borrar el registro elimina las entradas. Vaciar la ventana solo limpia la vista. Con nivel 7 o 6+7, el nivel 8 comprueba este dispositivo y registra eventos durante el tiempo indicado. Se bloquea la configuración, se permiten pruebas con FHEMWEB y las automatizaciones continúan. Descargue el informe y revise la rama, ID y CMD. Quite los datos privados antes de compartir.
+->
+
+#################################################################################################
+<- eventdistributor-
+<hr>
+Dirige los eventos entrantes directamente a una rama de comandos identificada por un ID, independientemente de las ramas normales. Está pensado para acciones adicionales específicas en respuesta a determinados eventos. Es una función experta que rara vez se necesita en el funcionamiento normal.
+La sintaxis indica el evento disparador entrante, execute CMD1|2 (el canal de comandos cmd1/cmd2) e ID x (el ID asignado en la rama de acciones). Los eventos redirigidos de este modo ya no se procesan en los detalles normales del disparador.
+<hr>
+->
+
+#################################################################################################
+<- whitelist-
+<hr>
+Cuando se selecciona GLOBAL como disparador, este campo restringe los dispositivos disparadores y afecta directamente a NOTIFYDEF.
+Indica nombres de dispositivos separados por "|", p. ej. Gerät1|Gerät2|Gerät3; una expresión regular como Rollo (todos los nombres que contienen Rollo); o un devspec como TYPE=echodevice:FILTER=mute=off.
+Un reading del propio MSwitch también puede contener la selección de dispositivos. Rellénalo con una entrada setList como thermometer:textField o con setreading. Haz referencia a él como [$SELF:READING], p. ej. [$SELF:thermometer]. El reading debe pertenecer a este MSwitch para que NOTIFYDEF se actualice automáticamente cuando cambie. Separa varias referencias por comas.
+<hr>
+->
+
+#################################################################################################
+<- cmd2on-
+<hr>
+Selecciona el evento que ejecuta este canal de comandos y cambia el estado de MSwitch a on (u off para el canal correspondiente). Introdúcelo manualmente o captúralo primero con el monitor de eventos. El evento consta de dispositivo, reading y valor.
+Puedes añadir una condición opcional: NAME:READING:ZUSTAND[BEDINGUNG]. La rama solo se ejecuta si la condición es verdadera. Se admiten comodines: NAME:pct:.*[*>30] solo se ejecuta si el reading pct supera 30.
+<hr>
+->
+
+#################################################################################################
+<- cmd2ononly-
+<hr>
+Selecciona el evento que ejecuta este canal de comandos sin cambiar el estado de MSwitch. Introdúcelo manualmente o captúralo antes con el monitor de eventos. El evento consta de dispositivo, reading y valor.
+Puedes añadir una condición opcional: NAME:READING:ZUSTAND[BEDINGUNG]. La rama solo se ejecuta si la condición es verdadera. Se admiten comodines: NAME:pct:.*[*>30] solo se ejecuta si el reading pct supera 30.
+<hr>
+->
+
+#################################################################################################
+<- cmd2off-
+<hr>
+Selecciona el evento que ejecuta este canal de comandos y cambia el estado de MSwitch a off (u on para el canal correspondiente). Introdúcelo manualmente o captúralo antes con el monitor de eventos. El evento consta de dispositivo, reading y valor.
+Puedes añadir una condición opcional: NAME:READING:ZUSTAND[BEDINGUNG]. La rama solo se ejecuta si la condición es verdadera. Se admiten comodines: NAME:pct:.*[*>30] solo se ejecuta si el reading pct supera 30.
+<hr>
+->
+
+#################################################################################################
+<- cmd2offonly-
+<hr>
+Selecciona el evento que ejecuta este canal de comandos sin cambiar el estado de MSwitch. Introdúcelo manualmente o captúralo antes con el monitor de eventos. El evento consta de dispositivo, reading y valor.
+Puedes añadir una condición opcional: NAME:READING:ZUSTAND[BEDINGUNG]. La rama solo se ejecuta si la condición es verdadera. Se admiten comodines: NAME:pct:.*[*>30] solo se ejecuta si el reading pct supera 30.
+<hr>
+->
+
+#################################################################################################
+<- eventmonitor-
+<hr>
+Muestra los eventos entrantes <u>después</u> de aplicar el filtro de condición del disparador. Puedes copiar los eventos seleccionados al campo de entrada manual, editarlos y guardarlos con el botón Añadir evento para usarlos posteriormente.
+<hr>
+->
+
+#################################################################################################
+<- repeats-
+<hr>
+Repite el comando el número de veces indicado en Repeticiones, con el intervalo indicado en Intervalo de repetición en s. Ambos campos pueden hacer referencia a un reading: [Device:Reading].
+<hr>
+->
+
+#################################################################################################
+<- execcmd-
+<hr>
+Ejecutar y detener: si está activado, detiene la cadena tras este comando; los siguientes no se ejecutan. Si se indica una condición, la detención solo se aplica cuando se cumple. Combínalo con la prioridad para garantizar el orden correcto.
+<hr>
+->
+
+#################################################################################################
+<- saveevent-
+<hr>
+Si se activa, guarda permanentemente todos los eventos entrantes del dispositivo disparador seleccionado para los campos de selección y prueba de cmd1/cmd2. Desactiva esta opción al terminar la configuración para ahorrar recursos: algunos dispositivos generan muchos datos.
+<hr>
+->
+
+#################################################################################################
+<- addevent-
+<hr>
+Introduce manualmente eventos para las listas de selección y el disparo. En modo normal usa reading y valor, p. ej. "state:on"; en modo GLOBAL añade el nombre del dispositivo, p. ej. "device:state:on".
+"*" por sí solo coincide con todos los eventos entrantes. Otros ejemplos: device:state:*, device:*:*, *:state:*. Valores alternativos: "device:state:(on/off)" reacciona a on u off. Separa varios eventos por comas.
+Las condiciones opcionales van entre corchetes: PCT:.*[* >50] solo dispara si pct > 50. El comodín se sustituye por el valor entrante correspondiente. Se puede usar código Perl entre llaves, p. ej. [{perlcode} =>< x]. Las expresiones regulares estándar se admiten desde V1.7.
+<hr>
+->
+
+#################################################################################################
+<- priority-
+<hr>
+La prioridad determina el orden de ejecución: primero el número 1, por último el mayor. Los comandos con igual prioridad se ejecutan en el orden <u>mostrado</u>.
+<hr>
+ID: las ramas con ID se excluyen del procesamiento normal de comandos. Ejecútalas explícitamente con set DEVICE ID NR on/off o una asignación de evento a ID. Es útil cuando los dos canales cmd1/cmd2 no son suficientes para distintas acciones según diferentes condiciones.
+<hr>
+El orden de visualización solo cambia el orden en la interfaz, no el orden de ejecución.
+<hr>
+Ocultar de la vista solo oculta una rama en la interfaz. Las ramas ocultas pueden volver a mostrarse con el botón correspondiente.
+<hr>
+->
+
+#################################################################################################
+<- timer-
+<hr>
+Ejecuta comandos tras un retardo o a una hora posterior. Usa HH:MM:SS o S (segundos), un reading como [NAME:reading] que contenga una hora válida, [random] (véase FHEM Wiki) o {perl} que devuelva segundos o hh:mm:ss.
+La comprobación de condiciones puede realizarse inmediatamente y antes de ejecutar, solo inmediatamente o solo antes de ejecutar.
+El campo readingname(ident) está disponible en modo experto. Identifica el retardo y genera estos readings al dispararse:
+lastsetting_delay_cmd – rama disparadora (p. ej. cmd_1)
+lastsetting_delay_ident – identificador del retardo
+lastsetting_delay_time – duración del retardo
+Según MSwitch_Delay_Count, un reading con el identificador de retardo muestra el tiempo restante en tiempo real. MSwitch_Format_Lastdelay controla el formato de salida.
+<hr>
+->
+
+#################################################################################################
+<- condition-
+<hr>
+Las condiciones deben ser verdaderas antes de ejecutar el comando de conmutación; son esencialmente expresiones if.
+Intervalo horario: [19.10-23:00]. Comparaciones de readings: [Devicename:Reading] =/>/< X o [Devicename:Reading] eq "x". Para valores numéricos usa [ReadingsNum:Devicename:Reading:0], donde 0 es el valor alternativo. Según los atributos, se accede a readings históricos con [Devicename:Reading:h<x>] (1 indica el último reading en este ejemplo). Para comparar cadenas como on/off, usa eq en lugar de "=" y escribe la cadena entre comillas.
+Combina con AND u OR, por ejemplo [19.10-23:00] AND [Devicename:Reading] = 10 (ambas) o [19.10-23:00] OR [Devicename:Reading] = 10 (al menos una). Usa llaves para la puesta de sol, p. ej. [{ sunset() }-23:00].
+Restringe los días con |, p. ej. [10:00-11:00|13] para lunes y miércoles de 10 a 11. Los días 1–7 corresponden a lunes–domingo. Si el intervalo cruza medianoche, el día seleccionado sigue siendo aplicable hasta que termine el intervalo.
+Variables y expresiones disponibles: isday (!isday), $we / !$we, $min, $hour, $month, $year, $EVENT, $EVTFULL, $EVTPART1, $EVTPART2, $EVTPART3, $SELF, $hms, $ARG. Según los atributos, se accede a eventos históricos con [EVENT:h(x)] y [EVTPART:h(x)]. $hms es la hora actual del sistema como cadena HH:MM:SS (compara con eq).
+$EVENT contiene el evento disparador: [$EVENT] eq "state:on" solo se ejecuta para ese evento, especialmente útil cuando los detalles del disparador coinciden con todos los eventos (*) o valores de un reading (state:*).
+Para retardos, las condiciones se pueden comprobar inmediatamente, antes de ejecutar o en ambos momentos. Ejemplo: encender un extractor del baño dos minutos después de encender la luz solo si sigue encendida. También puedes usar una hora fija en lugar de un retardo.
+Funciones especiales de tendencia, diferencia, promedio e incremento: consulta la Wiki y las descripciones de los atributos correspondientes.
+<hr>
+->
+
+#################################################################################################
+<- onoff-
+<hr>
+Define el comando que se ejecuta con el evento disparador. Los campos adicionales de argumentos aceptan un valor o la referencia al reading de otro dispositivo, p. ej. [Device:Reading].
+[Device:Reading:i] se resuelve al procesar el comando; [Device:Reading] se resuelve al ejecutarlo realmente. Esto importa en comandos retardados.
+$NAME se sustituye por el nombre del dispositivo disparador; $ALIAS por su alias, o por el nombre si no se ha definido alias.
+FreeCmd admite código FHEM puro o Perl puro. Perl debe comenzar y terminar con llaves ({PELCODE}). [FREECMD] permite un comando completo utilizando variables del sistema conocidas, p. ej. set DEVICE [FREECMD] pct [$SELF:EVENTPART3].
+<u>No mezcles los dos tipos de código.</u>
+<hr>
+->
+
+#################################################################################################
+<- affected-
+<hr>
+Selecciona los dispositivos que deben reaccionar a un evento u hora programada. FreeCmd permite código FHEM o Perl independiente del dispositivo. Usa Ctrl+clic para seleccionar varios.
+Para evitar eliminaciones accidentales, la lista está bloqueada de forma predeterminada. Desbloquéala mediante Editar lista y desmarca la casilla de bloqueo. Establece MSwitch_Lock_Quickedit = 0 para mantenerla desbloqueada permanentemente.
+<hr>
+->
+
+#################################################################################################
+<- triggercondition-
+<hr>
+Condiciones adicionales que deben cumplirse antes de disparar. Por defecto solo se aplican a eventos de otros dispositivos; activa MSwitch_Condition_Time =1 para aplicarlas también a disparadores programados. $SELF se sustituye por el nombre del dispositivo MSwitch.
+Intervalo horario: [19:10-23:00]. Comparación de readings: [Devicename:Reading] =/>/< X o [Devicename:Reading] eq "x". Usa eq y comillas para cadenas como on/off. Una expresión regular como $EVENT =~ m/(state:closed|state:open|state:tilted)/ prefiltra los eventos entrantes antes del procesamiento posterior, útil para eventos históricos. Normalmente este campo puede dejarse vacío.
+Combina con AND u OR: [19.10-23:00] AND [Devicename:Reading] = 10 (ambas); [19.10-23:00] OR [Devicename:Reading] = 10 (una de ellas). Puesta de sol: [{ sunset() }-23:00].
+isday / !isday y $we / !$we pueden introducirse solos; el formato es automático. Usa $year, $month, $day, $min y $hour en comparaciones, p. ej. $year == 2020, $day == 1, $month == 1, $min == 1 o $hour == 1. También están disponibles [YEAR] [MONTH] [DAY] [MIN] [HOUR].
+Acceso a otros datos de FHEM:
+[AttrVal:DEVICENAME:ATTRIBUTNAME:UNDEF]
+[InternalVal:DEVICENAME:INTERNAL:UNDEF]
+[ReadingsAge:DEVICENAME:READINGNAME:UNDEF]
+[ReadingsNum:DEVICENAME:DEVICEREADING:UNDEF]
+[ReadingsVal:DEVICENAME:DEVICEREADING:UNDEF]
+Usa en contexto, p. ej. [AttrVal:DEVICENAME:ATTRIBUTNAME:UNDEF] = 1 o [AttrVal:DEVICENAME:ATTRIBUTNAME:UNDEF] eq "test".
+Datos adicionales del dispositivo: [EVT_CMD1_COUNT], [EVT_CMD2_COUNT], [DIFFDIRECTION], [DIFFERENCE], [TENDENCY], [INCREASE], [AVERAGE], [SEQUENCE_Number], [SEQUENCE].
+<hr>
+->
+
+#################################################################################################
+<- trigger-
+<hr>
+El dispositivo disparador genera los eventos a los que reacciona MSwitch. Al seleccionar un dispositivo aparecen más opciones. Para disparar desde varios dispositivos, establece MSwitch_Expert en 1 y selecciona GLOBAL; úsalo de forma selectiva, ya que inicialmente cada evento inicia el procesamiento.
+<hr>
+Disparadores temporales:
+1. encender MSwitch + ejecutar 'cmd1' a la hora indicada – establece state en on y ejecuta cmd1.
+2. apagar MSwitch + ejecutar 'cmd2' a la hora indicada – establece state en off y ejecuta cmd2.
+3. ejecutar solo 'cmd1' a la hora indicada – ejecuta cmd1 sin cambiar el estado.
+4. ejecutar solo 'cmd2' a la hora indicada – ejecuta cmd2 sin cambiar el estado.
+Introduce una programación por línea:
+<strong>
+REPEAT=00:02*04:10-06:30
+RANDOM=20:00-21:00
+TIME=17:00
+</strong>
+REPEAT se ejecuta periódicamente dentro del intervalo; RANDOM selecciona una hora aleatoria del intervalo; TIME se ejecuta a la hora indicada. Solo se evalúa la primera especificación de horario de cada línea. Añade condiciones separadas por |, p. ej. TIME=17:00|Bedingung=X|Bedingung2=X. Todas deben cumplirse.
+ID=x,y — ejecuta ramas con los ID especificados.
+WDAY=1,2,3,4,5,6,7 — días de la semana, 1 significa lunes.
+WEEKEND=0,1 — restringe a laborables/fines de semana (0/1); se tienen en cuenta los festivos.
+WEEK=10,11 — semanas del calendario.
+CMONTH=1,2,3,4,5,6,7,8,9,10,11,12 — meses del calendario.
+CDAY=1,2,3,lastday  (1-31,lastday) — días del mes; lastday significa el último día del mes.
+DATE=10.10.2020 — fecha; ejemplo con comodín DATE=01.01.* (cada año el 1 de enero).
+ARG=text,zahl etc. — se pasa al temporizador y queda disponible como $ARG en comandos y condiciones.
+Las horas pueden especificarse con Perl entre llaves, devolviendo HH:MM o HH:MM:SS, p. ej. TIME={sunset()}. Las condiciones para programar temporizadores se evalúan al cambiar los ajustes y diariamente a las 00:00:01. Deben cumplirse en esos momentos para crear el temporizador. Consulta temporizadores pendientes con get DEVICE active_timer show y recalcula con set DEVICE reload_timer.
+<hr>
+->
+
+#################################################################################################
+<- attr-
+<hr>
+
+<strong>MSwitch_Device_Groups</strong>
+Crea grupos de dispositivos disponibles en Dispositivos afectados. Solo se muestran los comandos comunes a todos los miembros; usa [FREECMD] si es necesario.
+GRUPPENNAME-&gt;devicename,decicename ....
+GRUPPENNAME1-&gt;devicename1,decicename2 ....
+Un grupo por línea; las expresiones regulares pueden sustituir a los nombres de dispositivos.
+
+<strong>MSwitch_ExtraktHTTPMapping</strong>
+Asigna valores de sustitución a readings producidos por loadHTTP y MSwitch_ExtraktfromHTTP. Formato: Readinginhalt-&gt;neuerInhalt. Ejemplo: °C-&gt; Grad Celsius sustituye cada aparición de °C por Grad Celsius, útil para la salida de voz. Se admiten expresiones regulares en el patrón de búsqueda; una asignación por línea.
+
+<strong>MSwitch_ExtraktfromHTTP</strong>
+Controla la extracción de readings de un archivo HTML cargado. Cada línea define un reading si hay coincidencia: Readingname-&gt;RegEx. Las coincidencias múltiples se combinan en el reading, separadas por comas; se numeran readings adicionales con las coincidencias individuales (p. ej. Readingname_01, Readingname_02).
+
+<strong>MSwitch_Language</strong>
+Selecciona el idioma de la interfaz.
+
+<strong>MSwitch_Comments</strong>
+Habilita un campo de comentario antes de cada campo de comando.
+
+<strong>MSwitch_Delay_Count</strong>
+Controla el intervalo de actualización en tiempo real del contador de retardo. 0 desactiva la cuenta atrás. Las actualizaciones frecuentes pueden cargar considerablemente el sistema; el contador puede fluctuar ligeramente para compensar los retardos del sistema. Valor predeterminado si no se establece: 10 segundos.
+
+<strong>MSwitch_Comment_to_Room</strong>
+Muestra también el atributo comment en la vista de habitación.
+
+<strong>MSwitch_INIT</strong>
+Controla el almacenamiento de datos: save guarda los datos relevantes en fhem.save (recomendado); cfg guarda todos los datos en fhem.cfg.
+
+<strong>MSwitch_Format_Lastdelay</strong>
+Da formato a la salida del temporizador de retardo: HH = horas, MM = minutos, SS = segundos restantes, ss = segundos totales. Predeterminado HH:MM:SS. Ejemplos: HH MM SS, ss, HH:MM:SS o texto libre como "Tiempo restante: ss segundos".
+
+<strong>MSwitch_Read_Log</strong>
+Habilita el archivo de registro como disparador. El selector de dispositivo disparador ofrece LOGFILE. Cada entrada de registro se convierte en evento interno. Con GLOBAL disparan todos los eventos y entradas; con un dispositivo concreto, solo sus eventos y entradas. El nombre del dispositivo debe aparecer en la entrada del registro.
+
+<strong>MSwitch_Hidecmds</strong>
+Oculta en la interfaz las ramas de comandos con los ID especificados.
+
+<strong>MSwitch_Help</strong>
+Habilita o deshabilita los botones y funciones de ayuda de la interfaz.
+
+<strong>MSwitch_Debug</strong>
+Opciones de depuración: 0 desactivado; 1 habilita campos de prueba de condiciones; 2 simula y registra comandos salientes sin ejecutarlos (registro visible en el dispositivo); 3 registra todas las acciones en un archivo separado mostrado en el dispositivo; 4 depuración extendida para desarrollo con funciones variables.
+
+<strong>MSwitch_Expert</strong>
+El modo experto permite listas Set dinámicas sin cambiar atributos, disparadores GLOBAL con varios dispositivos, repeticiones con intervalos, ejecución por prioridad, más de dos ramas mediante distribución de eventos a ID y contadores de retardo en tiempo real.
+
+<strong>MSwitch_Delete_Delays</strong>
+0 conserva los retardos pendientes hasta su ejecución. 1 elimina los retardos pendientes de la misma rama de conmutación al ejecutarla de nuevo; conserva los de otras ramas. 2 elimina todos los retardos asociados al mismo evento disparador cuando vuelve a ocurrir. Recomendado: 1.
+
+<strong>MSwitch_Include_Devicecmds</strong>
+Incluye en Dispositivos afectados los dispositivos que ofrecen comandos para set DEVICE ?; 0 los excluye. Recomendado: 1.
+
+<strong>MSwitch_Include_Webcmds</strong>
+Incluye dispositivos con comandos definidos en webCmd; se ofrecen en los selectores. 0 los excluye salvo si ofrecen comandos mediante set DEVICE ?. Recomendado: 0, según necesidad.
+
+<strong>MSwitch_generate_Events</strong>
+1 reduce los eventos generados por MSwitch al mínimo necesario. Especialmente recomendado con MSwitch_Read_Log.
+
+<strong>MSwitch_Include_MSwitchcmds</strong>
+Incluye dispositivos con comandos definidos en MSwitchcmds; se ofrecen en los selectores. 0 los excluye salvo si también ofrecen comandos mediante set DEVICE ?. Recomendado: 0, según necesidad.
+
+<strong>MSwitch_Activate_MSwitchcmds</strong>
+Añade el atributo MSwitchcmd a los dispositivos existentes.
+
+<strong>MSwitch_Lock_Quickedit</strong>
+1 bloquea por defecto la lista de Dispositivos afectados para evitar cambios accidentales. Desbloquéala mediante el botón adicional. Seleccionar una opción sin Ctrl deselecciona todas las opciones elegidas previamente. Recomendado: 1.
+
+<strong>MSwitch_Ignore_Types</strong>
+Lista separada por espacios de tipos de dispositivos no destinados o no aptos para la conmutación. Se omiten de las listas de selección. Predeterminado:
+notify allowed at watchdog doif fhem2fhem telnet FileLog readingsGroup FHEMWEB autocreate eventtypes readingsproxy svg cul
+Se admite devspec, p. ej. "TYPE=watchdog": al especificar un devspec en lugar de un tipo, los dispositivos que <u>no</u> coincidan se incluyen en la lista de exclusión. Escribe el devspec entre comillas.
+
+<strong>MSwitch_DeleteCMDs</strong>
+La precarga de comandos de todos los dispositivos puede ralentizar la interfaz en instalaciones grandes. manually: carga y guarda en caché al primer acceso hasta actualizar manualmente tras cambios de dispositivos. automatic: guarda en caché durante 10 minutos y después regenera bajo demanda; se mantiene la actualización manual. nosave: regenera con cada acceso a la página. Elige un modo de caché si la carga es notablemente lenta.
+
+<strong>MSwitch_Mode</strong>
+Notify: sin conmutación manual; dos canales ejecutan cmd1/cmd2, estado active, similar a FHEM Notify.
+Full: todas las funciones disponibles.
+Toggle: simplificado, sin ramas seleccionables por separado; conmutable manualmente, alterna con cada evento definido y ejecuta cmd1 o cmd2 según corresponda.
+Dummy: combina un dummy con funciones Notify. Solo puede activarse en un MSwitch vacío recién creado y sin cambios, y no puede abandonarse después. Modificar un MSwitch (p. ej. cambiar disparador) impide cambiar de modo.
+
+<strong>MSwitch_Extensions</strong>
+Añade MSwitchToggle a dispositivos sin conmutación toggle nativa; recorre cíclicamente cualquier número de estados.
+Sintaxis: (optional):[Trennzeichen][befehl1,befehl2,befehlx]:(optional)[suchmuster1,suchmuster2,suchmusterx]:(optional)[reading]
+El separador opcional debe ser un solo carácter, p. ej. [|], cuando los propios comandos contienen comas. Úsalo en todas las listas, p. ej. [befehl1|befehl2|befehlx]. Los comandos se ejecutan cíclicamente en orden; los patrones de búsqueda representan los valores de reading correspondientes si difieren de los valores de comando y no se modifica state. El último campo identifica el reading. Si el dispositivo no tiene un reading state adecuado, indica MSwitch_self; MSwitch sigue el estado mediante last_toggle_state.
+Conmutación on/off sencilla: [on,off].
+
+<strong>MSwitch_Safemode</strong>
+Protege de ciertos bucles infinitos causados por la configuración. Con 1, MSwitch detiene los bucles detectados, registra el evento, desactiva el dispositivo y genera un evento final como 2018-05-31 09:39:21 MSwitch &lt;NAME&gt; Safemode: on. Aparece un aviso en la interfaz. No se establece por defecto; se recomienda inicialmente para dispositivos nuevos o complejos.
+
+<strong>MSwitch_Wait</strong>
+Después de ejecutar una rama de comandos, ignora los eventos y comandos entrantes durante el intervalo configurado.
+
+<strong>MSwitch_Event_Wait</strong>
+Define períodos de bloqueo individuales (segundos) para eventos disparadores entrantes. Cada evento coincidente se bloquea durante el intervalo especificado después de que ocurra; los demás no se ven afectados.
+Event1->sekunden
+Event2->sekunden2
+Se admiten comodines y condiciones:
+DEVICE:READING:.*->10 (todos los valores coincidentes durante 10 segundos)
+DEVICE:READING:.*[*>30]->10 (valores superiores a 30 durante 10 segundos)
+Una entrada por línea.
+
+<strong>MSwitch_Condition_Time</strong>
+0 (predeterminado): las condiciones del disparador se comprueban para eventos entrantes, no para conmutaciones programadas. 1 también las comprueba para conmutaciones programadas.
+
+<strong>MSwitch_SysExtension</strong>
+Esta entrada no se documentaba en la sección original de atributos; véase la ayuda de SysExtension más abajo.
+
+<strong>MSwitch_use_WebWidgets</strong>
+Habilita la vista de widgets en la configuración de comandos.
+
+<strong>MSwitch_State_Counter</strong>
+Habilita last_ON_OFF_switch, off_time y on_time, que registran la duración acumulada en cada estado y la marca de tiempo de la última transición.
+24 hours: restablece a medianoche. manually: restablece manualmente. after_switch: restablece tras cada transición, después de procesar la cadena de comandos; el off_time anterior está disponible durante ON y viceversa.
+
+<strong>MSwitch_lastState</strong>
+Guarda readings seleccionados de otros dispositivos <u>antes</u> de ejecutar cmd1/on o cmd2/off. Restáuralos con restore_lastStates cmd1(cmd2).
+Reading almacenado: lastState_DEVICENAME_READINGSNAME:X (X es el valor del reading).
+Formato: x:devicename:devicereading:(optional mapping)
+Separa varios dispositivos por comas. x = 1 para on, 2 para off; devicename y readingname identifican el origen.
+Normalmente se restaura el valor guardado con un comando set. Si el reading no puede ajustarse con ese comando, usa una asignación como /Readingszustand->Befehl/Readingszustand1->Befehl1/. Ejemplo: el reading all_on vale 1 o 0 pero el dispositivo acepta on/off: /1->on/0->off/. Para el reading state, la restauración omite "state": set DEVICENAME state on pasa a ser set DEVICENAME on.
+
+<strong>MSwitch_Startdelay</strong>
+Retardo de arranque en segundos tras iniciarse FHEM; MSwitch ignora eventos durante ese intervalo. Si no se establece, la ayuda original indica 10 segundos.
+
+<strong>MSwitch_Selftrigger_always</strong>
+1 o 2 genera eventos internos para acciones set locales (sin afectar al sistema de eventos FHEM), además de los disparadores existentes. Formato: MSwitch_Self:aktion:wert, p. ej. MSwitch_Self:pct:100. Solo las acciones de setlist o Dynsetlist generan estos eventos. wait no se les aplica.
+0 = desactivado (predeterminado); 1 = autodisparador activo, condición comprobada; 2 = activo, condición del disparador ignorada.
+
+<strong>MSwitch_Eventhistory_to_Reading</strong>
+Guarda cronológicamente los eventos entrantes en readings con sufijo _hx. MSwitch_Eventhistory determina cuántos. Acceso en condiciones mediante [$SELF:reading:hx]; [$SELF:reading_h0::5] exige que los últimos cinco readings cumplan la condición.
+
+<strong>MSwitch_Eventhistory_timestamp_to_Reading</strong>
+Guarda cronológicamente las marcas de tiempo de los eventos entrantes en readings con sufijo _hx_time. Acceso mediante [$SELF:reading:hx_time]; [$SELF:reading_h0::5_time] exige que los últimos cinco readings de tiempo cumplan la condición.
+
+<strong>MSwitch_Eventhistory</strong>
+Almacena los últimos X eventos entrantes (0 es el más reciente). Accede al historial en condiciones mediante [EVENT:hx], [EVTPART1:hx], [EVTPART2:hx], [EVTPART3:hx], donde x es el número de evento.
+
+<strong>MSwitch_Snippet</strong>
+Almacena fragmentos reutilizables de texto, código o condiciones:
+[Snippet:1]
+texto, código o condición
+[Snippet:2]
+texto, código o condición
+Haz referencia a ellos en cualquier lugar del dispositivo como [Snippet:x].
+
+<strong>MSwitch_Modul_Mode</strong>
+Cambia la visualización de la interfaz: oculta los campos de edición y solo muestra los readings definidos explícitamente en readingList.
+
+<strong>MSwitch_ExtraktHTTP_max</strong>
+Establece el número máximo de readings extraídos de un archivo cargado.
+
+<strong>MSwitch_Event_Id_Distributor</strong>
+Eliminado como atributo desde la versión 6. Redirige eventos entrantes a ramas con ID:
+state:on=>cmd1 ID 1
+state:off=>cmd2 ID 2,3
+La primera entrada ejecuta cmd1 en ID 1; la segunda ejecuta cmd2 en ID 2 y 3. Una entrada por línea, incluido un salto de línea final.
+
+<strong>MSwitch_Sequenz</strong>
+Reconoce secuencias de eventos usando eventos separados por espacios y varios patrones separados por ' /' (observa el espacio).
+Device1:reading1:event1 Device1:reading1:event1-2 Device1:reading1:event1-3 /.... /....
+Ejemplo: Dummy:state:on Dummy:state:off Dummy:state:on
+Al detectar la secuencia, SEQUENCE toma el valor match y SEQUENCE_NUMBER contiene el número del patrón coincidente. Ambos están disponibles en condiciones. La rama debe dispararse, p. ej. con cualquier evento (.*) o con match-sequenz, disponible al establecer el atributo.
+
+<strong>MSwitch_Sequenz_time</strong>
+Tiempo máximo (segundos) durante el cual deben llegar todos los eventos de una secuencia para que MSwitch_Sequenz la reconozca. Con 5, todos los eventos deben ocurrir en cinco segundos.
+
+<strong>MSwitch_RandomTime</strong>
+Formato HH:MM:SS-HH:MM:SS. Genera un retardo aleatorio dentro del intervalo antes de cada comando retardado. Usa [random] en lugar de un retardo fijo. Si no se establece, [random] devuelve 00:00:00.
+
+<strong>MSwitch_RandomNumber</strong>
+Formato X (entero). Crea RandomNr y RandomNr1 con valores de cero a n. RandomNr se regenera antes de cada comando, incluidos dispositivos distintos de una cadena; RandomNr1 permanece fijo tras la inicialización. Comparar el reading aleatorio con un valor determinado hace probabilística la ejecución, p. ej. [$NAME:ReadingNr1] = 1 (ejemplo de la ayuda original).
+
+<strong>MSwitch_Reset_EVT_CMD1(CMD2)_COUNT</strong>
+Habilita EVT_CMD1_COUNT / EVT_CMD2_COUNT. Cada evento válido incrementa el contador correspondiente; úsalo en condiciones para actuar en cada enésimo disparo. El valor 0 cuenta indefinidamente; los positivos restablecen el contador a 0 al alcanzar el umbral. Eliminar el atributo elimina los readings asociados.
+
+<strong>MSwitch_Trigger_Filter</strong>
+Lista separada por comas de eventos que se ignoran y no se guardan. Admite comodines como *. Valor recomendado: none.
+
+<strong>MSwitch_CMD_processing</strong>
+Controla la evaluación de SetMagic en comandos, especialmente FreeCmd con varios comandos. block: resuelve todas las expresiones SetMagic antes de ejecutar el bloque entero. line: divide los comandos en líneas individuales y resuelve cada una inmediatamente antes de ejecutarla.
+Ejemplo, valor inicial Wert4 = 1:
+set testdev Wert4 5;
+set $SELF Wert4 {[$SELF:Wert4] + 1};
+set $SELF Wert4 {[$SELF:Wert4] + 20};
+En modo line, el segundo y tercer comando ven 5 y 6; el valor final es 26. En modo block, ambos ven el 1 original; valor final 21. Usa line solo para cadenas de comandos dependientes. FreeCmd de Perl siempre se procesa como bloque; usa funciones FHEM directas como ReadingsVal si es necesario.
+
+<strong>MSwitch_setList</strong>
+setList dinámico, usado solo o junto con setList.
+Versión 1:
+[TYPE=dummy]:on,off
+[TYPE=dummy]:slider,1,1,100
+[TYPE=dummy]:noArg
+[TYPE=dummy]:Arg
+Crea una lista desplegable, un control deslizante, ningún argumento o un argumento libre para los dummy coincidentes; se crea un reading del mismo nombre para cada uno.
+Versión 2: status:[TYPE=dummy] crea status con todos los dispositivos dummy como valores seleccionables. Añade status a readingList; si no, el valor seleccionado se almacena en state.
+
+<strong>MSwitch_Switching_once</strong>
+1 impide repetir la misma cadena de comandos, útil para sensores que informan periódicamente. Ejecutar otra cadena elimina el bloqueo anterior y lo aplica a la nueva. Borra manualmente con set DEVICE reset_Switching_once. Predeterminado 0.
+
+<strong>MSwitch_Reset_EVT_CMD1_COUNT</strong>
+Crea EVT_CMD1_COUNT, que aumenta con cada disparo cmd1 y se restablece a 0 al alcanzar el valor del atributo. Disponible en condiciones.
+
+<strong>MSwitch_Reset_EVT_CMD2_COUNT</strong>
+Crea EVT_CMD2_COUNT, que aumenta con cada disparo cmd2 y se restablece a 0 al alcanzar el valor del atributo. Disponible en condiciones.
+
+<strong></strong>
+<hr>
+->
+
+#################################################################################################
+<- get-
+<hr>
+Los comandos get disponibles dependen del modo seleccionado y de la configuración básica.
+<hr>
+
+<strong>get DEVICE sysextension</strong>
+Integra código HTML/JavaScript en el dispositivo y, posiblemente, en su vista de detalles. Pueden usarse widgets de MSwitch si están disponibles.
+
+<strong>get DEVICE active_timer show,delete</strong>
+show: muestra todos los temporizadores pendientes de conmutaciones programadas o retardadas. delete: elimina todos los temporizadores pendientes; los comandos programados se recalculan y programan de nuevo.
+
+<strong>get DEVICE HTTPresponse</strong>
+Muestra el contenido de un archivo HTML cargado previamente con loadHTTP.
+
+<strong>get DEVICE config</strong>
+Muestra la configuración del dispositivo MSwitch. Desde la versión 6 ya no se puede editar aquí; puedes usar el asistente para importarla.
+
+<strong>get DEVICE support_info</strong>
+Muestra una vista formateada de todos los ajustes para diagnosticar problemas. Inclúyela en solicitudes de asistencia.
+
+<strong>get DEVICE restore_MSwitch_Data</strong>
+Restaura un dispositivo desde una copia anterior creada con set DEVICE backup_MSwitch si se encuentra el dispositivo. Se recomienda reiniciar FHEM después.
+
+<strong>get DEVICE Eventlog sequenzformated,timeline,clear</strong>
+timeline: muestra cronológicamente los eventos entrantes según los atributos. sequenzformated: formatea los eventos guardados para detectar secuencias. clear: elimina los eventos guardados.
+
+<strong>get DEVICE statistics</strong>
+Muestra estadísticas del dispositivo, disponibles solo cuando MSwitch_Statistic está activado.
+
+<strong></strong>
+<hr>
+->
+
+#################################################################################################
+<- set-
+<hr>
+Los comandos set disponibles dependen del modo y de la configuración básica.
+<hr>
+
+<strong>set DEVICE restore_lastStates</strong>
+Restaura los estados guardados de readings; véase MSwitch_lastState.
+
+<strong>set DEVICE Dynsetlist</strong>
+Crea readings dinámicamente con el formato setlist. Cada nueva asignación elimina los readings especificados anteriormente y crea los nuevos.
+
+<strong>set DEVICE Dynsetlist_clear</strong>
+Elimina Dynsetlist y sus readings del dispositivo.
+
+<strong>set DEVICE Dynsetlist_add</strong>
+Añade un reading a Dynsetlist existente sin afectar a los demás.
+
+<strong>set DEVICE Dynsetlist_delete</strong>
+Elimina un reading del Dynsetlist existente; los demás permanecen sin cambios.
+
+<strong>set DEVICE wizard</strong>
+Cambia al modo Wizard original para importar at, notify o dispositivos preconfigurados, o crear dispositivos con el Wizard. Está previsto para dispositivos recién creados y sin cambios. En la vista moderna el comando se conserva por compatibilidad, pero ya no aparece en el menú Set; usa el asistente de configuración o get DEVICE deviceAssistant.
+
+<strong>set DEVICE loadHTTP</strong>
+Carga contenido HTML para extraer readings. MSwitch_ExtraktfromHTTP y MSwitch_ExtraktHTTPMapping controlan el procesamiento. get HTTPresponse muestra la entrada completa.
+Ejemplos:
+loadHTTP http://www.myhost.com/directory/
+loadHTTP https://www.myhost.com/
+loadHTTP http://www.myhost.com:8080/
+loadHTTP http://user:password@www.myhost.com/
+
+<strong>set DEVICE reset_device</strong>
+Elimina todos los datos del dispositivo y restablece MSwitch a su estado inicial. Advertencia: no se puede deshacer.
+
+<strong>set DEVICE del_function_data</strong>
+Elimina todos los datos y readings generados por funciones.
+
+<strong>set DEVICE reload_timer</strong>
+Elimina y recalcula todos los temporizadores programados pendientes.
+
+<strong>set DEVICE del_delays</strong>
+Formato: set DEVICE del_delays &lt;INDIKATOR&gt;
+Elimina comandos retardados pendientes. El indicador opcional identifica el evento disparador y restringe la eliminación a sus retardos. Consúltalo con get device active_timer show.
+
+<strong>set DEVICE on|off [parameter]</strong>
+Establece state en on u off y ejecuta el canal correspondiente. Un parámetro opcional se guarda en el reading Parameter y está disponible de inmediato en FreeCmd y condiciones.
+
+<strong>set DEVICE off [parameter]</strong>
+Establece state en off y ejecuta el canal correspondiente. Un parámetro opcional se guarda en el reading Parameter y está disponible de inmediato en FreeCmd y condiciones.
+
+<strong>set DEVICE active</strong>
+Establece el estado de MSwitch en active.
+
+<strong>set DEVICE inactive</strong>
+Establece state en inactive; no ejecuta comandos. Similar al atributo disable, pero no genera el signo de interrogación rojo de configuración sin guardar.
+
+<strong>set DEVICE change_renamed oldname newname</strong>
+Formato: set DEVICE change_renamed oldname newname. Actualiza el nombre de un dispositivo renombrado en toda la configuración ejecutable, incluidos dispositivos afectados y condiciones.
+
+<strong>set DEVICE exec_cmd_1 ID [ID]</strong>
+Ejecuta inmediatamente la rama de comandos 1; si se indica un ID, solo ejecuta los comandos de ese ID.
+
+<strong>set DEVICE exec_cmd_2 ID [ID]</strong>
+Ejecuta inmediatamente la rama de comandos 2; si se indica un ID, solo ejecuta los comandos de ese ID.
+
+<strong>set DEVICE backup_MSwitch</strong>
+Hace una copia de seguridad de este dispositivo MSwitch o de todos. Las copias permiten restaurarlos individualmente o en conjunto. Directorio predeterminado /opt/fhem/restoreDir/MSwitch; si se ha establecido backupdir global, utiliza esa ubicación.
+
+<strong>set DEVICE reset_cmd_count: 1|2</strong>
+Restablece el reading EVT_CMD_COUNT correspondiente a 0.
+
+<strong>set DEVICE fakeevent [device]:reading:arg</strong>
+Simula un evento entrante como si lo hubiera generado el dispositivo disparador. Ejemplo: fakeevent testdevice.state:on.
+
+<strong>set DEVICE reset_status_counter</strong>
+Restablece off_time, on_time y last_ON_OFF_switch.
+
+<strong>set DEVICE writelog</strong>
+Formato: set DEVICE writelog LOGLEVEL TEXT. Escribe en el archivo de registro actual.
+
+<strong>set DEVICE del_repeats</strong>
+Elimina todas las repeticiones de comandos pendientes definidas en las ramas.
+
+<strong>set DEVICE wait ss</strong>
+Ignora eventos durante el intervalo indicado en segundos.
+
+<strong>set DEVICE reset_Switching_once</strong>
+Elimina el bloqueo de la cadena de comandos establecido por MSwitch_Switching_once = 1.
+
+<strong>MSwitch_Func_AVG</strong>
+Habilita el cálculo integrado de promedios de los valores entrantes de un reading. El reading debe estar definido previamente como disparador de una rama, p. ej. DEVICE:pct:.*.
+pct->2->AVG_pct
+&lt;reading&gt; -> &lt;número de valores&gt; -> &lt;nombre del nuevo reading&gt;
+pct es el reading de origen, 2 el número de valores del promedio, AVG_pct el reading generado. Separa varios cálculos por comas. Úsalo directamente en condiciones como [$SELF:AVG_pct]. Reiniciar FHEM borra el historial; hasta disponer de suficientes valores, el promedio se calcula a partir de los disponibles.
+
+<strong>MSwitch_Func_DIFF</strong>
+Habilita el cálculo de diferencias de los valores entrantes de un reading. El origen debe ser ya un disparador de rama, p. ej. DEVICE:pct:.*.
+pct->1->DIFF_pct
+&lt;reading&gt; -> &lt;posición del valor de comparación&gt; -> &lt;nombre del nuevo reading&gt;
+pct es el origen; 1 compara con el reading anterior, 2 con el precedente a ese, etc.; DIFF_pct es el reading generado. Usa [$SELF:DIFF_pct] directamente en condiciones. Reiniciar borra el historial; el reading solo se actualiza cuando existe el valor de comparación requerido.
+
+<strong>MSwitch_Func_TEND</strong>
+Habilita la supervisión de tendencias de valores entrantes; el reading debe ser ya un disparador de rama. El primer número define el tamaño de los dos grupos comparados: 1 compara el valor actual y anterior; 2 compara la media de los dos últimos valores con la media de los dos precedentes, etc. El segundo número es el umbral de inversión. Una diferencia superior al umbral en sentido contrario indica cambio de tendencia y actualiza los readings asociados.
+El tercer valor numérico opcional (0/1) compara adicionalmente toda la tendencia registrada: se almacenan mínimos y máximos. Si la comparación de grupos no ha detectado cambio, superar el umbral respecto a un extremo registrado también indica una inversión.
+Sintaxis: pct->1->2->TEND_pct->1
+&lt;reading&gt; -> &lt;tamaño de grupo&gt; -> &lt;umbral de inversión&gt; -> &lt;prefijo del nuevo reading&gt; -> &lt;0/1 opcional, incluir tendencia general&gt;
+Readings generados, accesibles en condiciones mediante [$SELF:reading]:
+- (NAME)_pct_change: changed si hay inversión de sentido superior al umbral; si no, no_change (la descripción original también menciona not_changed).
+- (NAME)_pct_direction_real: up o down, dirección real del valor entrante actual.
+- (NAME)_pct_direction_tendenz: up o down, tendencia evaluada según tamaño de grupo y umbral.
+- (NAME)_pct_direction_value: diferencia calculada entre valor/grupo actual y anterior.
+
+<strong>MSwitch_Readings</strong>
+Similar a userReadings de FHEM en sintaxis y función, pero se calcula de inmediato con eventos entrantes y/o conmutaciones antes de ejecutar comandos. Úsalos directamente en comandos o condiciones durante la misma ejecución. Están disponibles variables de sistema como $NAME y $EVENT.
+
+<strong>MSwitch_EventMap</strong>
+Similar a eventMap de FHEM, pero solo afecta a los eventos entrantes; los eventos salientes y state permanecen sin cambios. Un tercer campo selecciona la parte del evento: EVENT u omitido se aplica a cada parte por separado; EVTPART1(2)(3) se aplica a esa parte; EVENTFULL asigna todo el evento como una cadena. Los campos vacíos tras la asignación quedan como undef.
+Formato: /REGEX:ERSETZT_DURCH:EVENT/
+El primer carácter es el separador de asignaciones. Varias asignaciones: /REGEX:ERSETZT_DURCH:EVENT/REGEX1:ERSETZT_DURCH1:EVENT/ ....
+EVENT_ORG almacena el evento original, no genera eventos propios y está disponible durante el ciclo de procesamiento actual. Todas las acciones y condiciones internas deben usar el evento asignado.
+
+<strong>MSwitch_Statistic</strong>
+Registra temporalmente estadísticas del dispositivo para analizarlas con get DEVICE statistics. Ayudan a reducir la carga del sistema ajustando los atributos event-on-... de los disparadores o restringiéndolos. Las estadísticas consumen CPU y memoria adicionales; se pierden al reiniciar FHEM.
+
+<strong>MSwitch_SysExtension</strong>
+Incorpora HTML/JavaScript, incluidos widgets MSwitch disponibles. La opción 1 se muestra solo en la vista de detalles; la opción 2 tanto en la vista de habitación como en la de detalles.
+<hr>
+->

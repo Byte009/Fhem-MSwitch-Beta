@@ -1,6 +1,8 @@
-# MSwitch 8.0.21 Beta für FHEM
+# MSwitch 8.0.22 Beta für FHEM
 
-**Release 24.12.2026 · Datenstruktur V6.3**
+**Release 25.12.2026 · Datenstruktur V6.3**
+
+Level 8 prüft einzelne Devices und alle MSwitch-Devices im Debug-Reiter von MSwitch_Config. Die Diagnose protokolliert Laufzeitfehler mit Zeitpunkt und verfügbarem Auslöser. Die Einzeldiagnose bietet Lösungsvorschläge und dokumentiert bestätigte Autokorrekturen mit vorherigem und neuem Wert.
 
 Aktuelle Änderungen: [CHANGED](CHANGED). Der nachfolgende Handbuchteil entspricht in Teilen noch dem Stand vom 21.12.2026.
 

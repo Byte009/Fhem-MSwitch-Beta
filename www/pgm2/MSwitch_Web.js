@@ -2960,9 +2960,7 @@ function checklines(name) {
     return;
 }
 
-function readhelp() {
-    return;
-}
+
 
 // Blendet die Raw-Definition ein oder aus.
 function raw() {

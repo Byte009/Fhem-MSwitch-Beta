@@ -337,55 +337,7 @@ function reset() {
 	
 	
 	
-	/*
-function XXXmakeconfig(){
-	if (document.getElementById('first').value == 'time'){
-		// ändere config für timeevent
-		string = document.getElementById('2').value;
-		// ersetze dp durch #[dp]
-		string = string.replace(/:/gi,"#[dp]");
-		configstart[13] ='#S .Trigger_time -> on~off~ononly'+ string +'~offonly~onoffonly';
-	}
-
-	if (document.getElementById('first').value == 'event'){
-		// ändere config für triggerevent
-		configstart[5] ='#S .Trigger_device -> '+ document.getElementById('3').value;
-		configstart[8] ='#S .Trigger_cmd_on -> '+ document.getElementById('5').value;
-	}
 	
-	// ############ nur für volle befehlseingabe
-	// affected devices und befehl
-	
-	if (document.getElementById('a11').value == 'FreeCmd')
-	{
-	// nur für freie befehlseingabe
-	var cmdstring = document.getElementById('tra23end').value;
-	configstart[12] ='#S .Device_Affected -> '+ document.getElementById('a11').value +'-AbsCmd1';
-    var newcmdline = '#S .Device_Affected_Details -> '+ document.getElementById('a11').value +'-AbsCmd1'+'#[NF]undefined#[NF]cmd#[NF]'+cmdstring+'#[NF]#[NF]delay1#[NF]delay1#[NF]00:00:00#[NF]00:00:00#[NF]#[NF]#[NF]undefined#[NF]undefined#[NF]1#[NF]0#[NF]#[NF]0#[NF]0#[NF]1#[NF]0';
-	configstart[29]=newcmdline;
-	}
-	else{
-	// nur für definierte befehlseingabe
-	configstart[12] ='#S .Device_Affected -> '+ document.getElementById('a11').value +'-AbsCmd1';
-	// befehl aufteilen
-	savedcmd = document.getElementById('tra33end').value;
-	cmdarray= savedcmd.split(" ");
-	if (cmdarray[1] != " "){
-	secondstring = cmdarray[1];
-	}
-	if (cmdarray[2] != " "){
-	secondstring = cmdarray[2];
-	}
-    var newcmdline = '#S .Device_Affected_Details -> '+ document.getElementById('a11').value +'-AbsCmd1'+'#[NF]'+cmdarray[0]+'#[NF]no_action#[NF]'+secondstring+'#[NF]#[NF]delay1#[NF]delay1#[NF]00:00:00#[NF]00:00:00#[NF]#[NF]#[NF]undefined#[NF]undefined#[NF]1#[NF]0#[NF]#[NF]0#[NF]0#[NF]1#[NF]0';
-	configstart[29]=newcmdline;
-		
-	}
-	fillconfig('rawconfig')
-	return;
-} 
-
-
-*/
 
 function fillconfig(name){
 	
@@ -2632,9 +2584,7 @@ return text;
  
 // ##################################
 
-function setATTRS()
-{
-}
+
 
 // ##################################
 function renewdevices(data,newtemplate,newcmd)

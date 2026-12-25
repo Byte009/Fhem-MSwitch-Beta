@@ -1,0 +1,2039 @@
+# MSwitch 8.0.2
+# Combined MSwitch language and help file (CH).
+# Translate the VALUES after -> in the UI sections; retain technical keys.
+# The final [help] section contains multiline help text. Translate its prose,
+# not the topic markers (<- topic- / ->), <strong> attribute/command names,
+# HTML tags, technical commands, placeholders, or examples.
+# Keep [help] as the final section. Save the whole file as UTF-8.
+#
+# MSwitch language file: CH
+# UTF-8. Edit values after -> only; keep all keys and section names.
+# Add new languages by copying this file to MSwitch_Language_<CODE>.txt.
+# The module reads language files once when it is loaded/reloaded.
+# UI: key->text; legacy sections: English source label->display text.
+# Preserve placeholders %EXPECTED%, %ACTUAL% and $Name.
+# Technical values and device commands are not translated.
+
+[ui]
+diag_finish->结束并生成报告
+diag_external->允许外部调用。在另一个 FHEMWEB 标签页执行下列命令之一。可添加 ID 417 等编号以指定分支，否则可能执行多个分支。操作实际生效，配置仍锁定。
+diag_confirm->启动级别 8？配置锁定，自动化和 FHEMWEB 命令仍可运行。
+help_topic_diaglevel->级别 8 帮助
+diag_fix->查看自动修正
+diag_apply->保存更改并补全括号？
+diag_more->已保存。还有可确认的修正
+diag_saved->已保存。请重新运行级别 8。报告显示原始状态。
+diag_stale->尚未确认保存。请检查配置并重新诊断。
+diag_unsaved->请先检查并保存待处理的更改。
+ext_off->未加载
+ext_active->已加载 · 运行中
+ext_idle->已加载 · 等待释放
+diag_start->启动级别 8
+diag_report->下载报告
+help_topic_logdiagnose->日志和诊断
+view_mobile->Handy-Aasicht
+view_desktop->Desktop-Aasicht
+branches_unavailable->Bitte zerscht under «Grät verwalte» mindeschtens es Grät uswähle und spichere. Nachher sind d Befehlszwig verfüegbar.
+branches_unavailable_dummy->Im Dummy-Modus sind d Befehlszwig erscht verfüegbar, wenn de Selbsttrigger aktiviert isch.
+triggerdetails_unavailable->Bitte zerscht under «Grät und Ziitstüürig» es Uuslösegrät uswähle und spichere. Nachher sind d Triggerdetails verfüegbar.
+triggerdetails_unavailable_dummy->Im Dummy-Modus sind d Triggerdetails erscht verfüegbar, wenn de Selbsttrigger aktiviert isch.
+disclosure_expand_all->Alli ufklappe
+disclosure_collapse_all->Alli zueklappe
+statistics_heading->Statistik
+statistics_loading->Statistik wird glade ...
+statistics_error->D Statistik hät nöd chönne glade werde.
+filter_aria->Befehlszwig nach ID filtere
+filter_all->alli
+filter_clear->ID-Filter ufhebe (leeri Befehlszwig bliibed sichtbar)
+filter_none->Ohni ID
+event_heading->Event-Uuslöser
+time_hint->S Ziitfeld aaklicke zum d Ziitangab bearbeite.
+condition_heading->Bedingig
+devices_add->Dezuefüege
+devices_remove->Entferne
+timing_mode->Ziitstüürig
+timing_value->Ziitangab
+reading_ident->Readingname (ident)
+command_label->Schaltbefähl
+condition_label->Schaltbedingig
+log_heading->Loguusgab
+autoscroll->Autoscroll
+debug2->Debug 2
+debug3->Debug 3
+log_delete->Gspicherets Log lösche
+log_clear->Nume d Logaazeig leere
+expert->Expertemodus
+normal->Normalmodus
+tab_trigger->Uuslöser
+tab_distributor->Event-Verteiler
+tab_lock->Doppelklick: Beriich offe bhalte
+tab_unlock->Doppelklick: Beriich entsperre und schlüüsse
+tab_all->Alli
+tab_lock_all->Alli verfüegbare Beriich öffne und sperre
+tab_unlock_all->Alli Sperre ufhebe
+tab_actions->Aktione
+tab_diagnosis->Diagnose
+development->Entwickligsaasicht
+style_modern->Moderni Aasicht
+module->Modul
+branches->Befehlszwig
+routes->Event-Zueordnige
+section_trigger->Grät und Ziitstüürig
+section_events->Iichommendi Events
+section_distributor->Event ere ID und CMD zueordne
+section_triggerdetails->Triggerdetails
+section_devices->Grät verwalte
+diagnosis_heading->Status bim Siiteufruef
+device_controls->Grätebedienig
+branch_collapse->Befehlszwig minimiere
+branch_expand->Befehlszwig bearbeite
+route_title->Befehlszwig zur usgwählte ID aazeige
+edited->Sit em Siiteufruef bearbeitet
+sort_none->Kei
+sort_priority->Priorität
+sort_show->Aazeigereihefolg
+execute_id->ID uusfüehre
+trigger_source->Trigger
+trigger_or_self->oder MSwitch_Self
+toggle_cmd->%DEVICE% umschalte und cmd1/cmd2 uusfüehre
+reset_warning->Mit de Bestätigung «Reset» wird s Device komplett zrugg gsetzt (inkl. Readings und Attribute) und alli Date werded glöscht!
+js_help_missing->Dä Hilfetext isch nöd vorhande
+js_events_live->Iichommendi Events:
+js_var_1->Nume a Wuchenänd / Wuchetäg
+js_var_2->Tag / nöd Tag
+js_var_3->Jahr
+js_var_4->Monet (1-12)
+js_var_5->Tag vom Monet (1-30/31)
+js_var_6->Wuchetag (1-7)
+js_var_7->Kalendertag (1-356)
+js_var_8->Aktuelli Ziit (hh:mm:ss)
+js_var_9->Aktuelli Ziit als Ziitstempel (unix)
+js_var_10->Enthaltet de eiget Name
+js_var_11->Enthaltet es übergähs Argument (ARG) us Timern
+js_var_12->Schaltet nume im aagähne Ziitruum
+js_var_13->Schaltet nume im aagähne Ziitruum a de aagähne Täg
+js_var_14->Schaltet nume usserhalb vom aagähne Ziitruum
+js_var_15->Enthaltet s letscht iichommende Event
+js_var_16->Enthaltet die entsprechende Teil vom letscht iichommende Event
+js_var_17->Enthaltet historisch iichommendi Events * -> Nummere, 0 isch s letscht Event
+js_var_18->Liiferet de Inhalt vo eme Reading
+js_var_19->Liiferet de numerisch Inhalt vo eme Reading
+js_var_20->Zuegriff ufs Reading
+js_var_21->Zuegriff ufs Reading (numerisch)
+js_var_22->Zuegriff ufs Alter vom Reading
+js_var_23->Zuegriff ufs Attribut
+js_var_24->Zuegriff ufs Internal
+js_vars->Verfüegbari Variable und Uusdrück
+js_show->aazeige
+js_hide->uusblände
+help_topic_eventdistributor->Event-Verteiler
+help_topic_whitelist->Trigger-Grät iischränke (GLOBAL)
+help_topic_cmd2on->MSwitch iischalte und CMD1 uusfüehre
+help_topic_cmd2off->MSwitch uusschalte und CMD2 uusfüehre
+help_topic_cmd2ononly->Nume CMD1 uusfüehre
+help_topic_cmd2offonly->Nume CMD2 uusfüehre
+help_topic_eventmonitor->Eventmonitor
+help_topic_repeats->Befehlswiederholige
+help_topic_execcmd->Abbruch nach em Uusfüehre
+help_topic_saveevent->Iichommendi Events spichere
+help_topic_addevent->Events manuell iiträge
+help_topic_priority->Priorität, ID und Aazeigereihefolg
+help_topic_timer->Verzögerig und Ziitstüürig
+help_topic_condition->Schaltbedingige
+help_topic_onoff->Schaltbefähl und Argument
+help_topic_affected->Grät verwalte
+help_topic_triggercondition->Uuslösebedingige
+help_topic_trigger->Grät und Ziitstüürig
+help_topic_attr->Attribut
+help_topic_get->Get-Befähl
+help_topic_set->Set-Befähl
+js_help->Hilf
+js_help_link->Hilf zu MSwitch
+js_forum_link->Für forum.fhem.de kopiere
+js_rawdef->Raw-Definition
+js_reset->Grät zruggsetze
+js_icon->Symbol wähle
+js_dsi->devStateIcon erwiitere
+js_delete->Lösche
+js_help_text->Hilfetext
+js_help_enable->MSwitch hät e integrierti Hilf im Frontend.<br><br>Defür bitte s Attribut MSwitch_Help uf 1 setze.<br>Söll das Attribut jetzt aktiviert werde?
+js_yes->Ja
+js_help_enabled->D Hilf isch aktiviert worde.
+js_reload_page->Siite neu lade
+js_widget_error->S Widget cha mit de aagähne Wert nöd aazeigt werde
+js_trigger_on->Die beide Uuslöser für CMD1 dörfed nöd gliich sii!
+js_trigger_off->Die beide Uuslöser für CMD2 dörfed nöd gliich sii!
+js_trigger_same->Iischalt- und Uusschaltuuslöser dörfed nöd identisch sii!
+js_condition1->Bedingig 1:
+js_condition2->Bedingig 2:
+js_delay1->Verzögerig 1:
+js_delay2->Verzögerig 2:
+js_repeats->Wiederholige:
+js_repeatdelay->Wiederholigsintervall (s):
+js_truncated->... (chürzt)
+js_doubleclick->Doppelklick zum Uusfüehre
+js_restore->on – letschte Spicherstand wiederhärstelle
+js_undo->on – letschti Änderig rückgängig mache
+js_openconf->installiert – Grät öffne
+js_installconf->nöd installiert (zum Installiere klicke)
+KLAMMERFEHLER->Fähler bi de Klammere: D Aazahl vo öffnende und schlüssende Klammere stimmt nöd überein.
+CONDTRUE->D Bedingig isch wahr und wird uusgfüehrt
+CONDTRUE1->D Bedingig isch nöd wahr und wird nöd uusgfüehrt
+KLARZEITEN->If-Aawiisig Perl Klarziite:
+READINGSTATE->Status vo de prüefte Readings:
+NOREADING->Reading nöd vorhande!
+INHALT->Inhalt:
+INCOMMINGSTRING->Iichommende String:
+STATEMENTPERL->If-Aawiisig Perl:
+SYNTAXERROR->Syntaxfähler:
+DELAYDELETE->INFO: Alli aastahende Timer sind neu berechnet und alli Delays glöscht worde
+NOTIMER->Timer werded nöd uusgfüehrt
+SYSTEMZEIT->Systemziit:
+SCHALTZEIT->Schaltziite (at - Kommandos)
+EXECUTEDCMD->Uusgfüehrte Befähl
+WARNINGS->Gmeldeti Fähler
+WARNINGSOUT->kei
+DUMMYMODE->S Device isch im passive Dummymode. Für de aktiv Dummymode mues s Attribut 'MSwitch_Selftrigger_always' uf '1' gsetzt werde.
+MSDISTRIBUTORTEXT->Zueordnig Event/ID
+MSDISTRIBUTOREVENT->Iichommends Event
+LOOPTEXT->ACHTIG: De Safemodus hät e Endlosschlaufe erkannt, wo zum FHEM-Absturz füehre chönnt.<br>Das Device isch automatisch deaktiviert worde ( ATTR 'disable') !<br>&nbsp;
+ATERROR->AT-Kommandos chönd nöd uusgfüehrt werde!
+PROTOKOLL2->S Device isch im Debug 2 Mode. Es werded kei Befähl uusgfüehrt, sondern nume protokolliert.
+PROTOKOLL3->S Device isch im Debug 3 Mode. Alli Aktione werded protokolliert.
+CLEARLOG->Log lösche
+CLEARWINDOW->Fänschter leere
+STOPLOG->Live-Aasicht
+WRONGSPEC1->Format HH:MM<br>HH mues chliiner als 24 sii<br>MM mues < 60 sii<br>Timer werded nöd uusgfüehrt
+WRONGSPEC2->Format HH:MM<br>HH mues < 24 sii<br>MM mues < 60 sii<br>D Bedingig gilt immer als FALSCH
+HELPNEEDED->Iigriife nötig!
+WRONGCONFIG->S Configfile cha nöd iigspielt werde!<br>Falschi Versionsnummere:
+VERSIONCONFLICT->Versionskonflikt erkannt!<br>S Device füehrt im Momänt kei Aktione uus. Bitte mach es Update vom Device.<br>Erwarteti Strukturversionsnummere: %EXPECTED%<br>Vorhandeni Strukturversionsnummere: %ACTUAL%
+INACTIVE->S Device isch nöd aktiv
+OFFLINE->S Device isch abgschaltet, Konfiguration isch möglich
+NOCONDITION->Es isch kei Bedingig definiert, de Befähl wird immer uusgfüehrt
+NOSPACE->De Befähl cha nöd teschtet werde. S letscht Zeiche dörf kei Leerzeiche sii.
+EXECCMD->Uusgfüehrte Befähl:
+RELOADBUTTON->Aktualisiere
+RENAMEBUTTON->Name ändere
+EDITEVENT->Event bearbeite
+MSDELETE->lösche
+MSADDDISTRI->neue Verteiler
+MSSAVEDISTRI->Verteiler spichere
+reset_button->Reset
+save_changes->Änderige spichere
+required_version->Benötigti Versionsnummere
+try_update->Update versueche uf
+
+[branches]
+long code - press info for more details->Langi Codeziile – Info für meh Details
+action unsaved - save all actions->Aktion nöd gspicheret – alli Aktione spichere
+info->Info
+edit action->bearbeite
+close action->minimiere
+Set->Schaltbefähl&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+Hidden command branches are available->Uusbländeti Befehlszwig vorhande
+condition:->Schaltbedingig
+show hidden cmds->uusbländeti Befehlszwig aazeige
+show IDs->Befehlszwig mit de ID aazeige
+execute and exit if applies->Abbruch nach em Uusfüehre
+Repeats:->Befehlswiederholige:
+Repeatdelay in sec:->Wiederholigsverzögerig i Sekunde:
+delay with Cond-check immediately and delayed:->Verzögerig mit Bedingigsprüefig sofort und vor em Uusfüehre:
+delay with Cond-check immediately only:->Verzögerig mit Bedingigsprüefig sofort:
+delay with Cond-check delayed only:->Verzögerig mit Bedingigsprüefig vor em Uusfüehre:
+readingname(ident)->Readingname(ident)
+at with Cond-check immediately and delayed:->Uusfüehrigsziit mit Bedingigsprüefig sofort und vor em Uusfüehre:
+at with Cond-check immediately only:->Uusfüehrigsziit mit Bedingigsprüefig sofort:
+at with Cond-check delayed only->Uusfüehrigsziit mit Bedingigsprüefig vor em Uusfüehre:
+with Cond-check->Schaltbedingig vor jedem Uusfüehre prüefe
+check condition->Bedingig teschte
+with->mit
+modify Actions->Befähl spichere
+device actions sortby:->Sortierig:
+add action->Zuesätzlichi Aktion
+delete action->Aktion lösche
+edit all->alli bearbeite
+close all->alli minimiere
+priority:->Priorität:
+displaysequence:->Aazeigereihefolg:
+hide display->Aazeig verberge
+test comand->Befähl teschte
+Info->Info
+hide display:->Aazeig verberge:
+readingname(ident):->Readingname(ident):
+at with Cond-check delayed only:->Uusfüehrigsziit mit Bedingigsprüefig vor em Uusfüehre:
+None->Kei
+Field Priority->Feld Priorität
+Field Show->Feld Aazeig
+showdevices->Grät aazeige
+umbenennen->Umbenenne
+Widget/Text->Widget/Text
+
+[trigger]
+search devices->Grät sueche
+trigger device/time->Uuslösendes Grät und/oder Ziit
+trigger device->Uuslösendes Grät
+trigger time->Uuslöseziit
+modify Trigger Device->Trigger spichere
+switch MSwitch on and execute CMD1 at->MSwitch iischalte und CMD1 uusfüehre
+switch MSwitch off and execute CMD2 at->MSwitch uusschalte und CMD2 uusfüehre
+execute CMD1 only->Schaltkanal 1 uusfüehre
+execute CMD2 only->Schaltkanal 2 uusfüehre
+execute CMD1 and CMD2 only->Schaltkanal 1 und 2 uusfüehre
+Trigger Device Global Whitelist->Iischränkig GLOBAL-Uuslöser
+Trigger condition->Uuslösebedingig
+time&events->für Events und Ziit
+events only->nume für Events
+check condition->Bedingig prüefe
+Trigger condition (events only)->Uuslösebedingig (nume Events)
+Trigger condition (time&events)->Uuslösebedingig (Ziit und Events)
+
+[events]
+Save incomming events permanently->Iichommendi Events permanent spichere
+Add event manually->Event manuell iiträge
+event details:->Eventdetails
+test event->Event teschte
+add event->Event iifüege
+clear saved events->Eventlischte lösche
+event monitor->Eventmonitor
+
+[triggerdetails]
+execute only cmd1->Nume CMD1 uusfüehre
+execute only cmd2->Nume CMD2 uusfüehre
+switch $Name on and execute cmd1->$Name iischalte und CMD1 uusfüehre
+switch $Name off and execute cmd2->$Name uusschalte und CMD2 uusfüehre
+trigger details:->Triggerdetails
+modify Trigger->Triggerdetails spichere
+toggle $Name and execute cmd1/cmd2->$Name umschalte und cmd1/cmd2 uusfüehre
+
+[devices]
+selected devices->Uusgwählti Grät
+available devices->Verfüegbari Grät
+search devices->Grät sueche
+edit list->Lischte bearbeite
+filter->Filter
+all devicecomands saved->Alli Grätekommandos gspicheret
+modify Devices->Grät spichere
+reload->neu lade
+affected devices->Grät zum Schalte
+filter (TYPE)->Filter (TYPE)
+
+[wizard]
+title->Gräteassistent · Iirichtig
+nameTitle->MSwitch iirichte
+nameHint->Wähl d Betriebsart. Für Full und Notify richtisch nachher d Uuslöser und Befehlszwig ii.
+name->Grätename
+triggerTitle1->CMD1: Uuslöser feschtlege
+triggerTitle2->CMD2: Uuslöser feschtlege
+actionTitle1->CMD1: Aktion uswähle
+actionTitle2->CMD2: Aktion uswähle
+sharedSource->Bi unterschiedliche Triggergrät wird d MSwitch-Whitelist automatisch gsetzt.
+kind->Uuslöserart
+kindEvent->Gräteevent
+kindTime->Ziitgsteuert
+source->Triggergrät
+events->Uufzeichneti MSwitch-Events
+eventHint->Aktualisierig us vorhandene MSwitch-Eventspicher. Erfasst nume Events, wo scho vo eme MSwitch empfange und gspicheret werded.
+readings->Vorschläg us aktuelle Readings (kei bestätigti Events)
+refresh->Events aktualisiere
+event->Event (Reading:Wert)
+matchHint->Es exakts Event, zum Biispiel state:on. Kei reguläre Uusdrück i däm Entwurf.
+clock->Uhrziit
+days->Wiederholig
+daily->Täglich
+weekdays->Mäntig bis Friitig
+weekend->Samschtig und Sunntig
+timeHint->De jeweilig Befehlszwig wird zur usgwählte Uhrziit uusgfüehrt. Uhrziit vo 00:01 bis 23:59 i de FHEM-Systemziit.
+actionTitle->Aktion uswähle
+target->Uusfüehrends Grät
+command->Set-Befähl
+argument->Argument
+review->Iirichtig prüefe
+safeHint->Nach de Übernahm bliibt s Device zerscht deaktiviert. Zum Aktiviere spöter disable uf 0 setze und d FHEM-Konfiguration spichere.
+openDevice->Grät neu lade
+cancel->Abbräche
+back->Zrugg
+next->Wiiter
+create->Konfiguration übernäh
+choose->Bitte uswähle
+none->Kei Iiträg
+loading->Wird glade...
+step->Schritt
+invalidEvent->Bitte es Triggergrät und es Event im Format Reading:Wert wähle.
+invalidTime->Bitte e Uhrziit zwüsche 00:01 und 23:59 uswähle.
+invalidAction->Bitte es Ziilgrät und en verfüegbare Befähl uswähle.
+requestError->FHEM-Aafrag fehlgschlage:
+created->S Grät isch iigrichtet worde (deaktiviert).
+range->Beriich / Schrittwiiti
+noCommands->Kei eifachi Set-Befähl verfüegbar.
+creating->Konfiguration wird übernoh...
+mode->Betriebsart
+modeNotify->Notify: Füehrt CMD1 und CMD2 uus, ohni de eiget Ii-/Uus-Zuestand z ändere.
+modeFull->Full: De Iischalttrigger schaltet MSwitch ii und füehrt CMD1 uus. De Uusschalttrigger schaltet MSwitch uus und füehrt CMD2 uus.
+modeDummy->Dummy: Manuell stüürbars Device ohni automatischi Uuslöser und Befehlszwig.
+confirmReplace->Ich möcht d bisherige Trigger, Ziite, Bedingige, de Eventverteiler und d Befehlszwig dur die eifachi Konfiguration ersetze.
+restricted->Das spezielli oder gsperrte MSwitch-Device chasch im Assistent aluege, aber nöd überschriibe.
+stale->D Konfiguration isch sit de Vorschau gänderet worde. Gang bitte zrugg und prüef si nomal.
+kindBoth->Event oder Ziit (beides möglich)
+kindManual->Nume manuell schalte
+manualHint->Kei automatische Trigger. CMD1/CMD2 chasch spöter manuell uusfüehre.
+exact->Exakts Event
+anyReading->Bi jedem Event vo däm Reading
+match->Event-Abgliich
+readingName->Reading
+anyHint->Löst bi jedem gmeldete Wert vo däm Reading uus (nöd nume bi Wertänderig).
+schedule->Ziitstüürig
+fixed->Feschti Uhrziit(e)
+intervalSchedule->I Abständ innerhalb vo eme Ziitfänschter
+randomSchedule->Eimal zuefällig innerhalb vo eme Ziitfänschter
+moreTimes->Wiiteri Uhrziite (optional)
+clock2->2. Uhrziit
+clock3->3. Uhrziit
+from->Vo
+to->Bis
+intervalMinutes->Intervall i Minute
+rangeHint->S Ziitfänschter mues am gliiche Tag aafange und ufhöre. Bi Intervall isch s Ändi uusgschlosse.
+customDays->Eigeti Wuchetäg
+day1->Mo
+day2->Di
+day3->Mi
+day4->Do
+day5->Fr
+day6->Sa
+day7->So
+windowFrom->Erlaubt ab
+windowTo->Erlaubt bis
+action1->Aktion 1
+action2->Aktion 2
+action3->Aktion 3
+actionOptions->Verzögerig, Bedingige und wiiteri Optione
+delayHint->0 Sekunde = sofort. E Bedingig mues für d Aktion erfüllt sii.
+delaySeconds->Verzögerig i Sekunde
+checkCondition->Bedingig bi Verzögerig prüefe
+checkBefore->Bim Trigger
+checkBoth->Bim Trigger und bim Uusfüehre
+checkAfter->Erscht bim Uusfüehre
+conditionEnabled->Nume uusfüehre, wenn es Reading d Bedingig erfüllt
+condDevice->Grät für d Bedingig
+comparison->Vergliich
+opEq->Text isch gliich
+opNe->Text isch ungliich
+opNumEq->Zahl =
+opNumNe->Zahl ≠
+opLt->Zahl chliiner als
+opLe->Zahl chliiner oder gliich
+opGt->Zahl grösser als
+opGe->Zahl grösser oder gliich
+comparisonValue->Vergliichswert
+actionWindowHint->Optional: Aktion nume i däm Ziitfänschter uusfüehre. Beiflusst de Ii-/Uus-Zuestand vo Full nöd.
+repeatCount->Zuesätzlichi Wiederholige (0 = kei)
+repeatSeconds->Abstand i Sekunde
+repeatCheck->Bedingig bi Wiederholig nomal prüefe
+repeatHint->Wiederholige sind nume ohni Aafangsverzögerig vorgseh. MSwitch Expert wird automatisch aktiviert.
+stopFollowing->Bi erfüllter Bedingig wiiteri Aktione vo däm Zwig abbräche (nume sofortigi Aktion, Expert)
+addAction->Wiiteri Aktion dezuefüege
+removeAction->Letschti Aktion entferne
+expertHint->De Expert-Modus wird für Wiederholige/Abbruch aktiviert.
+random->zuefällig
+anyValue->Beliebige Wert
+seconds->Sekunde
+delayLabel->Verzögerig
+conditionLabel->Bedingig
+repeatLabel->Wiederholige
+stopLabel->Nachher kei wiitere Aktione
+invalidDays->Bitte Wuchetäg uswähle.
+invalidWindow->Bitte es gültigs Ziitfänschter wähle.
+manual->Manuell
+invalidReading->Bitte es Reading uswähle.
+checkLabel->Prüefig
+repeatCheckLabel->Bedingig nomal prüefe
+disabled->deaktiviert
+fullOn->Iischalte
+fullOff->Uusschalte
+minutesAbbr->Min.
+transportUnavailable->FHEMWEB isch nöd verfüegbar.
+transportTimeout->Ziitüberschriitig bi de FHEM-Aafrag.
+invalidResponse->Ungültigi Antwort vo FHEM.
+invalidConfiguration->Ungültigi Konfiguration.
+errMissingTrigger->Uuslöser fählt.
+errTriggerType->Ungültigi Uuslöserart.
+errTriggerDevice->Triggergrät nöd gfunde.
+errEventMatch->Ungültige Event-Abgliich.
+errReading->Bitte es gültigs Reading uswähle.
+errEvent->Ungültigs Event: Bitte Reading:Wert verwände.
+errDays->Bitte mindeschtens en gültige Wuchetag uswähle.
+errSchedule->Ungültigi Ziitstüürig.
+errTimesCount->Bitte ei bis drüü Uhrziite uswähle.
+errTime->Ungültigi Uhrziit: Bitte 00:01 bis 23:59 verwände.
+errDuplicateTime->E Uhrziit isch mehfach gwählt worde.
+errTimeWindow->Bitte es Ziitfänschter am gliiche Tag wähle (Aafang vor Ändi, ab 00:01 Uhr).
+errInterval->S Intervall mues zwüsche 5 und 240 Minute ligge.
+errWindow->Bitte Aafang und Ändi vom erlaubte Ziitfänschter uswähle.
+errMissingAction->Aktion fählt.
+errTarget->Ungültigs uusfüehrends Grät.
+errCommand->Ungültige Befähl.
+errUnavailableCommand->Dä Befähl isch uf em uusfüehrende Grät nöd verfüegbar.
+errArgument->Ungültigs Befehlsargument.
+errNoArgument->Dä Befähl bruucht kei Argument.
+errChooseArgument->Bitte es verfüegbars Argument uswähle.
+errNumericArgument->Ungültige Zahlewert als Argument.
+errSliderStep->De Wert entspricht nöd de Schrittwiiti vom Regler.
+errEnterArgument->Bitte es Befehlsargument iigäh.
+errDelay->D Verzögerig mues zwüsche 0 und 86400 Sekunde ligge.
+errDelayCheck->Ungültigi Uuswahl für d Bedingigsprüefig bi Verzögerig.
+errRepeatCount->D Aazahl vo Wiederholige mues zwüsche 0 und 5 ligge.
+errRepeatInterval->De Wiederholigsabstand mues zwüsche 10 und 3600 Sekunde ligge.
+errRepeatCheck->Ungültigi Uuswahl für d Bedingigsprüefig bi Wiederholige.
+errStop->Ungültigi Abbruchoption.
+errRepeatDelay->E wiederholti Aktion dörf kei Aafangsverzögerig haa.
+errStopDelayRepeat->De Abbruch vo wiitere Aktione isch nume bi sofortige Aktione ohni Wiederholig möglich.
+errReadingCondition->Ungültigi Reading-Bedingig.
+errConditionDevice->Bitte es vorhandes Bedingigsgrät und es Reading uswähle.
+errComparison->Ungültige Vergliich.
+errComparisonValue->Ungültige Vergliichswert.
+errTextComparison->Bitte en eifache Textwert für de Vergliich verwände.
+errNumericComparison->Bitte en Zahlewert für dä Vergliich verwände.
+errDevice->Ungültigs MSwitch-Device.
+errRequest->Ungültigi Aafrag.
+errName->Ungültige Grätename.
+errMode->Ungültigi MSwitch-Betriebsart.
+errBothBranches->CMD1 und CMD2 müend beidi iigrichtet werde.
+errActionCount->Jede Befehlszwig bruucht ei bis drüü Aktione.
+errFeedback->Es uusfüehrends Grät dörf nöd gliichziitig Triggergrät sii.
+errEventOverlap->D Event-Trigger vo CMD1 und CMD2 überschnided sich.
+errTimeOverlap->D Schaltziite vo CMD1 und CMD2 überschnided sich.
+errConfirmation->E uusdrücklichi Bestätigung isch nötig.
+errPreview->D Vorschau fählt oder isch ungültig.
+errRestricted->Das spezielli MSwitch-Device chasch nume i de Vorschau aluege.
+errStale->D Konfiguration isch sit de Vorschau gänderet worde. Gang bitte zrugg und prüef si nomal.
+errDisable->S Device hät nöd chönne deaktiviert werde.
+errChangeMode->D Betriebsart hät nöd chönne gänderet werde.
+errExpert->De Expertemodus hät nöd chönne aktiviert werde.
+errNotFound->Grät nöd gfunde.
+errUnknownRequest->Unbekannti Assistenteaafrag.
+errGeneratorRequest->Ungültigi Assistenteaafrag.
+
+manualOpen->Iirichtigsassistent öffne
+manualRefresh->De Assistent wird bi de nöchschte Detailaasicht geöffnet. Falls nötig, Siite neu lade.
+errAssistantUnavailable->De Assistent isch für das Device oder dä Style nöd verfüegbar.
+errLegacyWizardBlank->De bisherig Wizard mit Event-Erfassig isch nume bi unveränderter Grundkonfiguration verfüegbar. D Importoptione sind wiiterhin verfüegbar.
+importOptions->Vorhandeni Konfiguration oder Vorlag übernäh (optional)
+importHint->Statt ere neue Iirichtig chasch d bisherige Importfunktione verwände.
+importChoice->Iirichtigsart
+importAt->AT importiere
+importNotify->Notify importiere
+importConfig->MSwitch-Konfiguration importiere
+importWizard->Bisherige Wizard / Vorlage
+importWarning->AT und Notify bliibed bestah. Konfigurationsdateie nume us vertrauenswürdige Quelle importiere. De bisherig Wizard mit Event-Erfassig isch nume bi Grundkonfiguration möglich.
+importOpen->Option öffne
+importConfirm->D usgwählt Importaasicht öffne? D aktuelli Konfiguration wird erscht bim Spichere ersetzt.
+returnAssistant->Zrugg zum Iirichtigsassistent
+legacyPageHint->Die optionali Aasicht nutzt d bisherige Importfunktione. Prüef d Date vor em Spichere. Bi AT und Notify bliibt s Quellgrät unveränderet.
+legacySaveConfirm->Vorhandeni Konfiguration jetzt dur de Import ersetze? De bisherig Import prüeft d Konfiguration nöd vollständig. Lueg, dass es fählerfreis Backup vorhande isch und kei doppelte Automation entstoht.
+
+importExpired->Die Importaasicht isch abgloffe. Bitte schlüss si und öffne d Option nomal.
+errImportAlreadyOpen->Für das Device isch scho e Importaasicht offe. Bitte zerscht schlüüsse.
+importFrameFailed->D Importaasicht hät nöd vollständig chönne glade werde. Bitte schlüss si und versuechs nomal.
+importHexRequired->Vor em Spichere mues d Konfiguration im gültige HEX-Format vorlige.
+importSaving->Import wird gspicheret …
+importSaveUncertain->D Antwort uf de Spichervorgang fählt. Prüef d Device-Konfiguration, bevor du de Import nomal uusfüehrsch.
+importSaved->Importbefähl abgschlosse. S Device wird aktualisiert.
+importClosing->Importaasicht wird gschlosse …
+importDialogUnsupported->Dä Browser unterstützt s integrierte Importfänschter nöd.
+importLoading->Importaasicht wird glade …
+errImportSession->D Importsitzig isch abgloffe oder scho gspicheret worde. Bitte prüef s Device.
+errImportFormat->D Konfiguration enthaltet nöd alli benötigte MSwitch-Grundfelder.
+
+modernImportTitle->Konfiguration übernäh
+modernImportTabAt->AT
+modernImportTabNotify->Notify
+modernImportTabConfig->Konfiguration
+modernImportSwitchConfirm->Importart wächsle? Iigabe i dere Importmaske werded verworfe.
+modernImportIntroAt->Übernimm es bestehends, wiederchehrends AT als ziitgsteuerti Aktion. Sekundeangabe werded nöd berücksichtigt.
+modernImportIntroNotify->Übernimm en bestehende Notify mit sim Uuslöser und sinere Aktion.
+modernImportIntroConfig->Füeg e vorhandeni MSwitch-Konfiguration ii. D Grundkonfiguration wird als Uusgangspunkt aazeigt.
+modernImportChooseAt->AT uswähle
+modernImportChooseNotify->Notify uswähle
+modernImportSelect->Bitte uswähle …
+modernImportCommand->Uusfüehrigsaktion
+modernImportTimespec->Ziitstüürig (Timespec)
+modernImportTriggerTime->Triggerziit
+modernImportDetails->Technischi Details und Konfiguration
+modernImportDefinition->Originaldefinition
+modernImportDefFlag->Definitionsflag
+modernImportRaw->MSwitch-Rohkonfiguration
+modernImportTriggerDevice->Trigger-Grät
+modernImportTriggerEvent->Trigger-Event
+modernImportControl->Globali Triggerbedingig
+modernImportMappedCommand->Umgwandlete Befähl
+modernImportConfigLabel->Konfiguration (Text oder HEX)
+modernImportToHex->I HEX umwandle
+modernImportToText->I Text umwandle
+modernImportHex->Format: HEX
+modernImportText->Format: Text · vor em Import i HEX umwandle
+modernImportWarningTitle->Bitte beachte
+modernImportWarnAt->S ursprüngliche AT bliibt unveränderet und eventuell aktiv. Vermeid e doppelte Uusfüehrig.
+modernImportWarnNotify->De ursprünglich Notify bliibt unveränderet und eventuell aktiv. Vermeid e doppelte Uusfüehrig.
+modernImportWarnConfig->Importier nume vertrauenswürdigi Konfiguratione. Fählerhafti Inhalt chönd FHEM beeinträchtige. Prüef Grät, Trigger und Aktione und mach zerscht es Backup.
+modernImportSourceLoading->Quelldate werded glade …
+modernImportSourceError->D Quelldate händ nöd chönne gläse oder usgwertet werde. Bitte wähl s Grät nomal.
+modernImportConversionError->D HEX-Date händ nöd als UTF-8-Text chönne gläse werde. D Iigab bliibt unveränderet.
+
+modernImportSwitchNotice->Bim Wächsle vo de Importart werded nöd gspichereti Iigabe verworfe.
+modernImportApplyNotice->De Import ersetzt d aktuelli MSwitch-Konfiguration.
+[help]
+<- diaglevel-
+<strong>级别 8 帮助</strong><br>
+先检查配置，再在所示时间内记录此设备的活动。需要时自行触发事件。可提前结束或等待，然后下载报告。延时任务继续执行。<br>允许外部调用。在另一个 FHEMWEB 标签页执行下列命令之一。可添加 ID 417 等编号以指定分支，否则可能执行多个分支。操作实际生效，配置仍锁定。<br>确认前请比较表达式。仅补全明确缺失的外括号。混合 AND 和 OR 时需手动检查。
+->
+<- logdiagnose-
+<strong>日志和诊断</strong><br>
+清除日志会删除记录，清空窗口只清除显示。日志级别为 7 或 6+7 时，级别 8 检查此设备的配置并在所示时间内记录事件。配置锁定，允许 FHEMWEB 测试命令，自动化继续运行。下载报告并检查分支、ID 和 CMD。分享前请删除私人数据。
+->
+Help Frontend
+
+#################################################################################################
+<- eventdistributor-
+<hr>
+Bietet d Möglichkeite, iichommendi Events unabhängig vo de einzelne Befehlszwig uf en Zwig umzleite, wo mit ere ID kennzeichnet isch.
+Die Option isch defür dänkt, bi bestimmte Events (zuesätzlich) speziell definierti Befähl uus z füehre.
+Das isch e «Experte»-Funktion, wo für de normal Betrieb eher unüblich isch.
+
+D Syntax isch vorgäh:
+ - Iichommends Event:
+Das isch s Event, wo d Uusfüehrig vom Kommando uuslöst.
+
+ - execute CMD1|2
+Git de Kommandozwig aa, wo uusgfüehrt werde söll (cmd1/cmd2).
+
+ - ID x
+Git d ID vom Befähl aa, wo uusgfüehrt werde söll. Die chasch i de einzelne Befehlszwig vergäh.
+
+Events, wo dur die Option umgleitet werded, werded nachher nöd wiiter behandelt. Das heisst, sie werded bi de andere Triggerdetails nöd berücksichtigt.
+<hr>
+->
+#################################################################################################
+<- whitelist-
+<hr>
+Bi de Triggereistellig GLOBAL chasch d Trigger iischränke.
+Das hät en direkte Iifluss uf d NOTIFYDEF.
+
+D Grät chasch i folgende Forme hinterlege:
+- Grätename, trennt mit "|"
+Biispiel: Gerät1|Gerät2|Gerät3
+
+- Regex und Devspec
+Biispiel: Alli Grät, wo Rollo im Name händ
+Rollo
+Biispiel 2: Alli Grät vom Typ echodevice mit deaktiviertem Mute
+TYPE=echodevice:FILTER=mute=off
+
+- Als Reading
+Da chasch $SELF Readings hinterlege. Die müend über entsprechendi Iiträg i de setList oder direkt über setreading aagäh werde.
+Biispiel für en setList-Iitrag:
+thermometer:textField
+Das würd s Reading thermometer mit em entsprechende Text fülle. So chasch bestimmti Grät eifach über es Reading ersetze.
+S Format gseht so uus:
+[$SELF:READING]
+Zum Biispiel vo obe:
+[$SELF:thermometer]
+
+Hiwiis: S Reading mues es Reading vom eigete Device sii, damit d NOTIFYDEF bi ere Änderig vom Reading automatisch aktualisiert wird.
+Du chasch au mehri Readings aagäh. D Lischte mues mit Komma trennt sii.
+<hr>
+->
+#################################################################################################
+<- cmd2on-
+<hr>
+Da wählsch s Event uus, wo de entsprechend Kommandozwig uuslöst.
+S Event mues vorher manuell iigfüegt oder über de integriert Eventmonitor gspicheret werde.
+
+S Event setzt sich us 3 Teil zäme: Gerät:Reading:Zustand
+
+Bi entsprechender Uuslösig wird de State vom MSwitch-Device uf on oder off gsetzt.
+
+Optional chasch e Bedingig mitgäh. I däm Fall wird de Zwig nume uusgfüehrt, wenn d Bedingig zutrifft.
+
+Syntax NAME:READING:ZUSTAND[BEDINGUNG]
+
+I de Bedingige chasch Wildcards verwände:
+
+Biispiel: NAME:pct:.*[*>30]
+Da würd de Zwig nume uusgfüehrt, wenn de Zuestand vom Reading pct > 30 isch.
+<hr>
+->
+#################################################################################################
+<- cmd2ononly-
+<hr>
+Da wählsch s Event uus, wo de entsprechend Kommandozwig uuslöst.
+S Event mues vorher manuell iigfüegt oder über de integriert Eventmonitor gspicheret werde.
+
+S Event setzt sich us 3 Teil zäme: Gerät:Reading:Zustand
+
+Bi entsprechender Uuslösig wird nume de Kommandozwig uusgfüehrt, de Zuestand vom MSwitch wird nöd gänderet.
+
+Optional chasch e Bedingig mitgäh. I däm Fall wird de Zwig nume uusgfüehrt, wenn d Bedingig zutrifft.
+
+Syntax NAME:READING:ZUSTAND[BEDINGUNG]
+
+I de Bedingige chasch Wildcards verwände:
+
+Biispiel: NAME:pct:.*[*>30]
+Da würd de Zwig nume uusgfüehrt, wenn de Zuestand vom Reading pct > 30 isch.
+<hr>
+->
+#################################################################################################
+<- cmd2off-
+<hr>
+Da wählsch s Event uus, wo de entsprechend Kommandozwig uuslöst.
+S Event mues vorher manuell iigfüegt oder über de integriert Eventmonitor gspicheret werde.
+
+S Event setzt sich us 3 Teil zäme: Gerät:Reading:Zustand
+
+Bi entsprechender Uuslösig wird de State vom MSwitch-Device uf on oder off gsetzt.
+
+Optional chasch e Bedingig mitgäh. I däm Fall wird de Zwig nume uusgfüehrt, wenn d Bedingig zutrifft.
+
+Syntax NAME:READING:ZUSTAND[BEDINGUNG]
+
+I de Bedingige chasch Wildcards verwände:
+
+Biispiel: NAME:pct:.*[*>30]
+Da würd de Zwig nume uusgfüehrt, wenn de Zuestand vom Reading pct > 30 isch.
+<hr>
+->
+#################################################################################################
+<- cmd2offonly-
+<hr>
+Da wählsch s Event uus, wo de entsprechend Kommandozwig uuslöst.
+S Event mues vorher manuell iigfüegt oder über de integriert Eventmonitor gspicheret werde.
+
+S Event setzt sich us 3 Teil zäme: Gerät:Reading:Zustand
+
+Bi entsprechender Uuslösig wird nume de Kommandozwig uusgfüehrt, de Zuestand vom MSwitch wird nöd gänderet.
+
+Optional chasch e Bedingig mitgäh. I däm Fall wird de Zwig nume uusgfüehrt, wenn d Bedingig zutrifft.
+
+Syntax NAME:READING:ZUSTAND[BEDINGUNG]
+
+I de Bedingige chasch Wildcards verwände:
+
+Biispiel: NAME:pct:.*[*>30]
+Da würd de Zwig nume uusgfüehrt, wenn de Zuestand vom Reading pct > 30 isch.
+<hr>
+->
+#################################################################################################
+<- eventmonitor-
+<hr>
+Zeigt iichommendi Events <u>nach</u> de Aawändig vom Filter «Uuslösebedingig».
+Aazeigti und markierti Events chasch mit «Event manuell iiträge» is entsprächende Feld übernäh, bearbeite und mit «Event iifüege» für spöter spichere.
+<hr>
+->
+#################################################################################################
+<- repeats-
+<hr>
+Iigab vo Befehlswiederholige.
+Wenn d Felder usgfüllt sind, wird en Befähl um d aagäh Aazahl «Repeats» mit de jeweilige Verzögerig «Repeatdelay in sec» wiederholt.
+Beidi Felder chönd mit eme Reading uf en Wert verwiise:
+ - [Device:Reading]
+<hr>
+->
+#################################################################################################
+<- execcmd-
+<hr>
+Abbruch nach em Uusfüehre
+
+Wenn das Feld aktiviert isch, wird d Befehlskette nach em Uusfüehre vom Befähl abbroche. Es werded kei wiitere Befähl uusgfüehrt (bi ere aagähne Bedingig nume, wenn die erfüllt isch).
+
+Die Funktion isch relevant, wenn mehri Befähl uusgfüehrt werded, aber under bestimmte Bedingige kei wiitere Befähl söled uusgfüehrt werde.
+D Funktion sött gegebenefalls mit «priority» kombiniert werde, damit d Reihefolg vo de Uusfüehrig stimmt.
+<hr>
+->
+#################################################################################################
+<- saveevent-
+<hr>
+Wenn die Option gwählt isch, werded alli iichommende Events vom usgwählte Triggerdevice permanent gspicheret.
+Sie sind i de Uuswahlfelder «execute cmd1» und «execute cmd2» und i allne Teschtfelder verfüegbar.
+Zum Ressource schone söttsch die Uuswahl nach em Iirichte vom MSwitch-Device wieder abwähle.
+Je nach Trigger chönd da erheblichi Datemängene aafalle und gspicheret werde.
+<hr>
+->
+#################################################################################################
+<- addevent-
+<hr>
+Da chasch manuell Events dezuefüege, wo i de Uuswahllischte verfüegbar sii söled und uf die s Modul reagiert.
+Grundsätzlich muesch unterscheide, öb s Device im Normal- oder Globalmode lauft.
+
+Im Normalmode bestönd d Events us 2 Teil, em Reading und em Wert, zum Biispiel "state:on".
+
+Wenn s Device im GLOBAL Mode isch, müend d Events us 3 Teil bestah, em Devicename, em Reading und em Wert, zum Biispiel "device:state:on".
+
+Wenn da nume es "*" aagäh wird, reagiert de entsprechend Zwig uf alli iichommende Events.
+Wiiter sind folgendi Syntaxmöglichkeite vorgseh:
+device:state:*, device:*:*, *:state:* , etc.
+
+De Wert cha mehri Uuswahlmöglichkeite haa, mit dere Syntax: "device:state:(on/off)".
+I däm Fall reagiert de Zwig sowohl uf de Wert on als au uf off.
+
+Du chasch mehri Events gliichziitig aalege. Trenn sie mit Komma.
+
+Optional chasch e Bedingig übergäh. Defür muesch em Event d Bedingig i [] mitgäh:
+z.B PCT:.*[* >50] - Schaltet nume, wenn pct > 50 isch. D Wildcardangab (.*) i de Bedingig wird dur de entsprechende iichommend Wert ersetzt.
+Perlcode chasch mit {} aagäh, z.B [{perlcode} =>< x].
+
+Sit V1.7 chasch da d gängigi RegEx-Formulierig verwände.
+<hr>
+->
+#################################################################################################
+<- priority-
+<hr>
+priority - Uuswahl vo de Reihefolg, i dere d Befähl abgschaffet werded.
+
+En Befähl mit de Nr. 1 wird als erschts uusgfüehrt, die höchschti Nummere zletscht.
+Wenn mehri Befähl die gliichi Nummere händ, werded die i <u>dargestellter</u> Reihefolg uusgfüehrt.
+<hr>
+ID - Devices, won ere ID zuegwiese isch.
+
+Die werded i de normale Abarbeitig vo de Befähl nüm berücksichtigt und drum nöd uusgfüehrt.
+Wenn e ID zuegwiese isch, cha dä Befehlszwig nume no über s cmd set DEVICE ID NR on/off oder
+über e «Event to ID»-Zueordnig (Iistellig über Attribut) uusgfüehrt werde.
+
+Die Option bruchts nume i Uusnahmefäll, wenn d Pipes (cmd1/cmd2) nöd länged, um verschiedeni Aktione under verschiedene Bedingige uus z füehre.
+<hr>
+Aazeigereihefolg - Uuswahl vo de Reihefolg vo de Befehlsaazeig
+
+Die Iistellig beeinflusst nume d Darstellig im Frontend. D Reihefolg vo de Abarbeitig vo de Befähl änderet sich nöd.
+<hr>
+Aazeig verberge
+
+De entsprechend Befähl wird im Frontend uusbländet. Uusbländeti Befähl chasch per Button wieder aazeige.
+Die Option dient nume dezue, d Aasicht aazpasse.
+<hr>
+->
+#################################################################################################
+<- timer-
+Befähl verzögeret oder zu eme spötere Ziitpunkt uusfüehre.
+
+D Ziitangab chasch i 2 Formate aagäh:
+ - HH:MM:SS oder S
+
+D Angab cha au en Verwiis uf es Reading sii, wo e Ziitangab im gforderete Format enthält.
+ - [NAME:reading]
+
+Wiiteri Möglichkeite:
+ - [random] - lueg im Fhemwiki
+ - {perl} - Perlcode - de Rückgabewert mues e Zahl (Sekunde) oder e Ziitangab hh:mm:ss sii
+
+Verzögerig mit Bedingigsprüefig sofort und vor em Uusfüehre:
+ - D allenfalls aagäh Bedingig wird sofort und nomal vor em Uusfüehre vom Befähl prüeft.
+
+Verzögerig mit Bedingigsprüefig sofort:
+ - D allenfalls aagäh Bedingig wird nume sofort prüeft.
+
+Verzögerig mit Bedingigsprüefig vor em Uusfüehre:
+ - D allenfalls aagäh Bedingig wird nume vor em Uusfüehre prüeft.
+
+S Feld readingname(ident) staht nume im Expertemodus zur Verfüegig.
+Da chasch für s entsprechend Delay en Name aalege. Dä wird bi aktivem Delay
+als Reading verwändet, um verschiedeni Informatione z generiere.
+
+Folgendi Readings werded bi de Uuslösig vom Delay aagleit:
+
+lastsetting_delay_cmd - Uuslösezwig ( z.B cmd_1 )
+lastsetting_delay_ident - Name vom Delay (entspricht em aagähne Name)
+lastsetting_delay_time - Laufziit vom Delay
+
+Je nach Attribut MSwitch_Delay_Count cha es Reading aagleit werde, wo i Echtziit d Reschtlaufziit vom Delay aazeigt. Das Reading treit de Name vom Delay.
+
+Mit em Attribut MSwitch_Format_Lastdelay chasch s Uusgabeformat beeinflusse.
+<hr>
+->
+#################################################################################################
+<- condition-
+<hr>
+Da chasch Bedingige aagäh, wo erfüllt sii müend, damit de Schaltbefähl uusgfüehrt wird.
+Die Bedingige basiered im Wesentliche uf «if»-Aafrage.
+
+Ziitabhängigi Bedingige:
+De Schaltbefähl erfolgt nume im aagähne Ziitruum.
+ - [19.10-23:00]
+
+Readingabhängig schalte:
+De Schaltbefähl erfolgt nume, wenn d Bedingig erfüllt isch.
+ - [Devicename:Reading] =/>/< X oder [Devicename:Reading] eq "x"
+
+Damit du nume de numerisch Wert vo eme Reading bechunsch, muesch das Format verwände:
+ - [ReadingsNum:Devicename:Reading:0]
+0 isch da de Rückgabewert, falls kei Wert definiert isch.
+
+Je nach Attributeistellig chasch da au uf historischi Events zuegriife.
+ - [Devicename:Reading:h<x>]
+x bestimmt d Position vom historische Reading, wobei 1 fürs letscht iichommende Reading staht.
+
+Wenn du Readings nach Strings ( on,off,etc. ) abfragsch, muesch statt "=" "eq" verwände und de String i "" setze!
+
+Mehri Bedingige und Ziite chasch mit AND oder OR kombiniere:
+ - [19.10-23:00] AND [Devicename:Reading] = 10
+Beidi Bedingige müend erfüllt sii.
+
+[19.10-23:00] OR [Devicename:Reading] = 10
+ - Ei vo de Bedingige mues erfüllt sii.
+
+sunset - Bedingige werded mit zuesätzliche {} iigfüegt:
+ - { sunset() }-23:00].
+
+Wenn nume a bestimmte Wuchetäg gschaltet werde söll, muesch e Ziitangab mache und mit zum Biispiel |135 ergänze.
+ - [10:00-11:00|13]
+Das würd de Schaltvorgang nume am Mäntig und Mittwuch zwüsche 10 Uhr und 11 Uhr uuslöse. D Wuchetäg zälled vo 1-7, Mäntig bis Sunntig.
+
+Wenn d Ziitangab d Tagesgränze (24.00 Uhr) überschriitet, gälted d aagäh Täg no bis zum Ändi vo de Schaltziit.
+Das heisst, de Schaltvorgang würd au am Mittwuch no erfolge, obwohl als Tagesvorgab Zischtig gsetzt isch.
+
+Verfüegbari Variable und Uusdrück:
+
+- isday (!isday)
+- $we / !$we
+- $min
+- $hour
+- $month
+- $year
+- $month
+- $EVENT
+- $EVTFULL
+- $EVTPART1
+- $EVTPART2
+- $EVTPART3
+- $SELF
+- $hms
+- $ARG
+
+Je nach Attributeistellig chasch uf historischi Events zuegriife:
+
+- [EVENT:h(x)]
+- [EVTPART:h(x)]
+
+D Variable $hms enthält d aktuelli Systemziit im Format HH:MM:SS. Beachte, dass es sich um en String handelt, wo entsprechend behandelt werde mues ( eq ).
+
+$EVENT Variable:
+D Variable EVENT enthält de uuslösend Trigger. So chasch direkt abhängig vom uuslösende Trigger reagiere.
+ - [$EVENT] eq "state:on"
+Würd de Kommandozwig nume uusfüehre, wenn de uuslösend Trigger "state:on" gsi isch.
+
+Das isch wichtig, wenn bi de Triggerdetails nöd scho uf es bestimmts Event triggert wird,
+sondern mit ere Wildcard (*) uf alli Events oder uf alli Events vo eme Reading, zum Biispiel (state:*).
+
+Bi iigstellter Delayfunktion werded d Bedingige je nach Iistellig sofort, verzögeret oder beides prüeft.
+Damit sind verzögereti Ii- und Uusschaltbefähl möglich, zum Biispiel Nachlauf- oder verzögereti Iischaltfunktione, wo sich sälber prüefed.
+Zum Biispiel: [wenn Licht im Bad an -> schalte Lüfter 2 Min später an -> nur wenn Licht im Bad noch an ist]
+
+Statt ere Verzögerig chasch da au e feschti Schaltziit aagäh.
+
+Sonderfunktione:
+Tendenz: Beschriibig im Wiki
+Differenz: Beschriibig im Wiki
+Average Beschriibig im Wiki
+Increase Beschriibig im Wiki
+<hr>
+->
+#################################################################################################
+<- onoff-
+<hr>
+Iistellig vom Kommando, wo bim entsprechend triggerte Event uusgfüehrt werde söll.
+
+Wenn Zuesatzfelder aabote werded, chasch en Wert übergäh. Das cha au en Verwiis uf es Reading vo eme andere Device sii.
+z.B. [Device:Reading].
+
+Da gits zwei Möglichkeite:
+[Device:Reading:i] - wird mit em Inhalt zum Ziitpunkt vom Abarbeite vom Befähl ersetzt (:i = imidiality)
+[Device:Reading] - wird mit em Inhalt zum Ziitpunkt vom Uusfüehre vom Befähl ersetzt
+Das cha insbesondere bi verzögerete Befähl en Unterschied mache.
+
+$NAME wird dur de Name vom triggernde Device ersetzt.
+$ALIAS wird dur de Alias vom triggernde Device ersetzt. Wenn dä nöd definiert isch, enthält Alias ebenfalls de Name vom Device.
+
+Mit FreeCmd chasch entweder reine FhemCode oder reine Perlcode verwände.
+Perlcode mues mit gschwiifte Klammere aafange und ufhöre (  {PELCODE}  ).
+
+Bi de Uuswahl vo de Option [FRRECMD] chasch en komplette Befähl sälber iigäh.
+Debii chasch uf bekannti Systemvariable zuegriife:
+z.B set DEVICE [FREECMD] pct [$SELF:EVENTPART3]
+
+<u>Die beide Codearte dörfed nöd gmischt werde.</u>
+<hr>
+->
+#################################################################################################
+<- affected-
+<hr>
+Iistellig vo de Grät, wo uf es Event oder zu ere bestimmte Ziit reagiere söled.
+
+Mit de Uuswahl vo FreeCmd chasch en deviceunabhängige Befähl oder reine Perl- oder FhemCode iigäh.
+E Mehfachuuswahl isch mit "strg.maustaste" möglich.
+
+Grät chasch über d Uuswahllischte dezuefüege oder entferne. Kontrollier d Änderige vor em Spichere.
+<hr>
+->
+#################################################################################################
+<- triggercondition-
+<hr>
+Da chasch Bedingige aagäh, wo zuesätzlich zum triggernde Device erfüllt sii müend.
+I de Standardeistellige bezieht sich e Angab i däm Feld nume uf e Uuslösig dur Events vo andere Grät.
+Wenn das au für e Uuslösig dur Ziitangabe gälte söll, muesch das übers entsprechend Attribut
+(MSwitch_Condition_Time =1) aktiviere.
+
+Grundsätzlich wird d Angab '$SELF' dur de Name vom eigete Device ersetzt!
+
+Iischränkig uf e bestimmti Ziit (Trigger vom Device erfolgt nume im aagähne Ziitruum)
+ - [19:10-23:00]
+
+Iischränkig abhängig vom Inhalt vo eme Reading (Trigger vom Device erfolgt nume bi erfüllter Bedingig)
+Achtig! Wenn du Readings nach Strings ( on,off,etc. ) abfragsch, muesch statt "=" "eq" verwände und de String i "" setze!
+ - [Devicename:Reading] =/>/< X oder [Devicename:Reading] eq "x"
+
+Iischränkig abhängig vom Inhalt vo eme Reading (zum Biispiel ob en bestimmte Text vorkunnt; Trigger vom Device erfolgt nume bi erfüllter Bedingig)
+- $EVENT =~ m/(state:closed|state:open|state:tilted)/
+Mit däm Uusdruck chasch iichommendi Events vorfiltere. Das heisst, nume Events, wo däm Uusdruck entsprechid, werded wiiterverarbeitet.
+Das isch hilfreich für wiitergehendi Funktione, zum Biispiel mit historische Events. Im Normalgebruch mues das Feld nöd usgfüllt sii.
+
+Mehri Bedingige und Ziite chasch mit AND oder OR kombiniere.
+ - [19.10-23:00] AND [Devicename:Reading] = 10 - beidi Bedingige müend erfüllt sii
+ - [19.10-23:00] OR [Devicename:Reading] = 10 - ei vo de Bedingige mues erfüllt sii
+
+sunset
+ - Bedingige werded mit zuesätzliche {} iigfüegt z.B. : [{ sunset() }-23:00].
+
+Folgendi wiiteri Variable chasch verwände:
+
+- isday / !isday | De Uusdruck cha elei im Bedingigsfeld iigäh werde, s Formatiere erfolgt automatisch.
+- $we / !$we | De Uusdruck cha elei im Bedingigsfeld iigäh werde, s Formatiere erfolgt automatisch.
+
+- year | Mues im Kontext verwändet werde z.B $year == 2020, wiiters Formatiere erfolgt automatisch.
+- $month | Mues im Kontext verwändet werde z.B $day == 1, wiiters Formatiere erfolgt automatisch.
+- $day | Mues im Kontext verwändet werde z.B $month == 1, wiiters Formatiere erfolgt automatisch.
+- $min | Mues im Kontext verwändet werde z.B $min == 1, wiiters Formatiere erfolgt automatisch.
+- $hour | Mues im Kontext verwändet werde z.B $hour == 1, wiiters Formatiere erfolgt automatisch.
+
+Analog chasch da [YEAR] [MONTH] [DAY] [MIN] [HOUR] verwände.
+
+Zuegriff uf wiiteri FHEM-Date:
+
+[AttrVal:DEVICENAME:ATTRIBUTNAME:UNDEF]
+[InternalVal:DEVICENAME:INTERNAL:UNDEF]
+[ReadingsAge:DEVICENAME:READINGNAME:UNDEF]
+[ReadingsNum:DEVICENAME:DEVICEREADING:UNDEF]
+[ReadingsVal:DEVICENAME:DEVICEREADING:UNDEF]
+
+Die Uusdrück müend im Kontext verwändet werde, z.B. [AttrVal:DEVICENAME:ATTRIBUTNAME:UNDEF] = 1,[AttrVal:DEVICENAME:ATTRIBUTNAME:UNDEF] eq "test" etc.
+
+Wiiter chasch uf verschiedeni Devicedate zuegriife:
+
+[EVT_CMD1_COUNT]
+[EVT_CMD2_COUNT]
+[DIFFDIRECTION]
+[DIFFERENCE]
+[TENDENCY]
+[INCREASE]
+[AVERAGE]
+[SEQUENCE_Number]
+[SEQUENCE]
+<hr>
+->
+#################################################################################################
+<- trigger-
+<hr>
+De Trigger isch s uuslösende Grät, uf sini Events wird reagiert.
+Sobald du da es Grät uswählsch, werded wiiteri Optione aabote.
+
+Wenn uf mehri Grät gliichziitig triggert werde söll, isch das au möglich.
+
+Defür mues s Attribut "MSwitch_Expert" uf 1 gsetzt sii und du muesch "GLOBAL" uswähle.
+(Das söttsch nume sehr ziilt verwände, will denn zerscht uf JEDS Event reagiert wird.)
+
+<hr>
+
+Zuesätzlich chasch s MSwitch au anhand vo Ziitangabe uuslöse.
+
+Defür gits folgendi Optione:
+
+1. switch MSwitch on + execute 'cmd1' at
+ - S komplett Device wird uf "on" gschaltet. De Zwig "cmd1" wird uusgfüehrt.
+
+2. switch MSwitch off + execute 'cmd2' at
+ - S komplett Device wird uf "off" gschaltet. De Zwig "cmd2" wird uusgfüehrt.
+
+3. execute 'cmd1' only at
+ - Nume de "cmd1"-Zwig wird uusgfüehrt.
+
+4. execute 'cmd2' only at
+ - Nume de "cmd2"-Zwig wird uusgfüehrt.
+
+D Syntax für Ziitangabe mues so luute:
+Für jedi Ziit muesch e neui Ziile verwände.
+
+1. Schaltziite:
+<strong>
+REPEAT=00:02*04:10-06:30
+RANDOM=20:00-21:00
+TIME=17:00
+</strong>
+REPEAT:
+Wiederholt en Schaltvorgang alli x Stund/Minute im iigstellte Ziitfänschter.
+
+RANDOM:
+Schaltet zu eme zuefällige Ziitpunkt innerhalb vom iigstellte Ziitfänschter.
+
+TIME:
+Schaltet zum aagähne Ziitpunkt.
+
+Pro Ziile chasch nume ei vo dene Angabe verwände. Bi mehrene Angabe wird nume die erscht usgwertet.
+Zuesätzlich chasch jedi Ziile mit Bedingige ergänze. Mehri Bedingige muesch mit | trenne:
+
+TIME=17:00|Bedingung=X|Bedingung2=X
+
+Beachte, dass jedi aagäh Bedingig zutreffe mues, damit de Timer uusgfüehrt wird.
+
+Folgendi Bedingige stönd zur Verfüegig:
+
+ID=x,y
+Nume Befehlszwig mit de entsprechende ID werded uusgfüehrt.
+
+WDAY=1,2,3,4,5,6,7
+Befähl werded nume a de aagähne Wuchetäg uusgfüehrt. D 1 staht für Mäntig.
+
+WEEKEND=0,1
+Befähl werded nume a Wuchenänd/Wuchetäg (0/1) uusgfüehrt. Debii werded Holidaydate berücksichtigt.
+
+WEEK=10,11
+Befähl werded nume i de aagähne Kalenderwuche uusgfüehrt.
+
+CMONTH=1,2,3,4,5,6,7,8,9,10,11,12
+Befähl werded nume i de aagähne Kalendermönet uusgfüehrt.
+
+CDAY=1,2,3,lastday  (1-31,lastday)
+Befähl werded nume a de aagähne Kalendertäg uusgfüehrt.
+D Option lastday füehrt de Schaltvorgang am letschte Tag vom Monet uus.
+
+DATE=10.10.2020
+Befähl werded nume zum aagähne Datum uusgfüehrt.
+Teil vo de Angab chönd Wildcards enthalte:
+z.B DATE=01.01.* (schaltet jedes Jahr am entsprechende Datum)
+
+ARG=text,zahl etc.
+S übergäh Argument staht bim Uusfüehre vom entsprechende Timer i de Bedingige und Befähl als $ARG zur Verfüegig.
+
+Alli Ziitangabe chasch mit {} dur Perlcode ersetze. D Rückgab mues es gültigs Ziitformat haa
+(HH:MM oder HH:MM:SS )
+z.B TIME =[sunset()}
+
+Bi allne Timereistellige muesch beachte, dass d Bedingige grundsätzlich nume zu 2 Ziitpünkt usgwertet werded:
+1. bim Ändere vo de Iistellige
+2. jede Tag um 00:00:01
+
+Das heisst, dass d Bedingige au zu dene Ziitpünkt zutreffe müend, damit d entsprechende Timer gsetzt werded.
+
+Aktivi Timer chasch mit get DEVICE attive_timer show aazeige.
+En Reload (Neuberechnig) vo de Timer cha mit 2 Möglichkeite uusgfüehrt werde:
+1. über Fhemweb  -> get DEVICE attive_timer show
+<hr>
+->
+#################################################################################################
+
+Help Attribute
+#################################################################################################
+<- attr-
+
+<hr>
+<strong>MSwitch_Device_Groups</strong>
+Erlaubt s Aalege vo Devicegruppe.
+Die Gruppe sind denn bi de Affected Devices zur Uuswahl verfüegbar, wobei det nume Befähl aabote werded, wo ALLI Grät i de Gruppe gmeinsam händ.
+Wenn de bruuched Befähl nöd uufgfüehrt isch, chasch alternativ [FREECMD] verwände.
+
+S Format luutet:
+GRUPPENNAME-&gt;devicename,decicename ....
+GRUPPENNAME1-&gt;devicename1,decicename2 ....
+
+Mehri Gruppe muesch mit eme Ziileumbruch trenne.
+Statt em Devicename chasch RegEx verwände.
+
+<strong>MSwitch_ExtraktHTTPMapping</strong>
+Ermöglicht s Aapasse vo Readings, wo dur 'loadHTTP' und s Attribut 'MSwitch_ExtraktfromHTTP' erzeugt worde sind,
+und bietet d Möglichkeite, Ersetzige vorzneh.
+
+Format: Readinginhalt-&gt;neuerInhalt
+z.B: °C-&gt; Grad Celsius
+
+Ersetzt jedes Vorkomme vo '°C' dur ' Grad Celsius'. Das bruuchts zum Biispiel für e Spraachuusgab dur Amazon Echo.
+
+Im Teil, wo ersetzt werde söll, chasch Regex verwände. Mehri Ersetzige muesch per Ziileumbruch trenne.
+
+<strong>MSwitch_ExtraktfromHTTP</strong>
+Mit däm Attribut wird d Erzüügig vo Readings us ere gladene HTML-Datei gsteuert.
+Jedi aagäh Ziile erzeugt es Reading us de Datei (falls vorhande).
+
+Format: Readingname-&gt;RegEx
+
+Wenn mit de aagähne Regex mehri Date gfunde werded, werded die alli i däm Reading, mit Komma trennt, uusgäh.
+I däm Fall werded zuesätzlich wiiteri Readings aagleit, wo je eine vo de gfunden Dateusätz enthalted.
+Die Readings werded automatisch durchnummeriert: Readingname_01,Readingname_01,Readingname_01 ...
+
+<strong>MSwitch_Language</strong>
+Umschaltig vo de Frontendspraach.
+
+<strong>MSwitch_Comments</strong>
+Schaltet vor jedem Befehlsfeld es Kommentarfeld frei.
+Das chasch für eigeti Vermerk usw. bruuche.
+
+<strong>MSwitch_Delay_Count</strong>
+Beeinflusst s Verhalte vom Echtziitcounter bi gsetzte Delays.
+De aagäh Wert entspricht de Aktualisierigsrate vom entsprechende Reading.
+Bi de Iistellig 0 wird kei Echtziitcountdown gstartet.
+Die Iistellig cha s System starch belaschte und sött drum mit Bedacht iigsetzt werde.
+
+Zum systembedingti Laschte mit entsprechende Ziitverschiebige uuszgliiche, cha de Counter liecht schwanke.
+
+D Standardeistellig, wenn s Attribut nöd gsetzt isch, entspricht ere Aktualisierigsrate vo 10 Sekunde.
+
+<strong>MSwitch_Comment_to_Room</strong>
+Bi Aktivierig werded Informatione vom Comment-Attribut au i de Ruumaasicht aazeigt.
+
+<strong>MSwitch_INIT</strong>
+Beeinflusst d Art vo de Datespicherig.
+save - alli relevante Date werded i de fhem.save abgleit (empfohle)
+cfg - alli Date werded i de fhem.cfg abgleit
+
+<strong>MSwitch_Format_Lastdelay</strong>
+Beeinflusst s Format vo de uusgähne Delaytimer.
+Folgendi Uusdrück sind verfüegbar:
+
+HH - Stund
+MM - Minute
+SS - (Rescht)Sekunde
+ss - Gsamtssekunde
+
+D Standardformatierig, wenn s Attribut nöd gsetzt isch, entspricht HH:MM:SS
+
+Möglichi Formatierige:
+HH MM SS
+ss
+HH:MM:SS
+
+Freitext wie zum Biispiel:
+D Reschtziit betrait ss Sekunde
+usw.
+
+<strong>MSwitch_Read_Log</strong>
+Ermöglicht de Zuegriff ufs Logfile als Trigger.
+
+Bi aktiviertem Attribut enthält d Uuswahl vom Triggerdevice d Option 'LOGFILE'.
+
+Bi dere Uuswahl werded alli Logiiträg erkannt und i es internes Event umgwandlet, uf das reagiert werde cha.
+
+Bi aktiviertem Attribut <u>und</u> de Uuswahl 'GLOBAL' im 'Trigger_Device' wird uf alli Events und alli Logiiträg reagiert.
+
+Bi aktiviertem Attribut <u>und</u> de Uuswahl vo eme bestimmte Device im 'Trigger_Device' wird uf alli Events
+und alli Logiiträg vom gwählte Device reagiert.
+
+De Devicename im Logiitrag isch Voraussetzung für d Funktion.
+
+<strong>MSwitch_Hidecmds</strong>
+Befehlszwig mit ere bestimmte ID chönd im Frontend uusbländet werde.
+
+<strong>MSwitch_Help</strong>
+Schaltet d Hilfbuttons und Hilffunktione im Frontend ii oder uus.
+
+<strong>MSwitch_Debug</strong>
+Erwiitereti Optione für d Fählersuechi
+0 - Abgschaltet
+1 - Schaltet Felder zum Teschte vo de Conditionstrings ii
+2 - Alli uusgohende Befähl werded nume simuliert, nöd uusgfüehrt. De Inhalt vo de Protokolldatei wird direkt im Device aazeigt.
+3 - Es erfolgt e Protokollierig in ere separate Datei. Die wird direkt im Device aazeigt.
+4 - Erwiiterts Debug für Entwickler mit wächslende Funktione
+
+<strong>MSwitch_Expert</strong>
+Expertemodus
+
+Bi aktiviertem Attribut werded erwiitereti Optione vom Device freigschaltet, wo i eme Standarddevice eher sälte bruuched werded.
+
+Dezue ghört:
+
+- Dynamischi Setlischte (ohni Attributänderig)
+- GLOBALS Triggere (erlaubt Triggere uf mehri Devices i eme MSwitch)
+- Befehlswiederholige mit Intervallangab
+- Uusfüehre vo Befähl i definierter Reihefolg (Priorität)
+- Meh als 2 Befehlszwig, gsteuert über e Eventbridge mit ID-Zueordnig
+- Integrierti Echtziitcounter für Delays
+
+<strong>MSwitch_Delete_Delays</strong>
+- Bi Option '0' bliibed scho gsetzti Delays immer bis zur Uusfüehrig erhalte.
+
+- Option '1' bewirkt s Lösche vo eme aastahende Delay (Verzögerig), wenn de entsprechend Schaltzwig nomal uusgfüehrt wird. Delays us andere Schaltzwig bliibed erhalte.
+
+Option '2' bewirkt s Lösche vo allne Delays, wo aufgrund vom definierte Event aagleit worde sind. Dezue werded alli Events mit em
+uuslösende Trigger (Event) markiert. Wenn das Event nomal uuftritt, werded alli dezue ghörige Delays glöscht.
+
+Empfohlni Iistellig: 1
+
+<strong>MSwitch_Include_Devicecmds</strong>
+Bewirkt d Ufnahm vo allne Devices, wo bi ere Abfrag mit 'set DEVICE ?' en eigete Befählssatz liifered, i d Uuswahllischte 'Affected Devices'.
+Bi Option '0' werded die Devices i de Lischte nüm aabote.
+Empfohlni Iistellig: 1
+
+<strong>MSwitch_Include_Webcmds</strong>
+Bewirkt d Ufnahm vo allne Devices i d Uuswahllischte 'Affected Devices', wo en eigete Befählssatz im Attribut Webcmd hinterleit händ.
+D i Webcmd hinterleite 'Befehle' werded i de Uuswahlfelder aabote.
+Bi gsetzter Option '0' werded die Devices nüm aabote, usser sie liifered mit 'set DEVICE ?' en eigete Befählssatz.
+Empfohlni Iistellig: 0
+Iisatz nach Bedarf
+
+<strong>MSwitch_generate_Events</strong>
+Reduziert bi Iistellig '1' d vom MSwitch-Device erzeugte Events ufs benötigte Minimum.
+Insbesondere bi de Verwändig vo 'MSwitch_Read_Log' empfehlenswärt.
+
+<strong>MSwitch_Include_MSwitchcmds</strong>
+Bewirkt d Ufnahm vo allne Devices i d Uuswahllischte 'Affected Devices', wo en eigete Befählssatz im Attribut MSwitchcmds hinterleit händ.
+D i MSwitchcmds hinterleite 'Befehle' werded i de Uuswahlfelder aabote.
+Bi gsetzter Option '0' werded die Devices nüm aabote, wenn sie nöd zuesätzlich en eigete Befählssatz mit 'set DEVICE ?' liifered.
+Empfohlni Iistellig: 0
+Iisatz nach Bedarf.
+
+<strong>MSwitch_Activate_MSwitchcmds</strong>
+Füegt jedem vorhandene Device s Attribut 'MSwitchcmd' dezue.
+
+<strong>MSwitch_Ignore_Types</strong>
+Enthält e mit Leerzeiche trennti Lischte vo Device-Type, wo nöd gschaltet werded oder nöd gschaltet werde chönd.
+Sie werded i de Uuswahllischte nöd dargestellt, damit d Lischte übersichtlich bliibed.
+
+Voriistellig: notify allowed at watchdog doif fhem2fhem telnet FileLog readingsGroup FHEMWEB autocreate eventtypes readingsproxy svg cul.
+
+Da isch au e Angab im Devspec-Format möglich.
+Wenn statt em Devicetyp en devspec, zum Biispiel "TYPE=watchdog", aagäh wird, muesch beachte,
+dass alli Grät i d Ignorelischte iibezooge werded, wo <u>NICHT</u> de devspec entsprechid.
+Wiiter mues d devspec i Aafüehrigszeiche gsetzt werde!
+
+<strong>MSwitch_DeleteCMDs</strong>
+Für s Frontend werded alli Befählsoptione vo allne Devices vorglade, damit sie chönd aabote werde.
+Dä Vorgang cha insbesondere bi grosse Installatione s Lade vom Frontend verzögere.
+Zum dä Effekt vermeide, chasch da verschiedeni Optione wähle.
+
+ - manually
+Bim Ufruef vom Frontend werded alli Informatione eimal glade und gspicheret. Bim erneute Ufruef werded die aabote.
+Bi Änderige vo Devices muesch die Lischte manuell aktualisiere. En entsprechende Button wird aabote.
+
+ - automatic
+Bim Ufruef vom Frontend werded alli Informatione glade und für 10 Minute gspicheret. Bim erneute Ufruef werded die aabote.
+Nach 10 Minute werded die Date glöscht und bi Bedarf neu generiert, wieder für 10 Minute.
+En Button zum manuelle Ernüüere vo de Date wird aabote.
+
+ - nosave
+D benötigte Date werded bi jedem Ufruef vom Frontend neu generiert.
+Bi spürbarer, störender Verzögerig vom Siiteufbau isch e anderi Option sinnvoll.
+
+<strong>MSwitch_Mode</strong>
+Schaltet s Modul zwüsche aapasste Weboberfläche-Modi um.
+
+ - Notify
+S Device cha nöd manuell umgschaltet werde.
+Es git nume die zwei uusfüehrbare Zwig "execute 'cmd1' commands" und "execute 'cmd2' commands".
+De Status vom Device wird nöd als 'on' oder 'off' aazeigt, sondern nume als 'active'.
+Dä Mode isch ähnlich wie en FHEM-Notify.
+
+ - Full
+Alli Funktione stönd zur Verfüegig.
+
+ - Toggle
+Sehr vereifachte Mode. Es stönd kei verschiedene Zwig zur Verfüegig.
+S Device isch da manuell schaltbar und wird bi jedem definierte Event 'umgeschaltet'. Die entsprechend definierte Befähl für 'cmd1' oder 'cmd2' werded uusgfüehrt.
+
+ - Dummy
+De Mode 'Dummy' isch en iigschränkte Modus.
+Er bietet d Funktionalität vo eme Dummy kombiniert mit dere vo eme Notify. So cha er die gärn gnutzt Kombination Dummy-Notify dur es Device ersetze.
+De Dummy-Mode cha nume i eme neu aagleite, leere MSwitch aktiviert und nüm verlah werde!
+Sobald es aagleits MSwitch eimal verändert worde isch (modify trigger etc.), sind d Umschaltoptione nüm verfügbar.
+
+<strong>MSwitch_Extensions</strong>
+Es wird e zuesätzlichi Schaltoption 'MSwitchToggle' i de Grät aabote.
+Die chasch verwände, wenn d Grät, wo gschaltet werde söled, vo Huus uus kei Togglefunktion aabüted.
+Debii chasch nöd nume zwüsche 2 Zueständ toggle, sondern im Grund zwüsche x Zueständ.
+
+D Syntax mues so luute:
+(optional):[Trennzeichen][befehl1,befehl2,befehlx]:(optional)[suchmuster1,suchmuster2,suchmusterx]:(optional)[reading]
+
+[Trennzeichen]
+- Will d Befähl i de Lischte standardmässig per ',' trennt werded und es cha sii, dass au d gsendete Befähl es Komma enthalte müend, chasch mit dere Option s Trennzeiche ändere.
+Als Trennzeiche dörfsch nume es einzelns Zeiche verwände, z.B [|].
+D nachfolgende Befähls- und Readinglischte müend denn ebenfalls mit däm Zeiche trennt werde ([befehl1|befehl2|befehlx]).
+
+[befehl1,befehl2,befehlx]
+ - D Befähl, wo i de Reihefolg bi jeder Aktivierig duregschaltet werded.
+
+[suchmuster1,suchmuster2,suchmusterx]
+ - Bildet de dezueghörig Status vo eme Reading ab, falls er vom gsetzte Befähl abwiicht und s Schalte nöd de State vom Device betrifft ( setlist).
+
+[reading]
+ - Name vom Reading, wo sin Status betroffe isch.
+ - Sonderfall: Wenn s entsprechend Grät kei Reading hät, wo de aktuell benötigte Status darstellt, cha d Stüürig komplett übers MSwitch erfolge.
+   Defür mues als Reading 'MSwitch_self' aagäh werde. I däm Fall wird uf s MSwitch-eigete Reading 'last_toggle_state' zuegriffe.
+
+Zum eifache Toggle zwüsche on und off würd die Angab länge:
+[on,off]
+
+<strong>MSwitch_Safemode</strong>
+Bietet en gwüsse Schutz vor falsche Konfiguratione und Endlosschlaufe, wo dur die entstönd.
+Bi aktiviertem Attribut '1' beendet s Modul Endlosschlaufe vo eme Device.
+I däm Fall erfolget en Logiitrag und s Device wird per Attribut uf 'Disabled' gsetzt.
+Es wird es letschts Event generiert, uf das reagiert werde cha: 2018-05-31 09:39:21 MSwitch <NAME> Safemode: on
+Im Webinterface erfolgt bim betroffene Device en entsprechende Hiwiis.
+I de Grundkonfiguration isch das Attribut nöd gsetzt.
+Es empfiehlt sich aber, das bi neue oder komplizierte Devices zumindescht am Aafang z aktiviere.
+
+<strong>MSwitch_Wait</strong>
+Bi gsetztem Attribut nimmt s MSwitch-Device für de iigstellt Ziitruum nach em Uusfüehre vo eme Befehlszwig kei Befähl meh entgäge und ignoriert wiiteri iichommendi Events.
+
+<strong>MSwitch_Event_Wait</strong>
+Für verschiedeni iichommendi Triggerevents chasch Sperrziite nach eme iichommene Event setze.
+Die Ziite werded für jedes iichommende Event behandelt.
+
+Wenn es definierts Event iichunnt, wird das (nume das) Event für de aagäh Ziitruum i Sekunde gsperrt und löst kei Schaltvorgang meh uus.
+
+Format:
+Event1->sekunden
+Event2->sekunden2
+
+Statt eme Wert im Event chasch a letschter Stell au Wildcards verwände, au kombiniert mit ere Bedingig:
+
+DEVICE:READING:.*->10   blockiert alli Events (DEVICE:READING:WERT) für 10 Sekunde
+DEVICE:READING:.*[*>30]->10  blockiert alli Events (DEVICE:READING:WERT), wenn de WERT > 30 isch, für 10 Sekunde
+
+Mehri Angabe muesch per Newline trenne.
+
+<strong>MSwitch_Condition_Time</strong>
+I de Grundeistellig '0' werded fürs <u>ziitgsteuerte</u> Schalte kei definierti Conditione im Feld 'Trigger condition' prüeft,
+sondern d Prüefig findet nume bi iichommende Events statt.
+Mit de Iistellig '1' wird die Prüefig au bim ziitgsteuerte Schalte aagwändet.
+
+<strong>MSwitch_SysExtension</strong>
+Funktionsumfang isch da im Momänt nöd beschriibe.
+Du chasch im Forum dernach frage.
+
+<strong>MSwitch_use_WebWidgets</strong>
+Aktiviert d Widgetaasicht i de Befehlsiistellige.
+
+<strong>MSwitch_State_Counter</strong>
+Aktiviert d Readings last_ON_OFF_switch,off_time und on_time.
+Darin werded d summierti Ziit vom jeweilige MSwitch-Zuestand und de Ziitstempel vo de letschte Umschaltig protokolliert.
+
+Iistellig 24 Stund:
+Um 0 Uhr erfolgt immer en Reset vo de Date.
+
+Iistellig manuell:
+S Zruggsetze uf 0 mues manuell erfolge.
+
+Iistellig after_switch:
+S Zruggsetze uf 0 erfolgt NACH jedem Umschaltvorgang, aber erscht nach em Abarbeite vo de Befehlskette.
+So stönd d Date bim Uusfüehre zur Verfüegig.
+Das heisst, bim Abarbeite vom ON-Zwig isch die vorherigi OFF-Ziit verfüegbar (und umgechehrt).
+
+<strong>MSwitch_lastState</strong>
+Spicheret de Readingsinhalt vo aagähne Devices !!!Vor!!! em Uusfüehre vo eim vo de zwei Hauptbefehlszwig vom MSwitch ( on/off ).
+Mit em Befähl restore_lastStates cmd1(cmd2) chasch alli Devices mit eme Befähl wieder i dä Zuestand versetze.
+
+Die Inhalt werded i Readings innerhalb vom MSwitch nach folgendem Muschter gspicheret:
+
+lastState_DEVICENAME_READINGSNAME:X
+X staht für de Inhalt vom Reading im entsprechende Device.
+
+Format:
+
+x:devicename:devicereading:(optional mapping)
+
+Mehri Grät muesch mit KOMMA trenne.
+
+x = Zwig, vor sim Uusfüehre gspicheret werde söll ( 1-on / 2-off)
+devicename = Name vom Device
+readingname = Reading, wo abgfragt werde söll
+
+Optional mappinging:
+ - zur Erklärig
+ D Wiederhärstellig vo eme Zuestand wird nach folgendem Muschter gsetzt:
+ set DEVICENAME lastState_DEVICENAME_READINGSNAME x;
+
+ Es cha aber sii, dass de Setbefähl so nöd möglich isch, will sich s Reading, wo en Zuestand abbildet, nöd über de gliich Befähl setze laht.
+ I däm Fall chasch s optionale Mapping verwände.
+
+ Als Biispiel s abzfragende Reading, wo en Grätestatus darstellt: "all_on". Das cha de Status 0 oder 1 aanäh.
+ Zum dä Zuestand ändere, bruuchts aber d Befähl "set Device on oder off".
+
+ Drum mues es Mapping nach folgendem Schema gsetzt werde:
+ /Readingszustand->Befehl/Readingszustand1->Befehl1/
+
+ Für s Biispiel vo obe heisst das:
+ /1->on/0->off/
+
+E wiiteri Bsunderheit isch s Reading "state". Wenn das Reading abgfragt wird, wird state i de Befehlsuusfüehrig zur Wiederhärstellig eifach wägglah.
+Us "set DEVICENAME state on" wird "set DEVICENAME on".
+
+<strong>MSwitch_Startdelay</strong>
+Bestimmt d Verzögerigsziit vom MSwitch nach em FHEM-Start i Sekunde.
+I däm Ziitruum reagiert s Device nöd uf Events.
+
+Wenn s Attribut undefiniert isch, wird en Wert vo 10 Sekunde aagnoh.
+
+<strong>MSwitch_Selftrigger_always</strong>
+D Aktivierig vo däm Attribut mit '1' oder '2' bewirkt, dass alli SET-Aktione vom Device es internes Event ohni Uuswirkige ufs FHEM-System uuslösend, uf das s Device sälber reagiert.
+
+Die Option chasch zuesätzlich zu eme vorhandene Trigger aktiviere.
+Uuftretendi, uswertbari interni Events händ immer folgends Format:
+ - MSwitch_Self:aktion:wert
+ - MSwitch_Self:pct:100
+
+Es werded nume interni Events für set-Aktione uusglöst, wo im Attribut 'setlist' oder i de Dynsetlist hinterleit sind.
+
+De 'wait' Befähl/Attribut hät kei Wirkig uf die interne Events.
+
+Iistellig 0 : Kei Selbsttriggerig (Standard)
+Iistellig 1 : Selbsttriggerig aktiv, d Uuslösebedingig i de Iistellige fürs uuslösende Grät und/oder d Ziit wird prüeft
+Iistellig 2 : Selbsttriggerig aktiv, d Uuslösebedingig i de Iistellige fürs uuslösende Grät und/oder d Ziit wird ignoriert
+
+<strong>MSwitch_Eventhistory_to_Reading</strong>
+Iichommendi Events werded chronologisch als Reading gspicheret (mit em Aahang _hx).<br>
+D Aazahl vo Readings wird dur MSwitch_Eventhistory bestimmt.<br>
+I Bedingige chasch druf zuegriife: [$SELF:reading:hx]<br>
+Bi folgender Syntax müend alli aagäh Readings die Bedingig erfülle:<br>[$SELF:reading_h0::5] (die letschte 5 iichommende Readings)
+
+<strong>MSwitch_Eventhistory_timestamp_to_Reading</strong>
+D Ziitstempel vo iichommende Events werded chronologisch als Reading gspicheret (mit em Aahang _hx_time).<br>
+I Bedingige chasch druf zuegriife: [$SELF:reading:hx_time]<br>
+Bi folgender Syntax müend alli aagäh Readings die Bedingig erfülle:<br>[$SELF:reading_h0::5_time] (die letschte 5 iichommende Readings)
+
+<strong>MSwitch_Eventhistory</strong>
+Bi aktiviertem Attribut werded die letschte X iichommende Events gspicheret. S letscht iichommend Event hät immer d Nummere 0.
+I de Bedingigsfelder chasch uf die «alte» Events zuegriife.
+Format für de Zuegriff i Bedingigsfelder:
+ - [EVENT:hx] - x isch da d Nummere vom Event
+ - [EVTPART1:hx] - x isch da d Nummere vom Event
+ - [EVTPART2:hx] - x isch da d Nummere vom Event
+ - [EVTPART3:hx] - x isch da d Nummere vom Event
+
+<strong>MSwitch_Snippet</strong>
+
+Dient zum Spichere vo häufig bruuchete Code- oder Bedingigsteile usw.
+Date chönd i folgendem Format gspicheret werde:
+
+[Snippet:1]
+text oder code oder Bedingung
+
+[Snippet:2]
+text oder code oder Bedingung
+
+Die Angabe chasch i jedem Teil vom Device mit [Snippet:x] abfruefe.
+
+<strong>MSwitch_Modul_Mode</strong>
+Beeinflusst d Frontendaazeig. Es werded kei Editorfänschter meh aazeigt und nume Readings, wo du sälber im Attribut readingslist definiert häsch.
+
+<strong>MSwitch_ExtraktHTTP_max</strong>
+
+Bestimmt d maximal Aazahl vo extrahierte Readings us ere iigläsene Datei.
+
+<strong>MSwitch_Event_Id_Distributor</strong>
+Sit Version 6 nüm als Attribut vorhande.
+
+Bietet d Möglichkeite, iichommendi Events unabhängig vo de einzelne Befehlszwig uf en mit ere ID kennzeichnete Befehlszwig umzleite.
+
+D Syntax mues so luute:
+state:on=>cmd1 ID 1
+state:off=>cmd2 ID 2,3
+
+state:on würd zur Uusfüehrig vom Befehlszwig mit de ID 1 füehre. I däm Zwig würd cmd1 uusgfüehrt.
+state:off würd zur Uusfüehrig vo de Befehlszwig mit de ID 2 und 3 füehre. I dene Zwig würd cmd2 uusgfüehrt.
+
+Mehri Angabe muesch je i e separati Ziile schriibe. D letscht Angab mues mit eme Ziileumbruch ände.
+
+<strong>MSwitch_Sequenz</strong>
+E Schaltsequenz cha dur eis oder mehri mit ' /' (Leerzeiche beachte) trennti Suechmuschter vo iichommende Events aagäh werde, wo erkannt werde söled.
+D Angab mues folgendi Syntax haa:
+
+ - Device1:reading1:event1 Device1:reading1:event1-2 Device1:reading1:event1-3 /.... /....
+
+Biispiel: Dummy:state:on Dummy:state:off Dummy:state:on
+
+Wenn s Device das Suechmuschter i de Schaltvorgäng vom Device (Dummy) erkennt, wird s Reading "SEQUENCE" uf "match" gsetzt,
+s Reading "SEQUENCE_NUMBER" uf d Nummere vo de gfunden Sequenz, wenns mehri Suechmuschter git.
+Beidi Readings chasch i de "Conditions" vo eme Schaltbefähl abfrage.
+
+Defür mues de gwählt Cmd-Zwig dur Setze vo eme Trigger uusgfüehrt werde.
+I däm Fall cha de Zwig dur jedes Event aagsproche werde ( Trigger: .* ). Alternativ
+staht als Trigger de Uusdruck 'match-sequenz' bi de Triggeruuswahl zur Verfüegig, sobald das Attribut gsetzt isch.
+
+<strong>MSwitch_Sequenz_time</strong>
+Maximalziit i Sekunde, um e Sequenz vollständig uus z füehre.
+Staht i direktem Zämehang mit MSwitch_Sequenz.
+
+Git d Ziit aa, i dere alli Events vo ere Sequenz aacho müend, damit die Sequenz als erkannt gsetzt wird.
+Wenn da 5 Sekunde aagnoh werded, müend alli gsuechte Events zur Sequenzerkennig i däm Ziitruum iiträffe, damit d Sequenz als erkannt gilt.
+
+<strong>MSwitch_RandomTime</strong>
+Format: HH:MM:SS-HH:MM:SS
+Bi Aktivierig wird vor jedem Uusfüehre vo eme verzögerete Befähl (Delay) e Zuefallsziit generiert, wo im Rahme vo de da aagähne Ziitspanne ligt.
+Uf die Zuefallszahl chasch i de Delays zuegriife, mit de Angab '[random]' statt ere direkte Ziitangab.
+Wenn s Attribut nöd gsetzt isch, ergibt d Angab '[random]' immer '00:00:00'.
+
+<strong>MSwitch_RandomNumber</strong>
+Format: X
+Bi Aktivierig vo däm Attribut mit ere beliebige ganze Zahl werded vom Device die zwei Readings 'RandomNr' und 'RandomNr1' mit Wert zwüsche null und n aagleit.
+RandomNr wird vor jedem Uusfüehre vo eme Befähl, au für verschiedeni Grät i eim Duregang, neu generiert.
+RandomNr1 bliibt nach de Initialisierig konstant.
+Wenn du uf das Reading i ere Condition mit z.B. '[$NAME:ReadingNr1] = 1' zuegriifsch, wird de Befähl nume uusgfüehrt, wenn ReadingNr1 = 1 isch.
+De Befähl wird also nume mit ere Wahrschiinlichkeit vo eis zu n uusgfüehrt.
+
+<strong>MSwitch_Reset_EVT_CMD1(CMD2)_COUNT</strong>
+Bi Aktivierig vo däm Attribut staht i de Readings s Reading 'EVT_CMD1_COUNT' bzw. 'EVT_CMD2_COUNT' zur Verfüegig.
+Das chasch i de Conditions verwände, um zum Biispiel nume bi jedem x-te Iiträffe vo eme uuslösende Event en Befähl uus z füehre.
+Bi jedem Iiträffe vo eme gültige Event werded d Zähler um 1 erhöht (für de jeweilige Zwig).
+Wenn da de Wert '0' iitrage isch, wird de Zähler fortlaufend (endlos) erhöht.
+Wenn en Wert grösser 0 iitrage wird, wird de Zähler bim Erreiche vo däm Wert automatisch wieder uf null gsetzt.
+Mit em Lösche vo däm Attribut werded d entsprechende Readings ebenfalls glöscht.
+
+<strong>MSwitch_Trigger_Filter</strong>
+Enthält e kommagtrennti Lischte vo Events, wo bim Iichoo nöd berücksichtigt und nöd gspicheret werded.
+Wildcards wie '*' chönd aagäh werde.
+Empfohlni Iistellig: kei
+
+<strong>MSwitch_CMD_processing</strong>
+
+Das Attribut beeinflusst s Verhalte vom Device bim Abarbeite vo Befähl im Zämehang mit SetMagic-Uusdrück. Vor allem relevant bim Uusfüehre vo FreeCmds, wo mehri Befähl enthalted!
+
+block (bisherigs Verhalte):
+Vor em Uusfüehre vo eme Befähl werded ALLI vorkommende SetMagics entsprechend usgwertet und gsetzt.
+
+line:
+Befähl werded vor em Uusfüehre i einzelni Ziile trennt. Jedi Ziile wird vor em Uusfüehre einzeln uf SetMagic prüeft und entsprechend ersetzt.
+
+Das hät bi Freecmds erheblichi Uuswirkige:
+
+Linemode Freecmd:
+
+Wert 4 isch 1:
+
+Befehlskette:
+set testdev Wert4 5;
+set $SELF Wert4 {[$SELF:Wert4] + 1};
+set $SELF Wert4 {[$SELF:Wert4] + 20};
+
+Ergebnis:
+set testdev Wert4 5;
+set $SELF Wert4 {[$SELF:Wert4] + 1};       Setmagic = 5
+set $SELF Wert4 {[$SELF:Wert4] + 20};     Setmagic = 6
+Ergebnis : 26
+
+Blockmode Freecmd:
+
+Wert 4 isch 1:
+
+Befehlskette:
+set testdev Wert4 5;
+set $SELF Wert4 {[$SELF:Wert4] + 1};
+set $SELF Wert4 {[$SELF:Wert4] + 20};
+
+Ergebnis:
+set testdev Wert4 5;
+set $SELF Wert4 {[$SELF:Wert4] + 1};       Setmagic = 1
+set $SELF Wert4 {[$SELF:Wert4] + 20};     Setmagic = 1
+Ergebnis : 21
+
+Dä Mode sött nume bi Bedarf gsetzt werde, wenn ufenand ufbuendi Befehlskette i eme Freecmd bearbeitet werded.
+Bi de Uusfüehrig vo Freecmds im Perlmode bliibt die Iistellig unberücksichtigt und wird als Block bearbeitet.
+Da chasch bi entsprechendem Bedarf uf direkti FHEM-Befähl ( Readingsval etc. ) zrugggriife.
+
+<strong>MSwitch_setList</strong>
+Das chasch zuesätzlich zur Setlist oder elei belege. Da hesch d Möglichkeite, e setList dynamisch z belege.
+
+Version 1
+ - [TYPE=dummy]:on,off              Dropdownlischte on und off
+ - [TYPE=dummy]:slider,1,1,100      Slider
+ - [TYPE=dummy]:noArg               kei Option
+ - [TYPE=dummy]:Arg                 freis Optionsfeld
+ usw.
+
+Macht alli Dummys über e Dropdownlischte verfüegbar.
+Für jede vo dene Dummys wird es gliich luutends Reading aagleit, wo d aagleit Schaltoption enthalte cha.
+
+Version 2
+ - status:[TYPE=dummy]
+ Erzüügt i de Dropdownlischte de Iitrag status mit allne Dummys als Uuswahloption.
+ Da muesch zuesätzlich s Attribut 'readinglist' mit 'status' belege, suscht wird de State mit de Uuswahl belegt.
+
+<strong>MSwitch_Switching_once</strong>
+Bi Aktivierig vo däm Attribut (1) werded Befehlskette NÖD uusgfüehrt, wenn sie de letscht uusgfüehrte Befehlskette entsprechid.
+Das cha (sött) insbesondere bi Temperaturüberwachige oder Ähnlichem iigsetzt werde.
+Die Sperre vo Befehlskette wird dur s Uusfüehre vo ere ABWIICHENDE Befehlskette glöscht und entsprechend dere neue Befehlskette gsetzt.
+
+Alternativ chasch die Sperre mit em Befähl "set DEVICE reset_Switching_once" lösche.
+
+Damit wird s wiederholte Schalte vo eme Device vermide, wenn d Uuslöser zyklisch sendendi Sensore oder Ähnliches sind.
+
+D Grundeistellig, wenn s Attribut nöd gsetzt isch, isch 0.
+
+<strong>MSwitch_Reset_EVT_CMD1_COUNT</strong>
+Bi gsetztem Attribut wird s Reading EVT_CMD1_COUNT aagleit.
+Bi jedem Iiträffe vom Trigger für de Schaltkanal1 (Cmd1) wird das Reading um 1 uefezellt.
+Bim Erreiche vom Attributwert wird das automatisch uf 0 gsetzt.
+
+Uf das Reading chasch i Conditions usw. zuegriife.
+
+<strong>MSwitch_Reset_EVT_CMD2_COUNT</strong>
+Bi gsetztem Attribut wird s Reading EVT_CMD2_COUNT aagleit.
+Bi jedem Iiträffe vom Trigger für de Schaltkanal2 (Cmd2) wird das Reading um 1 uefezellt.
+Bim Erreiche vom Attributwert wird das automatisch uf 0 gsetzt.
+
+Uf das Reading chasch i Conditions usw. zuegriife.
+
+<strong></strong>
+<hr>
+->
+#################################################################################################
+
+#################################################################################################
+Help Get
+#################################################################################################
+<- get-
+D verfüegbare Get-Befähl chönd vo de Grundkonfiguration abhängig sii.
+Das heisst, nöd i jedem Modus sind alli Befähl verfüegbar.
+<hr>
+
+<strong>get DEVICE sysextension</strong>
+
+HTML-/Java-Code iibinde
+
+Da chasch frei wählbare Code aageh, wo im Device und eventuell i de Detailaasicht aazeigt oder usgfüehrt wird.
+Je nach Verfüegbarkeit chasch da MSwitch-Widgets verwände.
+
+<strong>get DEVICE active_timer show,delete</strong>
+ - Show
+Zeigt alli aastehende (gsetzte) Timer vom Device, wo us ziitabhängige oder verzögerete Schaltbefähl entstönd.
+
+ - Delete
+Löscht alli aastehende (gsetzte) Timer vom Device, wo us ziitabhängige oder verzögerete Schaltbefähl entstönd.
+Schaltbefähl, wo rein ziitabhängig sind, werded neu berechnet und gsetzt.
+
+<strong>get DEVICE HTTPresponse</strong>
+
+Zeigt de Inhalt vo ere vorher mit 'loadHTTP' gladene HTML-Datei.
+
+<strong>get DEVICE config</strong>
+
+Zeigt d Konfigurationsdatei vom MSwitch-Device aa. Sit Version 6 chasch die Datei nümme direkt ändere.<br>
+Du chasch die Datei zum Biispiel über de Wizard wieder iispile.
+
+<strong>get DEVICE support_info</strong>
+
+Macht es Fänschter mit ere formatierte Aasicht vo allne Iistellige vom Device uf.
+Bi Supportaafrage söttsch die Informatione immer mitschicke.
+
+<strong>get DEVICE restore_MSwitch_Data</strong>
+
+Stellt d Date vom Device us ere vorher mit
+ - set DEVICE backup_MSwitch -
+erstellte Sicherig wieder här, sofern sie i de Backupdatei gfunde werded (es wird nach em Name vom Device gsuecht).
+
+D Devices sind nach em Restore funktionsfähig.
+En Neustart vo FHEM wird empfohle.
+
+<strong>get DEVICE Eventlog sequenzformated,timeline,clear</strong>
+ - timeline
+Zeigt alli (historische) iigangene Events abhängig vo de entsprechende Attributiistellig i de Riihfolg vom Iigang aa.
+
+ - sequenzformated
+Zeigt alli iigangene Events vorformatiert für e Sequenzabfrag aa.
+
+ - clear
+Löscht d Liste vo de iigangene Events.
+
+<strong>get DEVICE statistics</strong>
+
+Zeigt d Statistikdate vom Grät aa.
+Die Funktion isch nur verfüegbar, wenn s Attribut MSwitch_Statistic gsetzt isch.
+
+<strong></strong>
+<hr>
+->
+
+#################################################################################################
+Help Set
+#################################################################################################
+<- set-
+D verfüegbare Set-Befähl chönd vo de Grundkonfiguration abhängig sii.
+Das heisst, nöd i jedem Modus sind alli Befähl verfüegbar.
+<hr>
+
+
+<strong>set DEVICE restore_lastStates</strong>
+
+ - Lueg bi ATTR MSwitch_lastState -
+
+<strong>set DEVICE Dynsetlist</strong>
+
+Ermöglicht s dynamische Iifüege vo Readings.
+S Format entspricht em Format vom Attribut setlist.
+
+D entsprechende Readings werded automatisch verfüegbar gmacht.
+Jedes Mal, wenn du die Option neu setzisch, werded alli aagebene Readings glöscht und neu aagleit.
+
+<strong>set DEVICE Dynsetlist_clear</strong>
+
+Löscht de Iitrag Dynsetlist und entfernt alli det vorhandene Readings us em Device.
+
+<strong>set DEVICE Dynsetlist_add</strong>
+
+Füegt es Reading zur bestehende Dynsetlist dezue.
+D bestehende Readings vo de Dynsetlist bliibed unveränderet.
+
+<strong>set DEVICE Dynsetlist_delete</strong>
+
+Löscht es Reading us de bestehende Dynsetlist.
+D andere bestehende Readings vo de Dynsetlist bliibed unveränderet.
+
+<strong>set DEVICE wizard</strong>
+Schaltet s Device i de Wizard-Modus.
+I dem Modus chasch AT- und Notify-Definitione sowie MSwitch-Konfiguratione importiere. Mit Templates chasch au Grät aalege.
+De Set-Befähl isch nur bi neu aagleite und unveränderete Devices verfüegbar.
+
+
+<strong>set DEVICE loadHTTP</strong>
+
+Ladt de Inhalt vo ere HTML-Siite. Du chasch de Inhalt verwände, zum Readings drus extrahiere.
+D wiiteri Verarbeitig chasch mit de Attribute 'MSwitch_ExtraktfromHTTP' und 'MSwitch_ExtraktHTTPMapping' beiflusse.
+De ganz Inhalt vo de iigläsene Date chasch mit 'get HTTPresponse' aazeige.
+
+Format:
+   loadHTTP http://www.myhost.com/directory/
+   loadHTTP https://www.myhost.com/
+   loadHTTP http://www.myhost.com:8080/
+   loadHTTP http://user:password@www.myhost.com/
+
+<strong>set DEVICE reset_device</strong>
+Löscht alli Date vo eme MSwitch-Device und versetzt s Grät i de Zuestand, als wär s neu aagleit.
+Achtig: Die Aktion chasch nöd rückgängig mache.
+
+
+<strong>set DEVICE del_function_data</strong>
+Löscht alli Date und Readings, wo us Funktione entstande sind.
+
+<strong>set DEVICE reload_timer</strong>
+Alli aastehende Timer (us ziitgsteuerte Schaltvorgäng) werded glöscht und nachher neu berechnet.
+
+<strong>set DEVICE del_delays</strong>
+Format: set DEVICE del_delays <INDIKATOR>
+
+Löscht alli aastehende Befähl, wo us ziitverzögeretem Schalte entstande sind.
+INDIKATOR isch optional.
+Da chasch s uuslösend Ereignis vo eme verzögerete Befähl aageh. Denn werded nur d Verzögerige glöscht,
+wo us dem Ereignis entstande sind.
+De Indikator chasch mit get device active_timer show aluege, wenn verzögereti Befähl aastehnd.
+
+<strong>set DEVICE on|off [parameter]</strong>
+Setzt s Device i de Status 'on'. Alli Befähl vo de 'on/off-Zwige' werded usgfüehrt.
+Optional chasch de Befähl 'on' und 'off' en wiitere Parameter mitgeh.
+De wird im Reading 'Parameter' abgleit und chasch grad i 'Freecmds' oder 'Conditions' druf zuegriife.
+
+<strong>set DEVICE off [parameter]</strong>
+Setzt s Device i de Status 'off'. Alli Befähl vo de 'on/off-Zwige' werded usgfüehrt.
+Optional chasch de Befähl 'on' und 'off' en wiitere Parameter mitgeh.
+De wird im Reading 'Parameter' abgleit und chasch grad i 'Freecmds' oder 'Conditions' druf zuegriife.
+
+<strong>set DEVICE active</strong>
+Setzt s MSwitch-Device i de Status 'active'.
+
+<strong>set DEVICE inactive</strong>
+Setzt s Device i de Status 'inactive'. Es werded kei Befähl meh usgfüehrt.
+De Status entspricht em Attribut 'disable', löst aber s rote Fragezeiche (fhem save) nöd uus.
+
+<strong>set DEVICE change_renamed oldname newname</strong>
+Format: set DEVICE change_renamed oldname newname<br><br>
+Wenn sich Gerätename im usfüehrende Teil gänderet händ (affected Devices, Conditions usw.),
+chasch s MSwitch mit dem Befähl aapasse, ohni alli Iistellige einzeln ändere z müesse.
+Debii werded alli Gerätename aapasst, au i de entsprechende Bedingige usw.
+
+<strong>set DEVICE exec_cmd_1 ID [ID]</strong>
+Füehrt de entsprechende Befählszwig 1 sofort uus.
+Wenn du e ID aagisch, werded nur d Befähl mit de entsprechende ID usgfüehrt.
+
+<strong>set DEVICE exec_cmd_2 ID [ID]</strong>
+Füehrt de entsprechende Befählszwig 2 sofort uus.
+Wenn du e ID aagisch, werded nur d Befähl mit de entsprechende ID usgfüehrt.
+
+<strong>set DEVICE backup_MSwitch</strong>
+Erstellt e Backupdatei wahlwiis vo dem oder vo allne MSwitches.
+Die Date chasch bi Bedarf für einzelni oder für alli MSwitch-Devices mitenand wieder iispile.
+I de Grundkonfiguration sind d Date im Verzeichnis /opt/fhem/restoreDir/MSwitch abgleit.
+Wenn im globaldevice s ATTR 'backupdir' gsetzt isch, werded d Date im entsprechende Verzeichnis gspeicheret.
+
+<strong>set DEVICE reset_cmd_count: 1|2</strong>
+Löscht s entsprechende EVT_CMD_COUNT-Reading; entspricht em Zruggsetze uf '0'.
+
+<strong>set DEVICE fakeevent [device]:reading:arg</strong>
+Biispiel:fakeevent testdevice.state:on
+
+S MSwitch-Device reagiert so, als wär das Event tatsächlich vom uuslösende Grät und nöd vom interne fakeevent-Befähl erzeugt worde.
+
+<strong>set DEVICE reset_status_counter</strong>
+Setzt d Readings off_time,on_time und last_ON_OFF_switch zrugg.
+
+<strong>set DEVICE writelog</strong>
+Format: set DEVICE writelog LOGLEVEL TEXT<br>
+Schriibt en Iitrag i d aktuelli Logdatei.
+
+<strong>set DEVICE del_repeats</strong>
+Löscht alli Befählswiederholige, wo i de Befählszwige definiert worde sind und us dene resultiered.
+
+<strong>set DEVICE wait ss</strong>
+Veranlasst s MSwitch, während de aagebene Ziit i Sekunde (ss) uf kei Events z reagiere.
+
+<strong>set DEVICE reset_Switching_once</strong>
+Löscht e durch s Attribut "MSwitch_Switching_once = 1" gsetzti Sperri für Befählskette.
+
+<strong>MSwitch_Func_AVG</strong>
+Aktiviert d integrierti Durchschnittsberechnig.
+Mit dere Funktion chasch Readings aalege, wo de Durchschnittswert vo iigangene Readings enthalted.
+Defür müend die betreffende Readings bereits als Trigger i eim vo de Befählszwige definiert sii.
+
+Wenn en Befählszwig zum Biispiel uf s Reading DEVICE:pct:.* reagiert, chasch die Funktion für s Reading pct aktiviere.
+
+D Syntax muess so uusgseh:
+pct->2->AVG_pct
+&lt;reading&gt; -> &lt;anzahl der werte&gt; -> &lt;name des anzulegenden readings&gt;
+
+pct-> Reading, für das de Durchschnitt berechnet werde söll
+2 -> Aazahl vo de iigangene Readingwert, wo für d Berechnig bruucht werded
+AVG_pct -> Name vom neu aazlegende Reading
+
+Mehreri Berechnige sind mit "," z trenne.
+
+Uf das neu aagleit Reading chasch i Bedingige usw. sofort reagiere -> [$SELF:AVG_pct]
+Bi eme FHEM-Neustart werded alli historische Date glöscht. Solang weniger Date vorhanden sind als verlangt, wird de
+Mittelwert nur us de vorhandene Date berechnet.
+
+<strong>MSwitch_Func_DIFF</strong>
+Aktiviert d integrierti Differenzberechnig.
+Mit dere Funktion chasch Readings aalege, wo de Differenzwert vo iigangene Readings enthalted.
+Defür müend die betreffende Readings bereits als Trigger i eim vo de Befählszwige definiert sii.
+
+Wenn en Befählszwig zum Biispiel uf s Reading DEVICE:pct:.* reagiert, chasch die Funktion für s Reading pct aktiviere.
+
+D Syntax muess so uusgseh:
+pct->1->DIFF_pct
+&lt;reading&gt; -> &lt;Position des Vergleichswertes&gt; -> &lt;name des anzulegenden readings&gt;
+
+pct-> Reading, für das d Differenz berechnet werde söll
+1 -> Nummere vom Vergliichsreading (1=de letscht, 2=de vorletscht 3= .... )
+DIFF_pct -> Name vom neu aazlegende Reading
+
+Uf das neu aagleit Reading chasch i Bedingige usw. sofort reagiere -> [$SELF:DIFF_pct]
+Bi eme FHEM-Neustart werded alli historische Date glöscht. Drum wird s Reading erst aktualisiert, wenn de
+verlangt Vergliichswert bereits vorhanden isch.
+
+<strong>MSwitch_Func_TEND</strong>
+Aktiviert d integrierti Tendenzberechnig.
+
+Mit dere Funktion chasch Readings aalege, wo de Trend vo iigangene Readings darstelled.
+Defür müend die betreffende Readings bereits als Trigger i eim vo de Befählszwige definiert sii.
+
+Funktionsbeschriibig:
+
+Damit chasch d Tendenz vo eme Reading ermittle.
+Es werded zwei Wertgruppe bildet. Die werded durch d erscht numerisch Aagab im Attribut definiert:
+
+E 1 bedütet, dass de aktuell und de vorherig Wert vergliche werded.
+E 2 bedütet, dass de Durchschnitt vo de letschte 2 Wert mit em Durchschnitt vo de vorherige 2 Wert vergliche wird.
+Usw.
+
+Wenn us dem Vergliich e Differenz entsteht und die grösser isch als d zweit numerisch Aagab im Attribut,
+nimmt s Reading "(NAME)_pct_change" de Wert "changed" aa, suscht "not_changed".
+I dem Fall werded alli wiitere Readings aktualisiert (unter anderem d Richtig vo de neue Tendenz).
+
+Mit de dritte numerische Aagab (0/1) im Attribut chasch bestimme, ob alli iigangene Wert zusätzlich vergliche werde sölled.
+Das bedütet, dass alli berechnete Extremwert (Maximal- und Minimalwert) gspeicheret werded. Zusätzlich zum obe erklärten Vergliich (wenn de no kei Schaltvorgang uusglöst hät) wird prüeft,
+ob de Vergliich zwüsche em aktuelle Reading und eme gspeicherete Maximal- oder Minimalwert d Schaltschwelle überschriitet.
+Falls das de Fall isch, wird de Tendenzwechsel ebenfalls aazeigt.
+
+Uf alli Readings chasch direkt i de Conditions usw. zuegriife: [$SELF:reading]
+
+D Syntax muess so uusgseh:
+pct->1->2->TEND_pct->1
+&lt;reading&gt; -> &lt;Anzahl der Werte zur Paarbildung&gt; -> &lt;Schaltschwelle zur Tendenzumkehr&gt;  -> &lt;(optinal 0,1) Einbeziehung des Gesamtverlaufes&gt;
+
+Wenn du die Funktion aktiviersch, werded verschiedeni Readings aagleit:
+
+- (NAME)_pct_change<small>
+Nimmt d Wert "changed" oder "no_change" aa. De Wert "changed" wird nur denn aagnoh, wenn s aktuell iigangene Reading
+en Tendenzwechsel uuslöst (Richtigswechsel UND Schaltschwelle überschritte).
+</small>
+- (NAME)_pct_direction_real<small>
+Nimmt de Wert "up" oder "down" aa. Das entspricht de tatsächliche Richtig vo de Tendenz vom aktuelle Reading.
+</small>
+- (NAME)_pct_direction_tendenz<small>
+Nimmt de Wert "up" oder "down" aa. De muess nöd de tatsächliche Richtig entspräche, sondern hängt vo de Wertgruppe und em Schwellewert ab.
+</small>
+- (NAME)_pct_direction_value<small>
+Nimmt de berechnet Differenzwert zwüsche em aktuelle und em vorherige Wert (oder de Wertgruppe) vom überwachte Reading aa.
+</small>
+
+<strong>MSwitch_Readings</strong>
+MSwitch_Readings entspräche sowohl i de Funktion als au im Format de FHEM-Userreadings.
+De entscheidend Unterschied isch, dass die Readings im Gägesatz zu de Userreadings direkt bim Iigang vo eme Event und/oder Schaltvorgang - vor de Usfüehrig vo de Schaltbefähl - gsetzt werded.
+So chasch die MSwitch_Reading direkt im usfüehrende Befählsteil überall iiboue und verwände (Befähl, Bedingige usw.).
+
+I de MSwitch_Readings chasch im gwöhnte Umfang uf Systemvariable ($NAME,$EVENT, usw.) zuegriife.
+
+<strong>MSwitch_EventMap</strong>
+MSwitch_EventMap entspricht i de Funktion und im Format fascht em FHEM-Attribut Eventmap.
+De entscheidend Unterschied isch, dass das Eventmap nur für iigangeni Events gilt. Alli uusgangene Events und/oder Statusmeldige
+bliibed unveränderet.
+Zuesätzlich isch e dritti Aagab möglich. Sie bestimmt, für wele Teil vom Event s Mapping aagwendet werde söll.
+Die Aagab cha so luute:
+
+EVENT - Aawendig uf alli Eventteil
+EVTPART1(2)(3) - Aawendig uf de aagebene Eventteil
+Wenn s dritt Feld leer bliibt, wird s Mapping ebenfalls uf s ganz Event aagwendet.
+
+Achtig: Debii wird IMMER jede Eventteil für sich bearbeitet. Es isch nöd möglich, es vollständigs Event uf eimal z ändere.
+
+EVENTFULL
+
+Mit dere Option wird s iigangene Event als Ganzes betrachtet und cha dementsprechend als Ganzes bearbeitet werde.
+
+Wenn nach em Mapping nur leeri Felder übrig bliibed, werded die durch 'undef' ersetzt.
+
+Format :  /REGEX:ERSETZT_DURCH:EVENT/
+
+S erscht Zeiche i de Aagab dient als Trennzeiche für mehreri Mappings, i dem Fall s "/".
+Mehreri Aagabe müend entsprechend so uusgseh:
+
+/REGEX:ERSETZT_DURCH:EVENT/REGEX1:ERSETZT_DURCH1:EVENT/ ....
+
+Es wird es wiiters Reading (EVENT_ORG) aagleit. Das enthaltet immer s ursprünglich iigangene Event.
+Das Reading löst kei eiges Event uus, staht aber im aktuelle Durglauf zur Verfüegig.
+
+Wenn die Funktion aktiviert isch, müend sich alli interne Aktione (Bedingige, Befähl usw.) nach dem gmappt Event richte.
+
+<strong>MSwitch_Statistic</strong>
+Bi aktiviertem Attribut werded verschiedeni Statistikdate vom Device temporär gspeicheret und chönd usgwertet werde.
+D Systemlascht chasch anhand vo dene Date erheblich reduziere, zum Biispiel durch Aapasse vo de "Event-on-.."-Attribute vom uuslösende Grät und/oder
+durch Iigrenze vom Trigger usw.
+
+Die Date chasch mit get DEVICE statistics aazeige.
+
+Beacht aber, dass d Statistikfunktion selber sowohl d Systemlascht erhöht als au meh Spiicherplatz bruucht.
+
+D Statistikdate bliibed bi eme FHEM-Neustart nöd erhalte.
+
+<strong>MSwitch_SysExtension</strong>
+
+Ermöglicht s Iibinde vo HTML-/Java-Code.
+De Code wird je nach Iistellig sowohl i de Ruumaasicht als au i de Detailaasicht aazeigt.
+
+Da chasch (je nach Verfüegbarkeit) MSwitch-Widgets verwände.
+
+Option 1 - Aasicht nur i de Detailaasicht
+Option 2 - Aasicht i de Ruumaasicht und i de Detailaasicht
+
+<hr>
+->

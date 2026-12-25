@@ -1,3 +1,9 @@
+MSwitch 8.0.22 Beta - 25.12.2026
+- Level 8 prüft einzelne Devices und alle MSwitch-Devices im Debug-Reiter von MSwitch_Config. Die Diagnose protokolliert Laufzeitfehler mit Zeitpunkt und verfügbarem Auslöser. Die Einzeldiagnose bietet Lösungsvorschläge und dokumentiert bestätigte Autokorrekturen mit vorherigem und neuem Wert.
+- Gesamttest für 100 bis 600 Sekunden mit Abbruch im Diagnosefenster und sortierter Ergebnisliste.
+- Logstufe je Device mit Standardwert 7. Diagnose- und Testcode werden bei Bedarf geladen und nach standardmäßig 60 Sekunden Leerlauf entladen.
+- Routinen und Aufrufe vereinheitlicht, Sprachdateien und Weboberfläche aktualisiert. Datenstruktur V6.3 bleibt erhalten.
+
 MSwitch 8.0.21 Beta - 24.12.2026
 - Statuswerte in MSwitch_Set korrigiert: Full- und Dummy-Modus erzeugen keine unbeabsichtigten abschließenden Leerzeichen; beabsichtigte Leerzeichen in Befehlsargumenten bleiben erhalten.
 - Eigenständiges Debug-Log über globales Attribut MSwitch_LogLevel steuerbar (6, 7 oder 6+7). Ohne Attribut gilt Level 7. Level 6 vereinheitlicht, Level 7 zeigt Entscheidungen, CMD-Zweige, Delays, Wiederholungen und Fehler strukturiert an.
