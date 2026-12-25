@@ -1,3 +1,11 @@
+MSwitch 8.0.23 Beta - 25.12.2026
+- Level-8-Einzel- und Gesamtdiagnose für 60 bis 86400 Sekunden (1 Minute bis 24 Stunden), Dauer im jeweiligen Diagnosefenster einstellbar.
+- Konfigurationsprüfung und Laufzeitbeobachtung getrennt. Während der Prüfung bleibt die MSwitch-Bedienung gesperrt, danach sind normale Set-Befehle möglich; die MSwitch-Konfiguration bleibt geschützt. Native Automatisierungen und andere FHEM-Geräte bleiben bedienbar.
+- Gesamttest prüft Devices in kurzen Arbeitspaketen; Phasenstatus, Restzeit und Abbruchsteuerung aktualisiert. Sperrlogik in MSwitch_Diag8.pm ausgelagert.
+- Mobile Config-Service-/Debug-Ansicht kompakter und für Touch-Bedienung optimiert; Desktop-Ansicht beibehalten.
+- JavaScript-Livebenachrichtigungen bei nicht geladenen Empfängern und fehlenden UI-Elementen abgesichert.
+- Deutsche und englische Diagnosehilfe aktualisiert. Datenstruktur V6.3 unverändert.
+
 MSwitch 8.0.22 Beta - 25.12.2026
 - Level 8 prüft einzelne Devices und alle MSwitch-Devices im Debug-Reiter von MSwitch_Config. Die Diagnose protokolliert Laufzeitfehler mit Zeitpunkt und verfügbarem Auslöser. Die Einzeldiagnose bietet Lösungsvorschläge und dokumentiert bestätigte Autokorrekturen mit vorherigem und neuem Wert.
 - Gesamttest für 100 bis 600 Sekunden mit Abbruch im Diagnosefenster und sortierter Ergebnisliste.

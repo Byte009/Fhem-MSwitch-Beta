@@ -112,7 +112,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'on';                                 # off/on
-my $version      = '8.0.22';                               # version
+my $version      = '8.0.23';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $importnotify = 'on';                                 # on/off   - not in use
 my $importat     = 'on';                                 # on/off   - not in use
@@ -1049,7 +1049,7 @@ sub MSwitch_Copy ($) {
 sub MSwitch_UI_Summary($) {
     # Vorher: MSwitch_summary
     my ( $wname, $name, $room, $test1 ) = @_;
-    return 'MSwitch: Diagnose aktiv - Bedienung gesperrt.' if MSwitch_Diag_OnceLocked();
+    return 'MSwitch: Diagnose aktiv - Bedienung gesperrt.' if MSwitch_Diag_OnceLocked() && $MSwitch_Diag_OnceRun->{phase} ne 'observe';
     my $hash     = $defs{$name};
     my $testroom = "undef";
     if ( $configdevice ne "" && $configdevice ne "undef" ) {
@@ -1966,18 +1966,71 @@ sub MSwitch_Config_DebugTab {
 #msw-all-debug .msw-load span {margin-left:8px;font-variant-numeric:tabular-nums}
 #msw-all-debug .msw-load span[data-loaded="yes"] {font-weight:600;color:var(--msw-accent,#206837)}
 #msw-all-debug button[hidden] {display:none!important}
+#msw-all-debug .msw-debug-return {display:none}
+@media (max-width:720px) {
+  /* Config only: compact phone layout with touch-sized controls. */
+  #msw-config-ui,#msw-all-debug {box-sizing:border-box;width:100%;min-width:0;max-width:100%;font-size:14px;line-height:1.45}
+  #msw-config-ui .msw-config-nav {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0 0 12px}
+  #msw-config-ui .msw-config-nav button {min-width:0!important;min-height:44px!important;padding:6px 8px!important;font-size:13px!important;line-height:1.25;overflow-wrap:anywhere}
+  #msw-config-ui .msw-config-nav button[aria-haspopup="dialog"] {grid-column:1/-1;justify-self:end;width:auto;min-height:40px!important}
+  #msw-config-ui .msw-config-nav button[aria-haspopup="dialog"]::after {content:" Hilfe";vertical-align:middle}
+  #msw-config-ui :is(.msw-settings-title,.msw-service-title) {font-size:19px;line-height:1.25}
+  #msw-config-ui .msw-service-head h3,#msw-config-ui #sets .msw-settings-panel-head h3 {font-size:16px;overflow-wrap:anywhere}
+  #msw-config-ui .msw-service-page .msw-service-actions {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+  #msw-config-ui .msw-service-page .msw-service-actions > :is(button,input[type="button"]) {width:100%;min-width:0;min-height:44px;margin:0!important;white-space:normal}
+  #msw-config-ui .msw-service-page :is(.msw-service-body,.msw-service-field,.msw-service-panel) {min-width:0;overflow-wrap:anywhere}
+  #msw-config-ui #sets .msw-settings-scroll {max-height:65vh;overflow-y:auto;overflow-x:hidden}
+  #msw-config-ui #sets .msw-settings-table :is(colgroup,thead) {display:none}
+  #msw-config-ui #sets .msw-settings-table,#msw-config-ui #sets .msw-settings-table tbody {display:block;width:100%;min-width:0}
+  #msw-config-ui #sets .msw-settings-table tr {display:grid;grid-template-columns:minmax(0,1fr) 46px;align-items:center;gap:4px;padding:8px;border-bottom:1px solid var(--msw-border,#ccc)}
+  #msw-config-ui #sets .msw-settings-table tr > td {display:block;min-width:0;padding:0!important;border:0!important;background:transparent!important}
+  #msw-config-ui #sets .msw-settings-table tr > td:first-child {grid-column:1/-1}
+  #msw-config-ui #sets .msw-settings-table tr.msw-attr-group {padding:0}
+  #msw-config-ui #sets .msw-settings-table tr.msw-attr-group td {padding:8px!important}
+  #msw-config-ui #sets .msw-settings-table :is(select,input[type="text"],textarea.msw-settings-editor) {max-width:none;min-height:40px;font-size:16px}
+  #msw-config-ui #sets .msw-settings-attr span {font-size:14px;font-weight:600;overflow-wrap:anywhere}
+  #msw-config-ui #sets .msw-attr-note {margin:3px 0 0 33px;font-size:12px}
+  #msw-config-ui #sets .tosendst {width:24px;height:24px}
+  #msw-all-debug {padding:10px!important;border-radius:8px;overflow:hidden}
+  #content:has(#msw-all-debug[data-standalone="yes"]) :is(.makeSelect[dev="MSwitch_Config"],.makeTable.internals,.makeTable.readings,.makeTable.attributes) {display:none!important}
+  #msw-all-debug h2 {font-size:19px;line-height:1.25;margin:0 0 8px;overflow-wrap:anywhere}
+  #msw-all-debug > p {font-size:13px;line-height:1.45;margin:0 0 12px}
+  #msw-all-debug .msw-load {display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin:0 0 12px}
+  #msw-all-debug .msw-load > div {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 8px;padding:7px 9px;min-width:0;font-size:12px}
+  #msw-all-debug .msw-load span {margin:0;overflow-wrap:anywhere}
+  #msw-all-debug .msw-debug-duration {display:grid;grid-template-columns:1fr minmax(0,110px);align-items:center;gap:4px 8px;margin:0 0 8px;font-weight:600}
+  #msw-all-debug .msw-debug-duration input {box-sizing:border-box;width:100%!important;min-width:0;min-height:44px;font:inherit;font-size:16px;text-align:right;border:1px solid var(--msw-border,#aaa);border-radius:6px;background:var(--msw-bg,transparent);color:inherit;padding:5px 8px}
+  #msw-all-debug .msw-debug-duration .msw-duration-hint {grid-column:1/-1;font-size:12px;font-weight:400;line-height:1.3}
+  #msw-all-debug > button,#msw-all-debug .msw-debug-return {box-sizing:border-box;width:100%;min-height:44px;margin:0 0 6px;padding:8px 10px;font:inherit;font-weight:600;border:1px solid var(--msw-border,#aaa);border-radius:6px;white-space:normal}
+  #msw-all-debug > button:not([data-batch-abort]):not([data-batch-clear]):not(:disabled) {background:#206837;color:white;border-color:#206837}
+  #msw-all-debug[data-standalone="yes"][data-locked="no"] .msw-debug-return {display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--msw-accent,#206837)}
+  #msw-all-debug > [role=status] {display:block;box-sizing:border-box;margin:4px 0 8px;padding:8px 10px;background:var(--msw-soft,#e9e9cf);border-radius:6px;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+  #msw-all-debug .common {padding:9px;margin:8px 0;font-size:13px}
+  #msw-all-debug .common summary {line-height:1.4;overflow-wrap:anywhere}
+  #msw-all-debug .results {margin-top:8px;max-height:58vh;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;border-radius:6px;font-size:13px;line-height:1.4;scroll-padding:8px}
+  #msw-all-debug .results > div {box-sizing:border-box;padding:9px 10px;overflow-wrap:anywhere;min-width:0}
+  #msw-all-debug .results > div > b {display:block;min-width:0;padding:0;line-height:1.3;font-size:14px;margin:0 0 4px;overflow-wrap:anywhere}
+  #msw-all-debug .results .inactive {font-size:10px;padding:1px 5px}
+  #msw-all-debug .results .result-label {font-size:12px;white-space:normal;margin:0 0 4px;padding:3px 7px}
+  #msw-all-debug .results .msw-debug-status {display:block;font-weight:400}
+  #msw-all-debug .results .issue .msw-debug-status {font-weight:500;line-height:1.4}
+  #msw-all-debug .results a.msw-open-device {box-sizing:border-box;display:flex;width:100%;max-width:100%;justify-content:center;min-height:44px;margin:6px 0 2px;padding:8px;font-size:13px;white-space:normal}
+  #msw-all-debug .results details {font-size:12px;margin:4px 0 0;font-weight:400;line-height:1.5}
+  #msw-all-debug .results summary {font-weight:600;padding:7px 0;overflow-wrap:anywhere}
+}
 </style>
 <h2>Level 8 &middot; Alle MSwitch-Devices</h2>
-<p>Die Konfiguration wird einmal gepr&uuml;ft. MSwitch beobachtet Laufzeitfehler bis zum Testende. Der Test selbst l&ouml;st keine Aktionen aus. Bei Laufzeitfehlern lassen sich Ausl&ouml;ser und Meldung aufklappen. W&auml;hrenddessen ist die Bedienung von MSwitch gesperrt.</p>
+<p>Die Konfiguration wird einmal gepr&uuml;ft. MSwitch beobachtet Laufzeitfehler bis zum Testende. Der Test selbst l&ouml;st keine Aktionen aus. Bei Laufzeitfehlern lassen sich Ausl&ouml;ser und Meldung aufklappen. Nur bei der Pr&uuml;fung ist die MSwitch-Bedienung gesperrt. Danach bleibt die MSwitch-Konfiguration gesperrt.</p>
 <div class="msw-load" role="group" aria-label="Ladestatus">
 <div><b>MSwitch_Diag8.pm</b> <span data-load="diag">–</span></div>
 <div><b>MSwitch_Test.pm</b> <span data-load="test">–</span></div>
 </div>
-<label>Testdauer <input type="number" min="100" max="600" step="1" value="100" required disabled style="width:6em;padding:6px"> Sekunden (100 bis 600, max. 10 Minuten)</label>
+<label class="msw-debug-duration"><span>Testdauer</span> <input type="number" min="60" max="86400" step="1" value="100" required disabled style="width:6em;padding:6px"> <span class="msw-duration-hint">Sekunden (60 bis 86400, max. 24 Stunden)</span></label>
 <button type="button" disabled>Test starten</button>
 <button type="button" data-batch-abort hidden disabled style="background:#9e2924;color:white;font-weight:bold">Test abbrechen</button>
 <button type="button" data-batch-clear hidden>Fenster leeren</button>
 <span role="status">Bereit</span>
+<a class="msw-debug-return" href="?detail=MSwitch_Config">Zur Config-Übersicht</a>
 <details class="common" hidden><summary>Gemeinsame Ursachen</summary><section></section></details>
 <div class="results" aria-label="Logausgabe" tabindex="0"></div>
 <script>
@@ -2006,6 +2059,7 @@ sub MSwitch_Config_DebugTab {
  };
  function render(data){
    const running=data.status==='running', locked=running || data.status==='locked';
+   box.dataset.locked=locked?'yes':'no';
    const nav=document.querySelectorAll('#msw-config-ui .msw-config-nav button');
    nav.forEach(b=>{
      if(locked && !b.disabled){b.disabled=true;b.dataset.batchLock='1';}
@@ -2013,7 +2067,7 @@ sub MSwitch_Config_DebugTab {
    });
    const previousRun=runId;
    runId=running ? data.runId : null;
-   if(running)box.attachAbort(document.querySelector('[data-msw-diag8-modal][open]'),runId);
+   if(running && data.phase!=='observe')box.attachAbort(document.querySelector('[data-msw-diag8-modal][open]'),runId);
    else if(stop.parentNode!==box)box.insertBefore(stop,clear);
    if(previousRun && !running && typeof window.mswitchDiag8Lock==='function')window.mswitchDiag8Lock();
    stop.hidden=stop.disabled=!runId;
@@ -2073,7 +2127,7 @@ sub MSwitch_Config_DebugTab {
          badge.className='result-label';
          badge.textContent=(state==='error'?'✖ ':'⚠ ')+text[state];
          row.append(' ',badge);
-       }else row.append(' '+(name===data.current && state==='pending'?'Prüfung läuft':text[state]));
+       }else {const result=document.createElement('span');result.className='msw-debug-status';result.textContent=' '+(name===data.current && state==='pending'?'Prüfung läuft':text[state]);row.append(result);}
        if(['warning','error'].includes(state) || (state==='unknown' && data.status!=='aborted')){
          row.className='issue '+state;
          if(state==='error' && Object.prototype.hasOwnProperty.call(first,name)){
@@ -2091,7 +2145,7 @@ sub MSwitch_Config_DebugTab {
            }
            row.append(detail);
          }
-         row.append(' – Bitte Level 8 direkt im Device starten.');
+         const hint=document.createElement('span');hint.className='msw-debug-status';hint.textContent=' – Bitte Level 8 direkt im Device starten.';row.append(hint);
          if(!running){
            const a=document.createElement('a');
            a.href=location.pathname+'?detail='+encodeURIComponent(name);
@@ -2167,11 +2221,11 @@ sub MSwitch_Config_DebugTab {
  btn.onclick=()=>{
    if(!duration.reportValidity())return;
    const seconds=duration.valueAsNumber;
-   if(confirm('Level 8 für alle MSwitch-Devices starten? Bedienung für '+seconds+' Sekunden gesperrt.'))check(seconds);
+   if(confirm('Level 8 für alle MSwitch-Devices starten? Gesamtdauer '+seconds+' Sekunden. Nach der Prüfung ist die Bedienung wieder frei.'))check(seconds);
  };
  box.refreshStatus=()=>{check(false);Promise.resolve().then(refreshLoad);};
  document.addEventListener('visibilitychange',refreshLoad);
- if(!document.getElementById('msw-config-ui')){box.style.display='block';box.refreshStatus();}
+ if(!document.getElementById('msw-config-ui')){box.dataset.standalone='yes';box.style.display='block';box.refreshStatus();}
 })();
 </script>
 </section>
@@ -2200,7 +2254,7 @@ sub MSwitch_Diag_BatchStatus {
     return $MSwitch_Diag_BatchLast || {status=>'idle'} unless $r;
     return {status=>'locked'} unless $r->{batch};
     my $left=$r->{until}-gettimeofday();
-    return {status=>'running',runId=>$r->{id},duration=>$r->{duration},remaining=>int($left>0?$left+0.999:0),
+    return {status=>'running',phase=>$r->{phase},runId=>$r->{id},duration=>$r->{duration},remaining=>int($left>0?$left+0.999:0),
         current=>($r->{index}<@{$r->{names}} ? $r->{names}[$r->{index}] : undef),rows=>$r->{batch},analysis=>$r->{analysis},firstRuntimeError=>$r->{firstRuntimeError}};
 }
 
@@ -2217,7 +2271,7 @@ sub MSwitch_Get($$@) {
     }
     if (MSwitch_Diag_OnceLocked()) {
         # Explicit native runtime GET paths (including timer cancellation) remain available for internal automations; no connected-client access.
-        return MSwitch_Diag_OnceBlocked($name,'GET') unless !defined($hash->{CL}) && defined($opt)
+        return MSwitch_Diag_OnceBlocked($name,'GET') unless ($MSwitch_Diag_OnceRun->{phase} eq 'observe' && defined($opt) && $opt =~ /\A(?:\?|uiHelp|uiRuntimeTiles|statistics|Eventlog)\z/) || !defined($hash->{CL}) && defined($opt)
             && $opt =~ /\A(?:HTTPresponse|active_timer|checkevent|checkcondition|extcmd)\z/;
     }
     my $mswLogCall = MSwitch_Log_Enabled($name) ? MSwitch_Log_CallBegin($name,"GET ".($opt // "?")) : undef;
@@ -4256,7 +4310,7 @@ sub MSwitch_Diag_Load {
         my $api=do $path;
         die ($@ || $! || 'Datei leer') unless ref($api) eq 'HASH';
         die 'Version unpassend' unless ($api->{version}//0)==2;
-        for my $fn (qw(ReadingUse RuntimeError BatchStep Apply RepairPlan OnceCapture OncePush OnceStart OnceFinish OnceAbort ConfigSnapshot ConfigScan ConfigMaybe Invoke CommandResult PerlResult Timer)) { die "Fehlende Funktion $fn" unless ref($api->{$fn}) eq 'CODE'; }
+        for my $fn (qw(SetBlocked ReadingUse RuntimeError BatchStep Apply RepairPlan OnceCapture OncePush OnceStart OnceFinish OnceAbort ConfigSnapshot ConfigScan ConfigMaybe Invoke CommandResult PerlResult Timer)) { die "Fehlende Funktion $fn" unless ref($api->{$fn}) eq 'CODE'; }
         MSwitch_Ext_Touch('diag');
         $mswDiagAPI=$api;
         1;
@@ -4309,19 +4363,17 @@ sub MSwitch_Set($@) {
             unless (@_==3 || @_==4) && $diagName eq 'MSwitch_Config' && ReadingsVal($diagName,'.msconfig',0) eq '1';
         return MSwitch_UI_JSON(MSwitch_Diag_BatchStatus()) if MSwitch_Diag_OnceLocked();
         my $seconds=@_==4 ? $_[3] : 100;
-        return MSwitch_UI_JSON({status=>'error',error=>'Testdauer in ganzen Sekunden von 100 bis 600 angeben.'})
-            unless defined($seconds) && $seconds =~ /\A[1-5][0-9]{2}\z|\A600\z/;
-        return MSwitch_UI_JSON(MSwitch_Diag_OnceStart($_[0],1,0+$seconds));
+        return MSwitch_UI_JSON(MSwitch_Diag_OnceStart($_[0],1,$seconds));
     }
     if (defined($_[2]) && $_[2] eq 'diag8Start') {
-        return MSwitch_UI_JSON({device=>$diagName,status=>'error',error=>'Verwendung: set <Device> diag8Start'}) if @_!=3;
-        return MSwitch_UI_JSON(MSwitch_Diag_OnceStart($_[0]));
+        return MSwitch_UI_JSON({device=>$diagName,status=>'error',error=>'Verwendung: set <Device> diag8Start [Sekunden]'}) if @_!=3 && @_!=4;
+        return MSwitch_UI_JSON(MSwitch_Diag_OnceStart($_[0],0,$_[3]));
     }
     if (defined($_[2]) && $_[2] eq 'diag8Stop') {
         my $run=$MSwitch_Diag_OnceRun;
         return MSwitch_UI_JSON({device=>$diagName,status=>'error',error=>'Verwendung: set <Device> diag8Stop <runId>'})
             unless @_==4 && defined($_[3]) && length($_[3]);
-        if ($run && $run->{device} eq $diagName && $run->{id} eq $_[3] && $run->{phase} eq 'observe') {
+        if ($run && !$run->{batch} && $run->{device} eq $diagName && $run->{id} eq $_[3] && $run->{phase} eq 'observe') {
             $run->{manual}=1;
             MSwitch_Diag_OnceFinish($run->{token});
         }
@@ -7859,7 +7911,7 @@ sub MSwitch_UI_Detail($$$$) {
     my $hash          = $defs{$d};
     my $Name          = $hash->{NAME};
     return MSwitch_Config_DebugTab('') if $Name eq 'MSwitch_Config' && MSwitch_Diag_OnceLocked() && $MSwitch_Diag_OnceRun->{batch};
-    return '<div class="block">MSwitch: Diagnose aktiv. Bitte nach Abschluss erneut aufrufen.</div>' if MSwitch_Diag_OnceLocked();
+    return '<div class="block">MSwitch: Diagnose aktiv. Bitte nach Abschluss erneut aufrufen.</div>' if MSwitch_Diag_OnceLocked() && $MSwitch_Diag_OnceRun->{phase} ne 'observe';
     my $mswLogCall = MSwitch_Log_Enabled($Name) ? MSwitch_Log_CallBegin($Name,"OBERFLÄCHE") : undef;
     my $language = MSwitch_UI_Language($Name);
     my $ui_text = MSwitch_UI_Texts($language);
@@ -12289,7 +12341,10 @@ sub MSwitch_UI_Notify_JS {
     } elsif ($function ne 'setargument' && $function ne 'searchinformation' && $function ne 'mswitchDiag8Lock') {
         die 'MSwitch: ungueltige interne Notify-Funktion';
     }
-    return $function . '(' . join(', ', map { MSwitch_UI_JSON($_) } @args) . ')';
+    # FHEMWEB can deliver notifications before the receiver script has loaded
+    # or to a room, Config, or reduced detail view that has no receiver.
+    # A missing optional UI is not a FHEM error; keep real handler errors visible.
+    return "if(typeof $function==='function') " . $function . '(' . join(', ', map { MSwitch_UI_JSON($_) } @args) . ')';
 }
 sub MSwitch_UI_Text_JSON {
     # Vorher: MSwitch_UI_Text_JSON
@@ -14990,11 +15045,12 @@ sub MSwitch_Modern_Debug_Log {
     my $status_tip = MSwitch_Modern_Section_Text($texts, 'section_enabled_tip', 'This section is enabled.');
     my ($buttons,$result,$info) = ('','','');
     if (MSwitch_Diag_OnceEligible($name)) {
-        my $label = MSwitch_Modern_Section_Text($texts,'diag_start','Start level 8').' ('.MSwitch_Diag_OnceWindow().' s)';
+        my $label = MSwitch_Modern_Section_Text($texts,'diag_start','Start level 8');
+        my $seconds=MSwitch_Diag_OnceWindow();
         my $download = MSwitch_Modern_Section_Text($texts,'diag_report','Download report');
         my $tip=MSwitch_Modern_Section_Text($texts,'help_topic_diaglevel','Level 8');
         my $repair=MSwitch_Modern_Section_Text($texts,'diag_fix','Review correction');
-        $buttons = qq{<span class="msw-diag-pair"><input type="button" data-msw-diag8-start value="$label"><input name='info' type='button' value='&#9432;' class='msw-context-help' aria-label='$tip' title='$tip' onclick="hilfe('diaglevel')"></span>} . qq{<input type="button" data-msw-diag8-download disabled value="$download"><input type="button" data-msw-diag8-fix hidden value="$repair">};
+        $buttons = qq{<span class="msw-diag-pair"><label><input type="number" data-msw-duration min="60" max="86400" step="1" required value="$seconds" title="60 – 86400 s" aria-label="Level 8 (s)" style="width:6em"> s</label><input type="button" data-msw-diag8-start value="$label"><input name='info' type='button' value='&#9432;' class='msw-context-help' aria-label='$tip' title='$tip' onclick="hilfe('diaglevel')"></span>} . qq{<input type="button" data-msw-diag8-download disabled value="$download"><input type="button" data-msw-diag8-fix hidden value="$repair">};
         $result = qq{<div data-msw-diag8-status role="status" aria-live="polite"></div>};
     }
     if (AttrVal($name,'MSwitch_Help','0') eq '1') {
@@ -16608,6 +16664,8 @@ MSW_MODERN_CSS
     (function () {
         var device = root.getAttribute('data-msw-device');
         var german = root.getAttribute('data-language') === 'de';
+        var duration = root.querySelector('[data-msw-duration]');
+        var observing=false;
         var start = root.querySelector('[data-msw-diag8-start]');
         var fix = root.querySelector('[data-msw-diag8-fix]');
         var fixLabel = fix ? fix.value : '';
@@ -16785,14 +16843,25 @@ MSW_MODERN_CSS
         }
         function show(message) {
             active = true;
-            if (status) status.textContent='';
+            if (!observing && status) status.textContent='';
+            if(duration)duration.disabled=true;
+            if(observing){
+                if(status){status.textContent=message;if(runId && stop.parentNode!==status.parentNode)status.after(stop);}
+                if(start)start.disabled=true;
+                if(modal.open)modal.close();
+                return;
+            }
             modalText.textContent = message;
+            if (stop.parentNode && stop.parentNode!==controls)controls.append(stop);
             if (typeof modal.showModal === 'function') {if (!modal.open) modal.showModal();}
             else {modal.setAttribute('open','');}
             if (start) start.disabled = true;
         }
         function hide() {
             diagnosticLive(false);
+            observing=false;
+            if(duration)duration.disabled=false;
+            if(stop.parentNode && stop.parentNode!==controls)controls.append(stop);
             active = false; pendingStop=null; controls.hidden=true;
             if (typeof modal.close === 'function' && modal.open) modal.close();
             else modal.removeAttribute('open');
@@ -16806,13 +16875,15 @@ MSW_MODERN_CSS
         function apply(data) {
             if (!data || data.device !== device) throw new Error('invalid diagnostic response');
             if (data.status === 'running' || data.status === 'locked') {
+                observing=data.phase==='observe';
+                if(duration && data.duration)duration.value=data.duration;
                 controls.hidden = data.status !== 'running' || !data.runId;
                 runId = controls.hidden ? null : data.runId;
                 diagnosticLive(!controls.hidden);
                 updateRepairButton(controls.hidden ? 0 : data.repairCount, true);
                 stop.disabled = !!pendingStop;
-                show(t('MSwitch-Diagnose aktiv · verbleibend ','MSwitch diagnostic active · remaining ')+Math.ceil(Number(data.remaining)||0)+' s');
-                if (device==='MSwitch_Config' && data.batchRunId) {
+                show((observing?t('Laufzeitbeobachtung · Konfiguration gesperrt · Restzeit ','Observing · Configuration locked · Remaining '):t('Konfigurationsprüfung · Restzeit ','Configuration check · Remaining '))+Math.ceil(Number(data.remaining)||0)+' s');
+                if (!observing && device==='MSwitch_Config' && data.batchRunId) {
                     var panel=document.getElementById('msw-all-debug');
                     if (panel && panel.attachAbort) panel.attachAbort(modal,data.batchRunId);
                 }
@@ -16862,13 +16933,14 @@ MSW_MODERN_CSS
         }
         if (start) start.addEventListener('click',function () {
             if (busy || active) return;
+            if (duration && !duration.reportValidity()) return;
             if (!confirm(modal.getAttribute('data-confirm'))) return;
             busy=true; report=null; runId=null;
             updateRepairButton(0, true);
             if (download) download.disabled=true;
             diagnosticLive(true);
             show(t('Diagnose wird gestartet …','Starting diagnostic …'));
-            request('set '+device+' diag8Start').then(apply).catch(function () {
+            request('set '+device+' diag8Start'+(duration?' '+duration.valueAsNumber:'')).then(apply).catch(function () {
                 show(t('Startstatus wird geprüft …','Checking start status …')); schedule();
             }).finally(ready);
         });
@@ -16921,7 +16993,7 @@ MSW_MODERN_CSS
         });
         window.mswitchDiag8Lock=function () { if (!busy) check(); else schedule(); };
         // One status request when a diagnostic button is present, also recovers the last report.
-        if (start) check();
+        if (start || device==='MSwitch_Config') check();
         window.addEventListener('pagehide',function () {if(poll) clearTimeout(poll);});
     }());
 
@@ -24915,7 +24987,7 @@ sub MSwitch_Log_Format {
 
 # MSW_DEVICE_CONFIG_DIAG -- static, read-only analysis; never evaluate user code.
 # MSW_DIAG_ONCE: one module-wide observation session, no persistent debug changes.
-# CONFIGURATION: duration in seconds (change here; allowed 1..300), report cap in MSwitch_Diag8.pm.
+# CONFIGURATION: duration in seconds (change here; allowed 60..86400), report cap in MSwitch_Diag8.pm.
 my $MSwitch_Diag_OnceSeconds = 100;
 
 sub MSwitch_Diag_OnceWindow {
@@ -24956,6 +25028,7 @@ sub MSwitch_Diag_OnceBlocked {
     my ($name,$kind)=@_;
     my $r=$MSwitch_Diag_OnceRun or return;
     $r->{blocked}{$kind}++;
+    return 'MSwitch: Konfiguration waehrend der Laufzeitbeobachtung gesperrt.' if $r->{phase} eq 'observe';
     return 'MSwitch: Diagnose laeuft; Konfiguration und Benutzerzugriff voruebergehend gesperrt.';
 }
 sub MSwitch_Diag_OnceCapture {
@@ -24975,10 +25048,10 @@ sub MSwitch_Diag_OnceStatus {
     if ($r) {
         my $left=$r->{until}-gettimeofday();
         $left=0 if $left<0;
-        return {device=>$name,status=>'locked',batchRunId=>$r->{id},remaining=>sprintf('%.1f',$left)}
+        return {device=>$name,status=>'locked',phase=>$r->{phase},batchRunId=>$r->{id},remaining=>sprintf('%.1f',$left)}
             if $r->{batch} && $name eq 'MSwitch_Config';
-        return {device=>$name,status=>'locked',remaining=>sprintf('%.1f',$left)} if $r->{batch} || $r->{device} ne $name || (defined($id) && $id ne $r->{id});
-        return {device=>$name,status=>'running',runId=>$r->{id},remaining=>sprintf('%.1f',$left),duration=>$r->{duration},repairCount=>($r->{candidate} ? $r->{candidate}{preview}{remaining} : 0)};
+        return {device=>$name,status=>'locked',phase=>$r->{phase},remaining=>sprintf('%.1f',$left)} if $r->{batch} || $r->{device} ne $name || (defined($id) && $id ne $r->{id});
+        return {device=>$name,status=>'running',phase=>$r->{phase},runId=>$r->{id},remaining=>sprintf('%.1f',$left),duration=>$r->{duration},repairCount=>($r->{candidate} ? $r->{candidate}{preview}{remaining} : 0)};
     }
     my $last=$MSwitch_Diag_OnceLast;
     return {device=>$name,status=>'idle'} unless $last && $last->{device} eq $name && (!defined($id) || $id eq $last->{runId});
@@ -25011,20 +25084,9 @@ sub MSwitch_Diag_OnceAbort {
 }
 sub MSwitch_Diag_OnceSetBlocked {
     # Vorher: MSwitch_Diag_OnceSetBlocked
-    my ($h,$cmd)=@_;
     return unless MSwitch_Diag_OnceLocked();
-    # FHEM CommandSet supplies CL for a connected client; native fhem()/notify/at
-    # normally has undef CL. Never block native switching or timer/safety paths.
-    if (defined($h->{CL}) && ($h->{CL}{TYPE}//'') eq 'FHEMWEB') {
-        my $r=$MSwitch_Diag_OnceRun;
-        return if $r && $r->{phase} eq 'observe' && $r->{device} eq $h->{NAME}
-            && defined($cmd) && $cmd =~ /\Aexec_cmd_[12]\z/
-            && (@_==2 || (@_==4 && ($_[2]//'') eq 'ID' && ($_[3]//'') =~ /\A[0-9]+\z/));
-    }
-    return 1 if defined($h->{CL});
-    return 1 unless defined($cmd);
-    return 1 if $cmd =~ /\A(?:\?|testRun|testFailed|testStop|testList|refreshConfig|configAttr\w+|generator\w+|extractbackup\w*|deletefiles|createconf|wizard\w*|showgroup|undo|savetemplate|loadreadings|template|groupreload|notifyset|fullrestore\w*|uploadlocal|getbackup\w*|fullbackup|getdevices|getraw|whitelist|loadnotify|reload_Assoziations|loadat|clearlog|setbridge|logging|reset_device|Writesequenz|VUpdate|deletesinglelog|sort_device|set_trigger\w*|trigger|devices|details\w*|change_renamed|search_free|addevent|backup_MSwitch|saveconfig|savesys|delcmds|add_device|del_device|del_trigger|Dynsetlist\w*)\z/;
-    return;
+    return 1 unless $mswDiagAPI;
+    goto &{$mswDiagAPI->{SetBlocked}};
 }
 
 sub MSwitch_Diag_ConfigSnapshot {
@@ -27174,7 +27236,7 @@ sub MSwitch_Test_Observe {
 # get <Device> extensionStatus liefert je Erweiterung off, active oder Restsekunden.
 # Letzter Bericht und Korrekturdaten bleiben im RAM, erneuter Zugriff laedt
 # bei Bedarf nach. Perl kann freigegebenen Speicher intern wiederverwenden.
-# set <Device> diag8Start            - temporaer 8 (bzw. 6+8) fuer dieses Device
+# set <Device> diag8Start [Sekunden] - temporaer 8 (bzw. 6+8) fuer dieses Device
 # get <Device> diag8Status [runId]   - Status und zuletzt abgeschlossener Bericht
 # set <Device> diag8Apply <Kennung>  - nur die aktuelle Vorschau nach Abschluss
 # Nur eine fehlende aeussere Klammer bei numerischen Reading-Vergleichen
@@ -27182,9 +27244,9 @@ sub MSwitch_Test_Observe {
 # unabhaengig von anderen Fehlern. Zum Abschluss erneut diagnostizieren.
 # set <Device> diag8Stop <runId>     - vorzeitig abschliessen und Bericht erzeugen
 # FHEMWEB im zweiten Tab: set <Device> exec_cmd_1 oder exec_cmd_2 [ID <Zahl>]
-# Nur am geprueften Device. Echte Aktionen und Folgetimer bleiben wirksam.
+# Bei der Beobachtung an allen MSwitch-Devices. Echte Aktionen und Folgetimer bleiben wirksam.
 # MSwitch_Config > Debug: set MSwitch_Config diag8AllStart [Sekunden]
-# Pro Sammellauf 100 bis 600 ganze Sekunden, Standard 100, unabhaengig vom Einzeltest.
+# Pro Sammellauf 60 bis 86400 ganze Sekunden, Standard 100, unabhaengig vom Einzeltest.
 # set MSwitch_Config diag8AllAbort <runId> - nur diesen Sammellauf abbrechen, Teilergebnis behalten.
 # get MSwitch_Config diag8AllStatus - kompakter Status, keine Reparaturplaene.
 # Alle anderen MSwitch-Devices teilen ein Zeitfenster, auch bei Debug 0.
@@ -27200,9 +27262,10 @@ sub MSwitch_Test_Observe {
 # Heuristiken aus Typ, Namen, Alias und Readings. Keine automatische Zuordnung.
 # Einzeltest: Laufzeitfehler mit Uhrzeit, Sekunden seit Start und Ausloeser
 # vor den Loesungsvorschlaegen in Device-Log und Bericht (erste und neun neueste).
-# Dauer Einzeltest: $MSwitch_Diag_OnceSeconds = 100 (1..300 Sekunden, Quellcode).
-# Alle anderen MSwitch-Benutzerzugriffe und Konfigurationsaenderungen
-# modulweit gesperrt; native Notify-/Timer-/Delay-/Repeat-/Set-Laufzeit bleibt.
+# Dauer Einzeltest: $MSwitch_Diag_OnceSeconds = 100 (60..86400 Sekunden, Quellcode).
+# Gesamtdauer ab Start. Nur beim Scan ist die MSwitch-Bedienung gesperrt.
+# Danach normale SET-Bedienung, MSwitch-Konfiguration bleibt gesperrt.
+# Native Automatisierungen laufen in beiden Phasen weiter.
 # FHEM-Administrationsbefehle ausserhalb der Modulcallbacks (z.B. reload,
 # direkter Perl-/setreading-Zugriff) koennen technisch nicht gesperrt werden.
 # Keine persistente Aenderung von MSwitch_Debug/MSwitch_LogLevel; automatisches

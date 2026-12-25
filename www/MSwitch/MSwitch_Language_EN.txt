@@ -579,7 +579,7 @@ modernImportApplyNotice->Importing replaces the current MSwitch configuration.
 [help]
 <- diaglevel-
 <strong>Level 8 help</strong><br>
-The configuration is checked first. Device activity is then recorded for the displayed duration. Trigger events yourself if needed. Finish early or wait and download the report. Pending delays continue.<br>External calls are enabled. Run one command in a second FHEMWEB tab. Append ID and a number, e.g. ID 417, to target a branch. Without an ID several branches may run. Actions are real. Configuration stays locked.<br>Review the proposed missing outer parenthesis before confirming. Mixed AND and OR require manual review.
+Choose 60 to 86400 seconds (1 minute to 24 hours). MSwitch controls are locked during the initial scan. Normal set commands work during observation while MSwitch configuration stays locked. Other FHEM devices remain accessible.<br>The configuration is checked first. Device activity is then recorded for the displayed duration. Trigger events yourself if needed. Finish early or wait and download the report. Pending delays continue.<br>External calls are enabled. Run one command in a second FHEMWEB tab. Append ID and a number, e.g. ID 417, to target a branch. Without an ID several branches may run. Actions are real. Configuration stays locked.<br>Review the proposed missing outer parenthesis before confirming. Mixed AND and OR require manual review.
 ->
 <- logdiagnose-
 <strong>Log and diagnostics</strong><br>

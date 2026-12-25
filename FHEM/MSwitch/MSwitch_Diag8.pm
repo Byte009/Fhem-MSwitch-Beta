@@ -8,6 +8,22 @@ my $MSwitch_Diag_OnceLimit=524288;
 our ($MSwitch_Diag_Repair,$MSwitch_Diag_Cause);
 my $api={version=>2};
 
+$api->{SetBlocked}=sub {
+    # Vorher: MSwitch_Diag_OnceSetBlocked
+    my ($h,$cmd)=@_;
+    my $observe=$MSwitch_Diag_OnceRun->{phase} eq 'observe';
+    return 1 unless defined $cmd;
+    return 1 if defined($h->{CL}) && !$observe;
+    return !$observe if $cmd eq '?';
+    return 1 if $observe && ($h->{NAME}//'') eq 'MSwitch_Config';
+    if (defined($h->{CL}) && $cmd =~ /\Aexec_cmd_[12]\z/) {
+        return !(@_==2 || (@_==4 && ($_[2]//'') eq 'ID' && ($_[3]//'') =~ /\A[0-9]+\z/));
+    }
+    # Konfigurationspfade sperren, normale setList- und readingList-Pruefung im Set-Handler belassen.
+    return 1 if $cmd =~ /\A(?:diag8\w*|del_function_data|del_history_data|testRun|testFailed|testStop|testList|refreshConfig|configAttr\w+|generator\w+|extractbackup\w*|deletefiles|createconf|wizard\w*|showgroup|undo|savetemplate|loadreadings|template|groupreload|notifyset|fullrestore\w*|uploadlocal|getbackup\w*|fullbackup|getdevices|getraw|whitelist|loadnotify|reload_Assoziations|loadat|clearlog|setbridge|logging|reset_device|Writesequenz|VUpdate|deletesinglelog|sort_device|set_trigger\w*|trigger|devices|details\w*|change_renamed|search_free|addevent|backup_MSwitch|saveconfig|savesys|delcmds|add_device|del_device|del_trigger|Dynsetlist\w*)\z/;
+    return;
+};
+
 $api->{Apply}=sub {
     # Vorher: neu
         my ($h,$n,undef,$id)=@_;
@@ -147,9 +163,12 @@ $api->{OnceCapture}=sub {
 $api->{OncePush}=sub {
     # Vorher: MSwitch_Diag_OncePush
     # No report data in notifications. Clients fetch their authorized device status.
+    # FHEMWEB can deliver this also to a standalone Config Debug panel or a
+    # room view without the modern device UI. Check the recipient before calling.
+    my $js=q{(function(){if(typeof window.mswitchDiag8Lock==="function"){window.mswitchDiag8Lock();return;}var panel=document.getElementById("msw-all-debug");if(panel&&typeof panel.refreshStatus==="function"){panel.refreshStatus();}})()};
     for my $n (keys %defs) {
         next unless ($defs{$n}{TYPE}//'') eq 'MSwitch';
-        eval { FW_directNotify("FILTER=$n","#FHEMWEB:WEB",MSwitch_UI_Notify_JS('mswitchDiag8Lock'),""); };
+        eval { FW_directNotify("FILTER=$n","#FHEMWEB:WEB",$js,""); };
     }
     return;
 };
@@ -215,13 +234,10 @@ $api->{BatchStep}=sub {
     my ($token)=@_;
     my $r=$MSwitch_Diag_OnceRun or return;
     return unless $r->{batch} && $token == $r->{stepToken};
-    # Kleine Gruppen ueber die erste Haelfte des Zeitfensters verteilen.
-    # Bei langsamen Devices holt der Timer auf, mit max. 12 ms je Gruppe.
-    my $now=gettimeofday();
-    my $end=$now+0.012;
-    my $total=scalar @{$r->{names}};
-    my $period=$r->{duration}*0.5;
-    my $target=1+int(($now-$r->{started}+0.25)*$total/$period);
+    # Vorher: zeitlich gestreckter Scan. Kurze Arbeitspakete geben FHEM die Kontrolle zurueck.
+    return unless $r->{phase} eq 'batch';
+    my $end=gettimeofday()+0.012;
+    my $target=$r->{index}+12;
     while ($r->{index}<@{$r->{names}} && gettimeofday()<$r->{until}) {
         my $n=$r->{names}[$r->{index}++];
         my $state=eval {
@@ -239,9 +255,10 @@ $api->{BatchStep}=sub {
         last if $r->{index}>=$target || gettimeofday()>=$end;
     }
     if ($r->{index}<@{$r->{names}} && gettimeofday()<$r->{until}) {
-        my $next=$r->{started}+$r->{index}*$period/$total;
-        my $earliest=gettimeofday()+0.02;
-        InternalTimer($next>$earliest?$next:$earliest,'MSwitch_Diag_BatchStep',$token,0);
+        InternalTimer(gettimeofday()+0.02,'MSwitch_Diag_BatchStep',$token,0);
+    } elsif ($r->{index} == @{$r->{names}}) {
+        $r->{phase}='observe';
+        MSwitch_Diag_OncePush();
     }
 };
 
@@ -257,8 +274,9 @@ $api->{OnceStart}=sub {
             ($defs{$_}{TYPE}//'') eq 'MSwitch' && ($defs{$_}{helper}{mswTestRun} || $defs{$_}{helper}{mswRefreshBusy}
                 || ($defs{$_}{helper}{mode}//'') eq 'absorb')
         } keys %defs;
-    my $duration=$batch ? $seconds : MSwitch_Diag_OnceWindow();
-    return {device=>$name,status=>'error',error=>'Ungueltige Diagnosedauer.'} unless $duration =~ /\A\d+\z/ && ($batch ? ($duration>=100 && $duration<=600) : ($duration>=1 && $duration<=300));
+    my $duration=defined($seconds) ? $seconds : MSwitch_Diag_OnceWindow();
+    return {device=>$name,status=>'error',error=>'Diagnosedauer in ganzen Sekunden von 60 bis 86400 angeben.'} unless $duration =~ /\A[0-9]{2,5}\z/ && $duration>=60 && $duration<=86400;
+    $duration=0+$duration;
     my $now=gettimeofday();
     my $id='diag8-'.sprintf('%.6f',$now).'-'.(++$MSwitch_Diag_OnceSerial);
     my $run={device=>$name,id=>$id,token=>[$id],started=>$now,until=>$now+$duration,duration=>$duration,
@@ -289,9 +307,10 @@ $api->{OnceStart}=sub {
         InternalTimer($run->{until},'MSwitch_Diag_OnceFinish',$run->{token},0);
         my (undef,undef,$signature)=MSwitch_Diag_ConfigSnapshot($h);
         $run->{signature}=$signature;
-        MSwitch_LOG($name,8,"EINMALDIAGNOSE START | $id | $duration Sekunden | Device $name | temporaere Logstufe $run->{level} | Konfiguration gesperrt, FHEMWEB exec_cmd_1/2 am Testdevice und native Laufzeit aktiv");
+        MSwitch_LOG($name,8,"EINMALDIAGNOSE START | $id | $duration Sekunden | Device $name | temporaere Logstufe $run->{level} | Konfigurationspruefung | MSwitch-Bedienung gesperrt");
         my $text=MSwitch_Diag_ConfigMaybe($name,undef,1,'Einmaldiagnose Start');
         die 'Konfigurationspruefung nicht ausgefuehrt' unless defined($text);
+        MSwitch_LOG($name,8,'LAUFZEITBEOBACHTUNG | Bedienung freigegeben | MSwitch-Konfiguration gesperrt');
         $run->{phase}='observe';
         MSwitch_Diag_OncePush();
         1;

@@ -534,7 +534,7 @@ function writeevent(line) {
     var table = monitor.closest('table');
     if (!table) return;
     var list = table.querySelector('#lf') || MSwitch_EventMonitor_Set(monitor);
-    if (!list) return;
+    if (!list || typeof events === "undefined" || !Array.isArray(events)) return;
     var encodedline = decodeURIComponent(line);
     if (events.indexOf(encodedline) !== -1) return;
     events.push(encodedline);
@@ -543,15 +543,12 @@ function writeevent(line) {
 
 // Ergänzt das Debug-Log und berücksichtigt die Autoscroll-Einstellung.
 function writedebug(line) {
-    encodedline = decodeURIComponent(line);
-    var old = document.getElementById("log").value;
     var textarea = document.getElementById('log');
-    document.getElementById("log").value = old + '\n' + encodedline;
-    testautoscroll = $("[name=autoscroll]").prop("checked") ? "ja" : "nein";
-    if (testautoscroll == 'ja') {
-        textarea.scrollTop = textarea.scrollHeight;
-    }
-    return;
+    if (!textarea) return;
+    var encodedline = decodeURIComponent(line);
+    textarea.value += '\n' + encodedline;
+    var autoscroll = $("[name=autoscroll]").prop("checked");
+    if (autoscroll) textarea.scrollTop = textarea.scrollHeight;
 }
 
 // -----------------------------------------------------------------------------
@@ -1048,8 +1045,8 @@ function textfieldlong(copytofield, target) {
 }
 
 function setargument(argument1, argument2) {
-    document.getElementById(argument1).value = argument2;
-    return;
+    var field = document.getElementById(argument1);
+    if (field) field.value = argument2;
 }
 
 // Wechselt zwischen Widget und direkter Texteingabe.

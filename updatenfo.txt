@@ -1,4 +1,4 @@
 Version
-8.0.22
-Level 8 prüft einzelne Devices und alle MSwitch-Devices im Debug-Reiter von MSwitch_Config. Die Diagnose protokolliert Laufzeitfehler mit Zeitpunkt und verfügbarem Auslöser. Die Einzeldiagnose bietet Lösungsvorschläge und dokumentiert bestätigte Autokorrekturen mit vorherigem und neuem Wert. Datenstruktur V6.3 unverändert.
+8.0.23
+Level-8-Einzel- und Gesamttests mit frei wählbarer Laufzeit von 60 bis 86400 Sekunden (1 Minute bis 24 Stunden). Während der Konfigurationsprüfung bleibt die MSwitch-Bedienung gesperrt; in der anschließenden Laufzeitbeobachtung sind normale Set-Befehle wieder möglich, die Konfiguration bleibt geschützt. Mobile Config-/Debug-Ansicht verbessert, Benachrichtigungen an fehlende JavaScript-Empfänger und DOM-Elemente abgesichert. Datenstruktur V6.3 unverändert.
 Vor einem Zweigwechsel vollständiges MSwitch-Backup erstellen und FHEM speichern.

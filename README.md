@@ -1,8 +1,8 @@
-# MSwitch 8.0.22 Beta für FHEM
+# MSwitch 8.0.23 Beta für FHEM
 
 **Release 25.12.2026 · Datenstruktur V6.3**
 
-Level 8 prüft einzelne Devices und alle MSwitch-Devices im Debug-Reiter von MSwitch_Config. Die Diagnose protokolliert Laufzeitfehler mit Zeitpunkt und verfügbarem Auslöser. Die Einzeldiagnose bietet Lösungsvorschläge und dokumentiert bestätigte Autokorrekturen mit vorherigem und neuem Wert.
+Level-8-Einzel- und Gesamttests mit frei wählbarer Laufzeit von 60 bis 86400 Sekunden (1 Minute bis 24 Stunden). Während der Konfigurationsprüfung bleibt die MSwitch-Bedienung gesperrt; in der anschließenden Laufzeitbeobachtung sind normale Set-Befehle wieder möglich, die Konfiguration bleibt geschützt. Mobile Config-/Debug-Ansicht verbessert, Benachrichtigungen an fehlende JavaScript-Empfänger und DOM-Elemente abgesichert.
 
 Aktuelle Änderungen: [CHANGED](CHANGED). Der nachfolgende Handbuchteil entspricht in Teilen noch dem Stand vom 21.12.2026.
 
