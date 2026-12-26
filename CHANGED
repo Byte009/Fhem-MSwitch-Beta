@@ -1,3 +1,9 @@
+MSwitch 8.0.25 Beta - 26.12.2026
+- Level 7 filtert nach Zweig und Aufruf. Auslöser, Verzögerungen und Wiederholungen lassen sich im Live-Log verfolgen. Technische Meldungen in Level 6 sind übersichtlicher formatiert.
+- Begrenzter Live-Puffer im Browser. Debugdateien wechseln standardmäßig bei 5 MB mit einer Sicherung. MSwitch_LogMaxMB und die Logdateiverwaltung erlauben abweichende Grenzen.
+- Doppelte HTML-IDs und den JavaScript-Fehler beim Öffnen der Config-Ansicht korrigiert. Mobilansicht für Ressourcen, Logdateien und Regressionstests überarbeitet.
+- 881 Regressionstests für Entwickler. Neue Prüfungen für Weboberfläche und Logdateien. Zeitwarnungen mit automatischem Kontrolllauf und Messung der FHEM-Ereignisschleife. Die produktive Zeitsteuerung bleibt unverändert.
+
 MSwitch 8.0.24 Beta - 26.12.2026
 - Vor dem Update verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Nach einem Delay können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
 - Unter Modulversion stehen bis zu fünf Beta-Versionen mit Änderungen und Installation aus dem gewählten GitHub-Stand zur Auswahl.

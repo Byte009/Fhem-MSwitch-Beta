@@ -1,4 +1,4 @@
 Version
-8.0.24
-Level 8 mit lokalen Lernregeln, Ressourcenprüfung und Korrekturvorschlägen. Beta-Versionsauswahl und 866 Regressionstests für Entwickler.
-Vor dem Update Wiederholungen prüfen. Sie erfolgen ein Intervall früher und können nach Delay erstmals ausgeführt werden. Moduldateien und MSwitch-Geräte sichern und FHEM speichern.
+8.0.25
+Live-Log mit ID-Filter, Logdateiverwaltung und 881 Regressionstests mit Zeitwarnungen und Kontrolllauf.
+Debugdateien wechseln standardmäßig bei 5 MB mit einer Sicherung. Ältere Sicherungen vorher archivieren. Bei Umstieg von vor 8.0.24 auch die Hinweise zu Wiederholungen in CHANGED beachten.

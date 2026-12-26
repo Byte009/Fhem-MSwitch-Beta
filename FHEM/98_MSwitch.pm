@@ -112,7 +112,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'on';                                 # off/on
-my $version      = '8.0.24';                               # version
+my $version      = '8.0.25';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $importnotify = 'on';                                 # on/off   - not in use
 my $importat     = 'on';                                 # on/off   - not in use
@@ -335,7 +335,7 @@ my $attrdummy =
   . "  MSwitch_Delay_Count:0,1,5,10,30,60"
   . "  MSwitch_INIT:save,cfg"
   . "  MSwitch_Debug:0,1"
-  . "  MSwitch_LogLevel:6,7,6+7,8,6+8"
+  . "  MSwitch_LogLevel:6,7,6+7,8,6+8  MSwitch_LogMaxMB:0,1,2,5,10,20,50"
   . "  MSwitch_State_Counter:off,24_Hours,manuell,after_switch"
   . "  MSwitch_use_WebWidgets:0,1"
   . "  MSwitch_Expert:0,1"
@@ -364,7 +364,7 @@ my $attractivedummy =
   . "  MSwitch_INIT:save,cfg"
   . "  MSwitch_State_Counter:off,24_Hours,manuell,after_switch"
   . "  MSwitch_Debug:0,1,2,3,4"
-  . "  MSwitch_LogLevel:6,7,6+7,8,6+8"
+  . "  MSwitch_LogLevel:6,7,6+7,8,6+8  MSwitch_LogMaxMB:0,1,2,5,10,20,50"
   . "  disabledForIntervals"
   . "  MSwitch_Expert:0,1"
   . "  MSwitch_Modul_Mode:0,1"
@@ -421,7 +421,7 @@ my $attrresetlist =
   . "  MSwitch_Readings:textField-long"
   . "  MSwitch_EventMap:textField-long"
   . "  MSwitch_Debug:0,1,2,3"
-  . "  MSwitch_LogLevel:6,7,6+7,8,6+8"
+  . "  MSwitch_LogLevel:6,7,6+7,8,6+8  MSwitch_LogMaxMB:0,1,2,5,10,20,50"
   . "  MSwitch_Expert:0,1"
   . "  MSwitch_Delete_Delays:0,1,2,3,4"
   . "  MSwitch_Include_Devicecmds:0,1"
@@ -660,6 +660,7 @@ sub MSwitch_Initialize($) {
                 && $available !~ /(?:^|\s)useSetExtensions:0,1\S/
                 && $available !~ /(?:^|\s)useSetExtensions:\S+\s+.*?\buseSetExtensions:/
                 && $available =~ /(?:^|\s)\Q$MSwitch_UI_AttrSpec\E(?:\s|$)/
+                && $available =~ /(?:^|\s)MSwitch_LogMaxMB:0,1,2,5,10,20,50(?:\s|$)/
                 && ($devicehash->{'.AttrList'}//$attrresetlist) =~ /(?:^|\s)MSwitch_LogLevel:6,7,6\+7,8,6\+8(?:\s|$)/;
             my $list = $attrresetlist;
             if (AttrVal($device, 'MSwitch_Mode', $startmode) eq 'Dummy') {
@@ -1940,6 +1941,34 @@ sub MSwitch_Config_DebugTab {
 <section id="msw-all-debug" class="msw-service-page" style="display:none">
 <style>
 #msw-all-debug {padding:14px;border:1px solid var(--msw-border,#aaa);border-radius:8px}
+#msw-all-debug [data-resources]{container-type:inline-size}
+#msw-all-debug [data-resources] summary{padding:5px 0;line-height:1.35}
+#msw-all-debug [data-resources] p{font-size:.9em;line-height:1.4;margin:6px 0 10px}
+#msw-all-debug [data-resources] :is(button,select){margin:0;box-sizing:border-box;min-width:0;max-width:100%;min-height:40px;padding:7px 10px;border-radius:6px;border:1px solid var(--msw-border,#aaa);background:var(--msw-bg,transparent);color:inherit;font:inherit;line-height:1.25;white-space:normal}
+#msw-all-debug .msw-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:6px}
+#msw-all-debug .msw-metrics div{padding:8px;background:var(--msw-soft,#e9e9cf);border-radius:6px;min-width:0}
+#msw-all-debug .msw-metrics b,#msw-all-debug [data-resources] small{display:block;font-variant-numeric:tabular-nums}
+#msw-all-debug [data-resources] small{color:var(--msw-muted,inherit);font-size:.88em;line-height:1.4}
+#msw-all-debug .msw-resource-list{margin-top:10px}
+#msw-all-debug .msw-resource-list div{border-top:1px solid var(--msw-border,#aaa);padding:7px 0}
+#msw-all-debug [data-logfiles]{border-top:1px solid var(--msw-border,#aaa);padding-top:8px}
+#msw-all-debug [data-logfiles] article{margin-top:10px;padding:10px 0 0;border-top:1px solid var(--msw-border,#aaa)}
+#msw-all-debug [data-logfiles] :is(header,.log-setting){display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:6px 0}
+#msw-all-debug [data-logfiles] header strong{min-width:0;overflow-wrap:anywhere}
+#msw-all-debug [data-logfiles] .log-setting select{font-size:16px}
+#msw-all-debug [data-logfiles] .log-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+#msw-all-debug [data-logfiles] .log-entry{display:grid;grid-template-columns:minmax(0,1fr) 8em 7em;gap:6px;align-items:center;margin-top:8px}
+#msw-all-debug [data-logfiles] .log-entry span{padding-left:7px;font-size:.92em;line-height:1.4;font-variant-numeric:tabular-nums}
+#msw-all-debug [data-logfiles] [role=status]:not(:empty){padding:8px 0;font-weight:600}
+@container (max-width:520px) {
+ #msw-all-debug [data-resources] button{min-height:44px;width:100%;font-size:14px;padding:6px 4px}
+ #msw-all-debug [data-logfiles] .log-entry{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #msw-all-debug [data-logfiles] .log-entry span{grid-column:1/-1}
+ #msw-all-debug [data-logfiles] .log-setting select{width:100%;min-height:44px}
+}
+#msw-all-debug [data-resources]{overflow-wrap:anywhere;white-space:normal}
+#msw-all-debug [data-resources] div{white-space:normal}
+@container (max-width:210px){#msw-all-debug [data-logfiles] :is(.log-entry,.log-actions){grid-template-columns:1fr}}
 #msw-all-debug h2 {margin:0 0 8px;color:var(--msw-accent,#246933)}
 #msw-all-debug button {padding:8px 14px;border-radius:6px;margin-right:12px}
 #msw-all-debug .results {margin-top:12px;max-height:54vh;overflow:auto}
@@ -2060,8 +2089,9 @@ sub MSwitch_Config_DebugTab {
 <p>Momentaufnahme beim Öffnen. Der Speicherwert gilt für den gesamten FHEM-Prozess.</p>
 <button type="button" style="margin:0">Aktualisieren</button>
 <div aria-live="polite" style="white-space:pre-line;margin-top:8px"></div>
+<details data-logfiles style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Logdateiverwaltung</summary><section></section></details>
 </details>
-<details class="msw-reg" style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px" ontoggle="if(this.open)import(FW_root+'/pgm2/MSwitch_Regression.js?v=5').then(m=>m.openPanel(this)).catch(()=>this.lastElementChild.textContent='Testansicht konnte nicht geladen werden.')">
+<details class="msw-reg" style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px" ontoggle="if(this.open)import(FW_root+'/pgm2/MSwitch_Regression.js?v=7').then(m=>m.openPanel(this)).catch(()=>this.lastElementChild.textContent='Testansicht konnte nicht geladen werden.')">
 <summary style="cursor:pointer;font-weight:600">Regressionstest · Modulfunktionen</summary>
 <div>Testansicht wird geladen …</div>
 </details>
@@ -2291,7 +2321,7 @@ sub MSwitch_Config_DebugTab {
    }
    if(locked) timer=setTimeout(()=>check(false),1000);
  }
- async function request(command){
+ async function request(command,plain=false){
      const u=new URL(location.pathname,location.href);
      u.searchParams.set('XHR','1');
      u.searchParams.set('cmd',command);
@@ -2299,7 +2329,7 @@ sub MSwitch_Config_DebugTab {
      if(csrf)u.searchParams.set('fwcsrf',csrf);
      const res=await fetch(u,{cache:'no-store',credentials:'same-origin'});
      if(!res.ok)throw Error();
-     return res.json();
+     return plain?res.text():res.json();
  }
  const resPanel=box.querySelector('[data-resources]'),resButton=resPanel.querySelector('button'),resOut=resPanel.querySelector('div');
  async function resourceSnapshot(){
@@ -2311,11 +2341,104 @@ sub MSwitch_Config_DebugTab {
       'MSwitch-Timer '+d.timers+' · davon Zeitsteuerung '+d.clock,'Ladevorgänge seit FHEM-Start oder Zählerinitialisierung','Diagnose '+d.diag+' · Regression '+d.test,''];
      lines.push(d.rows.some(r=>+r.large||+r.duplicates||+r.history)?'Auffällige Geräte':'Größte Eventlisten');
      for(const r of d.rows)lines.push(r.name+' · '+r.events+' / '+r.limit+' Events · '+r.bytes+' Byte · Aufzeichnung '+(r.record==='on'?'an':'aus')+(+r.large?' · Eventliste prüfen':'')+(+r.duplicates?' · zusätzliche Timer '+r.duplicates:'')+(+r.history?' · Historiengrenze erreicht':''));
-     resOut.textContent=lines.join('\n');
+     resOut.replaceChildren();
+     const metrics=elem(resOut,'div');metrics.className='msw-metrics';
+     for(const [label,value] of [['FHEM-Speicher (RSS)',d.rss+' MiB'],['MSwitch-Geräte',d.devices],['Events gespeichert',d.events],['Timer / Zeitsteuerung',d.timers+' / '+d.clock]]){
+       const cell=elem(metrics,'div');elem(cell,'small',label);elem(cell,'b',value);
+     }
+     elem(resOut,'small',lines[3]+' · '+lines[4]);
+     const more=elem(resOut,'details');more.className='msw-resource-list';
+     more.open=d.rows.some(r=>+r.large||+r.duplicates||+r.history);
+     elem(more,'summary',lines[6]+' ('+d.rows.length+')');
+     for(const [i,r] of d.rows.entries()){
+       const item=elem(more,'div');elem(item,'strong',r.name);elem(item,'small',lines[i+7].slice(r.name.length+3));
+     }
+
    }catch(e){resOut.textContent='Ressourcen konnten nicht abgerufen werden.'}
    finally{resButton.disabled=false}
  }
- resPanel.ontoggle=resourceSnapshot;resButton.onclick=resourceSnapshot;
+ const logs=box.querySelector('[data-logfiles]'),body=logs.querySelector('section');
+ const elem=(p,tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;p.append(e);return e;};
+ let logBusy=false;
+ async function logSnapshot(){
+   if(logBusy||!logs.open||!logs.isConnected)return;
+   logBusy=true;
+   try{
+     const d=await request('get MSwitch_Config logOverview');
+     body.replaceChildren();
+     const setting=elem(body,'label','Standard für alle Geräte');setting.className='log-setting';
+     const limit=elem(setting,'select');
+     for(const m of [1,2,5,10,20,50,0])limit.add(new Option(m?m+' MB':'Unbegrenzt',String(m)));
+     limit.value=String(d.mb);
+     const notice=elem(body,'small','Eine Sicherung je Gerät. Gerätewerte haben Vorrang.');
+     const msg=elem(body,'div');msg.setAttribute('role','status');
+     function action(parent,title,fn){
+       const b=elem(parent,'button',title);b.type='button';
+       b.onclick=async()=>{
+         if(logBusy)return;
+         logBusy=true;b.disabled=true;
+         let refresh=false;
+         try{refresh=await fn()}
+         catch(e){msg.textContent='Aktion fehlgeschlagen. Dateistand und Berechtigungen prüfen.'}
+         finally{logBusy=false;b.disabled=false}
+         if(refresh)logSnapshot();
+       };
+     }
+     const actions=elem(body,'div');actions.className='log-actions';
+     action(actions,'Übernehmen',async()=>{
+       const m=limit.value;
+       if(!/^(0|1|2|5|10|20|50)$/.test(m))return;
+       if(!await MSwitch_Dialog.ask('Standard ändern auf '+(m==='0'?'unbegrenzt':m+' MB')+'? Beim nächsten Wechsel wird die bisherige Sicherung ersetzt.'))return;
+       const reply=await request('attr MSwitch_Config MSwitch_LogMaxMB '+m,true);
+       if(reply.trim())throw Error();
+       msg.textContent='Geändert. Für dauerhafte Übernahme FHEM-Konfiguration speichern.';
+       const updated=await request('get MSwitch_Config logOverview');
+       if(+updated.mb!==+m)throw Error();
+       return true;
+     });
+     action(actions,'Aktualisieren',()=>true);
+     elem(body,'small','Änderungen mit „Save config“ dauerhaft speichern. 1 MB = 1.048.576 Byte.');
+     const rows=d.logs;
+     if(!rows.length)elem(body,'p','Keine Debugdateien für vorhandene MSwitch-Geräte.');
+     for(const r of rows){
+       const item=elem(body,'article');
+       const head=elem(item,'header');elem(head,'strong',r.name);elem(head,'small',(+r.mb?r.mb+' MB':'unbegrenzt')+(+r.custom && r.name!=='MSwitch_Config'?' · individuell':''));
+       if(r.problem)elem(item,'div','Rotation prüfen · '+r.problem);
+       for(const f of r.files){
+         const row=elem(item,'div'),archive=+f.slot===1,size=+f.size;
+         const pct=+r.mb?Math.floor(100*size/(1048576*r.mb)):0;
+         row.className='log-entry';const label=archive?'Sicherung':'Aktuell';
+         const info=elem(row,'span',label+' · '+(size<1048576?Math.ceil(size/1024)+' KB':(size/1048576).toFixed(2)+' MB')+(!archive&&+r.mb?' · '+pct+' %':''));
+         if(!archive&&+r.mb)info.style.borderLeft='4px solid '+(pct>=90?'#b54437':pct>=70?'#cc9000':'#468354');
+         const args=' '+f.slot+' '+f.key;
+         action(row,'Download',async()=>{
+           if(size>52428800){msg.textContent='Über 50 MB. Bitte direkt aus dem FHEM-Logverzeichnis sichern.';return}
+           const chunks=[];
+           for(let offset=0;offset<size;offset+=98304){
+             if(!logs.isConnected||!logs.open)return;
+             const part=await request('get '+r.name+' mswLogPart'+args+' '+offset);
+             if(typeof part.data!=='string')throw Error();
+             chunks.push(Uint8Array.from(atob(part.data),c=>c.charCodeAt(0)));
+             msg.textContent='Download · '+Math.min(size,offset+98304)+' / '+size+' Byte';
+           }
+           const a=document.createElement('a');
+           a.href=URL.createObjectURL(new Blob(chunks,{type:'text/plain'}));
+           a.download='MSwitch_debug_'+r.name+'.log'+(archive?'.1':'');
+           a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);msg.textContent='An Browser übergeben.';
+         });
+         action(row,archive?'Löschen':'Leeren',async()=>{
+           if(!await MSwitch_Dialog.ask(r.name+' · '+(archive?'Sicherung unwiderruflich löschen?':'Aktuelle Logdatei einschließlich neuer Einträge leeren?')))return;
+           const result=await request('set '+r.name+' mswLogClear'+args);
+           if(!+result.ok)throw Error();
+           return true;
+         });
+       }
+     }
+   }catch(e){body.textContent='Logdateien konnten nicht abgerufen werden. Zum Wiederholen erneut öffnen.'}
+   finally{logBusy=false}
+ }
+ logs.ontoggle=logSnapshot;
+ resPanel.ontoggle=resourceSnapshot;resButton.onclick=()=>{resourceSnapshot();logSnapshot()};
  // Statusabfragen laden keine Erweiterung und verlaengern den Nachlauf nicht.
  async function refreshLoad(){
    if(loading || !box.isConnected || box.style.display==='none' || document.hidden)return;
@@ -2502,6 +2625,86 @@ sub MSwitch_ResourceDevice {
     return {name=>$n,events=>$count,bytes=>$bytes,record=>ReadingsVal($n,'.Trigger_log','off'),limit=>$limit,large=>($count>=1000 || $count>=$limit || $bytes>=131072)?1:0,
         duplicates=>$dups->{$n}//0,history=>($h->{eventhistory} && $hc->{full})?1:0};
 }
+# Nur MSwitch-Debuglogs. 5 MiB je Datei, genau eine Vorgängergeneration.
+sub MSwitch_Log_MB {
+    my ($n)=@_;
+    my $value=($attr{$n}//{})->{MSwitch_LogMaxMB} // ($attr{MSwitch_Config}//{})->{MSwitch_LogMaxMB} // 5;
+    return $value =~ /\A(?:0|1|2|5|10|20|50)\z/ ? 0+$value : 5;
+}
+sub MSwitch_Log_Path {
+    my ($n,$slot)=@_;
+    return unless defined($n) && $n =~ /\A[A-Za-z0-9_.-]+\z/ && defined($slot) && $slot =~ /\A[01]\z/;
+    return AttrVal('global','logdir','./log/')."/MSwitch_debug_$n.log".($slot?'.1':'');
+}
+sub MSwitch_Log_Open {
+    my ($file,$cap,$extra)=@_;
+    open(my $fh,'>>',$file) or return;
+    return $fh unless $cap;
+    my @st=stat($fh);
+    return $fh unless @st && $st[7] && $st[7]+$extra>$cap;
+    my $backup="$file.1";
+    return ($fh,'Dateityp') unless -f $fh && !-l $file && $st[3]==1
+        && !-l $backup && (!-e $backup || -f $backup);
+    # Neue Datei vor dem Umbenennen im selben Verzeichnis anlegen.
+    # Der alte Handle bleibt im Fehlerfall beschreibbar.
+    require File::Temp;
+    my ($next,$tmp);
+    {
+        local $@;
+        ($next,$tmp)=eval {File::Temp::tempfile($file.'.XXXXXXXX',UNLINK=>0)};
+    }
+    return ($fh,'Anlegen') unless $next;
+    if (chmod($st[2]&0777,$tmp) && rename($file,$backup)) {
+        if(rename($tmp,$file)){
+            close $fh;
+            return $next;
+        }
+        rename($backup,$file);
+    }
+    close $next;
+    unlink $tmp;
+    return ($fh,'Umbenennen');
+}
+sub MSwitch_Log_Info {
+    my ($name)=@_;
+    my @files;
+    for my $slot (0,1){
+        my $file=MSwitch_Log_Path($name,$slot);
+        next unless defined $file;
+        my @st=lstat($file);
+        next unless @st && -f _ && $st[3]==1;
+        push @files,{slot=>$slot,size=>$st[7],key=>join('-',@st[0,1,7,9])};
+    }
+    return {name=>$name,mb=>MSwitch_Log_MB($name),files=>\@files,
+        custom=>exists(($attr{$name}//{})->{MSwitch_LogMaxMB})?1:0,
+        problem=>$defs{$name}{helper}{mswRotationError}//''};
+}
+sub MSwitch_Log_FileAction {
+    my ($name,$op,$slot,$key,$offset)=@_;
+    my $fail=MSwitch_UI_JSON({error=>'Datei geändert oder nicht verfügbar. Bitte aktualisieren.'});
+    my $path=MSwitch_Log_Path($name,$slot);
+    return $fail unless defined($path) && defined($key) && $key =~ /\A\d+-\d+-\d+-\d+\z/;
+    my ($dev,$ino,$size,$mtime)=split /-/,$key;
+    my @st=lstat($path);
+    return $fail unless @st && -f _ && $st[3]==1 && $dev==$st[0] && $ino==$st[1] && $size<=$st[7];
+    if($op eq 'clear'){
+        return $fail if MSwitch_Diag_OnceLocked() || $defs{$name}{helper}{mswTestRun} || $slot && $key ne join('-',@st[0,1,7,9]);
+        if($slot){return $fail unless unlink $path}
+        else {return $fail unless MSwitch_Log_Clear($defs{$name})}
+        return MSwitch_UI_JSON({ok=>1});
+    }
+    return $fail unless defined($offset) && $offset =~ /\A\d{1,12}\z/ && $offset<=$size;
+    open(my $in,'<:raw',$path) or return $fail;
+    @st=stat($in);
+    return $fail unless @st && $st[0]==$dev && $st[1]==$ino && $st[7]>=$size && seek($in,$offset,0);
+    my $len=$size-$offset; $len=98304 if $len>98304;
+    my $chunk='';
+    my $got=read($in,$chunk,$len);
+    return $fail unless defined($got) && $got==$len;
+    require MIME::Base64;
+    return MSwitch_UI_JSON({data=>MIME::Base64::encode_base64($chunk,'')});
+}
+
 sub MSwitch_ResourceStatus {
     my ($dup,$total,$clock)=MSwitch_ResourceTimers(\@intAtA);
     my @dev=map {MSwitch_ResourceDevice($_,$dup)} grep {($defs{$_}{TYPE}//'') eq 'MSwitch'} keys %defs;
@@ -2518,6 +2721,13 @@ sub MSwitch_ResourceStatus {
 sub MSwitch_Get($$@) {
     # Vorher: MSwitch_Get
     my ( $hash, $name, $opt, @args ) = @_;
+    if (($opt//'') eq 'logOverview' && $name eq 'MSwitch_Config' && ReadingsVal($name,'.msconfig',0) eq '1') {
+        my $cl=$hash->{CL};
+        my @logs=grep { @{$_->{files}} || $_->{problem} || $_->{custom} }
+            map {MSwitch_Log_Info($_)} sort grep {($defs{$_}{TYPE}//'') eq 'MSwitch' && (!$cl || Authorized($cl,'devicename',$_,1))} keys %defs;
+        return MSwitch_UI_JSON({mb=>MSwitch_Log_MB($name),logs=>\@logs});
+    }
+    return MSwitch_Log_FileAction($name,'read',@args) if ($opt//'') eq 'mswLogPart' && @args==3;
     return MSwitch_ResourceStatus() if ($opt//'') eq 'resourceStatus' && $name eq 'MSwitch_Config' && ReadingsVal($name,'.msconfig',0) eq '1';
     if (($opt//'') eq 'regressionPlan' && $name eq 'MSwitch_Config' && ReadingsVal($name,'.msconfig',0) eq '1') {
         return MSwitch_Test_Load() // MSwitch_Test_Set_Impl($hash,'regressionPlan',@args);
@@ -4675,6 +4885,7 @@ sub MSwitch_Diag_RepairPlan {
 sub MSwitch_Set($@) {
     # Vorher: MSwitch_Set
     my $diagName=$_[1];
+    return MSwitch_Log_FileAction($diagName,'clear',$_[3],$_[4]) if @_==5 && ($_[2]//'') eq 'mswLogClear';
     if (($_[2]//'') eq 'regressionStart' && $diagName eq 'MSwitch_Config' && ReadingsVal($diagName,'.msconfig',0) eq '1') {
         return MSwitch_Test_Load() // MSwitch_Test_Set_Impl($_[0],'regressionStart',@_[3..$#_]);
     }
@@ -5737,6 +5948,10 @@ sub MSwitch_Attr(@) {
     # Vorher: MSwitch_Attr
     my ( $cmd, $name, $aName, $aVal ) = @_;
     return MSwitch_Diag_OnceBlocked($name,'ATTR') if MSwitch_Diag_OnceLocked();
+    if ($aName eq 'MSwitch_LogMaxMB') {
+        return 'MSwitch_LogMaxMB: 0 (unbegrenzt), 1, 2, 5, 10, 20 oder 50' if $cmd eq 'set' && ($aVal//'') !~ /\A(?:0|1|2|5|10|20|50)\z/;
+        return;
+    }
     if ($aName eq 'MSwitch_LogLevel') {
         return 'MSwitch_LogLevel: 6, 7, 6+7, 8 oder 6+8' if $cmd eq 'set' && (!defined($aVal) || $aVal !~ /\A(?:6|7|6\+7|8|6\+8)\z/);
         delete $defs{$name}{helper}{mswConfigDiag};
@@ -8232,7 +8447,7 @@ sub MSwitch_UI_Detail_Content {
     {
 
         $offlinemsg =
-"<table border='0' class='block wide' id='MSwitchWebTR' nm='$hash->{NAME}' cellpadding='4' style='border-spacing:0px;'>
+"<table border='0' class='block wide msw-offline' nm='$hash->{NAME}' cellpadding='4' style='border-spacing:0px;'>
 						<tr>
 						<td style='height: MS-cellhighstandart;width: 100%;' colspan='3'>
 						<center>MSwitch-System ist Offline ( Restoremodus ). Fhemneustart erforderlich.
@@ -9478,7 +9693,7 @@ MS-NAMESATZ
         }
 
         $saveline =
-"<table width = '100%' border='0' class='block wide' id='MSwitchDetails' cellpadding='4' style='border-spacing:0px;' nm='MSwitch'>
+"<table width = '100%' border='0' class='block wide' data-msw-details='1' cellpadding='4' style='border-spacing:0px;' nm='MSwitch'>
 			<tr class='even'><td>
 			<input type='button'
 			onclick='setTimeout(function() {
@@ -9851,9 +10066,7 @@ MS-NAMESATZ
 
                # $savedetails{ $aktdevice . '_onarg' } =~ s/'/&#039/g;
                 $SET1 =
-"<textarea onclick=\"javascript: checklines(id+'$_')\" rows='10' id='cmdonopt' style=\"width:97%;\" "
-                  . $_
-                  . "1' name='cmdonopt"
+"<textarea onclick=\"javascript: checklines(this.name)\" rows='10' style=\"width:97%;\" id='cmdonopt${nopoint}1' name='cmdonopt"
                   . $nopoint . "'>"
                   . $savedetails{ $aktdevice . '_onarg' }
                   . "</textarea>";
@@ -9939,20 +10152,12 @@ MS-NAMESATZ
                 if ( $debugmode eq '1' || $debugmode eq '3' ) {
 
                     $MSTEST1 =
-                        "<input name='info' name='TestCMD"
-                      . $_
-                      . "' id='TestCMD"
-                      . $_
-                      . "'type='button' value='test comand' onclick=\"javascript: testcmd('cmdon$nopoint','$devicenamet','cmdonopt$nopoint',document.querySelector('#checkon"
+                        "<input name='info' data-msw-test='cmd1' type='button' value='test comand' onclick=\"javascript: testcmd('cmdon$nopoint','$devicenamet','cmdonopt$nopoint',document.querySelector('#checkon"
                       . $_
                       . "').value )\">";
 
                     $MSTEST2 =
-                        "<input name='info' name='TestCMD"
-                      . $_
-                      . "' id='TestCMD"
-                      . $_
-                      . "'type='button' value='test comand' onclick=\"javascript: testcmd('cmdoff$nopoint','$devicenamet','cmdoffopt$nopoint',document.querySelector('#checkoff"
+                        "<input name='info' data-msw-test='cmd2' type='button' value='test comand' onclick=\"javascript: testcmd('cmdoff$nopoint','$devicenamet','cmdoffopt$nopoint',document.querySelector('#checkoff"
                       . $_
                       . "').value )\">";
 
@@ -9962,9 +10167,7 @@ MS-NAMESATZ
                # $savedetails{ $aktdevice . '_offarg' } =~ s/'/&#039/g;
 
                 $SET2 =
-"<textarea onclick=\"javascript: checklines(id+'$_')\" rows='10' id='cmdoffopt' style=\"width:97%;\""
-                  . $_
-                  . "1' name='cmdoffopt"
+"<textarea onclick=\"javascript: checklines(this.name)\" rows='10' style=\"width:97%;\" id='cmdoffopt${nopoint}1' name='cmdoffopt"
                   . $_ . "'
 							>" . $savedetails{ $aktdevice . '_offarg' } . "</textarea>
 							<span style='text-align: left;' class='col2' nowrap id='" . $_
@@ -9984,20 +10187,12 @@ MS-NAMESATZ
                 if ( $debugmode eq '1' || $debugmode eq '3' ) {
 
                     $MSTEST1 =
-                        "<input name='info' name='TestCMD"
-                      . $_
-                      . "' id='TestCMD"
-                      . $_
-                      . "'type='button' value='test comand' onclick=\"javascript: testcmd('cmdonopt$nopoint','$devicenamet','not_in_use',document.querySelector('#checkon"
+                        "<input name='info' data-msw-test='cmd1' type='button' value='test comand' onclick=\"javascript: testcmd('cmdonopt$nopoint','$devicenamet','not_in_use',document.querySelector('#checkon"
                       . $_
                       . "').value )\">";
 
                     $MSTEST2 =
-                        "<input name='info' name='TestCMD"
-                      . $_
-                      . "' id='TestCMD"
-                      . $_
-                      . "'type='button' value='test comand' onclick=\"javascript: testcmd('cmdoffopt$nopoint','$devicenamet','not_in_use',document.querySelector('#checkoff"
+                        "<input name='info' data-msw-test='cmd2' type='button' value='test comand' onclick=\"javascript: testcmd('cmdoffopt$nopoint','$devicenamet','not_in_use',document.querySelector('#checkoff"
                       . $_
                       . "').value )\">";
 
@@ -10210,13 +10405,13 @@ MS-NAMESATZ
 
             if ( $expertmode eq '1' ) {
                 $REPEATset =
-"Repeats: <input type='text' id='repeatcount' name='repeatcount"
+"Repeats: <input type='text' name='repeatcount"
                   . $nopoint
                   . "' size='10' value ='"
                   . $savedetails{ $aktdevice . '_repeatcount' } . "'>
 						&nbsp;&nbsp
 						Repeatdelay in sec:
-						<input type='text' id='repeattime' name='repeattime"
+						<input type='text' name='repeattime"
                   . $nopoint
                   . "' size='10' value ='"
                   . $savedetails{ $aktdevice . '_repeattime' } . "'> ";
@@ -10339,7 +10534,7 @@ MS-NAMESATZ
 
             my $aktid = $savedetails{ $aktdevice . '_id' };
             $detailhtml .=
-"<div t='1' id='MSwitchWebTR' nm='$hash->{NAME}' name ='noshow' idnumber='$aktid' cellpadding='0' style='display: block;border-spacing:0px;'>"
+"<div t='1' class='msw-action-row' nm='$hash->{NAME}' name ='noshow' idnumber='$aktid' cellpadding='0' style='display: block;border-spacing:0px;'>"
               . $controlhtmldevice
               . "</div>";
 
@@ -10424,7 +10619,7 @@ MS-NAMESATZ
         }
 
         $modify =
-"<table width = '100%' border='0' class='block wide' name ='noshowtask' id='MSwitchDetails' cellpadding='4' style='border-spacing:0px;' nm='MSwitch'>
+"<table width = '100%' border='0' class='block wide' name ='noshowtask' data-msw-details='1' cellpadding='4' style='border-spacing:0px;' nm='MSwitch'>
 			<tr class='even' ><td><br>
 			<input type='button' value='edit all' onclick='javascript: editall() '>
 			&nbsp;
@@ -10542,11 +10737,21 @@ MSW_IDFILTER_HTML
 		my $pfad =  AttrVal( 'global', 'logdir', './log/' ) ;
 
 		
-		open( BACKUPDATEI,  $pfad."/MSwitch_debug_$Name.log" );
-        while (<BACKUPDATEI>) {
-            $Zeilen .= $_;
+		# Browser-Vorschau begrenzen. Datei selbst unangetastet lassen.
+        my $tail=0;
+        if(open(my $logfh,'<:raw',$pfad."/MSwitch_debug_$Name.log")){
+            my $size=-s $logfh;
+            if(defined($size) && $size>131072){
+                $tail=1;
+                seek($logfh,-131072,2) or seek($logfh,0,2);
+            }
+            read($logfh,$Zeilen,131072);
+            close($logfh);
+            if($tail){
+                # Keine angeschnittenen UTF-8-Zeichen oder halben Meldungen.
+                $Zeilen =~ s/\A.*?\n(?=\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \[[\d+]+\] )//s or $Zeilen='';
+            }
         }
-        close(BACKUPDATEI);
         my $text = "";
         $text = $PROTOKOLL2 if AttrVal( $Name, 'MSwitch_Debug', "0" ) eq '2';
         $text = $PROTOKOLL3 if AttrVal( $Name, 'MSwitch_Debug', "0" ) eq '3';
@@ -10560,7 +10765,7 @@ MSW_IDFILTER_HTML
 
         # Auch im versteckten Modulmodus dieselben IDs und Log-Controls verwenden.
         $ret .= MSwitch_Modern_Debug_Log($debugmode, $text, $Zeilen, $CLEARLOG,
-            $CLEARWINDOW, $activelog, $STOPLOG, $language, $Name);
+            $CLEARWINDOW, $activelog, $STOPLOG, $language, $Name, $tail);
     }
 
     # einblendung wrong timespec
@@ -11056,7 +11261,7 @@ MS-cellhigh=30;
 	</tr>
 	
 	<tr>
-		<td id='log' colspan='1'></td>
+		<td class='msw-event-spacer' colspan='1'></td>
 		<td id='log1' colspan='1'></td>
 		<td id='log2' colspan='1'></td>
 		<td id='log3' colspan='1'></td>
@@ -11136,7 +11341,7 @@ MS-cellhigh=30;
         || ( $selftrigger > 0 && $devicemode eq "Dummy" ) )
     {
         $ret .=
-"<div id='MSwitchWebTR' nm='$hash->{NAME}' cellpadding='0' style='border-spacing:0px;'>"
+"<div id='msw-event-wrapper' nm='$hash->{NAME}' cellpadding='0' style='border-spacing:0px;'>"
           . $eventhtml
           . "</div>";
 
@@ -11486,7 +11691,7 @@ MS-cellhigh=30;
     else {
         $triggerdetails_unavailable = 1;
         $triggerdetailhtml =
-"<div style='display:none;border-spacing:0px;'><p id=\"MSwitchWebTRDT\">no show</p></div>";
+"<div style='display:none;border-spacing:0px;'><p>no show</p></div>";
     }
 
 
@@ -15412,7 +15617,7 @@ sub MSwitch_Modern_Event_Template {
         <td class='msw-evt-unused'>&nbsp;</td>
     </tr>
     <tr class='msw-evt-log'>
-        <td id='log' colspan='1'></td>
+        <td class='msw-event-spacer' colspan='1'></td>
         <td id='log1' colspan='1'></td>
         <td id='log2' colspan='1'></td>
         <td id='log3' colspan='1'></td>
@@ -15602,7 +15807,8 @@ sub MSwitch_Modern_Section_Text {
 
 sub MSwitch_Modern_Debug_Log {
     # Vorher: MSwitch_Modern_Debug_Log
-    my ($mode,$note,$lines,$clearlog,$clearwindow,$active,$live,$language,$name) = @_;
+    my ($mode,$note,$lines,$clearlog,$clearwindow,$active,$live,$language,$name,$tail) = @_;
+    $tail ||= 0;
     my $texts = MSwitch_UI_Texts($language);
     my $heading = MSwitch_Modern_Escape($texts->{log_heading});
     my $scroll = MSwitch_Modern_Escape($texts->{autoscroll});
@@ -15616,8 +15822,6 @@ sub MSwitch_Modern_Debug_Log {
     $clearwindow = MSwitch_Modern_Escape($clearwindow);
     $live = MSwitch_Modern_Escape($live);
     $active = $active eq 'checked' ? 'checked' : '';
-    my $status_label = MSwitch_Modern_Section_Text($texts, 'section_configured', 'Configured');
-    my $status_tip = MSwitch_Modern_Section_Text($texts, 'section_enabled_tip', 'This section is enabled.');
     my ($buttons,$result,$info) = ('','','');
     if (MSwitch_Diag_OnceEligible($name)) {
         my $label = MSwitch_Modern_Section_Text($texts,'diag_start','Start level 8');
@@ -15631,11 +15835,13 @@ sub MSwitch_Modern_Debug_Log {
     if (AttrVal($name,'MSwitch_Help','0') eq '1') {
         $info = qq{<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick="hilfe('logdiagnose')">};
     }
+    my $tracelevel = MSwitch_Diag_Level($name);
+    my $displaylevel = MSwitch_Log_Enabled($name) || $tracelevel;
     # ID log bleibt absichtlich vor dem Ereignismonitor im DOM wie bisher.
     return <<"MSW_DEBUG_HTML";
 <section class='msw-modern-section msw-modern-card msw-modern-debug-panel'>
-    <details class='msw-modern-debug-details' data-msw-view-key='log' data-msw-configured='1'>
-        <summary>$heading $info <span class='msw-debug-mode'>$modetext</span><span class='msw-section-status' title='$status_tip'>&#10003; $status_label</span></summary>
+    <details class='msw-modern-debug-details' data-msw-view-key='log'>
+        <summary>$heading $info <span class='msw-debug-mode'>$modetext</span><span class='msw-debug-mode' data-log-badge>Log-Level $displaylevel</span></summary>
         <div class='msw-debug-note'>$note</div>
         <div class='msw-debug-toolbar'>
             <div class='msw-debug-actions'>
@@ -15649,7 +15855,7 @@ sub MSwitch_Modern_Debug_Log {
             </div>
         </div>
         $result
-        <textarea name="log" id="log" rows="5" cols="160" STYLE="font-family:Arial;font-size:9pt;" aria-label="$heading">$lines</textarea>
+        <textarea name="log" id="log" data-msw-level="$tracelevel" data-msw-tail="$tail" rows="5" cols="160" STYLE="font-family:Arial;font-size:9pt;" aria-label="$heading">$lines</textarea>
     </details>
 </section>
 MSW_DEBUG_HTML
@@ -15915,7 +16121,7 @@ sub MSwitch_Modern_Layout {
 #msw-modern-root .msw-modern-actions tr[name$="-PLAIN"] > td > table > tbody {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 #msw-modern-root .msw-modern-actions tr[name$="-PLAIN"] > td > table > tbody > tr {display:block;min-width:0}
 #msw-modern-root .msw-modern-actions tr[name$="-PLAIN"] > td > table > tbody > tr > td {display:block;background:var(--msw-bg);padding:8px;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
-#msw-modern-root .msw-modern-actions table[id="MSwitchDetails"] {background:var(--msw-card);border:1px solid var(--msw-border);border-radius:7px;margin-bottom:10px}
+#msw-modern-root .msw-modern-actions table[data-msw-details] {background:var(--msw-card);border:1px solid var(--msw-border);border-radius:7px;margin-bottom:10px}
 #msw-modern-root .msw-modern-device-details > summary,
 #msw-modern-root .msw-modern-branch-details > summary,
 #msw-modern-root .msw-modern-distributor-details > summary,
@@ -16520,8 +16726,8 @@ dialog.msw-report-reader [role=status]:empty {display:none}
 #msw-modern-root #Distributor > table > tbody,
 #msw-modern-root #Distributor > table > tbody > tr,
 #msw-modern-root #Distributor > table > tbody > tr > td,
-#msw-modern-root .msw-modern-actions > table[id="MSwitchDetails"] > tbody > tr,
-#msw-modern-root .msw-modern-actions > table[id="MSwitchDetails"] > tbody > tr > td {
+#msw-modern-root .msw-modern-actions > table[data-msw-details] > tbody > tr,
+#msw-modern-root .msw-modern-actions > table[data-msw-details] > tbody > tr > td {
  background:transparent!important;box-shadow:none!important;
 }
 #msw-modern-root .msw-modern-trigger-form .msw-trig-heading > td {background:var(--msw-soft)!important}
@@ -16707,51 +16913,51 @@ dialog.msw-report-reader [role=status]:empty {display:none}
  #msw-modern-root .msw-modern-triggerdetail-form tr[style*="collapse"] {display:none!important}
 }
 @media (max-width:720px) {
- #msw-modern-root .msw-modern-actions > table[id="MSwitchDetails"][name="noshowtask"] {
+ #msw-modern-root .msw-modern-actions > table[data-msw-details][name="noshowtask"] {
   width:100%!important;max-width:100%;margin:0 0 10px;border-spacing:0;
  }
- #msw-modern-root .msw-modern-actions > table[id="MSwitchDetails"][name="noshowtask"] > tbody,
- #msw-modern-root .msw-modern-actions > table[id="MSwitchDetails"][name="noshowtask"] > tbody > tr {
+ #msw-modern-root .msw-modern-actions > table[data-msw-details][name="noshowtask"] > tbody,
+ #msw-modern-root .msw-modern-actions > table[data-msw-details][name="noshowtask"] > tbody > tr {
   width:100%;min-width:0;
  }
- #msw-modern-root .msw-modern-actions > table[id="MSwitchDetails"][name="noshowtask"] > tbody > tr > td {
+ #msw-modern-root .msw-modern-actions > table[data-msw-details][name="noshowtask"] > tbody > tr > td {
   display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;
   width:100%!important;min-width:0;max-width:100%;padding:8px!important;
   font-size:0;line-height:0;white-space:normal!important;
  }
- #msw-modern-root .msw-modern-actions > table[id="MSwitchDetails"][name="noshowtask"] > tbody > tr > td > br,
- #msw-modern-root .msw-modern-actions > table[id="MSwitchDetails"][name="noshowtask"] + br {display:none}
- #msw-modern-root .msw-modern-actions > table[id="MSwitchDetails"][name="noshowtask"] > tbody > tr > td > input {
+ #msw-modern-root .msw-modern-actions > table[data-msw-details][name="noshowtask"] > tbody > tr > td > br,
+ #msw-modern-root .msw-modern-actions > table[data-msw-details][name="noshowtask"] + br {display:none}
+ #msw-modern-root .msw-modern-actions > table[data-msw-details][name="noshowtask"] > tbody > tr > td > input {
   flex:0 0 calc((100% - 6px)/2);width:calc((100% - 6px)/2)!important;min-width:0;
   max-width:100%;min-height:44px;margin:0 0 6px;padding:6px 5px;
   font:inherit;font-size:13px;line-height:1.3;white-space:normal;overflow-wrap:anywhere;
  }
- #msw-modern-root .msw-modern-actions > table[id="MSwitchDetails"][name="noshowtask"] > tbody > tr > td > span:not(#mswitch-id-filter) {
+ #msw-modern-root .msw-modern-actions > table[data-msw-details][name="noshowtask"] > tbody > tr > td > span:not(#mswitch-id-filter) {
   flex:0 0 100%;width:100%;font-size:12px;line-height:1.4;
   color:var(--msw-muted);font-weight:600;margin:3px 0 5px;
  }
- #msw-modern-root .msw-modern-actions > table[id="MSwitchDetails"][name="noshowtask"] #mswitch-id-filter {
+ #msw-modern-root .msw-modern-actions > table[data-msw-details][name="noshowtask"] #mswitch-id-filter {
   display:flex;flex:0 0 100%;width:100%;min-width:0;gap:6px;
   align-items:center;justify-content:flex-start;font-size:13px;line-height:1.3;
  }
- #msw-modern-root .msw-modern-actions > table[id="MSwitchDetails"][name="noshowtask"] #mswitch-id-filter input[type="button"] {
+ #msw-modern-root .msw-modern-actions > table[data-msw-details][name="noshowtask"] #mswitch-id-filter input[type="button"] {
   min-height:44px;min-width:44px;max-width:100%;padding:6px 10px;margin:0;
   border-radius:6px!important;font-size:13px;line-height:1.3;white-space:normal;
  }
 }
 @media (max-width:720px) {
- #msw-modern-root .msw-modern-actions > table[id="MSwitchDetails"]:has(> tbody > tr > td > input[onclick*="formsubmit("]) {
+ #msw-modern-root .msw-modern-actions > table[data-msw-details]:has(> tbody > tr > td > input[onclick*="formsubmit("]) {
   width:100%!important;max-width:100%;margin:0;border-spacing:0;
  }
- #msw-modern-root .msw-modern-actions > table[id="MSwitchDetails"]:has(> tbody > tr > td > input[onclick*="formsubmit("]) > tbody > tr > td {
+ #msw-modern-root .msw-modern-actions > table[data-msw-details]:has(> tbody > tr > td > input[onclick*="formsubmit("]) > tbody > tr > td {
   display:block!important;width:100%!important;min-width:0;max-width:100%;
   padding:8px!important;white-space:normal!important;text-align:left;
  }
- #msw-modern-root .msw-modern-actions > table[id="MSwitchDetails"] > tbody > tr > td > input[onclick*="formsubmit("] {
+ #msw-modern-root .msw-modern-actions > table[data-msw-details] > tbody > tr > td > input[onclick*="formsubmit("] {
   display:block;width:100%!important;max-width:100%;min-height:44px;
   margin:0 0 8px;white-space:normal;
  }
- #msw-modern-root .msw-modern-actions > table[id="MSwitchDetails"] #sort {
+ #msw-modern-root .msw-modern-actions > table[data-msw-details] #sort {
   display:block!important;width:100%!important;min-width:0!important;
   max-width:100%!important;min-height:44px;font-size:16px;margin:4px 0 0;
  }
@@ -17448,6 +17654,15 @@ MSW_MODERN_CSS
             moveLog(logArea.scrollTop+(e.key==='PageUp'?-1:1)*logArea.clientHeight*0.9);
         });
         function diagnosticLive(on) {
+            var badge=root.querySelector('[data-log-badge]');
+            if(badge && logArea){
+                var normal=logArea.dataset.mswLevel;
+                badge.textContent='Log-Level '+(on?(normal==='6+7'?'6+8':'8'):normal);
+            }
+            if (logArea && logArea.dataset.mswLevel==='7') {
+                logArea.dataset.mswDiagnostic=on?'1':'0';
+                if(logArea.mswFilter)logArea.mswFilter.pause(on);
+            }
             if (on && logArea && !scrollSession) scrollSession={follow:followLog && followLog.checked};
             if (!on && scrollSession) {
                 if (followLog) followLog.checked=scrollSession.follow;
@@ -17747,7 +17962,8 @@ MSW_MODERN_CSS
                 if (res.device!==device || res.status!=='applied') throw new Error('not confirmed');
                 if (res.report) report.report=res.report;
                 if (logArea && res.entry && !(logArea.value || '').includes(res.entry)) {
-                    logArea.value+=(logArea.value ? '\n\n' : '')+res.entry+'\n';
+                    if(logArea.mswBuffer) logArea.mswBuffer.append(res.entry);
+                    else logArea.value=(logArea.value+'\n\n'+res.entry+'\n').slice(-131072);
                     if (followLog && followLog.checked) logArea.scrollTop=logArea.scrollHeight;
                 }
                 if (field && !conflict()) {
@@ -25730,11 +25946,10 @@ sub MSwitch_Log_Clear($) {
     my ( $hash, $cs ) = @_;
     my $name = $hash->{NAME};
 	my $pfad =  AttrVal( 'global', 'logdir', './log/' ) ;
-	open( BACKUPDATEI,  ">".$pfad."/MSwitch_debug_$name.log" );
+	open(my $clearfh,">",$pfad."/MSwitch_debug_$name.log") or return;
     delete $hash->{helper}{mswConfigDiag} if exists $hash->{helper}{mswConfigDiag};
-    print BACKUPDATEI "Starte Log\n";    #
-    close(BACKUPDATEI);
-    return;
+    my $ok=print $clearfh "Starte Log\n";
+    return close($clearfh) && $ok;
 }
 # ======================================================================
 
@@ -25806,7 +26021,15 @@ sub MSwitch_Log_WriteDevice($$) {
     $once=undef if $once && $once->{batch};
     MSwitch_Diag_OnceCapture($name,$cs) if $once;
 	my $pfad =  AttrVal( 'global', 'logdir', './log/' ) ;
-	open( my $fh, ">>".$pfad."/MSwitch_debug_$name.log" ) or do { $once->{fileErrors}++ if $once; Log3($name,0,"MSwitch: Diagnoselog kann nicht geoeffnet werden: $!"); return; };
+	my $cap=MSwitch_Log_MB($name)*1048576;
+    my ($fh,$problem)=MSwitch_Log_Open($pfad."/MSwitch_debug_$name.log",$cap,1+do {use bytes;length($cs)});
+    if ($problem) {
+        if (!exists $hash->{helper}{mswRotationError}){
+            $hash->{helper}{mswRotationError}=$problem;
+            Log3($name,2,"MSwitch: Logrotation fehlgeschlagen ($problem), aktuelles Log wird fortgesetzt");
+        }
+    } else {delete $hash->{helper}{mswRotationError}}
+    $fh or do { $once->{fileErrors}++ if $once; Log3($name,0,"MSwitch: Diagnoselog kann nicht geoeffnet werden: $!"); return; };
     my $written=print $fh "$cs\n";
     my $closed=close $fh;
     if (!$written || !$closed) { $once->{fileErrors}++ if $once; Log3($name,0,"MSwitch: Diagnoselog Schreibfehler: $!"); }
@@ -28178,6 +28401,11 @@ sub MSwitch_Test_Observe {
 # set <Device> clearlog              - Log leeren, Configanalyse erneut beim
 #                                      naechsten protokollierten Aufruf.
 # Logdatei: <global logdir>/MSwitch_debug_<Device>.log
+# MSwitch_LogMaxMB: lokaler Wert, sonst MSwitch_Config, sonst 5 MiB.
+# Vor dem naechsten zu grossen Schreibvorgang wird .log zur einzigen .log.1.
+# 0 = unbegrenzt. Kein periodischer Scan. Diagnose erfasst vor dem Schreiben.
+# get MSwitch_Config logOverview, get DEVICE mswLogPart SLOT KEY OFFSET
+# set DEVICE mswLogClear SLOT KEY (UI mit Bestaetigung, 0 aktuell, 1 Archiv).
 # FEHLER = eindeutige Strukturfehler; WARNUNG = moegliches Problem zum
 # Pruefen; HINWEIS = dynamisch bzw. nur bei nativer Laufzeit feststellbar.
 # Keine Ausfuehrung/Kompatibilitaetspruefung fremder Set/Get/Perl-Befehle;

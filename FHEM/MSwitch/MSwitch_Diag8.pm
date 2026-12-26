@@ -37,6 +37,7 @@ my $resources=sub {
     my $n=$h->{NAME};
     ($dup)=MSwitch_ResourceTimers(\@intAtA,$n) unless defined $dup;
     my $v=MSwitch_ResourceDevice($n,$dup);
+    $v->{debugLog}=MSwitch_Log_Info($n);
     $v->{record}=ReadingsVal($n,'.Trigger_log','off') eq 'on'?1:0;
     $v->{mode}=AttrVal($n,'MSwitch_EventCollect','value') eq 'reading'?'reading':'value';
     $v->{histLimit}=AttrVal($n,'MSwitch_HistoryLimit',1000);
@@ -47,6 +48,13 @@ my $resources=sub {
 my $resourceIssues=sub {
     my ($v,$base)=@_;
     my @out;
+    if(my $l=$v->{debugLog}){
+        my ($current)=grep {!$_->{slot}} @{$l->{files}};
+        if ($l->{problem} || ($current && $current->{size}>($l->{mb}||5)*1048576)){
+            push @out,['DEBUG_LOGGROESSE','Debuglog',($current?$current->{size}:0).' Byte, '.($l->{problem}?'Rotation fehlgeschlagen':$l->{mb}?'Grenze ueberschritten':'unbegrenztes Log'),
+                $l->{problem}?'Schreibrechte im Logverzeichnis und Sicherungsdatei pruefen.':'Logdateiverwaltung pruefen. Bei aktiver Grenze rotiert das Log beim naechsten Schreiben.'];
+        }
+    }
     my $state=$v->{record}?'aktiv':'aus';
     my $events="$v->{events} Eintraege, $v->{bytes} Byte, Grenze $v->{limit}. Aufzeichnung $state ($v->{mode}).";
     if ($v->{large}) {
@@ -863,7 +871,7 @@ $api->{OnceFinish}=sub {
                 my @issues=$resourceIssues->($v,$base);
                 next unless @issues || $base->{large} || $base->{duplicates} || $base->{history};
                 my $meta=$r->{analysis}{$n}//={};
-                my @existing=grep {$_->{code}!~/^(?:EVENTLISTE_GROSS|TIMER_MEHRFACH|HISTORIE_LIMIT)$/} @{$meta->{issues}//[]};
+                my @existing=grep {$_->{code}!~/^(?:EVENTLISTE_GROSS|TIMER_MEHRFACH|HISTORIE_LIMIT|DEBUG_LOGGROESSE)$/} @{$meta->{issues}//[]};
                 my @now=map {+{severity=>'WARNUNG',code=>$_->[0],where=>$_->[1],cause=>$_->[2],tip=>$_->[3]}} @issues;
                 $meta->{issues}=[@existing,@now];
                 my @previous=$resourceIssues->($base);

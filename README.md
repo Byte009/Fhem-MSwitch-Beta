@@ -1,9 +1,9 @@
-# MSwitch für FHEM · 8.0.24 Beta
+# MSwitch für FHEM · 8.0.25 Beta
 
 Mit MSwitch verknüpfst du Geräteereignisse, Zeitpläne und Bedingungen mit Schaltbefehlen in FHEM. Ein MSwitch kann etwa auf einen Taster reagieren, nach Sonnenuntergang eine Lampe einschalten und sie mit Verzögerung wieder ausschalten.
 
 > **Stand der Dokumentation vom 26.12.2026**  
-> [Beta 8.0.24 vom 26.12.2026](CHANGED) verwendet die Datenstruktur V6.3. **Vor dem Update** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
+> [Beta 8.0.25 vom 26.12.2026](CHANGED) verwendet die Datenstruktur V6.3. **Beim Umstieg von einer Version vor 8.0.24** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
 
 | Was möchtest du tun? | Einstieg |
 |---|---|
@@ -47,6 +47,13 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 - **Ausführung.** Verzögerte FreeCmd-Aufrufe und Wiederholungen behalten den benötigten Perl- und Eventkontext. Die Protokolle zeigen zusammengehörige Aufrufe, Bedingungswerte und Entscheidungen. Interne Benachrichtigungen werden für den Schleifenschutz von tatsächlichen Auslösern unterschieden.
 - **Einrichtung und Wartung.** Der Wizard bietet eine durchsuchbare Vorlagenhilfe, kopierbare Beispiele und den Dummy-Modus. Der frühere PRECONF-Import entfällt im Wizard, der separate Get-Befehl bleibt verfügbar. Der Config-Service prüft Updates und bietet bei Problemen einen kopierbaren Supportbericht. Die Versionshistorie steht in [CHANGED](CHANGED).
 
+### Neu in 8.0.25
+
+- Level 7 filtert nach Zweig und Aufruf. Auslöser, Verzögerungen und Wiederholungen lassen sich im Live-Log verfolgen. Technische Meldungen in Level 6 sind übersichtlicher formatiert.
+- Begrenzter Live-Puffer im Browser. Debugdateien wechseln standardmäßig bei 5 MB mit einer Sicherung. MSwitch_LogMaxMB und die Logdateiverwaltung erlauben abweichende Grenzen.
+- Doppelte HTML-IDs und den JavaScript-Fehler beim Öffnen der Config-Ansicht korrigiert. Mobilansicht für Ressourcen, Logdateien und Regressionstests überarbeitet.
+- 881 Regressionstests für Entwickler. Neue Prüfungen für Weboberfläche und Logdateien. Zeitwarnungen mit automatischem Kontrolllauf und Messung der FHEM-Ereignisschleife. Die produktive Zeitsteuerung bleibt unverändert.
+
 ### Neu in 8.0.24
 
 - **Einzelgerät.** Die normale Logausgabe bleibt kompakt. Unter **Diagnose** stehen Bericht, Lernstatus, Dateistatus und einzeln zu bestätigende Korrekturen bereit.
@@ -58,7 +65,7 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 
 **Automatisierung, Schaltung und Verarbeitung von Ereignissen in FHEM**
 
-MSwitch 8.0.24 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
+MSwitch 8.0.25 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
 
 Dieses Handbuch richtet sich an Anwender von MSwitch – vom ersten Schaltvorgang bis zur umfangreichen Automatisierung. Es beschreibt die Bedienung und die verfügbaren Funktionen, einschließlich der nur über Attribute zugänglichen Möglichkeiten. Programmierkenntnisse sind für den Einstieg nicht erforderlich.
 
@@ -954,6 +961,7 @@ Bei mehrzeiligen Inhalten empfiehlt sich der Attributeditor in FHEMWEB. Werte in
 | MSwitch_use_WebWidgets | 0/1: FHEMWEB-Widgets in den Einstellungen der Aktionsbefehle nutzen. |
 | MSwitch_Comments | 0/1: Kommentarfelder anzeigen. |
 | MSwitch_Comment_to_Room | 0/1: Kommentar auch in der Raumansicht anzeigen. |
+| MSwitch_LogMaxMB | Grenze je Debugdatei in MB. 1, 2, 5, 10, 20 oder 50. 0 hebt die Grenze auf. Ohne Gerätewert gilt der Wert von MSwitch_Config, sonst 5 MB. |
 | MSwitch_LogLevel | Pro Gerät wählbar. `6`, `7` (Standard), `6+7`, `8` oder `6+8`. Siehe [Debug-Modi](#debug-modi). |
 | MSwitch_Help | 0/1: Integrierte kontextsensitive Hilfe anzeigen. |
 | MSwitch_Debug | 0 aus, 1 Prüfoptionen, 2 erweiterte Protokollierung mit unterdrückter Ausführung in zentralen Pfaden, 3 Protokollierung mit Ausführung. Wert 4 ist teilweise im aktiven Dummy vorhanden, ohne festgelegte allgemeine Anwenderfunktion. |
@@ -1258,14 +1266,24 @@ Bei `delay1` ist zum Beispiel beim Planen eine Bedingung wahr, bei Fälligkeit f
 #### Auswahl und Start in der Oberfläche
 
 1. Öffne **MSwitch_Config → Debug → Regressionstest · Modulfunktionen**.
-2. **Umfang** zeigt alle 866 Fälle, die 814 Fälle ohne FreeCmd, die 52 FreeCmd-Fälle sowie Gruppen und einzelne Testnummern bereits vor der Installation an. Das Öffnen und der Wechsel der Auswahl legen keine Geräte an.
+2. **Umfang** zeigt alle 881 Fälle, die 829 Fälle ohne FreeCmd, die 52 FreeCmd-Fälle sowie Gruppen und einzelne Testnummern bereits vor der Installation an. Das Öffnen und der Wechsel der Auswahl legen keine Geräte an.
 3. Wähle **Alle Tests**, eine Gruppe oder einen einzelnen Fall. Über **Test suchen** findest du einzelne Fälle nach Nummer, Gruppe, Attribut oder Bezeichnung. Leere die Suche für einen Gruppenlauf. Bei einem vorhandenen Testgerät steht auch **Nur fehlgeschlagene Tests** zur Verfügung.
 4. Wähle **Test starten** und prüfe die Rückfrage. Beim ersten bestätigten Start legt MSwitch das gemeinsame Testgerät und die fünf zugehörigen Dummys mit den Endungen `_In`, `_Gate`, `_A`, `_B` und `_Other` an. Abbrechen im Bestätigungsdialog lässt die Installation unverändert.
 5. Beobachte den aktuellen Fall und die Zähler. **Abbrechen** beendet den aktiven Lauf. Das Zuklappen des Bereichs beendet nur die laufende Anzeigeaktualisierung. Öffne den Bereich erneut, um den Stand abzurufen.
 
 Das gemeinsame Testgerät heißt `MSwitch_Test`. MSwitch prüft Gerätetyp, Raum und interne Eigentumskennzeichnung. Bei Namenskonflikten die vorhandenen Definitionen prüfen. Fremde Geräte dürfen nicht als Testziele übernommen werden. Die Installation führt kein automatisches `save` aus. Das Testgerät bleibt nach dem Lauf angelegt und wird bei regulärem Abschluss oder Abbruch deaktiviert. Ein späteres **Save config** kann sie dauerhaft speichern.
 
+#### Zeitwarnungen im Regressionstest
+
+Bei den zeitlich geprüften Wiederholungen und Delay-Kombinationen sind bis 500 ms Abweichung zulässig. Mehr als 500 bis einschließlich 1500 ms ergeben eine gelbe Zeitwarnung, darüber einen Fehler. Fehlende Befehle, falsche Reihenfolge oder falsche Timerplanung bleiben Fehler.
+
+Bei gemessenen Zeitabweichungen wiederholt MSwitch den Fall einmal automatisch. Dabei können weitere echte Testereignisse entstehen. Beide Versuche erscheinen unter einer Testnummer. Das schlechtere Ergebnis zählt. Das Reading `test_warnings` zählt Zeitwarnungen. Der maximale Verzug des Testtimers im 100-ms-Raster zeigt, wie spät FHEM reagiert hat. Die Messung allein identifiziert keinen Verursacher.
+
 #### Ressourcen und Performance
+
+Unter **Logdateiverwaltung** lassen sich Debugdateien und Sicherungen prüfen, herunterladen und löschen. Beim Wechsel der aktiven Datei ersetzt sie die bisherige Sicherung `.log.1`. Wer ältere Protokolle benötigt, sollte sie vor dem Update archivieren. Änderungen an der Größenbegrenzung mit **Save config** speichern.
+
+Im Einzelgerät zeigt **Logausgabe** die Debug-Einstellung und das Log-Level. In Level 7 grenzt der Logfilter die Ausgabe nach Zweig, Auslöser und weiteren Merkmalen ein. Klicke auf eine Aufruf-ID, um zugehörige Folgeschritte zu verfolgen. Die Liveansicht hält einen begrenzten Ausschnitt im Browser.
 
 Unter **MSwitch_Config → Debug → Ressourcen und Performance** erscheint beim Öffnen eine Momentaufnahme. **Aktualisieren** liest sie erneut ein. Der Bereich startet keine periodische Abfrage und lädt keine Testmodule. Der Speicherwert (RSS) gehört zum gesamten FHEM-Prozess. Die Ladezähler erfassen erfolgreiche Ladevorgänge ab Initialisierung der Zähler. Die Abfrage ist auch über `get MSwitch_Config resourceStatus` verfügbar.
 
@@ -1279,7 +1297,7 @@ Die Grenzen erlauben 100, 500, 1000, 2000, 5000 oder 10000. Neue Events werden a
 
 Bei einer großen Liste mit aktiver Aufzeichnung kann der Einzeltest nach Bestätigung die permanente Eventspeicherung ausschalten. Die gespeicherten Einträge und Trigger bleiben erhalten. Wenn sich die geprüfte Liste vor der Bestätigung ändert, ist eine neue Prüfung erforderlich. Der Gesamttest zeigt ausschließlich Vorschläge. Vor einer manuellen Bereinigung die Konfiguration sichern und die Trigger prüfen.
 
-#### Testumfang in 8.0.24
+#### Testumfang in 8.0.25
 
 | Gruppe | Fälle | Beispiele |
 |---|---:|---|
@@ -1291,18 +1309,18 @@ Bei einer großen Liste mit aktiver Aufzeichnung kann der Einzeltest nach Bestä
 | Repeat | 14 | Anzahl, geplante Termine, tatsächliche Abstände, erneute Prüfung und Abbruch |
 | Timer | 20 | Tatsächliche Fälligkeit, Kalenderfilter, ungültige Werte und Zeitkonflikte |
 | Schutz | 4 | Simulation und deaktivierte Geräte mit mehreren Zielen |
-| Attribute und Vorgaben | 107 | Feste Sollwerte für die Attributlisten und Eingabewerte in drei Modi, Vererbung und Übertragungsrisiken |
+| Attribute und Vorgaben | 108 | Feste Sollwerte für die Attributlisten und Eingabewerte in drei Modi, Vererbung und Übertragungsrisiken |
 | Konfiguration, Befehle, Bedienung und Setlisten | 77 | Zustandsbildung, dynamische Auswahllisten, Selbsttrigger und Reset-Befehle |
 | Ereignisse, Quellen und Historie | 73 | Ereigniszuordnung, Abonnements, Wartezeiten, Zeitstempel und Verlauf |
 | Messwerte, Zähler und Zufall | 37 | Mittelwert, Differenz, Trend, Zähler und Wertebereiche |
 | Safemode, Diagnose und Sperren | 112 | Sperrbelege, veraltete Einträge, manuelle Deaktivierung, Logstufen und statische Fehlerbilder |
 | Laufzeit, Kalender und Zeitwerte | 43 | Nächste Aktion, Wartungstimer, Wochentage und Zeitformatierung |
 | Generator und Priorität | 54 | Namen, Auslöser, Zeitfenster und Sortierung mit und ohne Expertenmodus |
-| Daten, SetMagic, Web, Sicherung und HTTP | 65 | Platzhalter, Zeichencodierung, HTML, Export, Restore-Puffer und lokale Antwortdaten |
-| Ressourcen | 18 | Freigabe der Diagnose, Timerkennungen mit ARG, Duplikaterkennung, Eventlisten, Wachstum, Historiengrenzen und Korrekturvorschläge |
-| **Alle Tests ohne FreeCmd** | **814** | Gemeinsamer Testplan |
+| Daten, SetMagic, Web, Sicherung und HTTP | 74 | Platzhalter, Zeichencodierung, HTML, Export, Restore-Puffer und lokale Antwortdaten |
+| Ressourcen | 23 | Freigabe der Diagnose, Timerkennungen mit ARG, Duplikaterkennung, Eventlisten, Wachstum, Historiengrenzen und Korrekturvorschläge |
+| **Alle Tests ohne FreeCmd** | **829** | Gemeinsamer Testplan |
 | FreeCmd zusätzlich | 52 | Block- und Zeilenverarbeitung, Perl, Events, Verzögerungen, Wiederholungen und Fehlerpfade |
-| **Alle Tests** | **866** | Die 814 Standardfälle plus 52 zusätzliche Fälle |
+| **Alle Tests** | **881** | Die 829 Standardfälle plus 52 zusätzliche Fälle |
 
 Wer nur die 52 zusätzlichen Prüfungen ausführen möchte, wählt unter **Umfang** die Option **Nur FreeCmd**. Die Gruppe **Schutz** prüft Simulation und Deaktivierung. Sie ist kein vollständiger Belastungstest des Schleifenschutzes.
 

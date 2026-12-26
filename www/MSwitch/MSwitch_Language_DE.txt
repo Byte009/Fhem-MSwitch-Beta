@@ -1,4 +1,4 @@
-# MSwitch 8.0.24
+# MSwitch 8.0.25
 # Combined MSwitch language and help file (DE).
 # Translate the VALUES after -> in the UI sections; retain technical keys.
 # The final [help] section contains multiline help text. Translate its prose,
@@ -124,6 +124,46 @@ command_label->Schaltbefehl
 condition_label->Schaltbedingung
 log_heading->Logausgabe
 autoscroll->Autoscroll
+trace_title->Logfilter
+trace_raw->Originaltext anzeigen
+trace_reset->Filter zurücksetzen
+trace_all->Alle
+trace_none->Keine Treffer
+trace_ids->Zweig-IDs
+trace_lastdispatch->Aktivität
+trace_incoming->Letzter Eingang
+trace_checked->Geprüft
+trace_sent->Übergeben
+trace_multiple->Mehrere Events im Aufruf
+trace_unknown->Ursprung nicht im Log
+trace_nodispatch->Keine Übergabe im Log
+trace_call->Aufruf-ID
+trace_general->Zugehörige allgemeine Meldungen
+trace_search->Freitext
+trace_cmd->Befehlsweg
+trace_condition->Bedingung
+trace_yes->Erfüllt
+trace_no->Nicht erfüllt
+trace_type->Meldung
+trace_delay->Verzögerung
+trace_repeat->Wiederholung
+trace_error->Fehler und Warnungen
+trace_source->Auslöser
+trace_event->Event
+trace_timer->Timer
+trace_set->Manuell / SET
+trace_only->Nur diese ID
+trace_hide->ID ausblenden
+trace_add->ID hinzufügen
+trace_jump->Zum Zweig
+trace_follow->Ablauf verfolgen
+trace_exact->Nur dieser Aufruf
+trace_back->Alle Abläufe
+trace_close->Schließen
+trace_limit->Gekürzte Ansicht · bis zu 500 Meldungen und 131072 Zeichen. Vollständiges Protokoll in der Logdatei.
+js_monitor_limit->Live-Liste begrenzt auf 250 Events und 65536 Zeichen. Auswahl bleibt erhalten.
+trace_empty->Noch keine Zweig-IDs
+trace_hint->Aufruf-ID anklicken, um dem Ablauf einschließlich Verzögerungen und Wiederholungen zu folgen.
 debug2->Debug 2
 debug3->Debug 3
 log_delete->Gespeicherten Log loeschen
@@ -728,6 +768,7 @@ modernImportApplyNotice->Der Import ersetzt die aktuelle MSwitch-Konfiguration.
 [help]
 <- diaglevel-
 <strong>Hilfe zur Level-8-Diagnose</strong><br>Ressourcen und Performance<br>
+Logdateiverwaltung: Debugdateien wechseln vor dem Überschreiten von 5 MB (5 × 1.048.576 Byte). Eine Sicherung .log.1 bleibt erhalten. MSwitch_LogMaxMB am Gerät hat Vorrang vor MSwitch_Config. 0 bedeutet unbegrenzt. Nach Änderung mit Save config speichern. Erst nach Bestätigung gezielt leeren oder die Sicherung löschen. Beim Abschalten von Debug bleibt die Sicherung separat erhalten. Die Logausgabe zeigt Debugmodus und aktuellen Log-Level.<br>
 Unter MSwitch_Config → Debug zeigt die Momentaufnahme beim Öffnen oder Aktualisieren den gesamten FHEM-Speicher (RSS), MSwitch-Timer, Eventlisten und Ladevorgänge. Keine periodische Abfrage. Level 8 vergleicht Eventlisten beim Start und zum Abschluss. Ab 1000 Einträgen, dem Gerätelimit oder 128 KiB erscheint eine Warnung. Auch mindestens 100 zusätzliche Einträge im Testfenster werden gemeldet. Die Messung erfasst keine zwischenzeitlich entfernten Einträge. CPU-Zeit und RSS betreffen FHEM insgesamt. Bei großen Listen mit aktiver Aufzeichnung bietet der Einzeltest nach Bestätigung das Abschalten der dauerhaften Sammlung an. Gespeicherte Einträge und Trigger bleiben erhalten. Bei ausgeschalteter Aufzeichnung erst die Konfiguration sichern und die Liste bei Bedarf manuell bereinigen. Der Gesamttest verändert keine Einstellungen. Doppelte Ausführungstimer und ausgelassene Historienreihen werden gemeldet.<br>
 MSwitch_EventLimit begrenzt die automatische Sammlung je Gerät (Standard 2000). Vorhandene Einträge bleiben erhalten. MSwitch_EventCollect speichert mit value verschiedene Werte, mit reading nur das erste Beispiel je Quelle und Reading. Die Triggerauswertung bleibt unverändert. MSwitch_HistoryLimit begrenzt die Zahl der Messreihen (Standard 1000). Bestehende Reihen laufen weiter.<br>
 Wähle vor dem Start 60 bis 86400 Sekunden (1 Minute bis 24 Stunden). Während der Konfigurationsprüfung ist die MSwitch-Bedienung gesperrt. In der Laufzeitbeobachtung sind normale Set-Befehle wieder möglich. Die MSwitch-Konfiguration bleibt geschützt. Andere FHEM-Geräte bleiben bedienbar.<br>Beim Start prüft MSwitch die gespeicherte Konfiguration. Anschließend zeichnet es Aufrufe dieses Geräts für die angezeigte Dauer auf. Es erzeugt keine Testereignisse. Löse bei Bedarf einen passenden Trigger aus. Beende die Diagnose manuell oder warte das Ende ab. Lade dann den Bericht und prüfe ID, CMD und Ausdruck. Bereits gestartete Verzögerungen laufen weiter.<br>Externe Aufrufe sind möglich. Öffne FHEMWEB in einem zweiten Tab und gib einen der folgenden Befehle ein. Für einen einzelnen Zweig hänge ID und die Nummer an, z. B. ID 417. Ohne ID können mehrere Zweige schalten. Die Befehle wirken real. Die Konfiguration bleibt gesperrt.<br>Bei einer eindeutig fehlenden äußeren Klammer erscheint nach dem Lauf die Autokorrektur. Die Vorschau zeigt Gerät, Zweig, ID und CMD sowie die Ausdrücke vorher und nachher. Geänderte Zeichen sind farblich hervorgehoben. Vergleiche beide Ausdrücke und bestätige jede Korrektur einzeln mit Korrektur übernehmen; Abbrechen speichert nichts. Bei gemischtem AND und OR bleibt die Korrektur manuell. Sicherheitsabfragen erscheinen in einem eigenen, responsiven MSwitch-Dialog. Beim Schließen oder Neuladen einer Browserseite kann der Browser bei ungespeicherten Änderungen weiterhin seinen eigenen Warnhinweis anzeigen.
@@ -738,10 +779,13 @@ Unter Modulversion stehen bis zu fünf unterschiedliche Beta-Versionen mit ihren
 ->
 <- resources-
 Ressourcen und Performance<br>
+Logdateiverwaltung: Debugdateien wechseln vor dem Überschreiten von 5 MB (5 × 1.048.576 Byte). Eine Sicherung .log.1 bleibt erhalten. MSwitch_LogMaxMB am Gerät hat Vorrang vor MSwitch_Config. 0 bedeutet unbegrenzt. Nach Änderung mit Save config speichern. Erst nach Bestätigung gezielt leeren oder die Sicherung löschen. Beim Abschalten von Debug bleibt die Sicherung separat erhalten. Die Logausgabe zeigt Debugmodus und aktuellen Log-Level.<br>
 Unter MSwitch_Config → Debug zeigt die Momentaufnahme beim Öffnen oder Aktualisieren den gesamten FHEM-Speicher (RSS), MSwitch-Timer, Eventlisten und Ladevorgänge. Keine periodische Abfrage. Level 8 vergleicht Eventlisten beim Start und zum Abschluss. Ab 1000 Einträgen, dem Gerätelimit oder 128 KiB erscheint eine Warnung. Auch mindestens 100 zusätzliche Einträge im Testfenster werden gemeldet. Die Messung erfasst keine zwischenzeitlich entfernten Einträge. CPU-Zeit und RSS betreffen FHEM insgesamt. Bei großen Listen mit aktiver Aufzeichnung bietet der Einzeltest nach Bestätigung das Abschalten der dauerhaften Sammlung an. Gespeicherte Einträge und Trigger bleiben erhalten. Bei ausgeschalteter Aufzeichnung erst die Konfiguration sichern und die Liste bei Bedarf manuell bereinigen. Der Gesamttest verändert keine Einstellungen. Doppelte Ausführungstimer und ausgelassene Historienreihen werden gemeldet.<br>
 MSwitch_EventLimit begrenzt die automatische Sammlung je Gerät (Standard 2000). Vorhandene Einträge bleiben erhalten. MSwitch_EventCollect speichert mit value verschiedene Werte, mit reading nur das erste Beispiel je Quelle und Reading. Die Triggerauswertung bleibt unverändert. MSwitch_HistoryLimit begrenzt die Zahl der Messreihen (Standard 1000). Bestehende Reihen laufen weiter.
 ->
 <- regression-
+Bei Delay und Wiederholung gelten für gemessene Ausführungszeiten bis 500 ms Abweichung als bestanden, darüber bis 1500 ms als Zeitwarnung und darüber als Fehler. Bei Zeitabweichungen folgt einmalig ein Kontrolllauf mit erneuten Testereignissen. Beide Versuche zählen zusammen als ein Test, das schlechtere Ergebnis bleibt bestehen. Planungsfehler, fehlende Befehle und falsche Reihenfolge bleiben Fehler. Der maximale Verzug des FHEM-Testtimers zeigt, wie spät die Ereignisschleife reagiert hat. Er belegt keine bestimmte Ursache.<br>
+Die Gruppe Web prüft eindeutige HTML-IDs und das Logfenster. Im Browser wird die geöffnete Config-Ansicht zusätzlich auf doppelte IDs geprüft. Fachliche Zweig-IDs dürfen mehrfach vorkommen.<br>
 <strong>Regressionstest für Entwickler</strong><br>
 Unter MSwitch_Config → Debug prüft der Regressionstest die Modulfunktionen. Für die Fehlersuche in einer eigenen Gerätekonfiguration eignet sich die Level-8-Diagnose.<br>
 Alle Testfälle verwenden MSwitch_Test. Unter Umfang stehen alle Tests, alle ohne FreeCmd, nur FreeCmd, fehlgeschlagene Tests, Gruppen und Einzelfälle zur Auswahl. FreeCmd umfasst FHEM- und Perl-Befehle einschließlich absichtlicher Fehler. Die Suche grenzt die Auswahl auf Einzelfälle ein. Für einen Gruppenlauf oder alle Tests die Suche leeren.<br>
@@ -1437,10 +1481,12 @@ Erweiterte Optionen zur Fehlersuche
 3 - Es erfolgt eine Protokollierung in einer separaten Datei. Diese wird direkt im Device angezeigt.
 4 - erweitertes Debug für Entwickler mit wechselnden Funktionen
 
-Die Auswahl der Einträge im separaten MSwitch-Log erfolgt global (für alle MSwitch-Geräte im Debug-Modus 2 oder 3):
-attr global MSwitch_LogLevel 6 - technische Detaildiagnose
-attr global MSwitch_LogLevel 7 - verständliches Entscheidungsprotokoll (Standard auch ohne gesetztes Attribut) mit CMD-Zweig, ID, Bedingungen, geplanten Delays, Wiederholungen und tatsächlicher Befehlsübergabe.
-attr global MSwitch_LogLevel 6+7 - beide Protokollarten gleichzeitig.
+Die Auswahl der Einträge im separaten MSwitch-Log erfolgt am jeweiligen Gerät im Debug-Modus 2 oder 3:
+attr DEVICE MSwitch_LogLevel 6 - technische Detaildiagnose
+attr DEVICE MSwitch_LogLevel 7 - verständliches Entscheidungsprotokoll (Standard auch ohne gesetztes Attribut) mit CMD-Zweig, ID, Bedingungen, geplanten Delays, Wiederholungen und tatsächlicher Befehlsübergabe.
+attr DEVICE MSwitch_LogLevel 6+7 - beide Protokollarten gleichzeitig.
+attr DEVICE MSwitch_LogLevel 8 bzw. 6+8 - Diagnose bzw. Kombination mit Technik.
+MSwitch_LogMaxMB - 0 (unbegrenzt), 1, 2, 5, 10, 20 oder 50 MB. Ohne Gerätewert gilt die Einstellung von MSwitch_Config, sonst 5 MB. Eine Sicherung .log.1 bleibt erhalten.
 Jeder neue Eintrag enthält Zeit, Level, Device und Routine. Die Diagnose wird bei MSwitch_Debug 0 oder 1 bereits vor der Aufbereitung der Logtexte beendet; auch bei Level 6 wird dann nichts an das FHEM-Log weitergereicht. Die global ausgewählte Stufe wird sofort berücksichtigt. Reguläre FHEM-Fehler und Warnungen bleiben erhalten. Die Bedingungsdiagnose in Level 7 nennt CMD/ID und Prüfzeitpunkt, konfigurierte Bedingung, tatsächlich eingesetzte Werte (inklusive Länge), den ausgewerteten Vergleich und das Ergebnis. Rand-Leerzeichen erscheinen als \x20; Steuerzeichen werden sichtbar maskiert. Leere Bedingungen, übersprungene Prüfungen und Syntaxfehler werden ausdrücklich erklärt. Es erfolgt keine zweite Auswertung des Perl-Codes. Protokollierte Modulaufrufe beginnen mit AUFRUF START und enden mit AUFRUF ENDE, derselben Aufruf-ID und Laufzeit. Verschachtelte Aufrufe zeigen zusätzlich ihre Eltern-ID. Das Ende ist keine Bestätigung der erfolgreichen Befehlsausführung. Bei Perl-Befehlen unterscheidet das Entscheidungsprotokoll zusätzlich geschützte Delay-Aufbereitung, Befehlsübergabe und Beendigung mit oder ohne Perl-Ausnahme. Ein bereits vor der Korrektur angelegter fehlerhafter Delay muss neu ausgelöst werden. Debug 2 bleibt eine Simulation. Die Befehlsübergabe ist keine Bestätigung des physischen Gerätes. Level 7 wird nicht ins FHEM-Log geschrieben.
 
 <strong>MSwitch_Expert</strong>

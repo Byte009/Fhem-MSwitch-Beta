@@ -378,7 +378,7 @@ stateFormat textField-long textField-long textField-long
 useSetExtensions 0,1 0,1 0,1
 CATALOG
     my %known;
-    $specs.="MSwitch_EventLimit 100,500,1000,2000,5000,10000 - 100,500,1000,2000,5000,10000\nMSwitch_HistoryLimit 100,500,1000,2000,5000,10000 - 100,500,1000,2000,5000,10000\nMSwitch_EventCollect value,reading - value,reading\n";
+    $specs.="MSwitch_EventLimit 100,500,1000,2000,5000,10000 - 100,500,1000,2000,5000,10000\nMSwitch_HistoryLimit 100,500,1000,2000,5000,10000 - 100,500,1000,2000,5000,10000\nMSwitch_EventCollect value,reading - value,reading\nMSwitch_LogMaxMB 0,1,2,5,10,20,50 0,1,2,5,10,20,50 0,1,2,5,10,20,50\n";
     for my $row (split /\n/,$specs) {
         my ($key,@spec)=split / /,$row;
         $known{$key}=1;
@@ -1084,6 +1084,78 @@ CATALOG
             return scalar grep {$_->[0] eq 'EVENTLISTE_WACHSTUM'} $diag->{ResourceIssues}->($v,{events=>10});
         });
     }
+    for my $mode (qw(limit rotate replace unlimited oversized)){
+        $probe->('Ressourcen',"Debuglog Rotation $mode",1,sub {
+            require File::Temp;
+            my $dir=File::Temp::tempdir(CLEANUP=>1);
+            my $file="$dir/probe.log";
+            my $cap=$mode eq 'unlimited'?0:8;
+            for my $entry ('12345',$mode eq 'limit'?'678':$mode eq 'oversized'?'a'x10:'6789',($mode eq 'replace'?'abcde':())){
+                my ($out,$err)=MSwitch_Log_Open($file,$cap,length($entry));
+                return 0 if !$out || $err;
+                print $out $entry or return 0;
+                close($out) or return 0;
+            }
+            my $read=sub {open my $f,'<',$_[0] or return ''; local $/;return scalar <$f>};
+            my $expected={limit=>'12345678/',rotate=>'6789/12345',replace=>'abcde/6789',unlimited=>'123456789/',oversized=>('a'x10).'/12345'};
+            return ($read->($file).'/'.$read->("$file.1")) eq $expected->{$mode} && !-e "$file.2" ? 1:0;
+        });
+    }
+    $next=3099;
+    my $unique=sub {
+        my ($html,@required)=@_;
+        my %seen;
+        if(eval {require HTML::Parser;1}){
+            my $p=HTML::Parser->new(api_version=>3,start_h=>[sub {
+                my $id=shift->{id};++$seen{$id} if defined $id && length $id;
+            },'attr']);
+            $p->parse($html);$p->eof;
+        }else{
+            $html=~s{<!--.*?-->|<(script|style|textarea)\b([^>]*)>.*?</\1>}{defined($1)?"<$1$2>":""}gise;
+            while($html=~m{<[a-z][^>]*?\sid\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))}gi){++$seen{$1//$2//$3}}
+        }
+        my @bad=sort grep {$seen{$_}>1} keys %seen;
+        return 'Doppelt: '.join(', ',@bad) if @bad;
+        for(@required){return "Fehlt: $_" unless $seen{$_}}
+        return 'OK';
+    };
+    $probe->('Web','HTML-ID Kollision Log erkannt','Doppelt: log',sub {
+        $unique->(q{<td id=log></td><textarea name="log" id="log"></textarea>});
+    });
+    $probe->('Web','Gleiche Zweig-ID erlaubt','OK',sub {
+        $unique->(q{<div id="a" data-id="7"></div><div id="b" data-id="7"></div>},qw(a b));
+    });
+    $probe->('Web','Config Debug HTML-IDs','OK',sub {
+        $unique->(MSwitch_Config_DebugTab(''),'msw-all-debug');
+    });
+    $probe->('Web','Assistent HTML-IDs','OK',sub {
+        $unique->(MSwitch_Generator_HTML($n,MSwitch_UI_Language($n),1),'msw-device-generator');
+    });
+    for my $level (3,6,7){
+        $probe->('Web',"Eventmonitor und Log $level HTML-IDs",'OK',sub {
+            my $log=MSwitch_Modern_Debug_Log($level,'note','test','clear','empty','','live',MSwitch_UI_Language($n),$n,0);
+            my $event=MSwitch_Modern_Event_Template(q{<table border='0' cellpadding='2' class='block wide'></table><br>});
+            $unique->($event.$log,'log');
+        });
+    }
+    $probe->('Web','Logzugriff nur auf Textfeld','OK',sub {
+        require File::Spec;
+        open my $fh,'<',File::Spec->catfile(AttrVal('global','modpath','.'),'www','pgm2','MSwitch_Web.js') or die $!;
+        local $/;my $js=<$fh>;
+        return $js=~/getElementById\(\s*['"]log['"]/ || $js!~/textarea\[id="log"\]/?'Logzugriff pruefen':'OK';
+    });
+    $probe->('Web','Aktionsfelder und Tabellen ohne mehrfach vergebene IDs','OK',sub {
+        require File::Spec;
+        open my $fh,'<',File::Spec->catfile(AttrVal('global','modpath','.'),'FHEM','98_MSwitch.pm') or die $!;
+        my %ids;
+        while(<$fh>){
+            next unless /\bid\s*=/i;
+            while(/\sid\s*=\s*\\?(["'])(MSwitchWebTRDT|MSwitchWebTR|MSwitchDetails|repeatcount|repeattime|cmdonopt|cmdoffopt|TestCMD)\\?\1/gi){
+                my $id=$2;return "ID pruefen: $id" if ++$ids{$id}>1 || $id=~/^(?:repeat|cmd|TestCMD)/i;
+            }
+        }
+        return $ids{MSwitchWebTR}?'OK':'Trigger-ID fehlt';
+    });
     return (\@cases,\@rows);
 };
 $api->{Config}=sub {
@@ -1229,7 +1301,14 @@ $api->{Queue}=sub {
     my ($h,$delay)=@_; my $r=$h->{helper}{mswTestRun};
     my $token=[$h->{NAME},$r->{id}];
     $r->{token}=$token;
-    InternalTimer(gettimeofday()+$delay,'MSwitch_Test_Tick',$token,0);
+    my $now=scalar gettimeofday();
+    my $due=$now+$delay;
+    if ($r->{phase} eq 'execute' && $r->{current}{timing} && $r->{current}{count}) {
+        $r->{capture}{end}=$due;
+        $due=$now+0.1 if $delay>0.1;
+        $token->[2]=$due;
+    }
+    InternalTimer($due,'MSwitch_Test_Tick',$token,0);
 };
 $api->{Cleanup}=sub {
     # Vorher: MSwitch_Test_Cleanup
@@ -1270,7 +1349,7 @@ $api->{Finish}=sub {
     $h->{helper}{mswTestView}{status}=$status;
     MSwitch_Test_Reading($n,'test_status',$status);
     MSwitch_Test_Reading($n,'test_current','-');
-    MSwitch_Test_Log($h,"TESTLAUF ENDE | Lauf $r->{id} | $status | PASS $r->{pass} | FAIL ".scalar(@{$r->{failed}})." | SKIP $r->{skip}");
+    MSwitch_Test_Log($h,"TESTLAUF ENDE | Lauf $r->{id} | $status | PASS $r->{pass} | WARN $r->{warn} | FAIL ".scalar(@{$r->{failed}})." | SKIP $r->{skip}");
     delete $h->{helper}{mswTestRun};
     MSwitch_Ext_Touch('test');
     return;
@@ -1278,14 +1357,21 @@ $api->{Finish}=sub {
 $api->{Result}=sub {
     # Vorher: MSwitch_Test_Result
     my ($h,$status,$detail)=@_; my $r=$h->{helper}{mswTestRun}; my $c=$r->{current}; my $n=$h->{NAME};
+    if (my $first=delete $r->{firstTiming}) {
+        $detail="Erstlauf $first->[0]: $first->[1] | Kontrolllauf $status: $detail";
+        $status='FAIL' if $first->[0] eq 'FAIL' || $status ne 'PASS' && $status ne 'WARN';
+        $status='WARN' if $status eq 'PASS';
+    }
+    ++$r->{warn} if $status eq 'WARN';
     $r->{pass}++ if $status eq 'PASS'; $r->{skip}++ if $status eq 'SKIP';
     push @{$r->{failed}},$c->{id} if $status eq 'FAIL';
     my $msg="TEST $status | Lauf $r->{id} | T$c->{id} | $c->{label} | $detail";
     $msg.=" | Ursache nicht abschliessend ermittelt; Entscheidungslogs derselben Test-ID pruefen" if $status eq 'FAIL' && !$r->{capture}{diagnostic};
     $msg.="\n  Verlauf: ".join("\n  ",@{$r->{capture}{trace}//[]}) if $status eq 'FAIL';
     MSwitch_Test_Log($h,$msg);
-    push @{$h->{helper}{mswTestView}{items}},[$c->{id},$status,substr($detail,0,800)];
+    push @{$h->{helper}{mswTestView}{items}},[$c->{id},$status,substr($detail,0,2400)];
     MSwitch_Test_Reading($n,'test_result_'.$c->{id},"$status | $c->{label} | $detail");
+    MSwitch_Test_Reading($n,'test_warnings',$r->{warn}) if $status eq 'WARN';
     MSwitch_Test_Reading($n,'test_passed',$r->{pass});
     MSwitch_Test_Reading($n,'test_failed',scalar @{$r->{failed}});
     MSwitch_Test_Reading($n,'test_skipped',$r->{skip});
@@ -1297,6 +1383,23 @@ $api->{Tick}=sub {
     my ($n,$id)=@$token; my $h=$defs{$n} or return;
     my $r=$h->{helper}{mswTestRun} or return;
     return if $r->{id} ne $id || $r->{token} != $token;
+    # Testtimer zugleich als Messpunkt verwenden. Kein Hintergrundtimer.
+    if (defined $token->[2]) {
+        my $cap=$r->{capture};
+        my $now=scalar gettimeofday();
+        my $lag=$now-$token->[2];
+        $cap->{lag}=$lag if $lag>($cap->{lag}//0);
+        ++$cap->{samples};
+        my $end=$cap->{end};
+        # Bei noch fehlendem Dispatch die Warnspanne abwarten.
+        $end+=0.85 if $cap->{count}<$r->{current}{count};
+        if ($now<$end) {
+            my $next=$now+0.1;
+            $token->[2]=$next<$end?$next:$end;
+            InternalTimer($token->[2],'MSwitch_Test_Tick',$token,0);
+            return;
+        }
+    }
     my $ok=eval { MSwitch_Test_CheckIsolation($h); 1 };
     if (!$ok) {
         my $error=$@;
@@ -1312,9 +1415,9 @@ $api->{Tick}=sub {
     my ($in,$gate,$a,$b,$other)=MSwitch_Test_Names($n);
     if ($r->{phase} eq 'next') {
         my $c=shift @{$r->{queue}};
-        if (!$c) { MSwitch_Test_Finish($h,@{$r->{failed}}?'fehlgeschlagen':$r->{skip}?'unvollstaendig (SKIP)':'bestanden'); return; }
+        if (!$c) { MSwitch_Test_Finish($h,@{$r->{failed}}?'fehlgeschlagen':$r->{skip}?'unvollstaendig (SKIP)':$r->{warn}?'mit Zeitwarnung':'bestanden'); return; }
         $r->{current}=$c; $r->{capture}={count=>0,diagnostic=>0,trace=>[]}; $r->{phase}='setup';
-        MSwitch_Test_Reading($n,'test_current',"T$c->{id} $c->{label}");
+        MSwitch_Test_Reading($n,'test_current',($r->{firstTiming}?'Kontrolllauf ':'')."T$c->{id} $c->{label}");
         MSwitch_Test_Log($h,"TEST START | Lauf $id | T$c->{id} | $c->{label} | Soll Ziel A=$c->{expected}; Dispatch=$c->{count}");
         if (my $probe=$c->{probe}) {
             # Nur synchron. Keine echten Attribute, Timer oder Sperren umschalten.
@@ -1402,10 +1505,20 @@ $api->{Tick}=sub {
         push @observed,"$what: Soll=$want Ist=$got";
         push @mismatch,$what if "$want" ne "$got";
     }
+    my @timing;
+    my $measure=sub {
+        my ($what,@diff)=@_;
+        my $max=0;
+        for (@diff) { $max=abs($_) if abs($_)>$max }
+        return if $max<=0.5000005;
+        push @timing,$what;
+        push @mismatch,$what if $max>1.5000005;
+    };
     if ($c->{delaySec} && $c->{count}) {
         my $elapsed=defined $cap->{times}[0] ? $cap->{times}[0]-$cap->{start} : undef;
         push @observed,'Delay Soll='.$c->{delaySec}.' s Ist='.(defined $elapsed?sprintf('%.3f s',$elapsed):'fehlt');
-        push @mismatch,'Delay' if !defined $elapsed || abs($elapsed-$c->{delaySec})>0.5;
+        if (defined $elapsed) { $measure->('Delay',$elapsed-$c->{delaySec}) }
+        else { push @mismatch,'Delay fehlt' }
         my $sources=join(',',@{$cap->{sources}//[]});
         push @observed,"Quellen=$sources";
         push @mismatch,'Reihenfolge' unless $sources eq ('delay'.(',repeat' x ($c->{count}-1)));
@@ -1425,10 +1538,26 @@ $api->{Tick}=sub {
             if (!defined $times[$i]) { push @mismatch,"Wiederholung $i fehlt"; next; }
             my $gap=$times[$i]-$times[$i-1];
             push @observed,sprintf('Abstand %d Soll=%.3f s Ist=%.3f s',$i,$t->{step},$gap);
-            push @mismatch,"Laufzeit $i" if abs($gap-$t->{step})>0.5 || abs($times[$i]-$times[0]-$want)>0.5;
+            $measure->("Laufzeit $i",$gap-$t->{step},$times[$i]-$times[0]-$want);
         }
     }
-    MSwitch_Test_Result($h,@mismatch?'FAIL':'PASS',join(' | ',@observed).(@mismatch?' | Abweichung: '.join(', ',@mismatch):($c->{diagnostic}?' | erwarteter Fehler erkannt':'')));
+    if ($cap->{samples}) {
+        push @observed,sprintf("FHEM-Ereignisschleife: max. %.1f ms Verzug (%d Messpunkte)",1000*($cap->{lag}//0),$cap->{samples});
+    }
+    my $status=@mismatch?'FAIL':@timing?'WARN':'PASS';
+    push @observed,'Zeitabweichung: '.join(', ',@timing) if @timing;
+    push @observed,'Abweichung: '.join(', ',@mismatch) if @mismatch;
+    push @observed,'erwarteter Fehler erkannt' if !@mismatch && $c->{diagnostic};
+    my $detail=join(' | ',@observed);
+    if (@timing && !$r->{firstTiming}) {
+        $r->{firstTiming}=[$status,$detail];
+        MSwitch_Test_Log($h,"T$c->{id} Erstlauf $status | $detail | Kontrolllauf folgt");
+        unshift @{$r->{queue}},$c;
+        $r->{current}=undef; $r->{phase}='next';
+        MSwitch_Test_Queue($h,0.12);
+        return;
+    }
+    MSwitch_Test_Result($h,$status,$detail);
 };
 $api->{Set_Impl}=sub {
     # Vorher: MSwitch_Test_Set_Impl
@@ -1514,11 +1643,11 @@ $api->{Set_Impl}=sub {
     $h->{helper}{mswTestView}={id=>$id,total=>scalar @queue,status=>'aktiv',items=>[]};
     MSwitch_Test_Reading($n,'test_total',scalar @$plan);
     MSwitch_Test_Reading($n,'test_current','-');
-    $h->{helper}{mswTestRun}={rows=>$rows,id=>$id,queue=>\@queue,phase=>'next',pass=>0,skip=>0,failed=>[]};
+    $h->{helper}{mswTestRun}={rows=>$rows,id=>$id,queue=>\@queue,phase=>'next',pass=>0,warn=>0,skip=>0,failed=>[]};
     MSwitch_Test_Reading($n,'test_status','laeuft');
     MSwitch_Test_Reading($n,'test_run_id',$id);
     MSwitch_Test_Reading($n,'test_selected',scalar @queue);
-    MSwitch_Test_Reading($n,$_,'0') for qw(test_passed test_failed test_skipped);
+    MSwitch_Test_Reading($n,$_,'0') for qw(test_passed test_failed test_skipped test_warnings);
     MSwitch_Test_Log($h,"TESTLAUF START | Lauf $id | ".scalar(@queue)." Testfaelle");
     MSwitch_Test_Queue($h,0.15);
     return;

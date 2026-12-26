@@ -10,6 +10,13 @@ export function openPanel(panel) {
 .msw-reg .rg-bar label {flex:1 1 200px;min-width:0}
 .msw-reg select,.msw-reg input[type=search] {box-sizing:border-box;width:100%;min-width:0;max-width:100%;font:inherit;padding:5px}
 #msw-all-debug .msw-reg button {margin:0;font:inherit;min-height:40px;border:1px solid var(--msw-border,#aaa);border-radius:5px}
+.msw-reg [data-webcheck]{border-left:3px solid #ad2431;padding:6px;overflow-wrap:anywhere}
+@media (max-width:720px){
+ #msw-all-debug .msw-reg .rg-bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ #msw-all-debug .msw-reg .rg-bar label{grid-column:1/-1}
+ #msw-all-debug .msw-reg .rg-bar button{width:100%;min-width:0;min-height:44px;margin:0;padding:6px 3px;font-size:14px;white-space:normal}
+ #msw-all-debug .msw-reg .rg-bar :is(select,input[type=search]){width:100%;min-height:44px;font-size:16px;margin-top:4px}
+}
 .msw-reg [hidden]{display:none!important}
 .msw-reg [data-start]:enabled {background:#206837;color:white}
 .msw-reg [data-stop] {background:#93262a;color:white}
@@ -18,10 +25,10 @@ export function openPanel(panel) {
 .msw-reg [data-list] details {padding:8px;border-left:3px solid #498154;margin:5px 0}
 .msw-reg [data-list] summary {cursor:pointer}
 .msw-reg [data-list] [data-result=FAIL],.msw-reg [data-error] {background:#ffe5e5;color:#761520;border-color:#ad2431}
-.msw-reg [data-list] [data-result=SKIP],.msw-reg [data-alert=yes] {background:#fff0ca;color:#664500;border-color:#b56b00}
+.msw-reg [data-list] [data-result=WARN],.msw-reg [data-list] [data-result=SKIP],.msw-reg [data-alert=yes] {background:#fff0ca;color:#664500;border-color:#b56b00}
 .msw-reg [data-error]:not(:empty),.msw-reg [data-alert=yes] {padding:8px}
 </style>
-<p><b>Für Entwickler.</b> Der Test erzeugt echte FHEM-Events und schaltet Test-Dummys in 00_Testlauf. Andere Automationen können darauf reagieren. FreeCmd prüft zusätzlich Perl und absichtliche Fehler.</p>
+<p><b>Für Entwickler.</b> Der Test erzeugt echte FHEM-Events und schaltet Test-Dummys in 00_Testlauf. Andere Automationen können darauf reagieren. FreeCmd prüft zusätzlich Perl und absichtliche Fehler. Bei Zeitabweichungen wird der betroffene Test einmal automatisch wiederholt. Dadurch können zusätzliche Events entstehen.</p>
 <div class="rg-bar">
 <label>Test suchen<input type="search" data-find placeholder="z. B. T800, Safe Mode, Delay" autocomplete="off"></label>
 <label>Umfang<select data-scope></select></label>
@@ -35,14 +42,28 @@ export function openPanel(panel) {
 <div role="alert" data-error></div>
 <div role="status" data-info></div>
 <progress hidden></progress>
-<div class="rg-bar"><label><input type="checkbox" data-only> Nur Fehler und übersprungene Tests</label></div>
+<div class="rg-bar"><label><input type="checkbox" data-only> Nur Fehler, Zeitwarnungen und übersprungene Tests</label></div>
+<div data-webcheck hidden role="status"></div>
 <div data-list></div>`;
   const el=k=>root.querySelector('[data-'+k+']');
   const find=el('find'),scope=el('scope'),list=el('list'),info=el('info'),err=el('error'),bar=root.querySelector('progress');
+  function checkView(){
+    const report=el('webcheck');
+    const seen=new Set(),duplicates=new Set();
+    const scope=panel.closest('#msw-modern-root')||panel.closest('#msw-config-ui')||panel.closest('#msw-all-debug');
+    if(!scope)return;
+    for(const node of [scope,...scope.querySelectorAll('[id]')]){
+      if(!node.id || node.closest('svg'))continue;
+      if(seen.has(node.id))duplicates.add(node.id);
+      seen.add(node.id);
+    }
+    report.hidden=!duplicates.size;
+    report.textContent=duplicates.size?'Doppelte HTML-IDs in dieser Ansicht · '+[...duplicates].join(', '):'';
+  }
   const visible=()=>panel.isConnected && panel.open && !document.hidden && panel.getClientRects().length;
   let names=new Map(),plan=[],items=[],run='',busy=false,active=false,timer,ready=false,missing=false;
   const target='MSwitch_Test';
-  const labels={PASS:'Bestanden',FAIL:'Fehler',SKIP:'Übersprungen'};
+  const labels={PASS:'Bestanden',WARN:'Zeitwarnung',FAIL:'Fehler',SKIP:'Übersprungen'};
   const controls=()=>{
     scope.disabled=!ready||active||busy;
     find.disabled=scope.disabled;
@@ -98,14 +119,14 @@ export function openPanel(panel) {
       row.append(head,document.createTextNode(detail));
       row.hidden=el('only').checked && result==='PASS';
       const before=result==='FAIL'?list.querySelector('details:not([data-result=FAIL])'):
-        result==='SKIP'?list.querySelector('[data-result=PASS]'):null;
+        result==='WARN'?list.querySelector('[data-result=SKIP],[data-result=PASS]'):result==='SKIP'?list.querySelector('[data-result=PASS]'):null;
       list.insertBefore(row,before);
     }
     const count=k=>items.filter(s=>s===k).length;
     bar.hidden=!Number(data.total);bar.max=Number(data.total)||1;bar.value=items.length;
     info.dataset.alert=(!active && run && data.status!=='bestanden')?'yes':'no';
     info.textContent=(active?'Läuft · '+data.current:data.status)+(run?' · '+items.length+'/'+data.total+
-      ' · '+count('PASS')+' bestanden · '+count('FAIL')+' Fehler · '+count('SKIP')+' übersprungen':'');
+      ' · '+count('PASS')+' bestanden · '+count('FAIL')+' Fehler · '+count('WARN')+' Zeitwarnungen · '+count('SKIP')+' übersprungen':'');
     ready=true;
   }
   async function send(command){
@@ -135,6 +156,7 @@ export function openPanel(panel) {
       if(!raw.startsWith('{'))throw Error(raw||'Keine Statusdaten verfügbar.');
       const data=JSON.parse(raw);
       show(data);
+      if(!active)checkView();
     }catch(e){
       ready=false;
       err.textContent=e.message.slice(0,300);

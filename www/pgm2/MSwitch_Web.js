@@ -142,6 +142,12 @@ $(document).on('change','select',function () {
 // -----------------------------------------------------------------------------
 
 function teststart() {
+    const logArea=document.querySelector('textarea[id="log"][name="log"]');
+    if(logArea) {
+        MSwitch_logBuffer(logArea);
+        MSwitch_logFilter(logArea);
+        MSwitch_logTechnical(logArea);
+    }
     // Startfunktionen der Detailansicht ausführen.
 
     const shortarray1 = ['.Device_Affected_Details_new', '.sysconf', '.AttrList', '.Trigger_condition', '.Device_Events'];
@@ -444,14 +450,14 @@ function MSwitch_EventMonitor_Set(monitor, previousEvents, paused) {
     clear.textContent = MSwitch_Trigger_Text('js_eventmonitor_clear','Clear window');
     clear.addEventListener('click',function () {
         list.replaceChildren();
+        list.mswChars=0;
+        log3.textContent='';
         events = [];
     });
     log1.appendChild(clear);
+    list.mswNote=log3;
     (previousEvents || []).forEach(function (event) {
-        if (events.indexOf(event) === -1) {
-            events.push(event);
-            list.add(new Option(event,event));
-        }
+        MSwitch_monitorAdd(list,event);
     });
     return list;
 }
@@ -542,19 +548,527 @@ function writeevent(line) {
     var list = table.querySelector('#lf') || MSwitch_EventMonitor_Set(monitor);
     if (!list || typeof events === "undefined" || !Array.isArray(events)) return;
     var encodedline = decodeURIComponent(line);
-    if (events.indexOf(encodedline) !== -1) return;
-    events.push(encodedline);
-    list.add(new Option(encodedline,encodedline));
+    MSwitch_monitorAdd(list,encodedline);
+}
+
+// Only the transient selection list. Never edit saved trigger choices.
+function MSwitch_monitorAdd(list,value) {
+    if (!value || events.includes(value)) return;
+    function notice(){
+        if(list.mswNote && !list.mswNote.textContent)
+            list.mswNote.textContent=MSwitch_Trigger_Text('js_monitor_limit','Live list limited to 250 events / 65536 characters.');
+    }
+    if(value.length>65536){notice();return}
+    let size=list.mswChars||0;
+    while(events.length>=250 || size+value.length>65536){
+        // Preserve the user's current selection for transfer.
+        const index=events.findIndex((_,i)=>!list.options[i].selected);
+        notice();
+        if(index<0)return;
+        size-=events.splice(index,1)[0].length;
+        list.mswChars=size;
+        list.remove(index);
+    }
+    events.push(value);
+    list.mswChars=size+value.length;
+    list.add(new Option(value,value));
+}
+
+// Bound the queue at receipt, even if a background tab never gets a frame.
+// One timer per active log, no polling. Keep complete multiline entries.
+function MSwitch_logBuffer(area){
+    if(area.mswBuffer)return area.mswBuffer;
+    const entries=[];
+    let size=0,timer=null,frame=null,limited=area.dataset.mswTail==='1';
+    const note=document.createElement('small');
+    area.before(note);
+    function push(text){
+        if(!text)return;
+        if(text.length>131072){limited=true;return}
+        entries.push({text});size+=text.length+1;
+        while(entries.length>500 || size>131073){
+            limited=true;size-=entries.shift().text.length+1;
+        }
+    }
+    function sync(){
+        area.value=area.mswTechnical?.original.checked?entries.map(e=>e.text).join('\n'):entries.map(e=>e.text.replace(/(AUFRUF ENDE [^\n]*)\n+\-{20,}\s*$/,'$1\n────────')).join('\n');
+        note.textContent=limited?(window.MSwitch_UI_Texts?.trace_limit||'Live log limited to 500 entries / 131072 characters.'):'';
+    }
+    function flush(){
+        frame=null;
+        if(area.isConnected===false)return;
+        sync();
+        area.mswTechnical?.update();
+        if(area.mswFilter && area.dataset.mswDiagnostic!=='1')area.mswFilter.update();
+        else if(document.getElementById('autoscroll')?.checked)area.scrollTop=area.scrollHeight;
+    }
+    function append(text){
+        push(text);
+        if(timer===null && frame===null)timer=setTimeout(()=>{
+            timer=null;frame=requestAnimationFrame(flush);
+        },250);
+    }
+    function clear(){
+        entries.length=0;size=0;limited=false;
+        if(timer!==null)clearTimeout(timer);
+        if(frame!==null)cancelAnimationFrame(frame);
+        timer=frame=null;sync();area.mswFilter?.clear();area.mswTechnical?.update();
+    }
+    for(const text of area.value.split(/\n(?=\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \[[\d+]+\] )/))push(text);
+    sync();
+    return area.mswBuffer={entries,append,clear,sync};
+}
+
+// Display adapter only. Keep the original text, payload lines and log file intact.
+function MSwitch_logTechnical(area){
+    if(!area || area.mswTechnical || !['6','6+7','6+8'].includes(area.dataset.mswLevel))return;
+    const buffer=MSwitch_logBuffer(area);
+    const box=document.createElement('div');
+    box.className='msw-technical';
+    const make=(parent,tag,cls,text)=>{
+        const el=document.createElement(tag);el.className=cls;
+        if(text!=null)el.textContent=text;
+        parent.append(el);return el;
+    };
+    make(box,'style','',`
+    .msw-technical{min-width:0;max-width:100%;margin:8px 0}
+    .msw-technical [hidden],.msw-technical[hidden]{display:none!important}
+    .msw-technical .original{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.92em;min-height:40px}
+    .msw-technical .original input{width:20px;height:20px;accent-color:var(--msw-accent,auto);margin:0}
+    .msw-technical .records{box-sizing:border-box;resize:vertical;overflow:auto;min-width:0;width:100%;height:clamp(280px,48vh,580px);border:1px solid var(--msw-border,#aaa);border-radius:6px;color:var(--msw-ink,inherit);background:var(--msw-bg,transparent);overflow-wrap:anywhere;line-height:1.45}
+    .msw-technical .record{padding:9px 11px;min-width:0}
+    .msw-technical .record+.record{border-top:1px solid var(--msw-border,#aaa)}
+    .msw-technical .mark{background:var(--msw-soft,transparent)}
+    .msw-technical .meta{display:flex;flex-wrap:wrap;gap:3px 12px;align-items:baseline;color:var(--msw-muted,inherit);font-size:13px;font-variant-numeric:tabular-nums}
+    .msw-technical .meta>*{min-width:0;max-width:100%}
+    .msw-technical .routine{font-weight:600;color:var(--msw-accent,inherit)}
+    .msw-technical .body{font:14px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;margin-top:3px}
+    `);
+    const label=make(box,'label','original');
+    const original=make(label,'input','');original.type='checkbox';
+    make(label,'span','',window.MSwitch_UI_Texts?.trace_raw||'Originaltext anzeigen');
+    const view=make(box,'div','records');view.tabIndex=0;
+    view.setAttribute('aria-label',area.getAttribute('aria-label')||'Log');
+    let prior=[];
+    function format(text){
+        const header=text.match(/^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) \[([\d+]+)\] (TECHNIK|ENTSCHEIDUNG|DIAGNOSE) \| ([^|\n]*) \| (?:ID (\d+\.\d+-\d+) \| )?(?:TEST ([^|\n]+) \| )?([^|\n]*) \| /);
+        const mark=!header && text.match(/^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) \[([\d+]+)\] [=!]+ AUFRUF (START|ENDE) \| ([^|\n]+) \| ([^|\n]+) \| ID (\d+\.\d+-\d+)(.*?) [=!]+(?:\n+[-]+)?\s*$/);
+        const row=make(view,'div',mark?'record mark':'record');
+        if(!mark&&!header){make(row,'div','body',text);return}
+        const meta=make(row,'div','meta'),h=header||mark;
+        make(meta,'span','',h[1]+' ['+h[2]+']');
+        if(mark){
+            make(meta,'strong','routine',mark[3]+' · '+mark[5].replace(/^>>> | <<<$/g,''));
+            make(meta,'span','',mark[4]+' · ID '+mark[6]);
+            if(mark[7])make(row,'div','body',mark[7].replace(/^ \| /,'').replaceAll(' | ',' · '));
+            return;
+        }
+        make(meta,'strong','routine',h[7]||h[3]);
+        make(meta,'span','',h[4]+(h[5]?' · ID '+h[5]:'')+(h[6]?' · TEST '+h[6]:''));
+        let body=text.slice(h[0].length);
+        if(h[3]==='TECHNIK'){
+            // Never strip symbols from arbitrary command lines or condition values.
+            const lines=body.split('\n');
+            const moduleEntry=lines.findIndex((line,i)=>i<2 && /^-{5,} (Moduleinstieg > |SUB )/.test(line));
+            if(moduleEntry>=0){
+                lines[moduleEntry]=lines[moduleEntry].replace(/^-+ | -+$/g,'');
+                for(let i=moduleEntry+1;i<lines.length;i++)
+                    lines[i]=lines[i].replace(/^(?:->|-) (?=[\wäöüÄÖÜ]+[\wäöüÄÖÜ ]*:)/,'');
+            }
+            lines[0]=lines[0].replace(/^\s*(?:->\s*)?[-_#]{3,}\s*(\d{3,})\s*$/,'L: $1')
+                .replace(/^\s*(?:->+\s*(?:--->\s*)?|### |----- > |----- |---- |\*{6} )(?=[\wäöüÄÖÜ])/,'')
+                .replace(/^->-{5,} COUNTDOWN/,'COUNTDOWN')
+                .replace(/^---(.+?)----(\d{3,})$/,'$1 · L: $2')
+                .replace(/^--- (Execute sub .+?) --- L:/,'$1 · L:')
+                .replace(/^ok bis hier \+{5}$/,'ok bis hier')
+                .replace(/^!!! bevorstehende DEEPRECURSION/,'bevorstehende DEEPRECURSION');
+            if(/^!{8,}$/.test(lines[0]) && /^ERROR /.test(lines[1]||'') && lines.at(-1)===lines[0]){
+                lines.pop();lines.shift();
+            }
+            body=lines.join('\n');
+        }
+        make(row,'div','body',body);
+    }
+    function update(){
+        const raw=original.checked || area.dataset.mswDiagnostic==='1';
+        view.hidden=raw;
+        if(raw){area.style.removeProperty('display');return}
+        area.style.setProperty('display','none','important');
+        const entries=buffer.entries;
+        const skip=entries.length?prior.indexOf(entries[0]):-1;
+        if(skip<0){prior=[];view.replaceChildren()}
+        else if(skip){
+            for(let i=0;i<skip;i++)view.firstChild.remove();
+            prior=prior.slice(skip);
+        }
+        for(let i=prior.length;i<entries.length;i++)format(entries[i].text);
+        prior=entries.slice();
+        if(document.getElementById('autoscroll')?.checked)view.scrollTop=view.scrollHeight;
+    }
+    original.onchange=()=>{
+        if(original.checked)area.value=buffer.entries.map(e=>e.text).join('\n');
+        update();
+        if(original.checked && document.getElementById('autoscroll')?.checked)area.scrollTop=area.scrollHeight;
+    };
+    area.mswTechnical={update,original};
+    area.before(box);
+    area.closest('details')?.addEventListener('toggle',update);
+    update();
+}
+
+// Device log: keep the original textarea for FHEMWEB and the diagnostic report.
+// Only parse the structured first line. User commands and continuations stay text.
+function MSwitch_logFilter(area) {
+    if (!area || area.dataset.mswLevel!=='7' || area.mswFilter) return;
+    const words = {
+        lastdispatch:'Aktivität',incoming:'Letzter Eingang',checked:'Geprüft',sent:'Übergeben',multiple:'Mehrere Events im Aufruf',unknown:'Ursprung nicht im Log',nodispatch:'Keine Übergabe im Log',
+        title:'Logfilter',reset:'Filter zurücksetzen',all:'Alle',none:'Keine Treffer',
+        ids:'Zweig-IDs',call:'Aufruf-ID',general:'Zugehörige allgemeine Meldungen',
+        search:'Freitext',cmd:'Befehlsweg',condition:'Bedingung',yes:'Erfüllt',no:'Nicht erfüllt',
+        type:'Meldung',delay:'Verzögerung',repeat:'Wiederholung',error:'Fehler und Warnungen',
+        source:'Auslöser',event:'Event',timer:'Timer',set:'Manuell / SET',
+        only:'Nur diese ID',hide:'ID ausblenden',add:'ID hinzufügen',jump:'Zum Zweig',
+        follow:'Ablauf verfolgen',exact:'Nur dieser Aufruf',back:'Alle Abläufe',
+        close:'Schließen',limit:'Ältere Einträge nur in der Logdatei',empty:'Noch keine Zweig-IDs',
+        hint:'Aufruf-ID anklicken, um dem Ablauf einschließlich Verzögerungen und Wiederholungen zu folgen.'
+    };
+    const t=k=>(window.MSwitch_UI_Texts||{})['trace_'+k] || words[k];
+    function el(parent,tag,text) {
+        const e=document.createElement(tag);
+        if(text!=null)e.textContent=text;
+        parent.append(e);
+        return e;
+    }
+    function button(parent,text,fn){
+        const b=el(parent,'button',text);
+        b.type='button'; b.onclick=fn; return b;
+    }
+    const box=document.createElement('div');
+    box.className='msw-trace';
+    area.before(box);
+    el(box,'style',`
+    .msw-trace{min-width:0;max-width:100%;margin:8px 0;overflow-wrap:anywhere;container:mswtrace / inline-size}
+    .msw-trace[hidden],.msw-trace button[hidden]{display:none!important}
+    .msw-trace summary{cursor:pointer;font-weight:600;padding:9px 0;color:var(--msw-accent,inherit)}
+    .msw-trace details[open] summary{border-bottom:1px solid var(--msw-border,#aaa)}
+    .msw-trace .hint{display:block;font-size:.88em;line-height:1.4;margin:8px 0 12px;color:var(--msw-muted,inherit)}
+    .msw-trace .incoming:not(:empty){font-size:.9em;padding:6px 0;color:var(--msw-accent,inherit)}
+    .msw-trace .chips small.sent{color:var(--msw-accent,inherit)}
+    .msw-trace .chips small:empty{display:none}
+    .msw-trace .ids-title{font-weight:600;font-size:.92em}
+    .msw-trace .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+    .msw-trace .controls>*{max-width:100%;min-width:0;box-sizing:border-box}
+    .msw-trace .controls button,.msw-trace .fields select,.msw-trace .fields input[type=search]{
+        appearance:auto;box-sizing:border-box;min-width:0;max-width:100%;min-height:40px;height:auto;
+        border:1px solid var(--msw-border,#aaa);border-radius:6px;box-shadow:none;background:var(--msw-bg,transparent);
+        color:var(--msw-ink,inherit);padding:7px 10px;margin:0;font:inherit;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+    .msw-trace .controls button{cursor:pointer}
+    .msw-trace .controls button:focus-visible{outline:2px solid var(--msw-accent,LinkText);outline-offset:1px}
+    .msw-trace .controls.chips,.msw-trace .controls.fields{display:grid;align-items:stretch;grid-template-columns:minmax(0,1fr)}
+    .msw-trace .chips button{width:100%;text-align:left;display:grid;grid-template-columns:4.2em minmax(0,1fr);
+        align-items:center;gap:8px;padding:8px 10px;font-size:.94em}
+    .msw-trace .chips .idtag{color:var(--msw-accent,LinkText);font-weight:600}
+    .msw-trace .chips .target{min-width:0;line-height:1.35}
+    .msw-trace .chips small{display:block;font-size:.9em;color:var(--msw-muted,inherit);margin-top:3px}
+    .msw-trace .chips button[aria-pressed=true]{background:var(--msw-soft,#ddebd8);border-color:var(--msw-accent,LinkText)}
+    .msw-trace .chips button[aria-pressed=true] .idtag:before{content:'✓ '}
+    .msw-trace .controls.fields{margin:14px 0 8px;gap:10px}
+    .msw-trace .fields label{display:flex;flex-direction:column;gap:4px;justify-content:end;font-size:.9em}
+    .msw-trace .fields select,.msw-trace .fields input[type=search]{width:100%;font-size:16px}
+    .msw-trace .fields label.general{flex-direction:row-reverse;justify-content:flex-end;align-items:center;grid-column:1/-1;gap:8px;min-height:36px;cursor:pointer}
+    .msw-trace .general input{margin:0;flex:0 0 20px;width:20px;height:20px;accent-color:var(--msw-accent,auto)}
+    .msw-trace .controls.bar button{flex:1 1 auto}
+    .msw-trace .bar small:empty{display:none}
+    .msw-trace .menu button{flex:1 1 130px}
+    @container mswtrace (min-width:328px){
+        .msw-trace .controls.fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+    }
+    @container mswtrace (min-width:328px) and (max-width:449px){
+        .msw-trace .fields label:nth-child(3),.msw-trace .fields label:nth-child(4){grid-column:1/-1}
+    }
+    @container mswtrace (min-width:620px){
+        .msw-trace .controls.chips{grid-template-columns:repeat(2,minmax(0,1fr))}
+        .msw-trace .controls.bar button{flex:0 1 auto}
+    }
+    @container mswtrace (min-width:900px){
+        .msw-trace .controls.fields{grid-template-columns:repeat(4,minmax(0,1fr))}
+        .msw-trace .fields label.search{grid-column:span 2}
+    }
+    @container mswtrace (max-width:619px){
+        .msw-trace .controls button,.msw-trace .fields select,.msw-trace .fields input[type=search]{min-height:44px}
+    }
+    .msw-trace .stream .call-end{border-bottom:1px solid var(--msw-border,#aaa);margin-bottom:8px;padding-bottom:8px}
+    .msw-trace .stream{width:100%;box-sizing:border-box;height:clamp(230px,40vh,460px);min-height:180px;resize:vertical;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--msw-border,#aaa);border-radius:6px;padding:9px;font:14px/1.5 monospace;background:var(--msw-bg,inherit);color:var(--msw-ink,inherit)}
+    .msw-trace .stream button{display:inline!important;background:transparent!important;color:var(--msw-accent,inherit)!important;cursor:pointer;text-decoration:underline;font:inherit!important;padding:0!important;margin:0!important;border:0!important;width:auto!important;min-height:0!important}
+    .msw-trace .menu{background:var(--msw-bg,Canvas);color:var(--msw-ink,CanvasText);border:1px solid var(--msw-border,#aaa);border-radius:6px;max-width:min(90vw,360px);padding:12px}
+    .msw-trace .menu::backdrop{background:#0005}
+    `);
+    const panel=el(box,'details'), summary=el(panel,'summary');
+    el(panel,'small',t('hint')).className='hint';
+    const controls=p=>{const x=el(p,'div');x.className='controls';return x};
+    el(panel,'div',t('ids')+' · '+t('lastdispatch')).className='ids-title';
+    const incoming=el(panel,'div');
+    incoming.className='incoming';
+    const chips=controls(panel),fields=controls(panel);
+    chips.className+=' chips';fields.className+=' fields';
+    function field(k,values){
+        const label=el(fields,'label',t(k));
+        if(!values)label.className=k==='general'?'general':'search';
+        const e=el(label,values?'select':'input');
+        if(values) for(const v of ['all',...values])el(e,'option',t(v)||v).value=v==='all'?'':v;
+        else e.type='search';
+        e.oninput=()=>schedule(true);
+        e.onkeydown=ev=>{if(ev.key==='Enter')ev.preventDefault()};
+        return e;
+    }
+    const cmd=field('cmd',['CMD1','CMD2']),cond=field('condition',['yes','no']),
+        kind=field('type',['delay','repeat','error']),src=field('source',['event','timer','set']),
+        call=field('call'),query=field('search'),general=field('general');
+    general.type='checkbox';general.checked=true;
+    const bar=controls(box), back=button(bar,'',()=>{focus=null;schedule(true)}),
+        reset=button(bar,t('reset'),clearFilters),status=el(bar,'small');
+    bar.className+=' bar';
+    const view=el(box,'div');view.className='stream';view.tabIndex=0;
+    view.setAttribute('aria-label',area.getAttribute('aria-label')||'Log');
+    const dialog=el(box,'dialog');dialog.className='menu';
+    const chosen=new Set(), excluded=new Set();
+    let focus=null, pending=0, force=true, previous=[],signature='';
+    const buffer=MSwitch_logBuffer(area);
+    function clearFilters(){
+        chosen.clear();excluded.clear();focus=null;
+        for(const e of [cmd,cond,kind,src,call,query])e.value='';
+        general.checked=true;schedule(true);
+    }
+    function schedule(rebuild=false){
+        force ||= rebuild;
+        if(!pending) pending=requestAnimationFrame(render);
+    }
+    const rows=()=>Array.from(document.querySelectorAll("div[t='1'][name='noshow'][idnumber]"));
+    const rowId=r=>String(Number(r.querySelector("select[name^='idreihe']")?.value||r.getAttribute('idnumber')));
+    function jump(id){
+        const row=rows().find(r=>rowId(r)===id);
+        if(!row)return;
+        document.querySelector('#mswitch-id-filter [data-filter-id="'+id+'"]')?.click();
+        for(let p=row;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
+        row.scrollIntoView({block:'center'});
+    }
+    function menu(id,isCall){
+        dialog.replaceChildren();
+        el(dialog,'strong',(isCall?t('call'):'ID')+' '+id);
+        const actions=controls(dialog);
+        function action(k,fn){button(actions,t(k),()=>{dialog.close();fn();schedule(true)})}
+        if(isCall){
+            for(const mode of ['follow','exact'])action(mode,()=>{focus={id,mode};call.value=''});
+        }else{
+            action('only',()=>{chosen.clear();excluded.clear();chosen.add(id)});
+            action('add',()=>{excluded.delete(id);chosen.add(id)});
+            action('hide',()=>{chosen.delete(id);excluded.add(id)});
+            if(rows().some(r=>rowId(r)===id))action('jump',()=>jump(id));
+        }
+        action('reset',clearFilters);action('close',()=>{});
+        dialog.showModal();
+    }
+    function parse(raw){
+        const h=raw.split('\n',1)[0], parts=h.split(' | ');
+        const marker=/AUFRUF (START|ENDE)/.test(parts[0]);
+        const cid=(parts[marker?3:2]||'').match(/^ID (\d+\.\d+-\d+)\b/)?.[1];
+        const start=marker?parts.length:3+(cid?1:0)+(parts[3]?.startsWith('TEST ')?1:0);
+        const body=parts.slice(start).join(' | ');
+        const safe=body.split(/(?:^|\| )(?:Event|Befehl|Prüfe Aktion|Event empfangen):/i)[0];
+        const id=safe.match(/\bID\s*:?\s*(\d+)\b(?![.-])/i)?.[1];
+        const link=marker?(h.match(/Ursprungs-Aufruf (\d+\.\d+-\d+)/)||h.match(/Eltern-Aufruf (\d+\.\d+-\d+)/))?.[1]:null;
+        return {raw,h,cid,id,link,body,marker,kind:marker?parts[2]||'':'',start};
+    }
+    // Follow only explicit call links. A check or scheduled timer is not a dispatch.
+    function dispatches(records,parents,types){
+        const requests=new Map(),events=new Map(),last=new Map(),checks=new Map();
+        let entry='';
+        const stamp=(r,label)=>r.h.slice(11,19)+' · '+label;
+        for(const r of records){
+            if(!r.cid)continue;
+            if(r.marker){
+                if(/AUFRUF START/.test(r.h) && /^(SET |TIMER\b)/.test(r.kind))entry=stamp(r,r.kind);
+                continue;
+            }
+            const req=r.body.match(/^CMD[12] \| ANGEFORDERT \| Quelle: (\w+) \| Event: (.*?) \| IDs: /);
+            if(req)requests.set(r.cid,req);
+            if(r.body.startsWith('Event empfangen: ')){
+                const value=r.body.slice(17).trim();
+                entry=stamp(r,value);
+                events.set(r.cid,events.has(r.cid)&&events.get(r.cid)!==value?null:value);
+            }
+            const m=r.body.match(/^(CMD[12]) \| AUSFÜHRUNG: an FHEM\/Perl übergeben \| ID (\d+) \| (.+)$/);
+            const check=r.body.match(/^(CMD[12]) \| [^|]+ \| ID (\d+) \| Prüfe Aktion:/);
+            if(check)checks.set(check[2],{cid:r.cid,cmd:check[1],time:r.h.slice(11,19)});
+            if(m){
+                last.set(m[2],{cid:r.cid,cmd:m[1],via:m[3],time:r.h.slice(11,19)});
+                checks.delete(m[2]);
+            }
+        }
+        for(const item of [...last.values(),...checks.values()]){
+            let id=item.cid,source='',hint='';
+            for(let n=0;id && n<=parents.size;n++,id=parents.get(id)){
+                const req=requests.get(id),kind=types.get(id)||'';
+                if(req){
+                    hint=req[1];
+                    if(hint==='event' && req[2].trim()){source=t('event')+' · '+req[2].trim();break}
+                }
+                if(/^SET\s/i.test(kind)||/^TIMER\b/i.test(kind)){source=kind;break}
+                if(kind==='NOTIFY'){
+                    const value=events.get(id);
+                    source=value?t('event')+' · '+value:value===null?t('multiple'):t('event');
+                    break;
+                }
+            }
+            if(!source)source=({event:t('event'),timer:t('timer'),set:'SET'})[hint]||t('unknown');
+            const via=/^(Delay|Wiederholung)$/.test(item.via)?' · '+item.via:'';
+            item.label=item.time+' · '+item.cmd+via+' · '+(source.length>160?source.slice(0,159)+'…':source);
+        }
+        const headline=entry?t('incoming')+' · '+(entry.length>180?entry.slice(0,179)+'…':entry):'';
+        if(incoming.textContent!==headline)incoming.textContent=headline;
+        return {last,checks};
+    }
+    function paint(r){
+        const node=document.createElement('span');
+        node.style.display='block';
+        let offset=0;
+        for(const [id,isCall] of [[r.cid,true],[r.id,false]]){
+            if(!id)continue;
+            const re=isCall?/\bID \d+\.\d+-\d+/:/\bID\s*:?\s*\d+\b/i;
+            const m=re.exec(r.h.slice(offset));
+            if(!m || !m[0].endsWith(id))continue;
+            node.append(r.raw.slice(offset,offset+m.index));
+            const b=button(node,m[0],()=>menu(id,isCall));
+            b.title=isCall?t('follow'):t('ids');
+            offset+=m.index+m[0].length;
+        }
+        let tail=r.raw.slice(offset);
+        if(r.marker && /AUFRUF ENDE/.test(r.h) && /\n-{20,}\s*$/.test(tail)){
+            tail=tail.replace(/\s*-{20,}\s*$/,'');
+            node.className='call-end';
+        }
+        node.append(tail);view.append(node);
+    }
+    function render(){
+        pending=0;
+        if(box.hidden)return;
+        const at=view.scrollTop;
+        const records=buffer.entries.map(e=>e.parsed||(e.parsed=parse(e.text)));
+        const parents=new Map(),types=new Map(),names=new Map();
+        const ids=new Set([...chosen,...excluded]);
+        for(const r of rows()){
+            const id=rowId(r);if(!/^\d+$/.test(id))continue;
+            ids.add(id);
+            const title=r.querySelector('.mswitch-id-title')?.textContent.trim();
+            if(title){
+                if(!names.has(id))names.set(id,new Set());
+                names.get(id).add(title);
+            }
+        }
+        for(const [id,titles] of names)names.set(id,[...titles].join(' · '));
+        for(const r of records){
+            if(r.id)ids.add(r.id);
+            if(r.cid&&r.marker){
+                if(r.link)parents.set(r.cid,r.link);
+                types.set(r.cid,r.kind);
+            }
+        }
+        const roots=new Map();
+        function root(id){
+            if(!id)return '';
+            if(roots.has(id))return roots.get(id);
+            const path=new Set();
+            while(parents.has(id)&&!path.has(id)){path.add(id);id=parents.get(id)}
+            for(const p of path)roots.set(p,id);
+            return id;
+        }
+        const latest=dispatches(records,parents,types);
+        const list=[...ids].sort((a,b)=>a-b);
+        const sig=JSON.stringify([list,[...chosen],[...excluded],[...names]]);
+        if(sig!==signature){
+            signature=sig;chips.replaceChildren();
+            if(!list.length)el(chips,'small',t('empty'));
+            for(const id of list){
+                const b=button(chips,'',()=>{
+                    if(excluded.has(id))excluded.delete(id);
+                    else if(chosen.has(id))chosen.delete(id);else chosen.add(id);
+                    schedule(true);
+                });
+                el(b,'span','ID '+id).className='idtag';
+                const target=el(b,'span',names.get(id)||'');
+                target.className='target';
+                b.mswCheck=el(target,'small');b.mswCheck.className='cause';
+                b.mswSent=el(target,'small');b.mswSent.className='sent';
+                b.mswId=id;
+                b.setAttribute('aria-pressed',String(chosen.has(id)));
+                if(excluded.has(id))b.style.textDecoration='line-through';
+            }
+        }
+        // Update just the secondary line. Keep focus and button identity on live updates.
+        for(const b of chips.children){
+            if(!b.mswId)continue;
+            const check=latest.checks.get(b.mswId),sent=latest.last.get(b.mswId);
+            const first=check?t('checked')+' · '+check.label:'';
+            const second=sent?t('sent')+' · '+sent.label:check?'':t('nodispatch');
+            if(b.mswCheck.textContent!==first)b.mswCheck.textContent=first;
+            if(b.mswSent.textContent!==second)b.mswSent.textContent=second;
+        }
+        const selected=new Set(),search=query.value.toLowerCase(),needle=call.value.trim();
+        const active=focus||chosen.size||excluded.size||!general.checked||cmd.value||cond.value||kind.value||src.value||needle||search;
+        const cmdMatch=cmd.value?new RegExp('\\b'+cmd.value+'\\b','i'):null;
+        const result=records.filter(r=>{
+            r.root=root(r.cid);
+            if(focus && (focus.mode==='exact'?r.cid!==focus.id:r.root!==root(focus.id)))return false;
+            if(needle && !r.cid?.includes(needle))return false;
+            if(search&&!r.raw.toLowerCase().includes(search))return false;
+            if(src.value&&!({event:/^NOTIFY/i,timer:/TIMER/i,set:/^SET\b/i}[src.value].test(types.get(r.root)||'')))return false;
+            if(cmdMatch&&!cmdMatch.test(r.body+' '+r.kind))return false;
+            if(cond.value){
+                if(!/\bERFÜLLT\b/i.test(r.body)||(/NICHT ERFÜLLT/i.test(r.body)!==(cond.value==='no')))return false;
+            }
+            if(kind.value&&!({delay:/delay|verzöger/i,repeat:/wiederhol|repeat/i,error:/\b(?:fehler|warnung|error|warning)\b|fehlgeschlagen/i}[kind.value].test(r.raw+' '+(types.get(r.cid)||''))))return false;
+            if(!r.id)return general.checked;
+            if(excluded.has(r.id)||chosen.size&&!chosen.has(r.id))return false;
+            if(r.root)selected.add(r.root);
+            return true;
+        }).filter(r=>!chosen.size||r.id||selected.has(r.root));
+        summary.textContent=t('title')+(active?' · '+result.length+' / '+records.length:'');
+        back.hidden=!focus;back.textContent=focus?t(focus.mode)+' · '+focus.id+' ×':'';
+        reset.hidden=!active;
+        status.textContent=[!result.length&&active?t('none'):''].filter(Boolean).join(' · ');
+        // A rolling window normally only drops a prefix and adds a suffix.
+        let skip=result.length?previous.indexOf(result[0]):-1;
+        if(force || skip<0 || previous.length-skip>result.length ||
+           previous.some((r,i)=>i>=skip && r!==result[i-skip])){
+            view.replaceChildren();previous=[];
+        }else if(skip){
+            for(let i=0;i<skip;i++)view.firstChild.remove();
+            previous=previous.slice(skip);
+        }
+        for(let j=previous.length;j<result.length;j++)paint(result[j]);
+        previous=result;force=false;
+        view.scrollTop=document.getElementById('autoscroll')?.checked?view.scrollHeight:at;
+    }
+    function pause(on){
+        if(on && dialog.open)dialog.close();
+        buffer.sync();
+        box.hidden=on;
+        if(on)area.style.removeProperty('display');
+        else area.style.setProperty('display','none','important');
+        schedule(true);
+    }
+    area.mswFilter={view,pause,update:()=>schedule(),clear:()=>schedule(true)};
+    pause(area.dataset.mswDiagnostic==='1');
+    area.closest('details')?.addEventListener('toggle',()=>schedule());
+    panel.ontoggle=()=>schedule();
 }
 
 // Ergänzt das Debug-Log und berücksichtigt die Autoscroll-Einstellung.
 function writedebug(line) {
-    var textarea = document.getElementById('log');
+    var textarea = document.querySelector('textarea[id="log"][name="log"]');
     if (!textarea) return;
     var encodedline = decodeURIComponent(line);
-    textarea.value += '\n' + encodedline;
-    var autoscroll = $("[name=autoscroll]").prop("checked");
-    if (autoscroll) textarea.scrollTop = textarea.scrollHeight;
+    MSwitch_logBuffer(textarea).append(encodedline);
 }
 
 // -----------------------------------------------------------------------------
@@ -1984,7 +2498,8 @@ function clearlogwindow() {
     if (debug == 'on') {
         console.debug('clearlogwindow')
     };
-    document.getElementById("log").value = '';
+    const area = document.querySelector('textarea[id="log"][name="log"]');
+    if(area)MSwitch_logBuffer(area).clear();
     return;
 }
 // Systemkonfiguration an MSwitch übermitteln.

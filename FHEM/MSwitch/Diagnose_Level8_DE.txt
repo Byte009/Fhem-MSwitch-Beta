@@ -49,3 +49,70 @@ get MSwitch_Config resourceStatus liefert JSON ohne Laden der Nachladedateien. Z
 
 Level 8 vergleicht Eventlisten beim Start und zum Abschluss. Ab 1000 Einträgen, dem Gerätelimit oder 128 KiB erscheint eine Warnung. Auch mindestens 100 zusätzliche Einträge im Testfenster werden gemeldet. Die Messung erfasst keine zwischenzeitlich entfernten Einträge. CPU-Zeit und RSS betreffen FHEM insgesamt. Bei großen Listen mit aktiver Aufzeichnung bietet der Einzeltest nach Bestätigung das Abschalten der dauerhaften Sammlung an. Gespeicherte Einträge und Trigger bleiben erhalten. Bei ausgeschalteter Aufzeichnung erst die Konfiguration sichern und die Liste bei Bedarf manuell bereinigen. Der Gesamttest verändert keine Einstellungen.
 T3007 bis T3017 prüfen Grenzwerte, aktive und inaktive Listen, Vorschläge und Schreibschutz der Analyse.
+
+
+Logfilter im Einzelgerät (nur Log-Level 7, Debug 2/3, pausiert bei Level 8)
+Unter Logausgabe auf die lange Aufruf-ID beim Event, SET oder Timer klicken.
+„Ablauf verfolgen“ verbindet Eltern-Aufruf und Ursprungs-Aufruf mit ihren
+Folgeaufrufen, auch bei Delay und Wiederholung. „Nur dieser Aufruf“ grenzt
+auf eine einzelne Aufruf-ID ein. Mehrere Events desselben NOTIFY können
+eine gemeinsame Aufruf-ID haben. Getrennte Aufrufe ohne protokollierte
+Verknüpfung werden nicht anhand von Uhrzeit oder Zweig-ID zusammengeführt.
+Kurze Zweig-IDs sind mehrfach wählbar. Ohne Auswahl sind alle sichtbar.
+Weitere Filter werden mit UND kombiniert. Freitext durchsucht ganze Meldungen.
+Alle Logstufen halten höchstens 500 Meldungen und 131072 Zeichen in der
+Ansicht. Beim Öffnen liest FHEM höchstens die letzten 128 KiB. Der Browser
+aktualisiert bei Eingang gebündelt mit mindestens 250 ms Abstand. Auch bei
+pausiertem Bildaufbau bleibt der Puffer begrenzt. Ältere Aufrufbezüge können
+dadurch aus der Ansicht fallen. Übergroße Einzelmeldungen werden ausgelassen.
+Der flüchtige Eventmonitor hält bis zu 250 unterschiedliche Werte und 65536
+Zeichen. Gewählte Events bleiben stehen, bei voller Auswahl entfallen neue
+Werte. Die gespeicherten Triggerlisten werden dadurch nicht verändert.
+Die Logdatei bleibt unverändert. Fenster leeren behält die Auswahl.
+
+Logfilter · Letzte Übergabe
+Die ID-Tasten zeigen pro ID die letzte protokollierte Übergabe an FHEM/Perl
+aus dem aktuellen Fenster vor Anwendung der Anzeigefilter. Prüfungen und bloße
+Planungen zählen nicht. Bei gemeinsam genutzten IDs gilt die Angabe für die
+ID-Gruppe. SET bezeichnet den Befehl, nicht die Person oder das sendende Gerät.
+Bei Delay und Wiederholung führt der Ursprungs-Aufruf zum Auslöser, sofern
+noch vorhanden. Die Zeit bezieht sich auf die Übergabe, nicht auf den Eingang.
+Eine tatsächliche Schaltung wird dadurch nicht bestätigt.
+
+Bei aktiver Liveansicht aktualisieren neue Meldungen die Tasten ohne Reload.
+„Letzter Eingang“ zeigt das letzte sichtbare Eingangsevent bzw. SET oder Timer.
+„Geprüft“ erscheint bei einer neueren Zweigprüfung, bis zur nächsten Übergabe.
+„Übergeben“ bleibt für die letzte Ausführung im Puffer stehen. Lange Werte
+erscheinen gekürzt, der vollständige Eintrag bleibt im Log. Ein Eingang allein
+belegt keine Übergabe. Die Anzeige ist auf das begrenzte Logfenster beschränkt.
+
+Technisches Log (6, 6+7 und 6+8)
+Die Detailansicht trennt Aufrufgrenzen, Metadaten und Meldungen. Bekannte
+Schmucklinien werden nur in der Darstellung entfernt. Die Option „Originaltext
+anzeigen“ zeigt den Inhalt des aktuellen Puffers ohne diese Aufbereitung.
+Die ID-Filter sind weiterhin ausschließlich bei reinem Level 7 verfügbar.
+
+Debugdateien und Rotation
+Die Grenze beträgt standardmäßig 5 MiB (5.242.880 Byte) je Datei. Attribut
+MSwitch_LogMaxMB am Device hat Vorrang vor MSwitch_Config. Werte 0 (aus),
+1, 2, 5, 10, 20, 50. Keine Änderung vorhandener Attribute oder Readings.
+Beim nächsten Schreibvorgang, der die Grenze überschreiten würde, wird die
+aktuelle Datei als .log.1 gesichert. Eine frühere Sicherung wird ersetzt.
+Einzelmeldungen bleiben ganz, auch wenn sie größer als die Grenze sind.
+Bestehende größere Dateien werden erst beim nächsten Schreiben rotiert.
+Manuelles clearlog betrifft die aktuelle Datei. Debug 0 löscht wie bisher
+die aktuelle Datei, die Sicherung bleibt bis zur gezielten Löschung erhalten.
+Bei Rotationsfehlern wird nach Möglichkeit weitergeschrieben. Log3 meldet den
+Fehler, Level 8 und die Logdateiverwaltung zeigen die Störung. Die Erfassung
+für Level 8 erfolgt unabhängig vor der Dateiausgabe. Keine Hintergrundtimer.
+Die Übersicht umfasst vorhandene Geräte, der Download maximal 50 MiB je Datei.
+
+Oberflächentests (Gruppe Web)
+HTML-IDs müssen je Ansicht eindeutig sein. Wiederholte Formulare verwenden
+Klassen, data-Attribute und Zweignamen. ID-Gruppen des MSwitch-Geräts bleiben
+unverändert. Die geöffnete Config-Ansicht wird bei ruhender Statusaktualisierung
+im Browser auf Kollisionen geprüft, ohne zusätzliche Timer oder Netzabfragen.
+
+Regressionstest – Zeitmessung
+Bei Delay und Wiederholung gelten für gemessene Ausführungszeiten bis 500 ms Abweichung als bestanden, darüber bis 1500 ms als Zeitwarnung und darüber als Fehler. Bei Zeitabweichungen folgt einmalig ein Kontrolllauf mit erneuten Testereignissen. Beide Versuche zählen zusammen als ein Test, das schlechtere Ergebnis bleibt bestehen. Planungsfehler, fehlende Befehle und falsche Reihenfolge bleiben Fehler. Der maximale Verzug des FHEM-Testtimers zeigt, wie spät die Ereignisschleife reagiert hat. Er belegt keine bestimmte Ursache.
+MSwitch_Test.pm verwendet den laufgebundenen Testtimer im 100-ms-Raster bei Wiederholungen mit erwarteten Befehlen. Keine zusätzliche dauerhafte Abfrage. Bei ausstehender Ausführung maximal 1,6 s Reserve ab Solltermin. WARN wird im Reading test_warnings separat gezählt. Planprüfung ±250 ms bleibt unabhängig.
