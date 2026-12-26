@@ -1,10 +1,20 @@
-# MSwitch 8.0.23 Beta für FHEM
+# MSwitch für FHEM · 8.0.23 Beta
 
-**Release 25.12.2026 · Datenstruktur V6.3**
+Mit MSwitch verknüpfst du Geräteereignisse, Zeitpläne und Bedingungen mit Schaltbefehlen in FHEM. Ein MSwitch kann etwa auf einen Taster reagieren, nach Sonnenuntergang eine Lampe einschalten und sie mit Verzögerung wieder ausschalten.
 
-Level-8-Einzel- und Gesamttests mit frei wählbarer Laufzeit von 60 bis 86400 Sekunden (1 Minute bis 24 Stunden). Während der Konfigurationsprüfung bleibt die MSwitch-Bedienung gesperrt; in der anschließenden Laufzeitbeobachtung sind normale Set-Befehle wieder möglich, die Konfiguration bleibt geschützt. Mobile Config-/Debug-Ansicht verbessert, Benachrichtigungen an fehlende JavaScript-Empfänger und DOM-Elemente abgesichert.
+> **Stand der Dokumentation vom 26.12.2026**  
+> Veröffentlicht ist die [Beta 8.0.23 vom 25.12.2026](CHANGED) mit Datenstruktur V6.3. Dieses Handbuch beschreibt zusätzlich den **noch unveröffentlichten Entwicklungsstand** vom 26.12.2026. Beide Stände tragen dieselbe Versionsnummer. Das Update aus diesem Repository installiert nur die veröffentlichte Beta. Die neuen Funktionen sind unten als **Vorschau** gekennzeichnet.
 
-Aktuelle Änderungen: [CHANGED](CHANGED). Der nachfolgende Handbuchteil entspricht in Teilen noch dem Stand vom 21.12.2026.
+| Was möchtest du tun? | Einstieg |
+|---|---|
+| MSwitch einrichten | [Installation](#beta-installieren-oder-aktualisieren) · [Erste Automatisierung](#4-die-erste-automatisierung) |
+| Eine Schaltung aufbauen | [Events](#5-auslöser-und-events) · [Bedingungen](#6-bedingungen) · [Zeitsteuerung](#7-zeitsteuerung) · [Aktionen](#8-aktionen-und-befehlszweige) |
+| Einen Fehler untersuchen | [Schleifenschutz](#den-schleifenschutz-verwenden) · [Level 8](#level-8) · [Korrekturen und Lernfunktion](#korrekturen-und-lernfunktion) |
+| Einstellungen nachschlagen | [Attribute](#14-attribute--vollständige-übersicht) · [Befehle](#15-befehle-über-die-fhem-kommandozeile) · [Readings](#16-die-wichtigsten-readings) |
+| Vor einer Änderung sichern | [Sicherung und Wiederherstellung](#18-sicherung-wiederherstellung-und-vorlagen) |
+| Änderungen am Modul prüfen | [Regressionstest für Entwickler](#regressionstest-für-entwickler) · [Technische Übersicht](#technische-übersicht) |
+
+**Für die Fehlersuche in deiner eigenen Automatisierung verwendest du Level 8.** Der Regressionstest ist ein Entwicklerwerkzeug. Er erzeugt echte FHEM-Events und kann dadurch andere Automationen auslösen.
 
 Vor dem Wechsel ein vollständiges MSwitch-Backup erstellen und die FHEM-Konfiguration speichern. Diese Beta kann Fehler enthalten. Für die Rückkehr zu Versionen vor 7.5 ist ein passendes Backup erforderlich.
 
@@ -22,27 +32,27 @@ Eine neuere, kompatible Beta-Vorlage kannst du über **Vorlage aktualisieren** s
 
 Unter **Modulversion** lassen sich Normal (7.x) und Beta (8.x) prüfen und nach Bestätigung installieren. Das gilt auch für eine gleiche oder ältere Versionsnummer. Die Schilde zeigen die verfügbaren Versionen. Der installierte Zweig ist fett markiert. Grün bedeutet aktuell, Rot zeigt ein Update für diesen Zweig an. Blau kennzeichnet den anderen Zweig und Grau eine ausstehende oder fehlgeschlagene Abfrage.
 
-## Neuerungen in 8.0.4
+## Was hat sich geändert?
 
-- Beim Backup mit anschließendem Löschen werden Config-Devices unabhängig vom Namen geschützt; gelöscht wird erst nach erfolgreicher Sicherung.
+### Veröffentlicht bis 8.0.23
 
-## Neuerungen in 8.0.3
+- **Diagnose.** Die Logstufe lässt sich je Gerät wählen. Einzel- und Gesamttest trennen die Konfigurationsprüfung von der Laufzeitbeobachtung. Die Testdauer reicht von einer Minute bis zu 24 Stunden.
+- **Bedienung.** Befehlszweige, Triggerdetails, Event-Verteiler und Geräteauswahl lassen sich in der modernen Ansicht ohne vollständigen Seitenaufbau speichern. Ungespeicherte Eingaben werden markiert. Der Eventmonitor lässt sich pausieren und leeren. Die mobile Config-Ansicht nutzt den verfügbaren Platz besser.
+- **Ausführung.** Verzögerte FreeCmd-Aufrufe und Wiederholungen behalten den benötigten Perl- und Eventkontext. Die Protokolle zeigen zusammengehörige Aufrufe, Bedingungswerte und Entscheidungen. Interne Benachrichtigungen werden für den Schleifenschutz von tatsächlichen Auslösern unterschieden.
+- **Einrichtung und Wartung.** Der Wizard bietet eine durchsuchbare Vorlagenhilfe, kopierbare Beispiele und den Dummy-Modus. Der frühere PRECONF-Import entfällt im Wizard, der separate Get-Befehl bleibt verfügbar. Der Config-Service prüft Updates und bietet bei Problemen einen kopierbaren Supportbericht. Die Versionshistorie steht in [CHANGED](CHANGED).
 
-- Das automatische Shutdown-Backup öffnet das Vorgangsprotokoll nicht mehr.
+### Vorschau auf den Entwicklungsstand vom 26.12.2026
 
-## Neuerungen in 8.0.2
-
-- Der Vorlagen-Wizard enthält ein integriertes, durchsuchbares deutschsprachiges Template-Handbuch mit Sprachreferenz und kopierbaren Beispielen.
-- Die Vorlagenauswahl und der Template-Editor wurden optisch überarbeitet.
-- Der Geräteassistent bietet zusätzlich die Betriebsart Dummy; die optionalen Einstellungen im ersten Schritt wurden entfernt.
-- Der bisherige PRECONF-Import im Wizard entfällt; der eigenständige Get-Befehl bleibt erhalten.
-- Die Datenstruktur bleibt bei V6.3.
+- **Einzelgerät.** Die normale Logausgabe bleibt kompakt. Unter **Diagnose** stehen Bericht, Lernstatus, Dateistatus und einzeln zu bestätigende Korrekturen bereit.
+- **Gesamttest.** Die Ergebnisliste zeigt Ursachen, Lösungsvorschläge, gemeinsame fehlende Geräte, Hinweise und ausgelöste Schutzstufen. Ein Abbruch wird deutlich markiert. Die Ergebnisfläche ist auf Mobilgeräten größer.
+- **Zeitsteuerung.** Zusätzliche Prüfungen erkennen ungültige Zeiten, widersprüchliche Timer und fehlerhafte Verzögerungen. Die Diagnose schlägt bei einem Zeitkonflikt getrennte Timer vor.
+- **Entwicklung.** Unter **MSwitch_Config → Debug** kommt ein eigener Bereich für Regressionstests hinzu. Der Testplan ist vor der Einrichtung der Testgeräte einsehbar.
 
 ## Anwenderhandbuch
 
 **Automatisierung, Schaltung und Verarbeitung von Ereignissen in FHEM**
 
-Modulstand 8.0.4 · Datenstruktur V6.3 · Moderne Weboberfläche
+MSwitch 8.0.23 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
 
 Dieses Handbuch richtet sich an Anwender von MSwitch – vom ersten Schaltvorgang bis zur umfangreichen Automatisierung. Es beschreibt die Bedienung und die verfügbaren Funktionen, einschließlich der nur über Attribute zugänglichen Möglichkeiten. Programmierkenntnisse sind für den Einstieg nicht erforderlich.
 
@@ -127,9 +137,17 @@ Die moderne Weboberfläche verwendet die Gestaltung der FHEM-Installation. Im Ko
 
 Befehlszweige und größere Bereiche lassen sich ein- und ausklappen. IDs werden farblich unterschieden und können als Filter verwendet werden. Die Filterung, das Einklappen und die Anzeigereihenfolge ändern lediglich die Darstellung; sie sind keine Schaltsperren.
 
-MSwitch 8.0.4 verwendet die moderne Ansicht. Über MSwitch_Language wählst du eine installierte Sprachdatei für Oberfläche und Hilfe. Deutsch und Englisch sind enthalten. Technische Befehlsnamen und Gerätewerte bleiben unverändert.
+Über MSwitch_Language wählst du eine installierte Sprachdatei für Oberfläche und Hilfe. Deutsch und Englisch sind enthalten. Technische Befehlsnamen und Gerätewerte bleiben unverändert.
 
 MSwitch_Help = 1 blendet zusätzliche Hilfe-Buttons ein. Die zugehörigen Hilfetexte setzen die vorhandenen Hilfedateien voraus.
+
+### Speichern und Aktualisieren
+
+Speichere einen geänderten Zweig einzeln oder über die gemeinsame Speicherfunktion. Warte die Rückmeldung ab, bevor du die Ansicht verlässt. Das Sortieren der Anzeige ändert die Ausführungspriorität nicht. Die frühere Option „Hide display“ und das Attribut `MSwitch_Hidecmds` sind entfallen.
+
+Im Eventmonitor hält **Pause** die Anzeige an. Das Leeren des Fensters ist von der Löschung der gespeicherten Eventliste zu unterscheiden. Dauerhafte Eventspeicherung kann den Speicherbedarf erhöhen. Bei aktiver Speicherung werden abhängige Auswahllisten aktualisiert.
+
+Ein vorhandenes `MSwitch_Config` bündelt unter anderem Backup, Einstellungen, Systemkorrektur, Hilfe, Modulversion und **Debug**. Prüfe bei einem fehlgeschlagenen Update zunächst die gemeldete Phase, die betroffenen Dateien und das FHEM-Log. Kontrolliere den Supportbericht auf private Daten, bevor du ihn weitergibst.
 
 ## 4. Die erste Automatisierung
 
@@ -305,7 +323,7 @@ Zeittrigger können unabhängig von Geräteereignissen verwendet werden. Öffne 
 | ID | Befehls-ID(s) im Expertenmodus | ID=2 |
 | ARG | Wert, der an die Aktion übergeben wird | ARG=50 |
 
-Pro Zeile nur TIME, REPEAT oder RANDOM verwenden. Weitere Einschränkungen werden mit | angehängt. Alle angegebenen Filter müssen zutreffen. Mehrere unabhängige Zeitdefinitionen im Editor in separaten Zeilen eintragen; in der gespeicherten Schreibweise werden sie durch [NEXTTIMER] getrennt.
+Verwende pro Zeile genau eine Zeitangabe aus `TIME`, `REPEAT` und `RANDOM`. Hänge Filter mit `|` an. Alle aktiven Filter müssen zutreffen. Trage unabhängige Timer im Editor in getrennten Zeilen ein. Intern trennt MSwitch sie mit `[NEXTTIMER]`. `WDAY=1` steht für Montag, `WDAY=7` für Sonntag.
 
 ```text
 TIME=06:30|WDAY=1,2,3,4,5
@@ -320,6 +338,21 @@ Damit lassen sich z. B. Rollläden an Werktagen früher öffnen, regelmäßige A
 REPEAT verwendet Stunden und Minuten. Nie das Intervall 00:00 eingeben. Zeitblöcke über Mitternacht im Zweifelsfall in zwei Zeitdefinitionen aufteilen. Bei dynamischen Uhrzeiten sowie bei Feiertagen und Zeitumstellung den nächsten berechneten Timer kontrollieren.
 
 Die Zeitsteuerung kann unabhängig von anderen Auslösern mit set MS_Test timer off deaktiviert und mit timer on wieder aktiviert werden. reload_timer berechnet die Zeittrigger neu; active_timer show zeigt anstehende Timer und Verzögerungen.
+
+### Wenn ein Timer übersprungen wird
+
+`TIME=06:15|RANDOM=06:00-06:30|DAYS=1,2,3,4,5` enthält zwei Zeitangaben. MSwitch überspringt diesen Timer. Außerdem lautet der Wochentagsfilter `WDAY`. `DAYS` schränkt die Ausführung nicht auf Werktage ein.
+
+Wenn beide Ausführungen gewünscht sind, lege zwei Timer an und übernimm die gemeinsamen Filter in jede Zeile.
+
+```text
+TIME=06:15|WDAY=1,2,3,4,5
+RANDOM=06:00-06:30|WDAY=1,2,3,4,5
+```
+
+**Beide Timer können am selben Tag auslösen.** Soll die Aktion nur einmal stattfinden, wähle entweder die feste oder die zufällige Uhrzeit. Gleiches gilt bei einer zusätzlichen Wiederholung.
+
+**Vorschau.** Level 8 zeigt im Einzel- und Gesamttest für zwei oder drei konkurrierende Zeitangaben passende Aufteilungsvorschläge. Die Aufteilung musst du selbst vornehmen. Bei langen Ausdrücken nennt die Diagnose die getrennt anzulegenden Zeitarten. Historische Felder wie `YEAR`, `CW` und `MDAY` sind hier keine aktiven Filter. Bei `REPEAT` wird ein Nullintervall abgefangen.
 
 ## 8. Aktionen und Befehlszweige
 
@@ -351,7 +384,7 @@ Bei Freitext immer das erwartete Eingabefeld beachten: Ein gewöhnliches Geräte
 | Priorität | Legt die tatsächliche Abarbeitungsreihenfolge fest. Niedrigere Zahlen werden zuerst berücksichtigt. |
 | ID | Gruppiert Aktionen für gezielte Ausführung. Standardaktionen ohne besondere ID werden gewöhnlich der ID 0 zugeordnet. |
 | Anzeigereihenfolge | Sortiert lediglich die dargestellten Aktionszeilen. |
-| Anzeige verbergen / ID-Filter | Blendet Zeilen aus, ohne sie zu deaktivieren. |
+| ID-Filter | Blendet Zeilen aus, ohne sie zu deaktivieren. |
 | Abbruch nach Ausführung | Beendet die Bearbeitung der weiteren Befehle, wenn die betreffende Aktion zur Ausführung gelangt. Sinnvoll zusammen mit Prioritäten. |
 
 Beispiel: Bei einer Sicherheitsprüfung soll zuerst ein Warnbefehl ausgeführt und die nachfolgenden Befehle übersprungen werden, wenn seine Fehlerbedingung zutrifft. Dazu wird der Warnaktion eine niedrige Priorität und „Abbruch nach Ausführung“ gegeben.
@@ -372,9 +405,11 @@ Das konkrete Zeitfeld und die Auswahl der Zeitsteuerung entscheiden, ob die Anga
 
 Für verzögerte Befehle sind drei Arten der Bedingungsprüfung verfügbar:
 
-- Bedingung nur sofort prüfen: Zum Zeitpunkt des Auslösers entscheiden.
-- Bedingung erst vor Ausführung prüfen: Bei Ablauf der Verzögerung entscheiden.
-- Bedingung sofort und vor Ausführung prüfen: Beide Prüfungen müssen erfolgreich sein.
+- **delay0** prüft die Bedingung beim Auslösen.
+- **delay1** prüft beim Auslösen und erneut bei Fälligkeit. Beide Prüfungen müssen erfolgreich sein.
+- **delay2** prüft die Bedingung erst bei Fälligkeit.
+
+**Vorschau.** Ungültige aktive Zeitangaben sollen keine unbeabsichtigte Sofortausführung auslösen. Prüfe bei relativen Verzögerungen ganze Sekunden oder `HH:MM:SS`, bei absoluten Zeiten die Uhrzeit einschließlich Sekunden. Eine explizite Verzögerung von null ist von einer ungültigen Angabe zu unterscheiden.
 
 Beispiel: Ein Bewegungsmelder löst eine verzögerte Abschaltung aus. Vor der Abschaltung soll geprüft werden, ob die Lampe tatsächlich noch ausgeschaltet werden darf. Hier ist eine erneute Bedingungsprüfung sinnvoll.
 
@@ -911,7 +946,7 @@ Bei mehrzeiligen Inhalten empfiehlt sich der Attributeditor in FHEMWEB. Werte in
 | MSwitch_use_WebWidgets | 0/1: FHEMWEB-Widgets in den Einstellungen der Aktionsbefehle nutzen. |
 | MSwitch_Comments | 0/1: Kommentarfelder anzeigen. |
 | MSwitch_Comment_to_Room | 0/1: Kommentar auch in der Raumansicht anzeigen. |
-| MSwitch_Hidecmds | Kommagetrennte Prioritäten von in der Detailansicht zu verbergenden Aktionen; keine Deaktivierung. |
+| MSwitch_LogLevel | Pro Gerät wählbar. `6`, `7` (Standard), `6+7`, `8` oder `6+8`. Siehe [Debug-Modi](#debug-modi). |
 | MSwitch_Help | 0/1: Integrierte kontextsensitive Hilfe anzeigen. |
 | MSwitch_Debug | 0 aus, 1 Prüfoptionen, 2 erweiterte Protokollierung mit unterdrückter Ausführung in zentralen Pfaden, 3 Protokollierung mit Ausführung. Wert 4 ist teilweise im aktiven Dummy vorhanden, ohne festgelegte allgemeine Anwenderfunktion. |
 | MSwitch_Read_Log | 0/1: FHEM-Logmeldungen für die Verarbeitung im MSwitch berücksichtigen. |
@@ -988,6 +1023,22 @@ Einige Funktionen sind zusätzlich über Schaltflächen im Gerät erreichbar. Di
 
 Befehlstests, Eventtests und Condition-Prüfungen in der Oberfläche sind zur Fehlersuche gedacht, aber nicht pauschal nebenwirkungsfrei. Vor allem ein Befehlstest oder Fakeevent kann ein physisches Gerät schalten.
 
+### Diagnosebefehle
+
+Die folgenden Beispiele verwenden `MS_Test` als Gerätenamen. Ersetze `<Lauf-ID>` durch die Kennung aus der Statusantwort. Starte jeweils nur einen Lauf. Die Zeitangabe wird in Sekunden angegeben.
+
+| Zweck | FHEM-Befehl |
+|---|---|
+| Einzeltest für 100 Sekunden starten | `set MS_Test diag8Start 100` |
+| Status des Einzeltests lesen | `get MS_Test diag8Status` |
+| Einzeltest in der Beobachtungsphase beenden | `set MS_Test diag8Stop <Lauf-ID>` |
+| Gesamttest für fünf Minuten starten | `set MSwitch_Config diag8AllStart 300` |
+| Gesamtergebnis lesen | `get MSwitch_Config diag8AllStatus` |
+| Gesamttest abbrechen | `set MSwitch_Config diag8AllAbort <Lauf-ID>` |
+| Ladestatus der Erweiterungen lesen | `get MS_Test extensionStatus` |
+
+Für Korrekturen und die Rücksetzung einer Schutzsperre empfiehlt sich die Oberfläche. Dort siehst du vor der Bestätigung, welches Gerät und welcher Befund betroffen sind.
+
 ## 16. Die wichtigsten Readings
 
 Neben den selbst angelegten Readings stellt das Modul abhängig von seinen Einstellungen zahlreiche Informationen bereit. Nicht benötigte Readings müssen nicht existieren.
@@ -1007,7 +1058,7 @@ Neben den selbst angelegten Readings stellt das Modul abhängig von seinen Einst
 | last_device_trigger | Zuletzt erfasste Auslöseart. |
 | last_toggle_state | Von MSwitchtoggle ermittelter bzw. gespeicherter Befehl. |
 | waiting | Ende der aktuellen Wartephase als Zeitwert. |
-| Safemode | Hinweis auf ausgelösten Schleifenschutz. |
+| Safemode | Hinweis auf eine Schutzauslösung. Ein einzelner alter Wert belegt keine aktuelle Sperre. |
 | RandomNr / RandomNr1 / Randomtimer | Erzeugte Zufallswerte. |
 | EVT_CMD1_COUNT / EVT_CMD2_COUNT | Ereigniszähler bei Aktivierung. |
 | on_count / off_count | Anzahl entsprechender eigener Schaltaufrufe. |
@@ -1041,7 +1092,17 @@ MSwitch_Safemode überwacht deshalb die Auslösungshäufigkeit. Der vorliegende 
 | 1 | Bemerkte Schleife beendet die Verarbeitung durch Deaktivieren des Gerätes. |
 | 2 | Gerät wird vorübergehend blockiert (60 Sekunden). |
 
-Bei einer Safemode-Meldung zuerst die Ursache beheben. Insbesondere eigene Events, globale Trigger, Eventmapping und gegenseitige Schaltabhängigkeiten kontrollieren. Erst danach disable auf 0 setzen oder das Attribut löschen.
+Prüfe bei einer Auslösung zuerst die letzten Events, globale Trigger, Eventmapping und gegenseitige Schaltabhängigkeiten. Bei Stufe 1 werden anstehende Delays und Zeittrigger gelöscht. Behebe die Ursache vor dem Zurücksetzen und kontrolliere anschließend die Timer. Bei Stufe 2 zeigt der Countdown die verbleibende Schutzpause.
+
+**Vorschau – Sperre oder alter Eintrag?** Der Gesamttest erfasst den Schutz beim Start, bei einer Auslösung und beim Abschluss oder Abbruch. Eine konfigurierte Schutzstufe oder eine gewöhnliche Wartezeit zählt nicht als Treffer. Das FHEM-Log nennt bei einer Auslösung die Zugriffszahl, den letzten Zugriff und die häufigsten Quellen.
+
+| Anzeige | Was ist zu tun? |
+|---|---|
+| Aktuelle Sperre oder Schutzpause | Über **Zum Device** die Ursache untersuchen. Nach der Behebung **Zurücksetzen** wählen und bestätigen. MSwitch prüft, ob die angezeigte Sperre noch aktuell ist. |
+| Auslösung während des Tests | Der Treffer bleibt im Ergebnis erhalten, auch wenn die Schutzpause schon abgelaufen ist. Die aktuelle Sperrliste kann deshalb kürzer sein. |
+| Veralteter Eintrag | **Bereinigen** entfernt nach erneuter Prüfung alte Schutzkennzeichen. Eine manuelle Deaktivierung bleibt bestehen. Timer und Eventzuordnungen bleiben unverändert. |
+
+Der Zähler für Schutzauslösungen ist unabhängig vom Fehlerzähler. Ein Gerät kann in beiden erscheinen.
 
 Safemode ist ein softwareseitiger Schutz, kein technisches Sicherheitsrelais. Set-Befehle aus dem Webinterface und physische Geräte können unabhängig von der normalen Triggerverarbeitung wirken.
 
@@ -1057,6 +1118,80 @@ Safemode ist ein softwareseitiger Schutz, kein technisches Sicherheitsrelais. Se
 Debug 2 ist keine vollständig sichere Simulation: Direkt ausgeführte Tests, freie Perl-Ausdrücke oder andere Seiteneffekte können weiterhin wirksam sein. Ausschließlich virtuelle Testgeräte verwenden, wenn keinesfalls eine reale Aktion stattfinden darf. Debug 2 und 3 erhöhen die Systemlast und sollten nach der Fehlersuche zurückgestellt werden.
 
 Das Diagnosefenster bietet – abhängig vom Debug-Modus – die Protokollanzeige, Autoscroll sowie Optionen zum Löschen der sichtbaren Anzeige oder des persistenten Logs.
+
+### Logstufen je Gerät
+
+`MSwitch_Debug` bestimmt unter anderem, ob Aktionen ausgeführt werden. `MSwitch_LogLevel` wählt den Inhalt des Protokolls. Setze dieses Attribut **am jeweiligen MSwitch**. Die frühere globale Einstellung wird nicht mehr als Vorgabe verwendet.
+
+| Logstufe | Inhalt |
+|---|---|
+| `6` | Technische Details zur Verarbeitung. |
+| `7` | Entscheidungsprotokoll mit Auslöser, Bedingungen, Zweig, ID und Befehlsübergabe. Standard ohne gesetztes Attribut. |
+| `6+7` | Technische Details und Entscheidungen. |
+| `8` | Level 7 mit zusätzlicher Konfigurations- und Fehleranalyse. |
+| `6+8` | Alle drei Ebenen. |
+
+Für die Fehlersuche verfolge einen Aufruf anhand seiner ID von Beginn bis Ende. Vergleiche die ausgewerteten Werte mit der Bedingung. Bei einem Delay sind Planung und spätere Ausführung getrennte Vorgänge. Ein an FHEM übergebener Befehl bestätigt noch keine physische Schaltung.
+
+### Level 8
+
+**Welcher Test passt?** Wenn ein bestimmtes Gerät anders reagiert als erwartet, starte den Einzeltest. Für einen Überblick über die Installation wähle den Gesamttest. Beide prüfen zunächst die Konfiguration. Danach beobachten sie tatsächlich eintretende Aufrufe. Sie schalten keine Testgeräte von sich aus.
+
+#### Einzelgerät prüfen
+
+1. Öffne das Gerät. Wähle, soweit im Gerätemodus verfügbar, `MSwitch_Debug` **2** oder **3** und `MSwitch_LogLevel` **7** oder **6+7**. Für den normalen Betrieb mit realen Schaltaktionen und Protokollierung ist Debug 3 vorgesehen. Beachte die Grenzen von Debug 2 weiter oben.
+2. Öffne **Diagnose**, stelle die Testdauer ein und wähle **Level 8 starten**. Der Vorgabewert beträgt 100 Sekunden. Zulässig sind 60 bis 86 400 Sekunden. Die Einmaldiagnose erhöht die Logstufe vorübergehend auf 8 beziehungsweise 6+8.
+3. Warte auf die Laufzeitbeobachtung. Wähle ein Zeitfenster, in dem das fragliche Event oder der Timer tatsächlich vorkommt. Falls gefahrlos möglich, löse den normalen Vorgang gezielt aus. Auch andere Automationen können darauf reagieren.
+4. Prüfe nach Abschluss die Zusammenfassung, den betroffenen Zweig mit ID, CMD1 oder CMD2, den Ausdruck und den verfügbaren Eventkontext. Sieh dir anschließend die Lösungsvorschläge an. Stelle für den Test geänderte Debug-Einstellungen danach selbst zurück.
+
+**Kein Laufzeitaufruf im Zeitfenster** bedeutet, dass nur die Konfiguration beurteilt werden konnte. Ein fehlerfreier Bericht belegt weder die Ausführung aller Zweige noch die gewünschte Wirkung an einem realen Gerät. Die statische Prüfung führt freie Perl-Ausdrücke nicht aus und kompiliert sie auch nicht. Dynamische Ziele und zur Laufzeit erzeugte Werte können erst beim tatsächlichen Aufruf beurteilt werden.
+
+#### Alle Geräte prüfen
+
+Öffne **MSwitch_Config → Debug**, wähle die Gesamtdauer und bestätige **Test starten**. MSwitch prüft die Geräte in kleinen Gruppen. Die eingestellte Dauer gilt für den gesamten Lauf. Starte bei einem auffälligen Gerät anschließend die Einzelprüfung.
+
+| Phase | Was bleibt bedienbar? |
+|---|---|
+| Konfigurationsprüfung | Die MSwitch-Bedienung ist vorübergehend gesperrt. Die native Verarbeitung läuft weiter. Andere FHEM-Module bleiben bedienbar. |
+| Laufzeitbeobachtung | Normale Schaltbefehle sind wieder möglich. Die MSwitch-Konfiguration bleibt bis zum Ende gesperrt. Events, Delays und Timer können reale Aktionen auslösen. |
+| Abschluss oder Abbruch | Die Testsperre endet. Unvollständig geprüfte Geräte müssen erneut geprüft werden. Unabhängige Schutzsperren bleiben bestehen. |
+
+**Vorschau – Ergebnisse lesen.** Nach Abschluss stehen Fehler vor Warnungen, blauen Hinweisen, unauffälligen und unvollständig geprüften Geräten. Innerhalb der Gruppen wird alphabetisch sortiert. Deaktivierte Geräte sind gekennzeichnet. Ein abgebrochener Gesamttest erscheint rot. **Fenster leeren** löscht die Anzeige, **Test abbrechen** beendet die laufende Prüfung.
+
+- **Fehler** können etwa auf ein fehlendes Zielgerät, eine unvollständige Bedingung oder einen ungültigen Timer hinweisen. Bei Laufzeitfehlern zeigt der Gesamttest den ersten erfassten Fehler je Gerät mit den verfügbaren Angaben zu Zeitpunkt und Auslöser.
+- **Warnungen** betreffen beispielsweise ein derzeit fehlendes Reading. Prüfe, ob es erst beim passenden Event entsteht. Ein fehlendes `EVTPART3` kann vom Format des Events abhängen.
+- **Hinweise** machen etwa auf eine scheinbar ungenutzte Gerätegruppe aufmerksam. Prüfe eine mögliche dynamische Verwendung, bevor du die Gruppe entfernst. Hinweise erhöhen den Fehlerzähler nicht.
+- **Gemeinsame Ursachen** bündelt mehrfach referenzierte fehlende Geräte. Prüfe zuerst, ob ein Ziel umbenannt oder entfernt wurde.
+- **Ursachen und Lösungen** zeigt bis zu zehn Konfigurationsbefunde pro Gerät in gekürzter Form. **Autokorrekturen: 0** bedeutet, dass es keine sicher anwendbare automatische Änderung gibt. Ein manueller Lösungsvorschlag kann trotzdem vorliegen. **Zum Device** öffnet die Einzelansicht.
+
+#### Bericht und Logfenster (Vorschau)
+
+In der normalen Logausgabe bleiben die Logfunktionen sichtbar. Öffne **Diagnose** für Testdauer, Start, Bericht, Korrekturen und Gerätestatus. Ein Reiterwechsel beendet den Test nicht. Der Abbruch bleibt im eingeblendeten Testdialog erreichbar.
+
+Über **Bericht anzeigen** kannst du den Text lesen, kopieren oder drucken. Falls der Druckdialog es unterstützt, kannst du dort eine PDF speichern. **Als Datei speichern** erscheint nur in einem sicheren Browserkontext, etwa bei HTTPS. Im lokalen Netz über HTTP kannst du die Textansicht verwenden, ohne eine Downloadwarnung übergehen zu müssen.
+
+Der Verfügbarkeitshinweis verschwindet nach dem ersten Öffnen in der Browsersitzung. Der letzte Bericht kann erneut geöffnet werden, solange er im Speicher verfügbar ist. Sichere ihn vor einer neuen Diagnose oder einem Neustart. Bei gekürzten Berichten ziehe zusätzlich das Geräteprotokoll heran. Prüfe vor dem Weitergeben Gerätenamen, Netzwerkadressen, Eventwerte und Befehle.
+
+### Korrekturen und Lernfunktion
+
+**Vorschau.** Der Gesamttest zählt mögliche Korrekturen. Er verändert keine Konfiguration. Nur die Einzelansicht bietet die Übernahme an. Prüfe für jede Änderung Gerät, Zweig, ID, CMD und den Vorher-Nachher-Vergleich. Erst deine Bestätigung übernimmt genau diesen Schritt. MSwitch kontrolliert die Konfiguration erneut, protokolliert die Änderung und aktualisiert die verbleibenden Vorschläge. Prüfe das Gerät anschließend erneut.
+
+| Beispiel | Möglicher Vorschlag |
+|---|---|
+| Eindeutig fehlende äußere Schlussklammer in einem unterstützten Ausdruck | Fehlende Klammer ergänzen. Bei mehrdeutiger Logik bleibt die Entscheidung beim Anwender. |
+| Relativer Delay `00:00:61` | Als `00:01:01` darstellen, sofern die berechnete Dauer identisch bleibt. |
+| Feste Uhrzeit und Zufallsfenster im selben Timer | [Getrennte Timer vorschlagen](#wenn-ein-timer-übersprungen-wird). Keine automatische Aufteilung. |
+| Freier Perl-Code oder unbekanntes Ziel | Den Befund und die tatsächliche Absicht prüfen. MSwitch schreibt keinen beliebigen Ersatzcode. |
+
+#### Was lernt MSwitch?
+
+Die **Lernstatistik** vergleicht wiederkehrende Befunde aus vollständig beendeten Läufen mit tatsächlicher Beobachtung. Das gilt auch für beobachtete Geräte im Gesamttest. Bei geänderter Konfiguration beginnt die Statistik für das Gerät beim nächsten gewerteten Lauf neu. Ein abgebrochener Lauf liefert keinen neuen Lernbeleg.
+
+Die **Korrekturregeln** betreffen eng begrenzte Umformungen relativer Verzögerungen. Bei einem Einzeltest prüft MSwitch mögliche Änderungen zunächst an einer Kopie. Ein weiterer erfolgreicher Einzeltest muss genau zur erwarteten Konfiguration und Befundliste passen. Erst zwei unterschiedliche Belege können eine Regel für künftige Vorschläge aktivieren. Doppeltes Testen desselben Beispiels genügt nicht.
+
+Beispielsweise kann MSwitch lernen, eine einstellige Stundenangabe zu ergänzen oder eine geeignete Dauer in ganze Sekunden umzurechnen. Die verfügbaren Umformungen sind im Modul vorgegeben. Es erzeugt keine neuen Perl-Programme. Auch ein erlernter Vorschlag wird erneut geprüft und erfordert deine Bestätigung.
+
+**Lernfunktion bereit** bedeutet, dass die Funktion verfügbar ist. Es muss noch keine Regel gelernt worden sein. Die Anzeige unterscheidet beobachtete Läufe des Geräts, gespeicherte Geräte und modulweit aktive Regeln. Fehlende Dateien vor der ersten Speicherung sind normal.
 
 ### Wenn eine Aktion nicht ausgeführt wird
 
@@ -1088,7 +1223,7 @@ Die Weboberfläche bietet je nach aktivierter Systemkonfiguration weitere Mögli
 - Raw-Definition: Darstellung der Gerätekonfiguration zum Sichern, Kopieren bzw. Importieren.
 - HEX-Definition: Kompakt kodierte Konfiguration für einen entsprechend vorbereiteten define/defmod-Befehl. HEX nicht manuell bearbeiten und nicht als Verschlüsselung betrachten.
 - Konfigurationsdevice: Optionale zentrale MSwitch-Einstellungen, Vorlagen und Vorgaben. Installation bzw. Öffnen über die vorgesehene Oberfläche, falls die Zusatzdateien verfügbar sind.
-- Undo und Experiment-Sicherung: Änderungen rückgängig machen bzw. einen vorherigen Stand wiederherstellen, sofern aktiviert. Nicht als einziges Backup verwenden; die Undo-Wiederherstellung ist in diesem Entwicklungsstand praktisch zu prüfen.
+- **Undo** erscheint bei aktivierter Funktion in der Kopfzeile des Einzelgeräts. Die frühere Experiment-Sicherung ist entfallen. Sichere wichtige Änderungen zusätzlich extern.
 - Wizard: Vorhandene Vorlagen für häufige Anwendungsfälle. Deren Umfang ist abhängig von den installierten Dateien.
 - Reset: Löscht bzw. setzt die Gerätekonfiguration einschließlich Attributen und Readings zurück. Nur nach einer Sicherung und bewusster Bestätigung verwenden.
 - Namenskorrektur: Bei umbenannten Ziel- oder Triggergeräten die angebotene Korrektur nutzen und die Beziehungen erneut prüfen.
@@ -1096,10 +1231,110 @@ Die Weboberfläche bietet je nach aktivierter Systemkonfiguration weitere Mögli
 
 Vor dem Import einer fremden HEX-/Raw-Definition prüfen, welche Geräte, Befehle und Perl-Ausdrücke darin verwendet werden. Vor dem Teilen einer Support- oder Raw-Ausgabe private Gerätenamen, Netzwerkadressen und Zugangsdaten kontrollieren. Nach einer Wiederherstellung die Auslöser, Timer, Gerätezuordnungen und gespeicherten Zustände erneut testen.
 
-## 19. Hinweise zum dokumentierten Entwicklungsstand
+## 19. Entwicklung und Wartung
 
-Das Handbuch wurde für die Beta 8.0.4 in Teilen aktualisiert. Einzelne Beschreibungen stammen noch aus Version 7.73.
+### Regressionstest für Entwickler
 
-Insbesondere die AVG-Anlaufphase, die TEND-Schwellwertlogik, Funktionshistorie bei GLOBAL, die CMD2-Zählerrückstellung, die Zusatzwerte einzelner Attribute, die Zufallsverzögerung und das Undo-Verhalten sind in diesem Handbuch entsprechend eingeordnet. Es handelt sich um eine statische Prüfung, nicht um einen Funktionstest in einer laufenden FHEM-Installation. Von externen Zusatzdateien abhängige Vorlagen, Widgets und Systemerweiterungen können je nach Installation unterschiedlich ausfallen.
+> **Vorschau · Für Entwickler und erfahrene Tester.** Für den normalen Betrieb und die Fehlersuche an eigenen Geräten genügt die [Level-8-Diagnose](#level-8). Der Regressionstest ist für die Prüfung von Änderungen am Modul gedacht. Führe ihn vorzugsweise in einer getrennten FHEM-Testinstallation aus.
 
-Dieses Dokument ist eine eigenständige Anwenderanleitung. Die vorhandene MSwitch-Hilfedatei und alle Programmdateien bleiben unverändert.
+**Was wird zusätzlich geprüft?** Ein Modul kann einen Befehl ohne Fehlermeldung ausführen, obwohl es ihn hätte unterdrücken müssen. Der Regressionstest stellt bestimmte Ausgangszustände her, löst Befehle, Events oder Timer aus und vergleicht das Ergebnis mit vorgegebenen Erwartungen.
+
+Bei `delay1` ist zum Beispiel beim Planen eine Bedingung wahr, bei Fälligkeit falsch. Das Testziel muss ausgeschaltet bleiben und es darf kein Schaltbefehl übergeben werden. Schaltet das Ziel trotzdem, meldet der Fall eine Abweichung, selbst wenn FHEM keinen Laufzeitfehler gemeldet hat.
+
+#### Vor dem Start
+
+- **Es entstehen echte FHEM-Events.** Der Raum `00_Testlauf` dient der Zuordnung. Globale Eventfilter, Notify-Regeln, weitere MSwitch-Geräte und andere Automationen können auf die Testgeräte reagieren und reale Verbraucher schalten. Prüfe diese Abhängigkeiten vor dem Start.
+- **FreeCmd** führt zusätzlich vorbereitete FHEM-Befehle und Perl-Ausdrücke aus. Einige Fälle erzeugen absichtlich Fehler. Entscheidend ist, ob der betreffende Test das erwartete Verhalten beobachtet.
+- Beende laufende Diagnosen und Sicherungen vor dem Start. Es kann nur ein Regressionstest gleichzeitig laufen. Plane mehrere Minuten ein. Die Anzeige schätzt die Dauer anhand der Wartezeiten, die Systemlast kommt hinzu.
+
+#### Auswahl und Start in der Oberfläche
+
+1. Öffne **MSwitch_Config → Debug → Regressionstest · Modulfunktionen**.
+2. Wähle **Standard** oder **FreeCmd**. **Umfang** zeigt die Testgruppen und einzelnen Testnummern bereits vor der Installation an. Das Öffnen und der Wechsel der Auswahl legen keine Geräte an.
+3. Wähle **Alle Tests**, eine Gruppe oder einen einzelnen Fall. Bei einem vorhandenen Testgerät steht auch **Fehler wiederholen** zur Verfügung.
+4. Wähle **Test starten** und prüfe die Rückfrage. Beim ersten bestätigten Start legt MSwitch nur das gewählte Testgerät und die fünf zugehörigen Dummys mit den Endungen `_In`, `_Gate`, `_A`, `_B` und `_Other` an. Abbrechen im Bestätigungsdialog lässt die Installation unverändert.
+5. Beobachte den aktuellen Fall und die Zähler. **Abbrechen** beendet den aktiven Lauf. Das Zuklappen des Bereichs beendet nur die laufende Anzeigeaktualisierung. Öffne den Bereich erneut, um den Stand abzurufen.
+
+Die Testgeräte heißen `MSwitch_Test_Standard` und `MSwitch_Test_FreeCmd`. MSwitch prüft Gerätetyp, Raum und interne Eigentumskennzeichnung. Bei Namenskonflikten die vorhandenen Definitionen prüfen. Fremde Geräte dürfen nicht als Testziele übernommen werden. Die Installation führt kein automatisches `save` aus. Die Testgeräte bleiben nach dem Lauf angelegt und werden bei regulärem Abschluss oder Abbruch deaktiviert. Ein späteres **Save config** kann sie dauerhaft speichern.
+
+#### Testumfang im Entwicklungsstand
+
+| Gruppe | Fälle | Beispiele |
+|---|---:|---|
+| Basis | 37 | CMD1 und CMD2, Zustände, Toggle, Readingersetzung, erwartete Fehler |
+| Logik | 68 | Vergleichsgrenzen, Klammerung und Kombinationen aus AND und OR |
+| Zweige | 20 | Prioritäten, Gegenbedingungen, Abbruch und Reihenfolge |
+| Events | 31 | Sender, Regex, Whitelist, Event-Verteiler, Eventvariablen und Historie |
+| Delay | 34 | Bedingung bei Planung und Fälligkeit, parallele Aktionen und Löschen |
+| Repeat | 10 | Anzahl der Wiederholungen, erneute Prüfung und Abbruch |
+| Timer | 20 | Tatsächliche Fälligkeit, Kalenderfilter, ungültige Werte und Zeitkonflikte |
+| Schutz | 4 | Simulation und deaktivierte Geräte mit mehreren Zielen |
+| **Standard insgesamt** | **224** | Gemeinsamer Testplan |
+| FreeCmd zusätzlich | 45 | Block- und Zeilenverarbeitung, Perl, Events, Verzögerungen, Wiederholungen und Fehlerpfade |
+| **FreeCmd insgesamt** | **269** | Die 224 Standardfälle plus 45 zusätzliche Fälle |
+
+Wer nur die 45 zusätzlichen Prüfungen ausführen möchte, wählt das Testgerät **FreeCmd** und unter **Umfang** die Gruppe **FreeCmd**. Die Gruppe **Schutz** prüft Simulation und Deaktivierung. Sie ist kein vollständiger Belastungstest des Schleifenschutzes.
+
+#### Ergebnisse auswerten
+
+| Ergebnis | Bedeutung |
+|---|---|
+| **PASS · Bestanden** | Die geprüften Sollwerte stimmen mit den Istwerten überein. Bei einem absichtlich fehlerhaften Aufruf kann dazu auch eine erwartete Diagnose gehören. |
+| **FAIL · Fehler** | Mindestens ein Wert weicht ab oder die Vorbereitung beziehungsweise Ausführung ist fehlgeschlagen. Den Fall aufklappen und die genannte Abweichung prüfen. |
+| **SKIP · Übersprungen** | Der Fall konnte nicht zuverlässig bewertet werden, etwa bei einem Timer unmittelbar vor Mitternacht. Später wiederholen. |
+| **Abgebrochen** | Nur bereits ausgewertete Fälle liegen vor. Der gesamte Plan ist unvollständig. |
+
+Die Liste zeigt Fehler und übersprungene Fälle zuerst. **Nur Fehler und übersprungene Tests** blendet bestandene Fälle aus. Prüfe je nach Fall die Zustände der Ziele A und B, die Zahl der übergebenen Befehle, den Zustand vor Fälligkeit, die Ausführungsquelle, die Eventhistorie und die erwartete Diagnose.
+
+**Fehler wiederholen** verwendet den letzten gespeicherten Befund jeder Testnummer. Nach einem Teillauf können dazu Fehler aus früheren Läufen gehören. Die sichtbaren Laufzähler beziehen sich hingegen auf den angezeigten Lauf. Ein bestandener Plan deckt die definierten Fälle ab. Er garantiert weder alle Kombinationen noch das Verhalten einer bestimmten produktiven Installation.
+
+#### FHEM-Befehle für Entwickler
+
+Die veröffentlichte Beta enthält bereits einen kleineren Testumfang mit Kommandozeilenbedienung. Die neue Oberfläche, die Gruppenauswahl und die hier genannten Fallzahlen beziehen sich auf die Vorschau. Die folgenden Abfragen des Entwicklungsstands lesen den Plan, ohne ein Testgerät anzulegen.
+
+```text
+get MSwitch_Config regressionPlan Standard
+get MSwitch_Config regressionPlan FreeCmd
+```
+
+Für **bereits eingerichtete** Testgeräte sind die folgenden Befehle einzeln nutzbar. Die direkte Kommandozeile startet den gewählten Test ohne den Bestätigungsdialog der Weboberfläche. Prüfe daher zuerst die Testumgebung.
+
+| Aufgabe | Beispiel |
+|---|---|
+| Fälle auflisten | `set MSwitch_Test_Standard testList` |
+| Einzelnen Fall starten | `set MSwitch_Test_Standard testRun T140` |
+| Nur die Timergruppe starten | `set MSwitch_Test_Standard testRun group_Timer` |
+| Den Standardplan starten | `set MSwitch_Test_Standard testRun all` |
+| Nur FreeCmd-Zusatzfälle starten | `set MSwitch_Test_FreeCmd testRun group_FreeCmd` |
+| Fehlgeschlagene Fälle erneut prüfen | `set MSwitch_Test_Standard testFailed` |
+| Lauf auf diesem Gerät abbrechen | `set MSwitch_Test_Standard testStop` |
+
+Für die Fehlersuche am Test selbst stehen die Readings `test_status`, `test_current`, `test_run_id`, `test_total`, `test_selected`, `test_passed`, `test_failed`, `test_skipped` und `test_failed_ids` zur Verfügung. `test_result_140` enthält beispielsweise das letzte Einzelergebnis zu T140. Die Details des aktuellen Laufs in der Webansicht liegen im Arbeitsspeicher.
+
+### Technische Übersicht
+
+| Datei im FHEM-Verzeichnis | Aufgabe und Ladezeitpunkt |
+|---|---|
+| `FHEM/98_MSwitch.pm` | Hauptmodul für Konfiguration, Ereignisse, Zeitsteuerung und Befehlsausführung. Enthält die Schnittstellen zu den Erweiterungen. |
+| `FHEM/MSwitch/MSwitch_Diag8.pm` | Konfigurationsprüfung, Laufzeitanalyse, Berichte und Korrekturvorschläge. Wird bei Bedarf für Level 8 geladen. Im Entwicklungsstand zusätzlich Lernstatistik und Regelprüfung. |
+| `FHEM/MSwitch/MSwitch_Test.pm` | Installation der Testgeräte, Testpläne und Soll-Ist-Vergleich. Lädt bei einer Testanforderung, auch beim Abrufen eines Plans. Eine gewöhnliche Level-8-Diagnose benötigt diese Datei nicht. |
+| `www/pgm2/MSwitch_Regression.js` | Vorschau. Bedienelemente und Ergebnisanzeige des Regressionstests. Der Browser lädt die Datei beim Aufklappen. |
+| `www/pgm2/MSwitch_Web.js` | Bedienung der Detailansicht in FHEMWEB. |
+| `www/pgm2/MSwitch_Wizard.js` | Assistent für Einrichtung, Vorlagen und Import. |
+| `www/MSwitch/MSwitch_Conf.txt` | Vorlage für das zentrale Konfigurationsgerät. |
+| `www/MSwitch/MSwitch_Language_DE.txt` | Deutsche Oberflächentexte und kontextbezogene Hilfe. |
+
+**Ladestatus.** Die beiden Perl-Erweiterungen haben einen unabhängigen Nachlauf von standardmäßig 60 Sekunden nach der letzten Nutzung beziehungsweise dem Ende des aktiven Laufs. **Nicht geladen** ist im Leerlauf normal. Die Abfrage `extensionStatus` lädt die Erweiterungen nicht und verlängert den Nachlauf nicht. Ein Abruf des Testplans benötigt dagegen die Testlogik. Perl kann freigegebenen Speicher für spätere Aufrufe wiederverwenden.
+
+**Aktualisierung in der Vorschau.** Die sichtbare Diagnose aktualisiert den Geräte- und Dateistatus beim Öffnen und etwa alle fünf Sekunden. Der geöffnete Regressionstest fragt während eines aktiven Laufs ungefähr alle zwei Sekunden neue Ergebnisse ab. Das ist unabhängig von der Laufzeit des Tests auf dem FHEM-Server.
+
+#### Lokale Lerndaten (Vorschau)
+
+Die Dateien liegen unter `<modpath>/log/` und sind für einen FHEM-Neustart ausgelegt.
+
+| Datei | Inhalt und Begrenzung |
+|---|---|
+| `MSwitch_Diag8_Learning.json` | Signaturen und Zähler für bis zu 512 Geräte, maximal 256 KiB. Einträge altern nach 90 Tagen ohne gewertete Beobachtung aus. |
+| `MSwitch_Diag8_Rules.json` | Belege und offene Kandidaten für begrenzte Korrekturregeln, maximal 128 KiB. Offene Beobachtungen für bis zu 64 Geräte, höchstens vier Kandidaten je Gerät und 30 Tage Gültigkeit. |
+
+Die Lernspeicher verwenden Prüfsummen anstelle von Klartext für Gerätenamen, Konfigurationen und Beispielwerte. Für Protokolle und Diagnoseberichte gilt diese Einschränkung nicht. Die Dateien werden mit eingeschränkten Rechten und über eine temporäre Datei geschrieben. Bei einem Dateifehler prüfe das FHEM-Log, den freien Speicher und die Schreibrechte des FHEM-Dienstkontos im Logverzeichnis. Sichere eine beschädigte Datei vor jedem manuellen Eingriff. Die feste Diagnose bleibt auch ohne erlernte Regeln verfügbar.
