@@ -1,9 +1,9 @@
-# MSwitch für FHEM · 8.0.23 Beta
+# MSwitch für FHEM · 8.0.24 Beta
 
 Mit MSwitch verknüpfst du Geräteereignisse, Zeitpläne und Bedingungen mit Schaltbefehlen in FHEM. Ein MSwitch kann etwa auf einen Taster reagieren, nach Sonnenuntergang eine Lampe einschalten und sie mit Verzögerung wieder ausschalten.
 
 > **Stand der Dokumentation vom 26.12.2026**  
-> Veröffentlicht ist die [Beta 8.0.23 vom 25.12.2026](CHANGED) mit Datenstruktur V6.3. Dieses Handbuch beschreibt zusätzlich den **noch unveröffentlichten Entwicklungsstand** vom 26.12.2026. Beide Stände tragen dieselbe Versionsnummer. Das Update aus diesem Repository installiert nur die veröffentlichte Beta. Die neuen Funktionen sind unten als **Vorschau** gekennzeichnet.
+> [Beta 8.0.24 vom 26.12.2026](CHANGED) verwendet die Datenstruktur V6.3. **Vor dem Update** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
 
 | Was möchtest du tun? | Einstieg |
 |---|---|
@@ -32,6 +32,12 @@ Eine neuere, kompatible Beta-Vorlage kannst du über **Vorlage aktualisieren** s
 
 Unter **Modulversion** lassen sich Normal (7.x) und Beta (8.x) prüfen und nach Bestätigung installieren. Das gilt auch für eine gleiche oder ältere Versionsnummer. Die Schilde zeigen die verfügbaren Versionen. Der installierte Zweig ist fett markiert. Grün bedeutet aktuell, Rot zeigt ein Update für diesen Zweig an. Blau kennzeichnet den anderen Zweig und Grau eine ausstehende oder fehlgeschlagene Abfrage.
 
+**Versionsauswahl in 8.0.24**  
+Unter **MSwitch_Config → Modulversion → Beta** stehen bis zu fünf unterschiedliche Beta-Versionen zur Auswahl. Die Änderungen und die Installation beziehen sich auf denselben GitHub-Commit. Die Anzeige oben nennt den aktuellen Beta-Stand, der Installationsbutton nennt die ausgewählte Version. Beim Öffnen fragt der Browser die Änderungshistorie von `updatenfo.txt` auf `master` ab. Er liest die Versionsnummer, prüft den Eintrag für das Hauptmodul in `controls_mswitch.txt` und zeigt den passenden Abschnitt aus `CHANGED` oder die Versionsinfo an. **Beide Versionen prüfen** aktualisiert die Auswahl. Bei einem Ausfall der GitHub-API kennzeichnet die Oberfläche die integrierte Ersatzliste. Ohne abrufbare Versions- und Updateinformationen bleibt die Installation gesperrt.
+
+Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalten. Vor einer Installation die Moduldateien und Geräte sichern und FHEM speichern. Ältere Betas können die Versionsauswahl entfernen. Die Rückkehr zur veröffentlichten Beta über den normalen FHEM-Updatebefehl stellt unveröffentlichte Änderungen nicht wieder her.
+
+
 ## Was hat sich geändert?
 
 ### Veröffentlicht bis 8.0.23
@@ -41,18 +47,18 @@ Unter **Modulversion** lassen sich Normal (7.x) und Beta (8.x) prüfen und nach 
 - **Ausführung.** Verzögerte FreeCmd-Aufrufe und Wiederholungen behalten den benötigten Perl- und Eventkontext. Die Protokolle zeigen zusammengehörige Aufrufe, Bedingungswerte und Entscheidungen. Interne Benachrichtigungen werden für den Schleifenschutz von tatsächlichen Auslösern unterschieden.
 - **Einrichtung und Wartung.** Der Wizard bietet eine durchsuchbare Vorlagenhilfe, kopierbare Beispiele und den Dummy-Modus. Der frühere PRECONF-Import entfällt im Wizard, der separate Get-Befehl bleibt verfügbar. Der Config-Service prüft Updates und bietet bei Problemen einen kopierbaren Supportbericht. Die Versionshistorie steht in [CHANGED](CHANGED).
 
-### Vorschau auf den Entwicklungsstand vom 26.12.2026
+### Neu in 8.0.24
 
 - **Einzelgerät.** Die normale Logausgabe bleibt kompakt. Unter **Diagnose** stehen Bericht, Lernstatus, Dateistatus und einzeln zu bestätigende Korrekturen bereit.
 - **Gesamttest.** Die Ergebnisliste zeigt Ursachen, Lösungsvorschläge, gemeinsame fehlende Geräte, Hinweise und ausgelöste Schutzstufen. Ein Abbruch wird deutlich markiert. Die Ergebnisfläche ist auf Mobilgeräten größer.
 - **Zeitsteuerung.** Zusätzliche Prüfungen erkennen ungültige Zeiten, widersprüchliche Timer und fehlerhafte Verzögerungen. Die Diagnose schlägt bei einem Zeitkonflikt getrennte Timer vor.
-- **Entwicklung.** Unter **MSwitch_Config → Debug** kommt ein eigener Bereich für Regressionstests hinzu. Der Testplan ist vor der Einrichtung der Testgeräte einsehbar.
+- **Entwicklung.** Unter **MSwitch_Config → Debug** steht ein eigener Bereich für Regressionstests zur Verfügung. Der Testplan ist vor der Einrichtung der Testgeräte einsehbar.
 
 ## Anwenderhandbuch
 
 **Automatisierung, Schaltung und Verarbeitung von Ereignissen in FHEM**
 
-MSwitch 8.0.23 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
+MSwitch 8.0.24 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
 
 Dieses Handbuch richtet sich an Anwender von MSwitch – vom ersten Schaltvorgang bis zur umfangreichen Automatisierung. Es beschreibt die Bedienung und die verfügbaren Funktionen, einschließlich der nur über Attribute zugänglichen Möglichkeiten. Programmierkenntnisse sind für den Einstieg nicht erforderlich.
 
@@ -352,7 +358,7 @@ RANDOM=06:00-06:30|WDAY=1,2,3,4,5
 
 **Beide Timer können am selben Tag auslösen.** Soll die Aktion nur einmal stattfinden, wähle entweder die feste oder die zufällige Uhrzeit. Gleiches gilt bei einer zusätzlichen Wiederholung.
 
-**Vorschau.** Level 8 zeigt im Einzel- und Gesamttest für zwei oder drei konkurrierende Zeitangaben passende Aufteilungsvorschläge. Die Aufteilung musst du selbst vornehmen. Bei langen Ausdrücken nennt die Diagnose die getrennt anzulegenden Zeitarten. Historische Felder wie `YEAR`, `CW` und `MDAY` sind hier keine aktiven Filter. Bei `REPEAT` wird ein Nullintervall abgefangen.
+Level 8 zeigt im Einzel- und Gesamttest für zwei oder drei konkurrierende Zeitangaben passende Aufteilungsvorschläge. Die Aufteilung musst du selbst vornehmen. Bei langen Ausdrücken nennt die Diagnose die getrennt anzulegenden Zeitarten. Historische Felder wie `YEAR`, `CW` und `MDAY` sind hier keine aktiven Filter. Bei `REPEAT` wird ein Nullintervall abgefangen.
 
 ## 8. Aktionen und Befehlszweige
 
@@ -409,7 +415,7 @@ Für verzögerte Befehle sind drei Arten der Bedingungsprüfung verfügbar:
 - **delay1** prüft beim Auslösen und erneut bei Fälligkeit. Beide Prüfungen müssen erfolgreich sein.
 - **delay2** prüft die Bedingung erst bei Fälligkeit.
 
-**Vorschau.** Ungültige aktive Zeitangaben sollen keine unbeabsichtigte Sofortausführung auslösen. Prüfe bei relativen Verzögerungen ganze Sekunden oder `HH:MM:SS`, bei absoluten Zeiten die Uhrzeit einschließlich Sekunden. Eine explizite Verzögerung von null ist von einer ungültigen Angabe zu unterscheiden.
+Ungültige aktive Zeitangaben sollen keine unbeabsichtigte Sofortausführung auslösen. Prüfe bei relativen Verzögerungen ganze Sekunden oder `HH:MM:SS`, bei absoluten Zeiten die Uhrzeit einschließlich Sekunden. Eine explizite Verzögerung von null ist von einer ungültigen Angabe zu unterscheiden.
 
 Beispiel: Ein Bewegungsmelder löst eine verzögerte Abschaltung aus. Vor der Abschaltung soll geprüft werden, ob die Lampe tatsächlich noch ausgeschaltet werden darf. Hier ist eine erneute Bedingungsprüfung sinnvoll.
 
@@ -428,6 +434,8 @@ Im Expertenmodus kann eine Verzögerung einen Ident-Namen erhalten. MSwitch stel
 Mehrere Aktionszeilen für dasselbe Gerät können voneinander unabhängige Verzögerungen besitzen. Für ein bewusstes Aufheben anstehender Verzögerungen steht del_delays zur Verfügung.
 
 ### Wiederholungen
+
+**Geändert in 8.0.24** – Bei zwei Wiederholungen mit fünf Sekunden Abstand folgen die Befehle 5 und 10 Sekunden nach der ersten Ausführung. Bisher waren es 10 und 15 Sekunden. **Bei verzögerten Aktionen können bislang ausgebliebene Wiederholungen erstmals stattfinden.** MSwitch verwendet nun den Befehlszweig der verzögerten Aktion und zählt ab deren tatsächlicher Ausführung. Wird das Delay vorher gelöscht, entfällt die Folge. Bitte bestehende Automationen vor dem Update auf zusätzliche und frühere Schaltvorgänge prüfen.
 
 Im Expertenmodus können eine Wiederholungsanzahl und ein Intervall angegeben werden. Damit ist es beispielsweise möglich, einen Befehl bei Bedarf mehrmals zu senden. Die Werte können auch aus Readings stammen. Die ursprüngliche Aktion und ihre Wiederholungen sind zu unterscheiden. Kontrolliere die geplanten Ausführungszeitpunkte insbesondere bei kurzen Intervallen. del_repeats löscht anstehende Wiederholungen.
 
@@ -838,7 +846,7 @@ Das sind die Zustände des MSwitch, nicht zwingend eine unabhängig gemessene Be
 
 ### Ereigniszähler CMD1 und CMD2
 
-Die Attribute MSwitch_Reset_EVT_CMD1_COUNT und MSwitch_Reset_EVT_CMD2_COUNT aktivieren die zugehörigen Readings EVT_CMD1_COUNT bzw. EVT_CMD2_COUNT. Beim Setzen des Attributs wird der Zähler zurückgesetzt. Wert 0 steht für eine nicht begrenzte Zählung; ein positiver Wert legt einen Höchstwert fest, nach dessen Erreichen der Zähler im folgenden Verarbeitungsdurchlauf zurückgesetzt werden soll. Im aktuellen Entwicklungsstand verwendet die Rücksetzprüfung des CMD2-Zählers allerdings den Grenzwert von CMD1; für unterschiedliche Grenzwerte ist das Verhalten deshalb vor dem Einsatz zu überprüfen.
+Die Attribute MSwitch_Reset_EVT_CMD1_COUNT und MSwitch_Reset_EVT_CMD2_COUNT aktivieren die zugehörigen Readings EVT_CMD1_COUNT bzw. EVT_CMD2_COUNT. Beim Setzen des Attributs wird der Zähler zurückgesetzt. Wert 0 steht für eine nicht begrenzte Zählung; ein positiver Wert legt einen Höchstwert fest, nach dessen Erreichen der Zähler im folgenden Verarbeitungsdurchlauf zurückgesetzt werden soll. In 8.0.24 verwendet die Rücksetzprüfung des CMD2-Zählers allerdings den Grenzwert von CMD1; für unterschiedliche Grenzwerte ist das Verhalten deshalb vor dem Einsatz zu überprüfen.
 
 Beispiel: Ein bestimmter Eventzweig soll nach drei passenden Auslösungen eine weitere Aktion erlauben.
 
@@ -1094,7 +1102,7 @@ MSwitch_Safemode überwacht deshalb die Auslösungshäufigkeit. Der vorliegende 
 
 Prüfe bei einer Auslösung zuerst die letzten Events, globale Trigger, Eventmapping und gegenseitige Schaltabhängigkeiten. Bei Stufe 1 werden anstehende Delays und Zeittrigger gelöscht. Behebe die Ursache vor dem Zurücksetzen und kontrolliere anschließend die Timer. Bei Stufe 2 zeigt der Countdown die verbleibende Schutzpause.
 
-**Vorschau – Sperre oder alter Eintrag?** Der Gesamttest erfasst den Schutz beim Start, bei einer Auslösung und beim Abschluss oder Abbruch. Eine konfigurierte Schutzstufe oder eine gewöhnliche Wartezeit zählt nicht als Treffer. Das FHEM-Log nennt bei einer Auslösung die Zugriffszahl, den letzten Zugriff und die häufigsten Quellen.
+**Sperre oder alter Eintrag?** Der Gesamttest erfasst den Schutz beim Start, bei einer Auslösung und beim Abschluss oder Abbruch. Eine konfigurierte Schutzstufe oder eine gewöhnliche Wartezeit zählt nicht als Treffer. Das FHEM-Log nennt bei einer Auslösung die Zugriffszahl, den letzten Zugriff und die häufigsten Quellen.
 
 | Anzeige | Was ist zu tun? |
 |---|---|
@@ -1156,7 +1164,7 @@ Für die Fehlersuche verfolge einen Aufruf anhand seiner ID von Beginn bis Ende.
 | Laufzeitbeobachtung | Normale Schaltbefehle sind wieder möglich. Die MSwitch-Konfiguration bleibt bis zum Ende gesperrt. Events, Delays und Timer können reale Aktionen auslösen. |
 | Abschluss oder Abbruch | Die Testsperre endet. Unvollständig geprüfte Geräte müssen erneut geprüft werden. Unabhängige Schutzsperren bleiben bestehen. |
 
-**Vorschau – Ergebnisse lesen.** Nach Abschluss stehen Fehler vor Warnungen, blauen Hinweisen, unauffälligen und unvollständig geprüften Geräten. Innerhalb der Gruppen wird alphabetisch sortiert. Deaktivierte Geräte sind gekennzeichnet. Ein abgebrochener Gesamttest erscheint rot. **Fenster leeren** löscht die Anzeige, **Test abbrechen** beendet die laufende Prüfung.
+**Ergebnisse lesen.** Nach Abschluss stehen Fehler vor Warnungen, blauen Hinweisen, unauffälligen und unvollständig geprüften Geräten. Innerhalb der Gruppen wird alphabetisch sortiert. Deaktivierte Geräte sind gekennzeichnet. Ein abgebrochener Gesamttest erscheint rot. **Fenster leeren** löscht die Anzeige, **Test abbrechen** beendet die laufende Prüfung.
 
 - **Fehler** können etwa auf ein fehlendes Zielgerät, eine unvollständige Bedingung oder einen ungültigen Timer hinweisen. Bei Laufzeitfehlern zeigt der Gesamttest den ersten erfassten Fehler je Gerät mit den verfügbaren Angaben zu Zeitpunkt und Auslöser.
 - **Warnungen** betreffen beispielsweise ein derzeit fehlendes Reading. Prüfe, ob es erst beim passenden Event entsteht. Ein fehlendes `EVTPART3` kann vom Format des Events abhängen.
@@ -1164,7 +1172,7 @@ Für die Fehlersuche verfolge einen Aufruf anhand seiner ID von Beginn bis Ende.
 - **Gemeinsame Ursachen** bündelt mehrfach referenzierte fehlende Geräte. Prüfe zuerst, ob ein Ziel umbenannt oder entfernt wurde.
 - **Ursachen und Lösungen** zeigt bis zu zehn Konfigurationsbefunde pro Gerät in gekürzter Form. **Autokorrekturen: 0** bedeutet, dass es keine sicher anwendbare automatische Änderung gibt. Ein manueller Lösungsvorschlag kann trotzdem vorliegen. **Zum Device** öffnet die Einzelansicht.
 
-#### Bericht und Logfenster (Vorschau)
+#### Bericht und Logfenster
 
 In der normalen Logausgabe bleiben die Logfunktionen sichtbar. Öffne **Diagnose** für Testdauer, Start, Bericht, Korrekturen und Gerätestatus. Ein Reiterwechsel beendet den Test nicht. Der Abbruch bleibt im eingeblendeten Testdialog erreichbar.
 
@@ -1174,7 +1182,7 @@ Der Verfügbarkeitshinweis verschwindet nach dem ersten Öffnen in der Browsersi
 
 ### Korrekturen und Lernfunktion
 
-**Vorschau.** Der Gesamttest zählt mögliche Korrekturen. Er verändert keine Konfiguration. Nur die Einzelansicht bietet die Übernahme an. Prüfe für jede Änderung Gerät, Zweig, ID, CMD und den Vorher-Nachher-Vergleich. Erst deine Bestätigung übernimmt genau diesen Schritt. MSwitch kontrolliert die Konfiguration erneut, protokolliert die Änderung und aktualisiert die verbleibenden Vorschläge. Prüfe das Gerät anschließend erneut.
+Der Gesamttest zählt mögliche Korrekturen. Er verändert keine Konfiguration. Nur die Einzelansicht bietet die Übernahme an. Prüfe für jede Änderung Gerät, Zweig, ID, CMD und den Vorher-Nachher-Vergleich. Erst deine Bestätigung übernimmt genau diesen Schritt. MSwitch kontrolliert die Konfiguration erneut, protokolliert die Änderung und aktualisiert die verbleibenden Vorschläge. Prüfe das Gerät anschließend erneut.
 
 | Beispiel | Möglicher Vorschlag |
 |---|---|
@@ -1235,7 +1243,7 @@ Vor dem Import einer fremden HEX-/Raw-Definition prüfen, welche Geräte, Befehl
 
 ### Regressionstest für Entwickler
 
-> **Vorschau · Für Entwickler und erfahrene Tester.** Für den normalen Betrieb und die Fehlersuche an eigenen Geräten genügt die [Level-8-Diagnose](#level-8). Der Regressionstest ist für die Prüfung von Änderungen am Modul gedacht. Führe ihn vorzugsweise in einer getrennten FHEM-Testinstallation aus.
+> **Für Entwickler und erfahrene Tester.** Für den normalen Betrieb und die Fehlersuche an eigenen Geräten genügt die [Level-8-Diagnose](#level-8). Der Regressionstest ist für die Prüfung von Änderungen am Modul gedacht. Führe ihn vorzugsweise in einer getrennten FHEM-Testinstallation aus.
 
 **Was wird zusätzlich geprüft?** Ein Modul kann einen Befehl ohne Fehlermeldung ausführen, obwohl es ihn hätte unterdrücken müssen. Der Regressionstest stellt bestimmte Ausgangszustände her, löst Befehle, Events oder Timer aus und vergleicht das Ergebnis mit vorgegebenen Erwartungen.
 
@@ -1250,14 +1258,28 @@ Bei `delay1` ist zum Beispiel beim Planen eine Bedingung wahr, bei Fälligkeit f
 #### Auswahl und Start in der Oberfläche
 
 1. Öffne **MSwitch_Config → Debug → Regressionstest · Modulfunktionen**.
-2. Wähle **Standard** oder **FreeCmd**. **Umfang** zeigt die Testgruppen und einzelnen Testnummern bereits vor der Installation an. Das Öffnen und der Wechsel der Auswahl legen keine Geräte an.
-3. Wähle **Alle Tests**, eine Gruppe oder einen einzelnen Fall. Bei einem vorhandenen Testgerät steht auch **Fehler wiederholen** zur Verfügung.
-4. Wähle **Test starten** und prüfe die Rückfrage. Beim ersten bestätigten Start legt MSwitch nur das gewählte Testgerät und die fünf zugehörigen Dummys mit den Endungen `_In`, `_Gate`, `_A`, `_B` und `_Other` an. Abbrechen im Bestätigungsdialog lässt die Installation unverändert.
+2. **Umfang** zeigt alle 866 Fälle, die 814 Fälle ohne FreeCmd, die 52 FreeCmd-Fälle sowie Gruppen und einzelne Testnummern bereits vor der Installation an. Das Öffnen und der Wechsel der Auswahl legen keine Geräte an.
+3. Wähle **Alle Tests**, eine Gruppe oder einen einzelnen Fall. Über **Test suchen** findest du einzelne Fälle nach Nummer, Gruppe, Attribut oder Bezeichnung. Leere die Suche für einen Gruppenlauf. Bei einem vorhandenen Testgerät steht auch **Nur fehlgeschlagene Tests** zur Verfügung.
+4. Wähle **Test starten** und prüfe die Rückfrage. Beim ersten bestätigten Start legt MSwitch das gemeinsame Testgerät und die fünf zugehörigen Dummys mit den Endungen `_In`, `_Gate`, `_A`, `_B` und `_Other` an. Abbrechen im Bestätigungsdialog lässt die Installation unverändert.
 5. Beobachte den aktuellen Fall und die Zähler. **Abbrechen** beendet den aktiven Lauf. Das Zuklappen des Bereichs beendet nur die laufende Anzeigeaktualisierung. Öffne den Bereich erneut, um den Stand abzurufen.
 
-Die Testgeräte heißen `MSwitch_Test_Standard` und `MSwitch_Test_FreeCmd`. MSwitch prüft Gerätetyp, Raum und interne Eigentumskennzeichnung. Bei Namenskonflikten die vorhandenen Definitionen prüfen. Fremde Geräte dürfen nicht als Testziele übernommen werden. Die Installation führt kein automatisches `save` aus. Die Testgeräte bleiben nach dem Lauf angelegt und werden bei regulärem Abschluss oder Abbruch deaktiviert. Ein späteres **Save config** kann sie dauerhaft speichern.
+Das gemeinsame Testgerät heißt `MSwitch_Test`. MSwitch prüft Gerätetyp, Raum und interne Eigentumskennzeichnung. Bei Namenskonflikten die vorhandenen Definitionen prüfen. Fremde Geräte dürfen nicht als Testziele übernommen werden. Die Installation führt kein automatisches `save` aus. Das Testgerät bleibt nach dem Lauf angelegt und wird bei regulärem Abschluss oder Abbruch deaktiviert. Ein späteres **Save config** kann sie dauerhaft speichern.
 
-#### Testumfang im Entwicklungsstand
+#### Ressourcen und Performance
+
+Unter **MSwitch_Config → Debug → Ressourcen und Performance** erscheint beim Öffnen eine Momentaufnahme. **Aktualisieren** liest sie erneut ein. Der Bereich startet keine periodische Abfrage und lädt keine Testmodule. Der Speicherwert (RSS) gehört zum gesamten FHEM-Prozess. Die Ladezähler erfassen erfolgreiche Ladevorgänge ab Initialisierung der Zähler. Die Abfrage ist auch über `get MSwitch_Config resourceStatus` verfügbar.
+
+| Attribut | Standard | Wirkung |
+|---|---|---|
+| `MSwitch_EventLimit` | 2000 | Begrenzt automatisch gespeicherte Eventbeispiele pro Gerät. Vorhandene Einträge bleiben erhalten. |
+| `MSwitch_EventCollect` | value | value sammelt unterschiedliche Werte. reading sammelt nur das erste Beispiel je Quelle und Reading. |
+| `MSwitch_HistoryLimit` | 1000 | Begrenzt die Zahl der Messreihen. Bei all_events zählt jede Kombination aus Quelle und Reading. Bestehende Reihen laufen weiter. |
+
+Die Grenzen erlauben 100, 500, 1000, 2000, 5000 oder 10000. Neue Events werden auch bei voller Eventliste verarbeitet. Für neue Messreihen oberhalb der Historiengrenze stehen keine neuen Historienwerte zur Verfügung. Level 8 meldet große Eventlisten ab 1000 Einträgen oder am Sammellimit, mehrfach registrierte Ausführungstimer und ausgelassene Historienreihen. Einzel- und Gesamttest vergleichen den Anfangs- und Endstand. Ab 128 KiB oder einem Zuwachs um mindestens 100 Einträge im Testfenster erscheint ebenfalls eine Warnung. Auch bei ausgeschalteter Aufzeichnung wird der Altbestand geprüft. Der Gesamtbericht gibt CPU-Zeit und RSS des FHEM-Prozesses für das Testfenster an. Daraus lässt sich der Anteil eines einzelnen Geräts nicht bestimmen.
+
+Bei einer großen Liste mit aktiver Aufzeichnung kann der Einzeltest nach Bestätigung die permanente Eventspeicherung ausschalten. Die gespeicherten Einträge und Trigger bleiben erhalten. Wenn sich die geprüfte Liste vor der Bestätigung ändert, ist eine neue Prüfung erforderlich. Der Gesamttest zeigt ausschließlich Vorschläge. Vor einer manuellen Bereinigung die Konfiguration sichern und die Trigger prüfen.
+
+#### Testumfang in 8.0.24
 
 | Gruppe | Fälle | Beispiele |
 |---|---:|---|
@@ -1266,14 +1288,27 @@ Die Testgeräte heißen `MSwitch_Test_Standard` und `MSwitch_Test_FreeCmd`. MSwi
 | Zweige | 20 | Prioritäten, Gegenbedingungen, Abbruch und Reihenfolge |
 | Events | 31 | Sender, Regex, Whitelist, Event-Verteiler, Eventvariablen und Historie |
 | Delay | 34 | Bedingung bei Planung und Fälligkeit, parallele Aktionen und Löschen |
-| Repeat | 10 | Anzahl der Wiederholungen, erneute Prüfung und Abbruch |
+| Repeat | 14 | Anzahl, geplante Termine, tatsächliche Abstände, erneute Prüfung und Abbruch |
 | Timer | 20 | Tatsächliche Fälligkeit, Kalenderfilter, ungültige Werte und Zeitkonflikte |
 | Schutz | 4 | Simulation und deaktivierte Geräte mit mehreren Zielen |
-| **Standard insgesamt** | **224** | Gemeinsamer Testplan |
-| FreeCmd zusätzlich | 45 | Block- und Zeilenverarbeitung, Perl, Events, Verzögerungen, Wiederholungen und Fehlerpfade |
-| **FreeCmd insgesamt** | **269** | Die 224 Standardfälle plus 45 zusätzliche Fälle |
+| Attribute und Vorgaben | 107 | Feste Sollwerte für die Attributlisten und Eingabewerte in drei Modi, Vererbung und Übertragungsrisiken |
+| Konfiguration, Befehle, Bedienung und Setlisten | 77 | Zustandsbildung, dynamische Auswahllisten, Selbsttrigger und Reset-Befehle |
+| Ereignisse, Quellen und Historie | 73 | Ereigniszuordnung, Abonnements, Wartezeiten, Zeitstempel und Verlauf |
+| Messwerte, Zähler und Zufall | 37 | Mittelwert, Differenz, Trend, Zähler und Wertebereiche |
+| Safemode, Diagnose und Sperren | 112 | Sperrbelege, veraltete Einträge, manuelle Deaktivierung, Logstufen und statische Fehlerbilder |
+| Laufzeit, Kalender und Zeitwerte | 43 | Nächste Aktion, Wartungstimer, Wochentage und Zeitformatierung |
+| Generator und Priorität | 54 | Namen, Auslöser, Zeitfenster und Sortierung mit und ohne Expertenmodus |
+| Daten, SetMagic, Web, Sicherung und HTTP | 65 | Platzhalter, Zeichencodierung, HTML, Export, Restore-Puffer und lokale Antwortdaten |
+| Ressourcen | 18 | Freigabe der Diagnose, Timerkennungen mit ARG, Duplikaterkennung, Eventlisten, Wachstum, Historiengrenzen und Korrekturvorschläge |
+| **Alle Tests ohne FreeCmd** | **814** | Gemeinsamer Testplan |
+| FreeCmd zusätzlich | 52 | Block- und Zeilenverarbeitung, Perl, Events, Verzögerungen, Wiederholungen und Fehlerpfade |
+| **Alle Tests** | **866** | Die 814 Standardfälle plus 52 zusätzliche Fälle |
 
-Wer nur die 45 zusätzlichen Prüfungen ausführen möchte, wählt das Testgerät **FreeCmd** und unter **Umfang** die Gruppe **FreeCmd**. Die Gruppe **Schutz** prüft Simulation und Deaktivierung. Sie ist kein vollständiger Belastungstest des Schleifenschutzes.
+Wer nur die 52 zusätzlichen Prüfungen ausführen möchte, wählt unter **Umfang** die Option **Nur FreeCmd**. Die Gruppe **Schutz** prüft Simulation und Deaktivierung. Sie ist kein vollständiger Belastungstest des Schleifenschutzes.
+
+**Was die Tests belegen.** Die Tabelle fasst verwandte Gruppen zusammen. Im Auswahlfeld stehen 35 Gruppen einschließlich **Nur FreeCmd**. T800 bis T807 prüfen die Kombination aus Verzögerung und Wiederholung inklusive Abbruch, Simulation und FreeCmd. Ab T900 prüfen lokale Testdaten einzelne Funktionen. T962 kontrolliert die Trennung von `useSetExtensions` und `event-aggregator`. T963 weist auf noch fehlende Sollvorgaben für neue MSwitch-Attribute hin.
+
+Die Prüfung eines Attributs in der Auswahlliste belegt seine Verfügbarkeit und die geprüften Eingaberegeln. Die tatsächliche Wirkung wird für ausgewählte Funktionen gesondert geprüft. Der Test simuliert Sperren, verarbeitet lokale HTTP-Antworten und prüft beim Wiederherstellen die erzeugten Befehle. Er spielt keine Komplettsicherung ein. Eine vollständige Prüfung aller Kombinationen, externer Systeme, Browser und realer Schaltvorgänge bleibt offen.
 
 #### Ergebnisse auswerten
 
@@ -1286,28 +1321,28 @@ Wer nur die 45 zusätzlichen Prüfungen ausführen möchte, wählt das Testgerä
 
 Die Liste zeigt Fehler und übersprungene Fälle zuerst. **Nur Fehler und übersprungene Tests** blendet bestandene Fälle aus. Prüfe je nach Fall die Zustände der Ziele A und B, die Zahl der übergebenen Befehle, den Zustand vor Fälligkeit, die Ausführungsquelle, die Eventhistorie und die erwartete Diagnose.
 
-**Fehler wiederholen** verwendet den letzten gespeicherten Befund jeder Testnummer. Nach einem Teillauf können dazu Fehler aus früheren Läufen gehören. Die sichtbaren Laufzähler beziehen sich hingegen auf den angezeigten Lauf. Ein bestandener Plan deckt die definierten Fälle ab. Er garantiert weder alle Kombinationen noch das Verhalten einer bestimmten produktiven Installation.
+**Nur fehlgeschlagene Tests** verwendet den letzten gespeicherten Befund jeder Testnummer. Nach einem Teillauf können dazu Fehler aus früheren Läufen gehören. Die sichtbaren Laufzähler beziehen sich hingegen auf den angezeigten Lauf. Ein bestandener Plan deckt die definierten Fälle ab. Er garantiert weder alle Kombinationen noch das Verhalten einer bestimmten produktiven Installation.
 
 #### FHEM-Befehle für Entwickler
 
-Die veröffentlichte Beta enthält bereits einen kleineren Testumfang mit Kommandozeilenbedienung. Die neue Oberfläche, die Gruppenauswahl und die hier genannten Fallzahlen beziehen sich auf die Vorschau. Die folgenden Abfragen des Entwicklungsstands lesen den Plan, ohne ein Testgerät anzulegen.
+Die folgende Abfrage liest den Testplan, ohne ein Testgerät anzulegen.
 
 ```text
-get MSwitch_Config regressionPlan Standard
-get MSwitch_Config regressionPlan FreeCmd
+get MSwitch_Config regressionPlan
 ```
 
-Für **bereits eingerichtete** Testgeräte sind die folgenden Befehle einzeln nutzbar. Die direkte Kommandozeile startet den gewählten Test ohne den Bestätigungsdialog der Weboberfläche. Prüfe daher zuerst die Testumgebung.
+Für das **bereits eingerichtete** Testgerät sind die folgenden Befehle einzeln nutzbar. Die direkte Kommandozeile startet den gewählten Test ohne den Bestätigungsdialog der Weboberfläche. Prüfe daher zuerst die Testumgebung.
 
 | Aufgabe | Beispiel |
 |---|---|
-| Fälle auflisten | `set MSwitch_Test_Standard testList` |
-| Einzelnen Fall starten | `set MSwitch_Test_Standard testRun T140` |
-| Nur die Timergruppe starten | `set MSwitch_Test_Standard testRun group_Timer` |
-| Den Standardplan starten | `set MSwitch_Test_Standard testRun all` |
-| Nur FreeCmd-Zusatzfälle starten | `set MSwitch_Test_FreeCmd testRun group_FreeCmd` |
-| Fehlgeschlagene Fälle erneut prüfen | `set MSwitch_Test_Standard testFailed` |
-| Lauf auf diesem Gerät abbrechen | `set MSwitch_Test_Standard testStop` |
+| Fälle auflisten | `set MSwitch_Test testList` |
+| Einzelnen Fall starten | `set MSwitch_Test testRun T140` |
+| Nur die Timergruppe starten | `set MSwitch_Test testRun group_Timer` |
+| Ohne FreeCmd starten | `set MSwitch_Test testRun standard` |
+| Alle Tests starten | `set MSwitch_Test testRun all` |
+| Nur FreeCmd-Zusatzfälle starten | `set MSwitch_Test testRun group_FreeCmd` |
+| Fehlgeschlagene Fälle erneut prüfen | `set MSwitch_Test testFailed` |
+| Lauf auf diesem Gerät abbrechen | `set MSwitch_Test testStop` |
 
 Für die Fehlersuche am Test selbst stehen die Readings `test_status`, `test_current`, `test_run_id`, `test_total`, `test_selected`, `test_passed`, `test_failed`, `test_skipped` und `test_failed_ids` zur Verfügung. `test_result_140` enthält beispielsweise das letzte Einzelergebnis zu T140. Die Details des aktuellen Laufs in der Webansicht liegen im Arbeitsspeicher.
 
@@ -1316,9 +1351,9 @@ Für die Fehlersuche am Test selbst stehen die Readings `test_status`, `test_cur
 | Datei im FHEM-Verzeichnis | Aufgabe und Ladezeitpunkt |
 |---|---|
 | `FHEM/98_MSwitch.pm` | Hauptmodul für Konfiguration, Ereignisse, Zeitsteuerung und Befehlsausführung. Enthält die Schnittstellen zu den Erweiterungen. |
-| `FHEM/MSwitch/MSwitch_Diag8.pm` | Konfigurationsprüfung, Laufzeitanalyse, Berichte und Korrekturvorschläge. Wird bei Bedarf für Level 8 geladen. Im Entwicklungsstand zusätzlich Lernstatistik und Regelprüfung. |
-| `FHEM/MSwitch/MSwitch_Test.pm` | Installation der Testgeräte, Testpläne und Soll-Ist-Vergleich. Lädt bei einer Testanforderung, auch beim Abrufen eines Plans. Eine gewöhnliche Level-8-Diagnose benötigt diese Datei nicht. |
-| `www/pgm2/MSwitch_Regression.js` | Vorschau. Bedienelemente und Ergebnisanzeige des Regressionstests. Der Browser lädt die Datei beim Aufklappen. |
+| `FHEM/MSwitch/MSwitch_Diag8.pm` | Konfigurationsprüfung, Laufzeitanalyse, Berichte und Korrekturvorschläge. Wird bei Bedarf für Level 8 geladen. Enthält Lernstatistik und Regelprüfung. |
+| `FHEM/MSwitch/MSwitch_Test.pm` | Installation des Testgeräts und der Dummys, Testplan und Soll-Ist-Vergleich. Lädt bei einer Testanforderung, auch beim Abrufen eines Plans. Eine gewöhnliche Level-8-Diagnose benötigt diese Datei nicht. |
+| `www/pgm2/MSwitch_Regression.js` | Bedienelemente und Ergebnisanzeige des Regressionstests. Der Browser lädt die Datei beim Aufklappen. |
 | `www/pgm2/MSwitch_Web.js` | Bedienung der Detailansicht in FHEMWEB. |
 | `www/pgm2/MSwitch_Wizard.js` | Assistent für Einrichtung, Vorlagen und Import. |
 | `www/MSwitch/MSwitch_Conf.txt` | Vorlage für das zentrale Konfigurationsgerät. |
@@ -1326,9 +1361,9 @@ Für die Fehlersuche am Test selbst stehen die Readings `test_status`, `test_cur
 
 **Ladestatus.** Die beiden Perl-Erweiterungen haben einen unabhängigen Nachlauf von standardmäßig 60 Sekunden nach der letzten Nutzung beziehungsweise dem Ende des aktiven Laufs. **Nicht geladen** ist im Leerlauf normal. Die Abfrage `extensionStatus` lädt die Erweiterungen nicht und verlängert den Nachlauf nicht. Ein Abruf des Testplans benötigt dagegen die Testlogik. Perl kann freigegebenen Speicher für spätere Aufrufe wiederverwenden.
 
-**Aktualisierung in der Vorschau.** Die sichtbare Diagnose aktualisiert den Geräte- und Dateistatus beim Öffnen und etwa alle fünf Sekunden. Der geöffnete Regressionstest fragt während eines aktiven Laufs ungefähr alle zwei Sekunden neue Ergebnisse ab. Das ist unabhängig von der Laufzeit des Tests auf dem FHEM-Server.
+**Statusaktualisierung.** Die sichtbare Diagnose aktualisiert den Geräte- und Dateistatus beim Öffnen und etwa alle fünf Sekunden. Der geöffnete Regressionstest fragt während eines aktiven Laufs ungefähr alle zwei Sekunden neue Ergebnisse ab. Das ist unabhängig von der Laufzeit des Tests auf dem FHEM-Server.
 
-#### Lokale Lerndaten (Vorschau)
+#### Lokale Lerndaten
 
 Die Dateien liegen unter `<modpath>/log/` und sind für einen FHEM-Neustart ausgelegt.
 

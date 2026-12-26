@@ -1,3 +1,14 @@
+MSwitch 8.0.24 Beta - 26.12.2026
+- Vor dem Update verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Nach einem Delay können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
+- Unter Modulversion stehen bis zu fünf Beta-Versionen mit Änderungen und Installation aus dem gewählten GitHub-Stand zur Auswahl.
+- Level 8 zeigt im Einzel- und Gesamttest Ursachen, Lösungsvorschläge, gemeinsame Fehler und ausgelöste Schutzstufen. Korrekturen bleiben einzeln zu bestätigen. Konflikte zwischen Zeitangaben erfordern getrennte Timer.
+- Lernstatistik und Korrekturregeln bleiben lokal erhalten. Diagnoseberichte können direkt angezeigt werden. Die normale Logansicht bleibt kompakt.
+- Die Diagnose gibt ihren Speicher nach dem Nachlauf frei. Bei der Neuberechnung bleiben keine doppelten Timer mit ARG zurück.
+- Ressourcen und Performance zeigt Speicher, Timer und Eventlisten. Level 8 erkennt große und wachsende Eventlisten, doppelte Timer und ausgelassene Historien. Aktive Aufzeichnung lässt sich nach Bestätigung abschalten.
+- Die automatische Sammlung ist standardmäßig auf 2000 Events und die Historie auf 1000 Messreihen pro Gerät begrenzt. Bestehende Einträge bleiben erhalten.
+- Der Regressionstest für Entwickler umfasst 866 Fälle mit dem gemeinsamen Gerät MSwitch_Test, Suche und Gruppenauswahl. Er erzeugt echte FHEM-Events.
+- Attributlisten der Dummy-Modi korrigiert, Bedienung auf Mobilgeräten und Dialoge im Wizard überarbeitet.
+
 MSwitch 8.0.23 Beta - 25.12.2026
 - Level-8-Einzel- und Gesamtdiagnose für 60 bis 86400 Sekunden (1 Minute bis 24 Stunden), Dauer im jeweiligen Diagnosefenster einstellbar.
 - Konfigurationsprüfung und Laufzeitbeobachtung getrennt. Während der Prüfung bleibt die MSwitch-Bedienung gesperrt, danach sind normale Set-Befehle möglich; die MSwitch-Konfiguration bleibt geschützt. Native Automatisierungen und andere FHEM-Geräte bleiben bedienbar.

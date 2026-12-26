@@ -10,7 +10,7 @@
     }
 
     function zeigeFehler(meldung) {
-      alert(meldung);
+      if(window.MSwitch_Dialog) MSwitch_Dialog.notice(meldung,{titleKey:'dialog_error',tone:'danger'}); else console.error(meldung);
     }
  
 	var version = '8.0.13';
@@ -1140,7 +1140,7 @@ function schreibespeicher(aktline)
 function saveempty(){
 	
 	
-	alert("saveempty");
+	console.debug("saveempty");
 	
 	conf = document.getElementById('rawconfig10').value;
 	conf = conf.replace(/\n/g,'#[EOL]');
@@ -1488,7 +1488,7 @@ if (cmdsatz[0] == "VAREVENT"){
 				return "stop";
 	}
 		else{
-	alert("ERROR: Variablen müssen mit einem einleitenden $ deklariert werden .");
+	zeigeFehler('Variablen müssen mit einem einleitenden $ deklariert werden.');
 	}
 }
 
@@ -1512,7 +1512,7 @@ if (cmdsatz[0] == "VARREADING"){
 	}
 	else
 	{
-	alert("ERROR: Variablen müssen mit einem einleitenden $ deklariert werden .");
+	zeigeFehler('Variablen müssen mit einem einleitenden $ deklariert werden.');
 	}
 }
 
@@ -1527,7 +1527,7 @@ if (cmdsatz[0] == "VARASK"){
 		return "stop";
 	}
 		else{
-	alert("ERROR: Variablen müssen mit einem einleitenden $ deklariert werden .");
+	zeigeFehler('Variablen müssen mit einem einleitenden $ deklariert werden.');
 	}
 }
 
@@ -1540,7 +1540,7 @@ if (cmdsatz[0] == "VARSET"){
 		WIZARDVARS[cmdsatz[1]] = newvar;
 	}
 		else{
-	alert("ERROR: Variablen müssen mit einem einleitenden $ deklariert werden .");
+	zeigeFehler('Variablen müssen mit einem einleitenden $ deklariert werden.');
 	}
 }
 
@@ -1558,7 +1558,7 @@ if (cmdsatz[0] == "VARDEVICES"){
 		return "stop";
 	}
 		else{
-	alert("ERROR: Variablen müssen mit einem einleitenden $ deklariert werden .");
+	zeigeFehler('Variablen müssen mit einem einleitenden $ deklariert werden.');
 	}
 } 
 
@@ -1573,7 +1573,7 @@ if (cmdsatz[0] == "VARDEVICE"){
 		return "stop";
 	}
 		else{
-	alert("ERROR: Variablen müssen mit einem einleitenden $ deklariert werden .");
+	zeigeFehler('Variablen müssen mit einem einleitenden $ deklariert werden.');
 	}
 } 
 

@@ -1,9 +1,9 @@
 # MSW_TESTLAUF_20261225 -- regression harness, package main.
-# Only the two explicitly installed, marked devices may use these commands.
+# Only the explicitly installed, marked device may use these commands.
 package main;
 use strict;
 use warnings;
-our (%defs,%attr,%data);
+our (%defs,%attr,%data,$readingFnAttributes);
 
 my $api={version=>2};
 # API version must match the small loader in 98_MSwitch.pm.
@@ -66,11 +66,17 @@ $api->{Plan}=sub {
     my $case=sub {
         my ($label,$opts,@actions)=@_;
         my $id=++$next;
+        my $group=$opts->{group}//($label=~/^FreeCmd/?'FreeCmd':$label=~/^Event/?'Events':
+            $label=~/^Zeittimer/?'Timer':$label=~/Delay/?'Delay':$label=~/Wiederholung/?'Repeat':'Basis');
         my $rowid=$opts->{rowid}//$id;
-        push @cases,{ id=>$id,label=>$label, action=>'cmd1', expected=>'on', count=>1, wait=>0.15,
+        push @cases,{ id=>$id,group=>$group,label=>$label, action=>'cmd1', expected=>'on', count=>1, wait=>0.15,
           %$opts, rowid=>$rowid };
         for my $act (@actions) {
             my ($target,$arg)=@$act;
+            if ($arg->{repeat}) {
+                $cases[-1]{timing}={n=>$arg->{repeat},step=>$arg->{interval}};
+                $cases[-1]{wait}=($opts->{delaySec}//0)+$arg->{repeat}*$arg->{interval}+0.75;
+            }
             push @rows,MSwitch_Test_Row($target,++$indices{$target},$rowid,{%$arg,comment=>"T$id $label"});
         }
     };
@@ -116,10 +122,10 @@ $api->{Plan}=sub {
     $case->('Delay0: Planung abgelehnt',{expected=>'off',count=>0,wait=>2.8},[$a,{delay=>'00:00:02',cond=>$no}]);
     $case->('Delay loeschen',{cancel=>'delay',early=>'off',expected=>'off',count=>0,wait=>2.8},[$a,{delay=>'00:00:02'}]);
     $case->('Mehrere Delays loeschen',{cancel=>'delay',early=>'off',expected=>'off',count=>0,wait=>3.8},[$a,{delay=>'00:00:02'}],[$b,{delay=>'00:00:03',prio=>2}]);
-    $case->('Wiederholung einmal',{count=>2,wait=>2.8,source=>'repeat'},[$a,{repeat=>1,interval=>1}]);
-    $case->('Wiederholung zweimal',{count=>3,wait=>3.8,source=>'repeat'},[$a,{repeat=>2,interval=>1}]);
-    $case->('Wiederholung Bedingung sperrt',{change=>'closed',wait=>2.8,count=>1},[$a,{repeat=>1,interval=>1,cond=>$yes,recheck=>1}]);
-    $case->('Wiederholung loeschen',{cancel=>'repeat',wait=>2.8,count=>1},[$a,{repeat=>1,interval=>1}]);
+    $case->('Wiederholung einmal',{count=>2,source=>'repeat'},[$a,{repeat=>1,interval=>1}]);
+    $case->('Wiederholung zweimal',{count=>3,source=>'repeat'},[$a,{repeat=>2,interval=>1}]);
+    $case->('Wiederholung Bedingung sperrt',{change=>'closed',count=>1},[$a,{repeat=>1,interval=>1,cond=>$yes,recheck=>1}]);
+    $case->('Wiederholung loeschen',{cancel=>'repeat',count=>1},[$a,{repeat=>1,interval=>1}]);
     $case->('Switching once',{once=>1,twice=>1},[$a,{}]);
     $case->('Debug 2 Simulation',{simulation=>1,expected=>'off',count=>0},[$a,{}]);
     $case->('Deaktiviertes Device',{disabled=>1,expected=>'off',count=>0},[$a,{}]);
@@ -141,7 +147,7 @@ $api->{Plan}=sub {
     $case->('Zeittimer CMD1 real faellig',{rowid=>0,action=>'timer1',source=>'timer',wait=>5.3,early=>'off'});
     $case->('Zeittimer CMD2 real faellig',{rowid=>0,action=>'timer2',source=>'timer',wait=>5.3,initial=>'on',early=>'on',expected=>'off'});
     $case->('Zeittimer global gesperrt',{rowid=>0,action=>'timer1',timecond=>1,triggercond=>$no,wait=>5.3,expected=>'off',count=>0});
-    if ($n eq 'MSwitch_Test_FreeCmd') {
+    {
         $case->('FreeCmd FHEM Block',{},['FreeCmd',{on=>'cmd',arg=>"set $a on"}]);
         $case->('FreeCmd Perl direkt',{},['FreeCmd',{on=>'cmd',arg=>"{fhem(\"set $a on\")}"}]);
         $case->('FreeCmd CMD2 Perl',{action=>'cmd2',initial=>'on',expected=>'off'},['FreeCmd',{off=>'cmd',offarg=>"{fhem(\"set $a off\")}"}]);
@@ -150,18 +156,946 @@ $api->{Plan}=sub {
         $case->('FreeCmd Perl Eventvariable',{action=>'eventRoute',source=>'event',expected=>'go'},['FreeCmd',{on=>'cmd',arg=>'{fhem("set '.$a.' ".$EVTPART3)}'}]);
         $case->('FreeCmd Perl Delay mit Eventvariable',{action=>'eventRoute',early=>'off',wait=>2.8,source=>'delay',expected=>'go'},['FreeCmd',{on=>'cmd',arg=>'{fhem("set '.$a.' ".$EVTPART3)}',delay=>'00:00:02'}]);
         $case->('FreeCmd Perl Delay',{early=>'off',wait=>2.8,source=>'delay'},['FreeCmd',{on=>'cmd',arg=>"{fhem(\"set $a on\")}",delay=>'00:00:02'}]);
-        $case->('FreeCmd Perl Repeat',{wait=>2.8,count=>2,source=>'repeat'},['FreeCmd',{on=>'cmd',arg=>"{fhem(\"set $a on\")}",repeat=>1,interval=>1}]);
+        $case->('FreeCmd Perl Repeat',{count=>2,source=>'repeat'},['FreeCmd',{on=>'cmd',arg=>"{fhem(\"set $a on\")}",repeat=>1,interval=>1}]);
         $case->('FreeCmd Perl Ausnahme (Soll-Fehler)',{expected=>'off',diagnostic=>1},['FreeCmd',{on=>'cmd',arg=>'{die("MSW_TEST_INTENTIONAL_PERL") }'}]);
         $case->('FreeCmd Fehler im FHEM-Befehl (Soll-Fehler)',{expected=>'off',diagnostic=>1},['FreeCmd',{on=>'cmd',arg=>'MSW_TEST_INTENTIONAL_UNKNOWN_COMMAND'}]);
         $case->('FreeCmd Fehler im Delay (Soll-Fehler)',{expected=>'off',diagnostic=>1,wait=>2.8,source=>'delay'},['FreeCmd',{on=>'cmd',arg=>'{die("MSW_TEST_INTENTIONAL_DELAY")}',delay=>'00:00:02'}]);
-        $case->('FreeCmd Fehler im Repeat (Soll-Fehler)',{expected=>'off',diagnostic=>1,count=>2,wait=>2.8,source=>'repeat'},['FreeCmd',{on=>'cmd',arg=>'{die("MSW_TEST_INTENTIONAL_REPEAT")}',repeat=>1,interval=>1}]);
+        $case->('FreeCmd Fehler im Repeat (Soll-Fehler)',{expected=>'off',diagnostic=>1,count=>2,source=>'repeat'},['FreeCmd',{on=>'cmd',arg=>'{die("MSW_TEST_INTENTIONAL_REPEAT")}',repeat=>1,interval=>1}]);
+    }
+    # Keep historical IDs. New ranges are shared across both fixtures.
+    $next=299;
+    my @truth=($no,$yes);
+    for my $side (1,2) {
+        my $second=$side==2;
+        my ($cmd,$cond,$delay,$dm,$exit)=$second ? qw(off cond2 delay2 dm2 exit2) : qw(on cond delay dm exit);
+        my $act="cmd$side";
+        my $check=sub {
+            my ($label,$expr,$ok)=@_;
+            $case->("CMD$side $label",{group=>'Logik',action=>$act,count=>$ok,expected=>$ok?'hit':'off'},
+                [$a,{$cond=>$expr,$cmd=>'hit'}]);
+        };
+        for my $mask (0..7) {
+            my ($x,$y,$z)=map { ($mask>>$_)&1 } 0..2;
+            my ($p,$q,$s)=@truth[$x,$y,$z];
+            $check->("(A OR B) AND C $x$y$z","($p OR $q) AND $s",($x||$y)&&$z);
+            $check->("A OR (B AND C) $x$y$z","$p OR ($q AND $s)",$x||($y&&$z));
+        }
+        for my $pair (['==','010'],['!=','101'],['<','001'],['>','100'],['<=','011'],['>=','110']) {
+            my ($op,$bits)=@$pair;
+            for my $v (41..43) {
+                $check->("Grenze $op $v","[$gate:number:d] $op $v",substr($bits,$v-41,1));
+            }
+        }
+        for my $pass (0,1) {
+            for my $stop (0,1) {
+                for my $reverse (0,1) {
+                    my $also=($pass && $stop)?0:1;
+                    my @branches=([$a,{$cond=>$truth[$pass],$cmd=>'first',prio=>1,$exit=>$stop}],
+                                  [$b,{$cmd=>'second',prio=>2}]);
+                    @branches=reverse @branches if $reverse;
+                    $case->("CMD$side Prioritaet Bedingung=$pass Exit=$stop umgekehrt=$reverse",
+                      {action=>$act,group=>'Zweige',expected=>$pass?'first':'off',b=>$also?'second':'off',
+                       count=>$pass+$also},@branches);
+                }
+            }
+            $case->("CMD$side Verteiler mit Zweigbedingung $pass",
+                {action=>$second?'eventRouteOff':'eventRoute',group=>'Events',expected=>$pass?'go':'off',
+                 count=>$pass,($pass?(source=>'event'):())},[$a,{$cond=>$truth[$pass],$cmd=>'$EVTPART3'}]);
+            $case->("CMD$side parallele Zweige mit Gegenbedingung $pass",
+                {action=>$act,group=>'Zweige',expected=>$pass?'hit':'off',b=>$pass?'off':'hit'},
+                [$a,{$cond=>$truth[$pass],$cmd=>'hit'}],[$b,{$cond=>$truth[1-$pass],$cmd=>'hit',prio=>2}]);
+        }
+        for my $type (0..2) {
+            for my $before (0,1) {
+                for my $after (0,1) {
+                    my $pass=($type==0?$before:$type==1?($before&&$after):$after);
+                    $case->("CMD$side Delay$type Planung=$before Faelligkeit=$after",
+                        {action=>$act,group=>'Delay',gate=>$before?'open':'closed',change=>$after?'open':'closed',
+                         early=>'off',wait=>1.65,expected=>$pass?'hit':'off',count=>$pass,($pass?(source=>'delay'):())},
+                        [$a,{$cmd=>'hit',$cond=>$yes,$dm=>"delay$type",$delay=>'00:00:01'}]);
+                }
+            }
+        }
+        $case->("CMD$side sofort und verzoegert",{action=>$act,group=>'Delay',wait=>1.7,early=>'off',
+            expected=>'later',b=>'now',count=>2,source=>'delay'},
+            [$a,{$cmd=>'later',$delay=>'00:00:01'}],[$b,{$cmd=>'now',prio=>2}]);
+        $case->("CMD$side Wiederholung mit Abbruch",{action=>$act,group=>'Repeat',
+            expected=>'hit',cancel=>'repeat'},[$a,{$cmd=>'hit',repeat=>2,interval=>1}]);
+        for my $recheck (0,1) {
+            $case->("CMD$side Wiederholung erneute Bedingung=$recheck",
+                {group=>'Repeat',action=>$act,expected=>'hit',change=>'closed',
+                 count=>$recheck?1:3,(!$recheck?(source=>'repeat'):())},
+                [$a,{$cmd=>'hit',$cond=>$yes,repeat=>2,interval=>1,recheck=>$recheck}]);
+        }
+        for my $block (qw(simulation disabled)) {
+            $case->("CMD$side $block beide Ziele",{action=>$act,group=>'Schutz',$block=>1,expected=>'off',count=>0},
+                [$a,{$cmd=>'hit'}],[$b,{$cmd=>'hit',prio=>2}]);
+        }
+    }
+    $next=499;
+    for my $ev (qw(eventOn eventOff eventRegex eventMiss eventOther eventWhite eventWhiteOther)) {
+        for my $allow (0,1) {
+            my $off=$ev eq 'eventOff';
+            my $pass=$allow && $ev !~ /Miss|Other/ ? 1:0;
+            $case->("$ev Triggerbedingung=$allow",{group=>'Events',rowid=>0,action=>$ev,
+                triggercond=>$truth[$allow],initial=>$off?'on':'off',expected=>($off!=$pass)?'on':'off',
+                count=>$pass,($pass?(source=>'event'):())});
+        }
+    }
+    for my $side (1,2) {
+        for my $filter (qw(heute andererTag monat andererMonat kalender konflikt separat)) {
+            my $pass=$filter =~ /^(heute|monat|kalender|separat)$/ ? 1:0;
+            my $off=$side==2;
+            $case->("CMD$side Timer $filter",{action=>"timer$side",group=>'Timer',rowid=>0,filter=>$filter,
+                initial=>$off?'on':'off',early=>$off?'on':'off',expected=>($off!=$pass)?'on':'off',
+                wait=>4.65,count=>$pass,($pass?(source=>'timer'):())});
+        }
+    }
+    for my $bad (qw(TIME=25:00 RANDOM=06:60-07:00 REPEAT=00:00*07:00-06:00)) {
+        $case->("Parser verwirft $bad",{action=>'timer1',rowid=>0,group=>'Timer',invalid=>$bad,diagnostic=>1,
+            expected=>'off',count=>0,wait=>0.25});
+    }
+    {
+        $next=699;
+        for my $side (1,2) {
+            my ($cmd,$arg,$cond,$delay)=$side==1?qw(on arg cond delay):qw(off offarg cond2 delay2);
+            for my $perl (0,1) {
+                my $text=$perl ? qq({fhem("set $a hit")}) : "set $a hit";
+                for my $mode (qw(direkt bedingt gesperrt simuliert delay geloescht repeat event)) {
+                    my $del=$mode =~ /^(delay|geloescht)$/;
+                    my $repeat=$mode eq 'repeat';
+                    my $pass=$mode =~ /^(gesperrt|simuliert|geloescht)$/ ? 0:1;
+                    my $event=$mode eq 'event';
+                    $case->("FreeCmd CMD$side ".($perl?'Perl':'FHEM')." $mode",
+                        {group=>'FreeCmd',action=>$event?($side==1?'eventRoute':'eventRouteOff'):"cmd$side",
+                         count=>$repeat?2:$pass,expected=>$pass?'hit':'off',simulation=>$mode eq 'simuliert',
+                         ($del?(early=>'off',wait=>1.7):()),($mode eq 'geloescht'?(cancel=>'delay'):()),
+                         ($mode eq 'delay'?(source=>'delay'):()),($repeat?(source=>'repeat'):()),
+                         ($event?(source=>'event'):())},
+                        ['FreeCmd',{$cmd=>'cmd',$arg=>$text,$cond=>$mode eq 'bedingt'?$yes:$mode eq 'gesperrt'?$no:'',
+                           ($del?($delay=>'00:00:01'):()),($repeat?(repeat=>1,interval=>1):())}]);
+                }
+            }
+        }
+    }
+
+    # Eigener Nummernbereich, damit vorhandene Test-IDs stabil bleiben.
+    $next=799;
+    for my $side (1,2) {
+        my ($cmd,$delay)=$side==1?qw(on delay):qw(off delay2);
+        $case->("CMD$side Delay und Wiederholung",
+            {group=>'Repeat',action=>"cmd$side",delaySec=>1,early=>'off',expected=>'hit',count=>3,source=>'repeat'},
+            [$a,{$cmd=>'hit',$delay=>'00:00:01',repeat=>2,interval=>1}]);
+    }
+    for my $mode (qw(Abbruch Simulation)) {
+        $case->("Delay und Wiederholung mit $mode",
+            {group=>'Repeat',delaySec=>1,early=>'off',expected=>'off',count=>0,
+             ($mode eq 'Abbruch'?(cancel=>'delay'):(simulation=>1))},
+            [$a,{delay=>'00:00:01',repeat=>1,interval=>1}]);
+    }
+    {
+        for my $side (1,2) {
+            my ($cmd,$arg,$delay)=$side==1?qw(on arg delay):qw(off offarg delay2);
+            for my $perl (0,1) {
+                my $text=$perl ? qq({fhem("set $a hit")}) : "set $a hit";
+                $case->("FreeCmd CMD$side ".($perl?'Perl':'FHEM')." Delay und Wiederholung",
+                    {group=>'FreeCmd',action=>"cmd$side",delaySec=>1,early=>'off',expected=>'hit',count=>2,source=>'repeat'},
+                    ['FreeCmd',{$cmd=>'cmd',$arg=>$text,$delay=>'00:00:01',repeat=>1,interval=>1}]);
+            }
+        }
+    }
+    # Synchron ausgefuehrte Modulpruefungen. Keine Referenz auf den Lauf im Plan.
+    my $probe=sub {
+        my ($group,$label,$want,$fn)=@_;
+        $case->($label,{group=>$group,action=>'probe',count=>0,wait=>0,expected=>$want,probe=>$fn});
+    };
+    $next=899;
+    # Sollkatalog je Modus, unabhaengig von der zur Laufzeit geladenen Attributliste.
+    # Spalten: normal, Dummy, aktiver Dummy. "-" fehlt, "*" freies Feld.
+    my $specs=<<'CATALOG';
+MSwitch_Activate_MSwitchcmds 0,1 - -
+MSwitch_CMD_processing block,line block,line block,line
+MSwitch_Comment_to_Room 0,1 0,1 0,1
+MSwitch_Comments 0,1 - -
+MSwitch_Condition_Time 0,1 - -
+MSwitch_Debug 0,1,2,3 0,1 0,1,2,3,4
+MSwitch_Delay_Count 0,1,5,10,30,60 0,1,5,10,30,60 0,1,5,10,30,60
+MSwitch_DeleteCMDs manually,automatic,nosave - manually,automatic,nosave
+MSwitch_Delete_Delays 0,1,2,3,4 - 0,1,2,3
+MSwitch_Device_Groups textField-long - textField-long
+MSwitch_EventMap textField-long - textField-long
+MSwitch_Event_Wait textField-long - -
+MSwitch_Eventhistory 0,1,2,3,4,5,10,20,30,40,50,60,70,80,90,100,150,200 - 0,1,2,3,4,5,10,20,30,40,50,60,70,80,90,100,150,200
+MSwitch_Eventhistory_realtime_to_Reading 0,1 - 0,1
+MSwitch_Eventhistory_timestamp_to_Reading 0,1 - 0,1
+MSwitch_Eventhistory_to_Reading 0,1 - 0,1
+MSwitch_Expert 0,1 0,1 0,1
+MSwitch_Extensions 0,1 - 0,1
+MSwitch_ExtraktHTTPMapping textField-long - textField-long
+MSwitch_ExtraktHTTP_max * - *
+MSwitch_ExtraktfromHTTP textField-long - textField-long
+MSwitch_Format_Lastdelay * * *
+MSwitch_Func_AVG textField-long - -
+MSwitch_Func_DIFF textField-long - -
+MSwitch_Func_TEND textField-long - -
+MSwitch_Help 0,1 0,1 0,1
+MSwitch_INIT save,cfg save,cfg save,cfg
+MSwitch_Ignore_Types textField-long - textField-long
+MSwitch_Include_Devicecmds 0,1 - -
+MSwitch_Include_MSwitchcmds 0,1 - -
+MSwitch_Include_Webcmds 0,1 - -
+MSwitch_Language * * *
+MSwitch_LogLevel 6,7,6+7,8,6+8 6,7,6+7,8,6+8 6,7,6+7,8,6+8
+MSwitch_Mode Full,Notify,Toggle,Dummy Full,Notify,Toggle,Dummy Full,Notify,Toggle,Dummy
+MSwitch_Modul_Mode 0,1 - 0,1
+MSwitch_RandomNumber * - -
+MSwitch_RandomTime * - -
+MSwitch_Read_Log 0,1 - -
+MSwitch_Readings textField-long textField-long textField-long
+MSwitch_Reset_EVT_CMD1_COUNT * - -
+MSwitch_Reset_EVT_CMD2_COUNT * - -
+MSwitch_Safemode 0,1,2 0,1,2 0,1,2
+MSwitch_Selftrigger_always 0,1,2 0,1,2 0,1,2
+MSwitch_Sequenz textField-long - -
+MSwitch_Sequenz_time * - -
+MSwitch_Snippet textField-long - textField-long
+MSwitch_Startdelay 0,10,20,30,60,90,120 - -
+MSwitch_State_Counter off,24_Hours,manuell,after_switch off,24_Hours,manuell,after_switch off,24_Hours,manuell,after_switch
+MSwitch_Statistic 0,1 0,1 0,1
+MSwitch_Switching_once 0,1 - 0,1
+MSwitch_SysExtension 0,1,2 0,1,2 0,1,2
+MSwitch_Wait * - -
+MSwitch_generate_Events 0,1 0,1 0,1
+MSwitch_generate_Events_selected textField-long textField-long textField-long
+MSwitch_lastState textField-long textField-long textField-long
+MSwitch_setList textField-long - textField-long
+MSwitch_use_WebWidgets 0,1 0,1 0,1
+disable 0,1 0,1 0,1
+disabledForIntervals * * *
+readingList textField-long textField-long textField-long
+setList textField-long textField-long textField-long
+stateFormat textField-long textField-long textField-long
+useSetExtensions 0,1 0,1 0,1
+CATALOG
+    my %known;
+    $specs.="MSwitch_EventLimit 100,500,1000,2000,5000,10000 - 100,500,1000,2000,5000,10000\nMSwitch_HistoryLimit 100,500,1000,2000,5000,10000 - 100,500,1000,2000,5000,10000\nMSwitch_EventCollect value,reading - value,reading\n";
+    for my $row (split /\n/,$specs) {
+        my ($key,@spec)=split / /,$row;
+        $known{$key}=1;
+        $next=969 if $key eq 'MSwitch_EventLimit';
+        $probe->('Attribute',"$key - Modi und Eingabewerte",'OK',sub {
+            my $lists=MSwitch_ConfigAttr_Lists();
+            my @mode=qw(normal dummy activeDummy);
+            for my $i (0..2) {
+                my $m=$mode[$i];
+                my $actual=$lists->{$m}{$key};
+                return "$m event-aggregator fehlt" if $key eq 'useSetExtensions' && $m ne 'dummy'
+                    && ($readingFnAttributes//'')=~/\bevent-aggregator\b/ && !exists $lists->{$m}{'event-aggregator'};
+                my $want=$spec[$i];
+                if ($want eq '-') {return "$m unerwartet vorhanden" if defined $actual; next}
+                return "$m fehlt" unless defined $actual;
+                return "$m erwartet $want erhalten $actual" if $key ne 'MSwitch_Language' && ($actual||'*') ne $want;
+                my @values=@{MSwitch_ConfigAttr_Options($key,$actual)};
+                for my $val (@values) {
+                    return "$m lehnt $val ab" if MSwitch_ConfigAttr_ValueError($key,$actual,$val);
+                }
+                return "$m unbekannte Option akzeptiert" if @values && !MSwitch_ConfigAttr_ValueError($key,$actual,'__invalid__');
+                return "$m NUL akzeptiert" unless MSwitch_ConfigAttr_ValueError($key,$actual,"x\0y");
+            }
+            return 'OK';
+        });
+    }
+    $next=962;
+    $probe->('Attribute','Neue Modulattribute ohne Sollvorgabe','',sub {
+        my $map=MSwitch_ConfigAttr_CatalogMap();
+        return join ',',sort grep { /^MSwitch_/ && !$known{$_} } keys %$map;
+    });
+    $next=999;
+    for my $key (qw(MSwitch_Readings MSwitch_Sequenz MSwitch_Device_Groups MSwitch_ExtraktfromHTTP MSwitch_Reset_EVT_CMD1_COUNT MSwitch_Reset_EVT_CMD2_COUNT MSwitchcmd MSwitch_Mode MSwitch_Debug MSwitch_Expert MSwitch_Help)) {
+        my $want=$key=~/_(Expert|Help)$/?'1/0':$key=~/_(Mode|Debug)$/?'1/1':'0/1';
+        $probe->('Vorgaben',"$key Vorgabe/Risiko",$want,sub {
+            return MSwitch_ConfigAttr_Defaultable($key).'/'.MSwitch_ConfigAttr_Risky($key);
+        });
+    }
+    for my $mode (qw(Notify Toggle Full Dummy)) {
+        for my $self (0..2) {
+            $probe->('Vorgaben',"$mode Selbsttrigger $self",$mode eq 'Dummy'?($self?'activeDummy':'dummy'):'normal',
+                sub {MSwitch_ConfigAttr_ModeKey($mode,$self)});
+        }
+    }
+    for my $key (qw(MSwitch_RandomNumber MSwitch_ExtraktHTTP_max MSwitch_RandomTime)) {
+        my @v=$key eq 'MSwitch_RandomTime'?('00:00:00-23:59:59','08:00:00-08:00:00','23:59:59-00:00:00','00:00:00-24:00:00','x'):('0','-1','1.5','x','1 2');
+        for my $i (0..$#v) {
+            $probe->('Vorgaben',"$key $v[$i]",$i?0:1,sub {MSwitch_ConfigAttr_ValueError($key,'',$v[$i])?0:1});
+        }
+    }
+    for my $old (qw(MSwitch_Style MSwitch_Futurelevel)) {
+        $probe->('Vorgaben',"$old abgewiesen",1,sub {MSwitch_Attr('set',$n,$old,1)?1:0});
+    }
+    $next=1099;
+    for my $debug (0..3) {
+        for my $sel (qw(6 7 6+7 8 6+8)) {
+            my %levels=('6'=>'6','7'=>'7','6+7'=>'67','8'=>'78','6+8'=>'678');
+            $probe->('Diagnose',"Debug $debug LogLevel $sel",$debug<2?'':$levels{$sel},sub {
+                $attr{$n}{MSwitch_Debug}=$debug; $attr{$n}{MSwitch_LogLevel}=$sel;
+                local $data{MSwitch}{Log}=$n;
+                return join '',grep {MSwitch_Log_Enabled($n,$_)} 6..8;
+            });
+        }
+    }
+    for my $v (qw(5 6+7+8 9 error)) {
+        $probe->('Diagnose',"LogLevel $v ablehnen und Ersatzwert",7,sub {
+            return 'akzeptiert' unless MSwitch_Attr('set',$n,'MSwitch_LogLevel',$v);
+            $attr{$n}{MSwitch_LogLevel}=$v; return MSwitch_Diag_Level($n);
+        });
+    }
+    for my $mask (0..15) {
+        my ($off,$trip,$safe,$state)=map {($mask>>$_)&1} 0..3;
+        my $stage=$mask==15?1:0;
+        my $stale=($trip||$safe||$state)&&!$stage?1:0;
+        $probe->('Safemode',"disable=$off Beleg=$trip Schutz=$safe Sperrstatus=$state","$stage/$stale/$off",sub {
+            my ($h)=@_; $attr{$n}{disable}=$off;
+            $h->{READINGS}{'.mswSafeTrip'}{VAL}='123' if $trip;
+            $h->{READINGS}{Safemode}{VAL}='on' if $safe;
+            $h->{READINGS}{state}{VAL}='disabled(safemode)' if $state;
+            my %s=MSwitch_Safemode_Status($h);
+            return join '/', $s{safeStage},(length(MSwitch_Safemode_CleanupKey($h))?1:0),$s{disabled};
+        });
+    }
+    for my $delta (-61,61) {
+        for my $match (0,1) {
+            $probe->('Safemode',"Stufe 2 Restzeit $delta Wartezeit passt=$match",$delta>0&&$match?2:0,sub {
+                my ($h)=@_; my $t=time+$delta;
+                $h->{helper}{mswSafemodeUntil}=$t;
+                $h->{READINGS}{waiting}{VAL}=$match?$t:$t+7;
+                return MSwitch_Runtime_Snapshot($h)->{safeStage};
+            });
+        }
+    }
+    $next=1199;
+    for my $how (qw(off manuell after_switch 24_Hours)) {
+        for my $mode (qw(Notify Full Toggle)) {
+            $probe->('Zaehler',"$mode State_Counter $how",$how eq 'off'||$mode eq 'Notify'?'0/0':'2/1',sub {
+                $attr{$n}{MSwitch_State_Counter}=$how; $attr{$n}{MSwitch_Mode}=$mode;
+                MSwitch_Set_StateCounter($n,'off','on'); MSwitch_Set_StateCounter($n,'on','off'); MSwitch_Set_StateCounter($n,'off','on');
+                return join '/',map {ReadingsVal($n,$_.'_count',0)} qw(on off);
+            });
+        }
+    }
+    for my $side (1,2) {
+        $probe->('Zaehler',"Reset CMD$side isoliert",$side==1?'0/7':'7/0',sub {
+            my ($h)=@_; $h->{READINGS}{"EVT_CMD${_}_COUNT"}{VAL}=7 for 1,2;
+            MSwitch_Attr('set',$n,"MSwitch_Reset_EVT_CMD${side}_COUNT",1);
+            return join '/',map {ReadingsVal($n,"EVT_CMD${_}_COUNT",'-')} 1,2;
+        });
+    }
+    for my $all (0,1) {
+        for my $mask (0..7) {
+            my ($out,$stamp,$real)=map {($mask>>$_)&1} 0..2;
+            my $want=join '/', '33 22',($out?22:'-'),($out&&$stamp?1002:'-'),($out&&$real?1:0);
+            $probe->('Historie',"Global=$all Reading=$out Zeit=$stamp Echtzeit=$real",$want,sub {
+                my ($h)=@_; $h->{READINGS}{'.Trigger_device'}{VAL}=$all?'all_events':$in;
+                @{$attr{$n}}{qw(MSwitch_Eventhistory_to_Reading MSwitch_Eventhistory_timestamp_to_Reading MSwitch_Eventhistory_realtime_to_Reading)}=($out,$stamp,$real);
+                MSwitch_History($h,$n,0,$in,1000+$_,2,"$in:wert:".($_*11)) for 1..3;
+                my $base=($all?$in.'_':'').'wert_h1';
+                my $history=$h->{helper}{eventhistory};
+                return join '/',($all?$history->{$in}{wert}:$history->{wert}),ReadingsVal($n,$base,'-'),
+                   ReadingsVal($n,$base.'_time','-'),(ReadingsVal($n,$base.'_realtime','') eq FmtDateTime(1002)?1:0);
+            });
+        }
+    }
+    for my $set (['6 4 2 0',5,4,'up'],['0 2 4 6',1,-4,'down'],['5 5 5 5',5,0,'-'],['-2 -4 -6 -8',-3,4,'up'],['2 4',3,'-','-']) {
+        for my $fn (qw(AVG DIFF TEND)) {
+            my $want=$set->[{AVG=>1,DIFF=>2,TEND=>3}->{$fn}];
+            $probe->('Messwerte',"$fn Historie $set->[0]",$want,sub {
+                my ($h)=@_; $h->{helper}{evtparts}{evtpart2}='x'; $h->{helper}{eventhistory}{x}=$set->[0];
+                $attr{$n}{"MSwitch_Func_$fn"}=$fn eq 'TEND'?'x->2->1->result':'x->2->result';
+                MSwitch_Check_AVG($h,$n) if $fn eq 'AVG';
+                MSwitch_Check_DIFF($h,$n) if $fn eq 'DIFF';
+                MSwitch_Check_TEND($h,$n) if $fn eq 'TEND';
+                return ReadingsVal($n,$fn eq 'TEND'?'result_direction_tendenz':'result','-');
+            });
+        }
+    }
+    $next=1299;
+    for my $mode (qw(save cfg)) {
+        $probe->('Konfiguration',"INIT $mode","fhem.$mode",sub {MSwitch_Attr('set',$n,'MSwitch_INIT',$mode); $_[0]{MSwitch_Init}});
+    }
+    for my $mode (qw(Notify Full Dummy Toggle)) {
+        $probe->('Konfiguration',"Vererbung $mode","$mode/1/-/-",sub {
+            my ($h)=@_;
+            my %x=(MSwitch_Mode=>$mode,MSwitch_Help=>1,MSwitch_Expert=>9,MSwitch_Readings=>'x{1}');
+            $h->{READINGS}{$_}{VAL}=$x{$_} for keys %x;
+            my $r=MSwitch_ConfigAttr_Inherited($n);
+            return join '/',map {$r->{$_}//'-'} qw(MSwitch_Mode MSwitch_Help MSwitch_Expert MSwitch_Readings);
+        });
+    }
+    for my $flag (0,1) {
+        $probe->('Konfiguration',"Statistik $flag",$flag?'0':'-',sub {
+            $_[0]{helper}{statistics}{sortout_from_grep}=5;
+            MSwitch_Attr('set',$n,'MSwitch_Statistic',$flag);
+            return $_[0]{helper}{statistics}{sortout_from_grep}//'-';
+        });
+        $probe->('Ereignisse',"Ereignisauswahl alle=$flag",$flag?'111':'110',sub {
+            $attr{$n}{MSwitch_generate_Events}=$flag;
+            MSwitch_Attr('set',$n,'MSwitch_generate_Events_selected','temp,power');
+            return join '',map {MSwitch_Event_IsSelected($_[0],$_)} qw(state temp humidity);
+        });
+    }
+    for my $part (qw(EVTPART1 EVTPART2 EVTPART3 EVENT EVENTFULL)) {
+        my %answer=(EVTPART1=>'y:x:x',EVTPART2=>'x:y:x',EVTPART3=>'x:x:y',EVENT=>'y:y:y',EVENTFULL=>'y:y:y');
+        $probe->('Ereignisse',"EventMap $part",$answer{$part},sub {
+            MSwitch_Attr('set',$n,'MSwitch_EventMap',"x:y:$part");
+            return MSwitch_Eventmap($_[0],$n,'x:x:x');
+        });
+    }
+    $probe->('Ereignisse','Verteiler speichern und neu einlesen','cmd1 ID 5/cmd2 ID 9',sub {
+        my ($h)=@_; MSwitch_Bridge_Set($h,'a:b:c=>cmd1[SP]ID[SP]5[NL]d:e:f=>cmd2[SP]ID[SP]9');
+        delete $h->{helper}{eventtoid}; MSwitch_LoadDistributor($h,$n);
+        return join '/',@{$h->{helper}{eventtoid}}{'a:b:c','d:e:f'};
+    });
+    $probe->('Ereignisse','Event_Wait setzen und entfernen','15/-',sub {
+        MSwitch_Attr('set',$n,'MSwitch_Event_Wait','src:probe:on->15');
+        my $v=$data{MSwitch}{$n}{eventwait}{'src:probe:on'};
+        MSwitch_Attr('del',$n,'MSwitch_Event_Wait');
+        return $v.'/'.($data{MSwitch}{$n}{eventwait}{'src:probe:on'}//'-');
+    });
+    $probe->('Ereignisse','Sequenz und Zeit aus Aufnahme','a,b/10/0',sub {
+        my ($h)=@_; $h->{helper}{tmp}={sequenz=>'a,b',sequenztime=>10};
+        MSwitch_Sequence_Write($h);
+        return join '/',AttrVal($n,'MSwitch_Sequenz',''),AttrVal($n,'MSwitch_Sequenz_time',''),(exists $h->{helper}{tmp}?1:0);
+    });
+    $probe->('Konfiguration','Mehrzeilige Snippets getrennt','one two three',sub {
+        MSwitch_Attr('set',$n,'MSwitch_Snippet',"[Snippet:1]\none\ntwo\n[Snippet:x]\nthree");
+        my $s=join '',@{$data{MSwitch}{$n}{snippet}}{1,'x'}; return join ' ',split /\s+/,$s;
+    });
+    $probe->('Konfiguration','Berechnete Readings trennen','1+1/3*4',sub {
+        MSwitch_Attr('set',$n,'MSwitch_Readings','a{1+1},b{3*4}');
+        return join '/',@{$data{MSwitch}{$n}{Readings}}{qw(a b)};
+    });
+    $probe->('Konfiguration','Gruppen getrennt einlesen',"$a,$b/$in",sub {
+        MSwitch_Attr('set',$n,'MSwitch_Device_Groups',"alpha->$a,$b\nbeta->$in");
+        return join '/',ReadingsVal($n,'MSGroup_alpha','-'),$data{MSwitch}{$n}{groups}{beta};
+    });
+    $probe->('Konfiguration','lastState mit und ohne Dynamik','noDyn/42',sub {
+        MSwitch_Attr('set',$n,'MSwitch_lastState',"1:$a:state,2:$b:state:42");
+        my $m=$data{MSwitch}{$n}{lastStates}; return "$m->{on}{$a}{state}/$m->{off}{$b}{state}";
+    });
+    for my $max (0,1,7,100) {
+        $probe->('Zufall',"Beide RandomNumber-Readings 0 bis $max",'OK',sub {
+            $attr{$n}{MSwitch_RandomNumber}=$max;
+            for (1..5) {
+                MSwitch_Random_CreateNumber($_[0]); MSwitch_Random_CreateNumber1($_[0]);
+                for my $k (qw(RandomNr RandomNr1)) {
+                    my $x=ReadingsVal($n,$k,'-'); return "$k=$x" unless $x=~/^\d+$/ && $x<=$max;
+                }
+            }
+            return 'OK';
+        });
+    }
+    for my $w (['00:00:00-23:59:59',1],['12:00:00-12:00:00',0],['20:00:00-12:00:00',0],['abc',0]) {
+        $probe->('Zufall',"RandomTime $w->[0]",$w->[1],sub {MSwitch_Attr('set',$n,'MSwitch_RandomTime',$w->[0])?0:1});
+    }
+    $next=1399;
+    for my $key (qw(global no_trigger no_device all_events FreeCmd HEX MSwitch_Self A-AbsCmd1 bad:name .bad good_A1 A.B-c)) {
+        $probe->('Generator',"Name $key",$key eq 'good_A1'||$key eq 'A.B-c'?1:0,sub {MSwitch_Generator_Name_OK($key)?1:0});
+    }
+    for my $pair (['daily','1,2,3,4,5,6,7'],['weekdays','1,2,3,4,5'],['weekend','6,7'],['7,3,7','3,7'],['0','-'],['8','-'],['1,','-']) {
+        $probe->('Generator',"Tage $pair->[0]",$pair->[1],sub {MSwitch_Generator_Days($pair->[0])//'-'});
+    }
+    for my $p (['06:30','TIME=06:30'],['00:00','errTime'],['24:00','errTime'],['23:59','TIME=23:59'],['11:60','errTime']) {
+        $probe->('Generator',"Uhrzeit $p->[0]",$p->[1],sub {
+            my $t=MSwitch_Generator_Trigger($n,{kind=>'time',days=>'daily',clock=>$p->[0]}); return $t->{error}//$t->{time};
+        });
+    }
+    for my $p ([{schedule=>'random'},'RANDOM=06:00-09:00|WDAY=6,7'],[{schedule=>'interval',interval=>5},'REPEAT=00:05*06:00-09:00|WDAY=6,7'],
+       [{schedule=>'interval',interval=>240},'REPEAT=04:00*06:00-09:00|WDAY=6,7'],[{schedule=>'interval',interval=>4},'errInterval'],
+       [{schedule=>'interval',interval=>241},'errInterval'],[{schedule=>'random',to=>'05:00'},'errTimeWindow'],
+       [{clocks=>['10:00','10:00']},'errDuplicateTime'],[{clocks=>[]},'errTimesCount'],
+       [{clocks=>['10:00','12:00']},'TIME=10:00|WDAY=6,7[NEXTTIMER]TIME=12:00|WDAY=6,7']) {
+        $probe->('Generator',"Zeitplan $p->[1] ".($p->[0]{interval}//''),$p->[1],sub {
+            my $t=MSwitch_Generator_Trigger($n,{kind=>'time',days=>'weekend',from=>'06:00',to=>'09:00',%{$p->[0]}});
+            return $t->{error}//$t->{time};
+        });
+    }
+    for my $p (['state:on',1],['temperature:-1.5',1],['a:b:c',0],['a:.*',0],['a:',0],['a:{1}',0]) {
+        $probe->('Generator',"Event $p->[0]",$p->[1],sub {MSwitch_Generator_Event_OK($p->[0])?1:0});
+    }
+    for my $p (['22:00','06:00','[22:00-06:00]'],['08:00','08:00','errWindow'],['08:00','25:00','errWindow']) {
+        $probe->('Generator',"Fenster $p->[0] bis $p->[1]",$p->[2],sub {my ($s,$err)=MSwitch_Generator_Window(@$p[0,1]); return $err||$s});
+    }
+    $next=1499;
+    for my $pair (['01:02:03',3723],['00:00:00',0],['23:59:59',86399],['(00:00:10+00:03:00)','(10+180)'],['120',120]) {
+        $probe->('Zeitwerte',"Sekunden $pair->[0]",$pair->[1],sub {MSwitch_Time_ToSeconds($n,$pair->[0])});
+    }
+    for my $key (qw(on off cmd_1 cmd_2 1 2 unknown)) {
+        $probe->('Laufzeit',"CMD-Zuordnung $key",$key=~/^(on|cmd_1|1)$/?1:$key eq 'unknown'?'':2,sub {MSwitch_Runtime_Cmd($key)});
+    }
+    for my $param (1..7,9,10,51) {
+        my %expect=(1=>1,2=>2,3=>1,4=>2,6=>1,7=>2,9=>'both',10=>'both');
+        $probe->('Laufzeit',"Naechster Timer Typ $param",$expect{$param}//'',sub {
+            my ($h)=@_;$h->{helper}{timer}{x}=(time+90)."-$param".'ID12';
+            return MSwitch_Runtime_Snapshot($h)->{nextCmd};
+        });
+    }
+    for my $mode (qw(aktiv aus deaktiviert vergangen)) {
+        $probe->('Laufzeit',"Reihenfolge Timer und Delay $mode",$mode eq 'aktiv'?'timer':$mode eq 'deaktiviert'?'':'delay',sub {
+            my ($h)=@_; $attr{$n}{disable}=1 if $mode eq 'deaktiviert';
+            $h->{READINGS}{timer}{VAL}='off' if $mode eq 'aus';
+            $h->{helper}{timer}{x}=(time+($mode eq 'vergangen'?-60:60)).'-3ID12';
+            $h->{helper}{delaydetails}{time()+120}={cmd=>'test',state=>'off',mswRuntimeId=>34};
+            return MSwitch_Runtime_Snapshot($h)->{nextSource};
+        });
+    }
+    $probe->('Daten','Repeat mit eingebettetem Trenner','a|b/S/123/z/on',sub {join '/',MSwitch_Repeat_Unpack('a|b|S|123|z|on')});
+    $probe->('Daten','Timer mit Index','x_1/7/abc',sub {join '/',MSwitch_Delay_Unpack('[TIMER][NAME_x_1][NUMBER_7]abc')});
+    $probe->('Daten','Defekten Timer verwerfen',0,sub {my @d=MSwitch_Delay_Unpack('[TIMER]abc');scalar @d});
+    for my $mode (qw(undo cleanup support getraw)) {
+        $probe->('Sicherung',"Speicherexport $mode",'OK',sub {
+            my ($h)=@_;$h->{READINGS}{probe}{VAL}="eins\nzwei";$h->{READINGS}{last_exec_cmd}{VAL}='EXCLUDE';
+            my $s=MSwitch_Backup_SaveDevice($h,$mode);
+            $s=MSwitch_Asc((split /\n/,$s)[0]) unless $mode eq 'undo';
+            return 'Inhalt fehlt' unless index($s,"#N -> $n\n")>=0 && index($s,'#S probe -> eins#[nl]zwei')>=0;
+            return $s=~/EXCLUDE/?'Laufzeitdaten enthalten':'OK';
+        });
+    }
+    for my $v ('alpha','a|b#[tr]c',"A\nB",'0','<a>&"') {
+        $probe->('Daten','Hex-Rundlauf '.length($v).' Bytes',1,sub {MSwitch_Asc(MSwitch_Hex($v)) eq $v?1:0});
+    }
+    $probe->('Daten','HTML-Sonderzeichen','&lt;&gt;&amp;&quot;&#39;',sub {MSwitch_Modern_Escape(q{<>&"'})});
+    $probe->('Daten','JSON Einbettung',1,sub {my $s=MSwitch_UI_JSON({x=>['</script>&']});return $s!~/[<>&]/ && JSON->new->decode($s)->{x}[0] eq '</script>&'?1:0});
+    $probe->('HTTP','GET-Parameter ohne Netzaufruf','GET/5/1',sub {my $p=MSwitch_HttpParams($_[0],'http://example.invalid');return join '/',$p->{method},$p->{timeout},(ref $p->{callback} eq 'CODE'?1:0)});
+    for my $p (['v=on','on'],['v=on v=off','on,off'],['leer','no match'],['v=HIGH','on']) {
+        $probe->('HTTP',"Extraktion $p->[0]",$p->[1],sub {
+            $attr{$n}{MSwitch_ExtraktfromHTTP}='probe->v=(\w+)';
+            $attr{$n}{MSwitch_ExtraktHTTPMapping}='HIGH->on';
+            MSwitch_PerformGetRequest($_[0],$p->[0]); return ReadingsVal($n,'probe','-');
+        });
+    }
+    $next=1599;
+    for my $phase (qw(scan observe)) {
+        for my $cmd (qw(on off toggle ? exec_cmd_1 exec_cmd_2 detailsraw saveconfig configAttrStore generatorApply testRun fullrestorelocal del_history_data setbridge reset_device diag8Start)) {
+            my $ok=$phase eq 'observe' && $cmd=~/^(?:on|off|toggle|\?|exec_cmd_[12])$/;
+            $probe->('Sperren',"Level 8 Web $phase $cmd",$ok?'frei':'gesperrt',sub {
+                my $diag=MSwitch_Diag_Load() or die 'Diag8 fehlt';
+                local $main::MSwitch_Diag_OnceRun={phase=>$phase};
+                return $diag->{SetBlocked}->({NAME=>$n,CL=>{}},$cmd)?'gesperrt':'frei';
+            });
+        }
+    }
+    for my $cmd (qw(on off exec_cmd_1)) {
+        $probe->('Sperren',"Interne Automation in Pruefphase $cmd",0,sub {
+            my $diag=MSwitch_Diag_Load() or die 'Diag8 fehlt';
+            local $main::MSwitch_Diag_OnceRun={phase=>'scan'};
+            return $diag->{SetBlocked}->({NAME=>$n},$cmd)?1:0;
+        });
+    }
+    for my $key (qw(state last_ID eventCount .Trigger_device .Distributor .Trigger_time_3 .Device_Affected)) {
+        $probe->('Diagnose',"Konfigurationsvergleich $key",substr($key,0,1) eq '.'?1:0,sub {
+            my ($h)=@_; my (undef,undef,$before)=MSwitch_Diag_ConfigSnapshot($h);
+            $h->{READINGS}{$key}{VAL}='changed';
+            my (undef,undef,$after)=MSwitch_Diag_ConfigSnapshot($h);
+            die 'Kein Snapshot' unless defined $after;
+            return $before ne $after?1:0;
+        });
+    }
+    for my $p (['TIME=25:00','TIMER_UHRZEIT'],['TIME=06:15|RANDOM=06:00-06:30','TIMER_KONFLIKT'],
+        ['TIME=06:15[NEXTTIMER]RANDOM=06:00-06:30','!TIMER_KONFLIKT'],
+        ['RANDOM=06:75-06:30','TIMER_RANDOM_FORMAT'],['REPEAT=00:00*06:00-06:30','TIMER_REPEAT_NULL'],
+        ['REPEAT=00:10*10:00-09:00','TIMER_REPEAT_FENSTER'],['WDAY=1','TIMER_OHNE_ZEIT']) {
+        $probe->('Diagnose',"Timer $p->[0]",$p->[1],sub {
+            my ($h)=@_; $h->{READINGS}{'.Trigger_time_3'}{VAL}=$p->[0];
+            my ($r,$attrs)=MSwitch_Diag_ConfigSnapshot($h);
+            my (undef,$find)=MSwitch_Diag_ConfigScan($h,$r,$attrs);
+            die 'Keine Befunde geliefert' unless ref($find) eq 'ARRAY';
+            my $key=$p->[1];$key=~s/^!//;
+            return (grep {/\b\Q$key\E\b/} @$find)?$key:"!$key";
+        });
+    }
+    for my $p ([{cond=>'((1)'},'BEDINGUNG_KLAMMERN'],[{repeat=>2,interval=>0},'REPEAT_ABSTAND'],
+        [{repeat=>-1},'REPEAT_ANZAHL'],[{delay=>'00:00:61'},'DELAY_ZEIT'],[{delay2=>'00:70:00'},'DELAY_ZEIT']) {
+        $probe->('Diagnose',"Zweig $p->[1] ".join(',',keys %{$p->[0]}),1,sub {
+            my ($h)=@_;my $row=MSwitch_Test_Row($a,1,1,$p->[0]);
+            $h->{READINGS}{'.Device_Affected'}{VAL}=$row->[0];
+            $h->{READINGS}{'.Device_Affected_Details_new'}{VAL}=MSwitch_Hex(join('#[NF]',@$row));
+            my ($r,$attrs)=MSwitch_Diag_ConfigSnapshot($h);
+            my (undef,$find)=MSwitch_Diag_ConfigScan($h,$r,$attrs);
+            return (grep {index($_,$p->[1])>=0} @$find)?1:0;
+        });
+    }
+    $next=1699;
+    for my $p (['1','0/8'],['2','8/0'],['all','0/0']) {
+        $probe->('Bedienung',"reset_cmd_count $p->[0]",$p->[1],sub {
+            my ($h)=@_;$h->{READINGS}{"EVT_CMD${_}_COUNT"}{VAL}=8 for 1,2;
+            MSwitch_Set_ResetCmdCount($h,$n,'reset_cmd_count',$p->[0]);
+            return join '/',map {ReadingsVal($n,"EVT_CMD${_}_COUNT",'-')} 1,2;
+        });
+    }
+    $probe->('Bedienung','Zeitsummen zuruecksetzen','0/0',sub {
+        my ($h)=@_;$h->{READINGS}{$_}{VAL}=22 for qw(on_time off_time);
+        MSwitch_DeleteStatusReset($h);return join '/',map {ReadingsVal($n,$_,'-')} qw(on_time off_time);
+    });
+    $probe->('Bedienung','Einmalschaltung freigeben',0,sub {
+        my ($h)=@_;$h->{helper}{lastexecute}={x=>1};MSwitch_Set_Switching_Once($h);return exists $h->{helper}{lastexecute}?1:0;
+    });
+    $probe->('Bedienung','Historie leeren',0,sub {
+        my ($h)=@_; $h->{helper}{eventhistory}={x=>1};MSwitch_Set_DelHistory($h,$n,'del_history_data');
+        return exists $h->{helper}{eventhistory}?1:0;
+    });
+    $probe->('Bedienung','Live-Log starten und beenden','on/off',sub {
+        my ($h)=@_;MSwitch_Set_WebLogging($h,1);my $s=$h->{helper}{aktivelog};
+        MSwitch_Set_WebLogging($h,0);return $s.'/'.($h->{helper}{aktivelog}//'off');
+    });
+    for my $fn (qw(information writeevent writedebug setargument searchinformation mswitchDiag8Lock)) {
+        my $encoded=$fn=~/^(?:information|writeevent|writedebug)$/;
+        $probe->('Web',"Benachrichtigung $fn",1,sub {
+            my $s=MSwitch_UI_Notify_JS($fn,'x +%<');
+            return index($s,"typeof $fn")>=0 && index($s,$encoded?'x%20%2B%25%3C':'x +%\u003c')>=0?1:0;
+        });
+    }
+    $probe->('Web','Unbekannte Benachrichtigung abweisen',1,sub {eval {MSwitch_UI_Notify_JS('unbekannt','x')};return $@?1:0});
+    for my $mode (qw(Notify Toggle Full Dummy)) {
+        for my $mod (0,1) {
+            $probe->('Bedienung',"setList $mode Modulmodus=$mod",1,sub {
+                my ($h)=@_; @{$attr{$n}}{qw(MSwitch_Mode MSwitch_Modul_Mode setList)}=($mode,$mod,'testwahl:rot,gruen');
+                my $s=MSwitch_Set($h,$n,'?')//'';
+                return index($s,'testwahl:rot,gruen')>=0 && (!$mod || index($s,'exec_cmd_1')<0)?1:0;
+            });
+        }
+    }
+    for my $day (qw(Mon Tue Wed Thu Fri Sat Sun)) {
+        for my $shift (0,1) {
+            $probe->('Kalender',"$day Werktage und Wochenende Tagesversatz $shift",
+                ($shift?$day=~/^(Tue|Wed|Thu|Fri|Sat)$/:$day!~/^(Sat|Sun)$/)?'1/0':'0/1',sub {
+                    my @res;
+                    for my $pattern ('12345','!12345') {
+                        my $s=MSwitch_Condition_CheckDay($pattern,$n,$shift,$day);
+                        die 'Unerwarteter Tagesausdruck' unless $s=~/\A[\s0-9=!&|()]+\z/;
+                        my $v=eval "1 $s";die $@ if $@;push @res,$v?1:0;
+                    }
+                    return join '/',@res;
+                });
+        }
+    }
+    $next=1799;
+    for my $mode (qw(Notify Toggle Full Dummy)) {
+        for my $arg ('','gruen','links rechts') {
+            for my $use (0,1) {
+                my $want=$use?$arg:'wahl'.(length($arg)?" $arg":'');
+                $probe->('Setlisten',"$mode readingList=$use Argument [$arg]",$want,sub {
+                    my ($h)=@_;
+                    @{$attr{$n}}{qw(MSwitch_Mode setList readingList)}=($mode,'wahl:textField',$use?'wahl':'');
+                    # Nur die lokale Kopie aktualisieren. Kein externes state-Event.
+                    my $update=\&readingsSingleUpdate;
+                    no warnings qw(redefine once prototype);
+                    local *main::readingsSingleUpdate=sub { $update->($_[0],$_[1],$_[2],0) };
+                    MSwitch_Set($h,$n,'wahl',split / /,$arg);
+                    return ReadingsVal($n,$use?'wahl':'state','-');
+                });
+            }
+        }
+        $probe->('Setlisten',"$mode dynamische Zielauswahl",1,sub {
+            my ($h)=@_; $attr{$n}{MSwitch_Mode}=$mode;$attr{$n}{MSwitch_setList}="ziel:[$a]";
+            return index(MSwitch_Set($h,$n,'?')//'',"ziel:$a")>=0?1:0;
+        });
+    }
+    for my $p (['probe','-12.75 C'],['probe:d','-12.75'],['probe:i','-12'],['probe:r1','-12.8'],['probe:t','2026-01-02 03:04:05'],['missing','undef'],['zero','0']) {
+        $probe->('SetMagic',"Reading $p->[0]",$p->[1],sub {
+            my ($h)=@_;$h->{READINGS}{probe}={VAL=>'-12.75 C',TIME=>'2026-01-02 03:04:05'};
+            $h->{READINGS}{zero}{VAL}=0;return MSwitch_Command_ResolveSetMagic($h,"[$n:$p->[0]]");
+        });
+    }
+    $probe->('SetMagic','Attribut, Internal und Reading','Notify/MSwitch/5',sub {
+        my ($h)=@_;$attr{$n}{MSwitch_Mode}='Notify';$h->{READINGS}{probe}{VAL}=5;
+        return MSwitch_Command_ResolveSetMagic($h,"[a:$n:MSwitch_Mode]/[i:$n:TYPE]/[r:$n:probe]");
+    });
+    for my $ids ('1','2','1,2','3') {
+        for my $expert (0,1) {
+            my %want=('1'=>'A','2'=>'B','1,2'=>'BA','3'=>'');
+            $probe->('Prioritaet',"Experte=$expert IDs $ids",$expert?$want{$ids}:'AB',sub {
+                my ($h)=@_; $attr{$n}{MSwitch_Expert}=$expert;
+                my @rows=(MSwitch_Test_Row($a,1,1,{prio=>2}),MSwitch_Test_Row($b,1,2,{prio=>1}));
+                $h->{READINGS}{'.Device_Affected_Details_new'}{VAL}=MSwitch_Hex(join('#[ND]',map {join('#[NF]',@$_)} @rows));
+                my @out=MSwitch_Priority($h,$ids,map {$_->[0]} @rows);
+                return join '',map {$_ eq $rows[0][0]?'A':$_ eq $rows[1][0]?'B':'?'} @out;
+            });
+        }
+    }
+    for my $format (['HH:MM:SS','00:00:00'],['ss Sekunden','0 Sekunden'],['MM:SS','00:00']) {
+        $probe->('Zeitwerte',"Countdown nach Loeschen $format->[0]",$format->[1],sub {
+            my ($h)=@_;$attr{$n}{MSwitch_Format_Lastdelay}=$format->[0];$h->{helper}{countdown}{testrest}=1;
+            $h->{helper}{mswRuntime}{pending}=1;
+            MSwitch_Delete_Delay($h,'x');return ReadingsVal($n,'testrest','-');
+        });
+    }
+    for my $stage (0,1,2) {
+        for my $off (0,1) {
+            $probe->('Safemode',"Zugriff erfassen Stufe $stage disable=$off",$stage && !$off?'set':'-',sub {
+                my ($h)=@_;$attr{$n}{MSwitch_Safemode}=$stage;$attr{$n}{disable}=$off;
+                MSwitch_Safemode_Track($h,'set'); return (values %{$h->{helper}{savemode}//{}})[0]//'-';
+            });
+        }
+    }
+    for my $stale (0,1) {
+        $probe->('Safemode',"Veraltete Sperre entfernen geaendert=$stale",$stale?'1/on':'1/-',sub {
+            my ($h)=@_;$h->{helper}{mswRuntime}{pending}=1;
+            $attr{$n}{disable}=1; $h->{READINGS}{Safemode}{VAL}='on';
+            my $key=MSwitch_Safemode_CleanupKey($h); die 'Schluessel fehlt' unless length $key;
+            $h->{READINGS}{state}{VAL}='manuell' if $stale;
+            MSwitch_Safemode_Cleanup($h,$key);
+            return AttrVal($n,'disable',0).'/'.ReadingsVal($n,'Safemode','-');
+        });
+    }
+    $next=1899;
+    for my $mode (0,1,2) {
+        $probe->('Web',"SysExtension Widgets $mode",$mode?'on':'-',sub {
+            my ($h)=@_;local $data{MSwitch}{Widget}={testwidget=>{}};
+            $attr{$n}{MSwitch_SysExtension}=$mode;$h->{READINGS}{'.sysconf'}{VAL}=MSwitch_Hex('test');
+            MSwitch_UI_DefineWidgets($h);return $data{MSwitch}{$n}{activeWidgets}{testwidget}//'-';
+        });
+    }
+    for my $p (['.Trigger_device','no_trigger','000000'],['.Trigger_time_4','TIME=06:15','100000'],
+        ['.Trigger_log','on','010000'],['.Device_Events','probe','010000'],['.Trigger_cmd_off','off','000100'],
+        ['.Device_Affected','no_device','000000'],['.Device_Affected',$a,'000010']) {
+        $probe->('Web',"Konfiguriert $p->[0] $p->[1]",$p->[2],sub {
+            my ($h)=@_;$h->{READINGS}{$p->[0]}{VAL}=$p->[1]; return join '',MSwitch_Modern_Section_Configured($h);
+        });
+    }
+    for my $self (0,1,2) {
+        $probe->('Web',"Triggeranzeige Selbsttrigger $self",$self?1:0,sub {
+            $attr{$n}{MSwitch_Selftrigger_always}=$self; return (MSwitch_Modern_Section_Configured($_[0]))[0];
+        });
+    }
+    for my $level (qw(6 7 6+7 8 6+8)) {
+        for my $help (0,1) {
+            my $eligible=$level eq '7'||$level eq '6+7'?1:0;
+            $probe->('Web',"Loganzeige $level Hilfe=$help","$help/$eligible/1",sub {
+                @{$attr{$n}}{qw(MSwitch_Help MSwitch_Debug MSwitch_LogLevel)}=($help,3,$level);
+                my $s=MSwitch_Modern_Debug_Log(3,'note','<test>','clear','empty','','live',MSwitch_UI_Language($n),$n);
+                return join '/',($s=~/hilfe\('logdiagnose'\)/?1:0),($s=~/data-msw-duration/?1:0),($s=~/&lt;test&gt;/?1:0);
+            });
+        }
+    }
+    for my $p (['6','TECHNIK'],['7','ENTSCHEIDUNG'],['8','DIAGNOSE']) {
+        $probe->('Diagnose',"Logformat $p->[0] mit Aufruf-ID",1,sub {
+            my $s=MSwitch_Log_Format($n,$p->[0],'probe','main::MSwitch_Set_DiagImpl',123);
+            return index($s,"[$p->[0]] $p->[1] | $n | ID 123 | Set | probe")>=0?1:0;
+        });
+    }
+    for my $level (qw(6 7 8)) {
+        $probe->('Diagnose',"Lernstatus $level",$level eq '7'?'ready':'inactive',sub {
+            @{$attr{$n}}{qw(MSwitch_Debug MSwitch_LogLevel)}=(3,$level);
+            my $s=MSwitch_Learning_Status($_[0]);die 'Dateistatus fehlt' unless $s->{Learning}{status} && $s->{Rules}{status};
+            return $s->{mode};
+        });
+    }
+    for my $p (['probe','42','42'],['.Trigger_condition','1 == 1',MSwitch_Hex('1 == 1')],['.sysconf','a:b',MSwitch_Hex('a:b')],['waiting','123',''],['last_exec_cmd','set',''],['EVTPART1','in','']) {
+        $probe->('Sicherung',"Restore-Puffer $p->[0]",$p->[2],sub {
+            my ($h)=@_;my @issued;
+            # Nur die erzeugten Kommandos pruefen. Keine FHEM-Wiederherstellung.
+            no warnings qw(redefine once prototype);
+            local *main::AnalyzeCommandChain=sub {push @issued,$_[1];return undef};
+            $data{MSwitch}{$n}{backupdatei}=MSwitch_Hex("#S $p->[0] -> $p->[1]\n");
+            MSwitch_Backup_RestoreDevice($h,'configfile');
+            return '' unless @issued;
+            my $s=join '|',@issued;$s=~s/^setreading \Q$n\E \Q$p->[0]\E //;return $s;
+        });
+    }
+    $next=1999;
+    for my $mode (qw(Notify Toggle Full Dummy)) {
+        for my $self (0,1,2) {
+            $probe->('Befehle',"Angebot $mode Selbsttrigger=$self",'OK',sub {
+                my ($h)=@_; $attr{$n}{MSwitch_Selftrigger_always}=$self;
+                my ($line,%set)=MSwitch_CreateSet($h,$n,$mode);
+                my %expected=(backup_MSwitch=>1,reset_status_counter=>1,reset_device=>1,
+                    timer=>($mode ne 'Dummy'||$self?1:0),toggle=>($mode eq 'Full'?1:0),
+                    on=>($mode eq 'Toggle'||$mode eq 'Full'?1:0),testRun=>0);
+                for my $k (sort keys %expected) {
+                    return "$k abweichend" if (exists $set{$k}?1:0)!=$expected{$k};
+                }
+                return 'OK';
+            });
+        }
+    }
+    for my $self (0,1,2) {
+        for my $trigger ('no_trigger',$in,'all_events') {
+            for my $sender ($in,$other,$n) {
+                my $pass=$trigger ne 'no_trigger' && $sender eq $in?1:0;
+                $probe->('Quellen',"Trigger $trigger Sender $sender Selbst=$self",$pass,sub {
+                    my ($h)=@_;$attr{$n}{MSwitch_Selftrigger_always}=$self;
+                    $h->{NOTIFYDEV}=$in;$h->{READINGS}{'.Trigger_device'}{VAL}=$trigger;
+                    return MSwitch_Notify_SourceAllowed($h,$sender,0)?1:0;
+                });
+            }
+            $probe->('Quellen',"Interner Selbsttrigger $self Trigger $trigger",$self||$trigger ne 'no_trigger'?1:0,sub {
+                my ($h)=@_;$attr{$n}{MSwitch_Selftrigger_always}=$self;
+                $h->{helper}{testevent_device}='MSwitch_Self';$h->{READINGS}{'.Trigger_device'}{VAL}=$trigger;
+                return MSwitch_Notify_SourceAllowed($h,$n,1)?1:0;
+            });
+        }
+    }
+    for my $p (['kein',0,0,'1/0/0'],['Startdelay',60,0,'0/1/0'],['Wartezeit',0,60,'0/0/1'],['abgelaufen',0,-60,'1/0/0']) {
+        $probe->('Quellen',"Ereignisfilter $p->[0]",$p->[3],sub {
+            my ($h)=@_;
+            no warnings 'once';
+            local $main::fhem_started=time-5;
+            $h->{READINGS}{'.First_init'}{VAL}='done';
+            $h->{READINGS}{'.V_Check'}{VAL}=(MSwitch_Test_ModuleDefaults())[0];
+            $h->{helper}{mswRuntime}{pending}=1;
+            @{$attr{$n}}{qw(MSwitch_Mode MSwitch_Startdelay MSwitch_Statistic MSwitch_Safemode)}=('Notify',$p->[1],1,0);
+            $h->{NOTIFYDEV}=$in;
+            $h->{READINGS}{'.Trigger_device'}{VAL}=$in;
+            $h->{READINGS}{waiting}{VAL}=time+$p->[2];
+            $h->{READINGS}{'.Device_Affected'}{VAL}='no_device';
+            $h->{READINGS}{'.Device_Events'}{VAL}="$in:probe:go";
+            MSwitch_Notify_Dispatch($h,{TYPE=>'dummy',NAME=>$in,CHANGED=>['probe: go']},0);
+            my $s=$h->{helper}{statistics};
+            return join '/',map {$s->{'notifyloop_'.$_}//0} qw(firsttest_passed startdelay_blocked wait_blocked);
+        });
+    }
+    for my $key (qw(no_trigger no_device undef all_events MSwitch_Self)) {
+        $probe->('Quellen',"Leerer Trigger $key",$key eq 'all_events'||$key eq 'MSwitch_Self'?0:1,sub {MSwitch_Trigger_IsEmpty($key)?1:0});
+    }
+    for my $p (['x','x','1'],['x','y','0']) {
+        $probe->('Quellen',"Dynamische Whitelist $p->[1]",$p->[2],sub {
+            my ($h)=@_;
+            $h->{READINGS}{'.Trigger_Whitelist'}{VAL}='[$SELF:x]';$h->{READINGS}{x}{VAL}=$a;
+            my $set='';
+            no warnings qw(redefine once prototype);
+            local *main::MSwitch_NotifyDev_Set=sub {$set=$_[1]};
+            MSwitch_Trigger_Correct($h,$p->[1]);return $set eq $a?1:0;
+        });
+    }
+    $next=2099;
+    for my $mode (0,1,2) {
+        for my $cmd (qw(probe other)) {
+            $probe->('Setlisten',"Selbsttrigger $mode $cmd",$mode && $cmd eq 'probe'?'MSwitch_Self:probe:42':'-',sub {
+                my ($h)=@_; @{$attr{$n}}{qw(MSwitch_Mode MSwitch_Selftrigger_always setList readingList)}=('Notify',$mode,'probe:slider,0,1,100','probe');
+                my $msg='-';
+                no warnings qw(redefine once prototype);
+                local *main::MSwitch_SelfTrigger_Restart=sub { $msg=$_[0]{helper}{restartseltrigger} };
+                MSwitch_Set($h,$n,$cmd,42);
+                return $msg;
+            });
+        }
+    }
+    for my $p (['on','cmd1'],['off','cmd2']) {
+        $probe->('Daten',"Delay-Metadaten $p->[0]",1,sub {
+            my ($h)=@_;my $block='{ my $x = "a|b"; }';
+            my $payload=join '#[tr]',$block,$n,'nocheck','src:r:v','TIMECOND',"$a-AbsCmd2",$p->[0];
+            my @parts=MSwitch_Delay_Decode($h,'probe_2',3,$payload,123);
+            return @parts==8 && $parts[1] eq $block && $parts[2] eq $n && $parts[5]==123 && $parts[6] eq "$a-AbsCmd2" && $parts[7] eq $p->[0]?1:0;
+        });
+    }
+    for my $name (qw(Style Futurelevel)) {
+        for my $cfg (0,1) {
+            $probe->('Konfiguration',"Altattribut $name Config=$cfg",$cfg?'0/0':'0/1',sub {
+                my ($h)=@_;my $key="MSwitch_$name";
+                $h->{READINGS}{'.msconfig'}{VAL}=$cfg;$attr{$n}{$key}=1;$attr{$n}{setList}="$key:0,1 test";
+                MSwitch_UI_RemoveRetiredAttrs($n);
+                return (exists $attr{$n}{$key}?1:0).'/'.(index($attr{$n}{setList},$key)>=0?1:0);
+            });
+        }
+    }
+    for my $p (['time','08:00','TIME=08:00'],['both','08:00','TIME=08:00'],['manual','',''],['event','','']) {
+        $probe->('Generator',"Ausloeser $p->[0]",$p->[2],sub {
+            my $g=MSwitch_Generator_Trigger($n,{kind=>$p->[0],event=>'probe:go',source=>$in,days=>'daily',clock=>$p->[1]});
+            return $g->{error}//$g->{time};
+        });
+    }
+    {
+        for my $p (['probe','2+3',5],['miss','2+3','-'],['probe','6*7',42]) {
+            $probe->('FreeCmd',"Berechnetes Reading $p->[0] $p->[1]",$p->[2],sub {
+                MSwitch_Attr('set',$n,'MSwitch_Readings','result:probe{'.$p->[1].'}');
+                MSwitch_Readings($_[0],$n,$p->[0]);return $data{MSwitch}{$n}{setdata}{result}//'-';
+            });
+        }
+    }
+    $next=2999;
+    $probe->('Ressourcen','Diagnose nach Freigabe ohne Referenzkreis',0,sub {
+        require Scalar::Util;require File::Spec;
+        my $file=File::Spec->rel2abs(File::Spec->catfile(AttrVal('global','modpath','.'),'FHEM','MSwitch','MSwitch_Diag8.pm'));
+        my $api=do $file;die ($@||$!||'API fehlt') unless ref($api) eq 'HASH' && ref($api->{BatchStep}) eq 'CODE';
+        my $weak=$api;Scalar::Util::weaken($weak);undef $api;return defined($weak)?1:0;
+    });
+    $probe->('Ressourcen','Timerkennung mit ARG','MSwitch_Test 123 6ID4',sub {MSwitch_TimerArgument($n,'123-6ID4','123-6ID4-12')});
+    $probe->('Ressourcen','Doppelte Timer und getrennte IDs',1,sub {
+        my ($d)=MSwitch_ResourceTimers([map {+{FN=>'MSwitch_Execute_Timer',ARG=>"$n 123 $_"}} qw(6ID4 6ID4 6ID5)]);return $d->{$n};
+    });
+    for my $mode(qw(value reading)){
+        $probe->('Ressourcen',"1000 Events, Modus $mode",$mode eq 'reading'?1:100,sub {
+            my $h=shift;$attr{$n}{MSwitch_EventLimit}=100;$attr{$n}{MSwitch_EventCollect}=$mode;
+            my $accepted=0;
+            for(1..1000){++$accepted if defined MSwitch_EventRecord($h,"input:reading:$_")}
+            return $accepted;
+        });
+    }
+    $probe->('Ressourcen','Grosse Bestandsliste unveraendert',1,sub {
+        my $h=shift;$attr{$n}{MSwitch_EventLimit}=100;
+        my $raw=join('#[tr]',map {"input:t:$_"} 1..250);
+        $h->{READINGS}{'.Device_Events'}{VAL}=$raw;
+        return !defined(MSwitch_EventRecord($h,'input:t:new')) && ReadingsVal($n,'.Device_Events','') eq $raw?1:0;
+    });
+    $probe->('Ressourcen','Historie bei 1000 wechselnden Quellen','100/1',sub {
+        my $h=shift;$attr{$n}{MSwitch_HistoryLimit}=100;
+        for(1..1000){$h->{helper}{eventhistory}{"src$_"}{x}=1 if MSwitch_HistorySlot($h,"src$_",'x',1)}
+        return scalar(keys %{$h->{helper}{eventhistory}}).'/'.MSwitch_HistorySlot($h,'src1','x',1);
+    });
+    # Dieselben Diagnoseroutinen wie im Einzel- und Gesamtlauf. Nur lokale Testdaten.
+    for my $item ([99,100,'on',0],[100,100,'on',1],[999,2000,'on',0],[1000,2000,'on',1],[2237,2000,'on',1],[16208,2000,'off',1]) {
+        my ($num,$limit,$record,$large)=@$item;
+        $probe->('Ressourcen',"Level 8 Liste $num Grenze $limit Aufnahme $record",$large.'/'.($large && $record eq 'on'?1:0),sub {
+            my $h=shift;
+            $attr{$n}{MSwitch_EventLimit}=$limit;
+            $h->{READINGS}{'.Trigger_log'}{VAL}=$record;
+            my $orig=join('#[tr]',map {"src:value:$_"} 1..$num);
+            $h->{READINGS}{'.Device_Events'}{VAL}=$orig;
+            my ($r,$a,$sig)=MSwitch_Diag_ConfigSnapshot($h);
+            my (@tips,%meta);
+            my (undef,$lines)=MSwitch_Diag_ConfigScan($h,$r,$a,\@tips,\%meta);
+            my ($found)=grep {$_->{code} eq 'EVENTLISTE_GROSS'} @{$meta{issues}//[]};
+            my $single=grep {/EVENTLISTE_GROSS/} @$lines;
+            return 'Einzel/Gesamt abweichend' if ($found?1:0)!=$single;
+            return 'Hinweis fehlt' if $single && (!length($found->{tip}) || !grep {/EVENTLISTE_GROSS/} @tips);
+            my $plan=MSwitch_Diag_RepairPlan($h,$r,$a,$sig);
+            return 'unerlaubte Aenderung' if ReadingsVal($n,'.Device_Events','') ne $orig || ReadingsVal($n,'.Trigger_log','') ne $record;
+            return "$single/".($plan && ($plan->{kind}//'') eq 'storage' && $plan->{hex} eq 'off'?1:0);
+        });
+    }
+    for my $kind(qw(TIMER_MEHRFACH HISTORIE_LIMIT EVENTLISTE_GROSS)){
+        $probe->('Ressourcen',"Level 8 $kind mit Vorschlag",1,sub {
+            my $h=shift;
+            MSwitch_Diag_Load() or die "Diag8 fehlt";
+            local @main::intAtA=map {+{FN=>'MSwitch_Execute_Timer',ARG=>"$n 123 3"}} 1..2;
+            $h->{helper}{mswHistCount}={full=>1,size=>1000};
+            $h->{helper}{eventhistory}={test=>1};
+            $h->{READINGS}{'.Device_Events'}{VAL}='a'x131072;
+            my ($r,$a)=MSwitch_Diag_ConfigSnapshot($h);
+            my (@tips,%meta);
+            my (undef,$lines)=MSwitch_Diag_ConfigScan($h,$r,$a,\@tips,\%meta);
+            return (grep {/\Q$kind\E/} @$lines) && (grep {/\Q$kind\E/} @tips) && (grep {$_->{code} eq $kind && length($_->{tip})} @{$meta{issues}//[]})?1:0;
+        });
+    }
+
+    for my $delta(99,100){
+        $probe->('Ressourcen',"Level 8 Wachstum um $delta Eintraege",$delta==100?1:0,sub {
+            my $diag=MSwitch_Diag_Load() or die 'Diag8 fehlt';
+            my $v={events=>10+$delta,limit=>2000,bytes=>900,mode=>'reading',record=>1};
+            return scalar grep {$_->[0] eq 'EVENTLISTE_WACHSTUM'} $diag->{ResourceIssues}->($v,{events=>10});
+        });
     }
     return (\@cases,\@rows);
 };
 $api->{Config}=sub {
     # Vorher: MSwitch_Test_Config
     my ($h,$c)=@_; my $n=$h->{NAME}; my ($in,$gate,$a,$b,$other)=MSwitch_Test_Names($n);
-    my ($cases,$rows)=MSwitch_Test_Plan($n);
+    # Reuse the current plan; activate only the baseline and selected branches.
+    my $rows=defined($c->{id}) && $h->{helper}{mswTestRun} ? $h->{helper}{mswTestRun}{rows} : undef;
+    $rows//=[MSwitch_Test_Row($a,1,0,{comment=>'Event/Timer Standard CMD1/CMD2'})];
+    my %index;
+    $rows=[map { my @row=@$_; my ($base)=split /-AbsCmd/,$row[0];
+        $row[18]=++$index{$base}; $row[0]=$base.'-AbsCmd'.$row[18]; \@row }
+        grep { !$_->[14] || $_->[14]==($c->{rowid}//0) } @$rows];
     my $action=$c->{action}//'idle';
     my $event=$action =~ /^event/;
     my $white=$action =~ /^eventWhite/;
@@ -186,7 +1120,15 @@ $api->{Config}=sub {
         my $now=time;
         # Avoid rollover into a different date (explicit SKIP handled by driver).
         my $clocktext=POSIX::strftime('%H:%M:%S',localtime($now+3));
-        $r{'.Trigger_time_'.($action eq 'timer1'?3:4)}="TIME=$clocktext";
+        my @date=localtime($now);
+        my ($d,$m,$w)=($date[3],$date[4]+1,$date[6]||7);
+        my $filter=$c->{filter}//'';
+        my %suffix=(heute=>"|WDAY=$w",andererTag=>'|WDAY='.($w%7+1),
+            monat=>"|CMONTH=$m",andererMonat=>'|CMONTH='.($m%12+1),
+            kalender=>"|WDAY=$w|CDAY=$d|CMONTH=$m",konflikt=>'|RANDOM=06:00-06:30');
+        my $spec='TIME='.$clocktext.($suffix{$filter}//'');
+        $spec='TIME='.$clocktext.'|RANDOM=06:00-06:30[NEXTTIMER]'.$spec if $filter eq 'separat';
+        $r{'.Trigger_time_'.($action eq 'timer1'?3:4)}=$c->{invalid}//$spec;
     }
     readingsBeginUpdate($h);
     readingsBulkUpdate($h,$_,$r{$_},0) for sort keys %r;
@@ -201,10 +1143,8 @@ $api->{Config}=sub {
 };
 $api->{Install_Impl}=sub {
     # Vorher: MSwitch_Test_Install_Impl
-    my ($which)=@_;
-    $which //= 'all';
-    return 'Verwendung: MSwitch_Test_Install(all|Standard|FreeCmd)' unless $which =~ /\A(?:all|Standard|FreeCmd)\z/;
-    my @main=$which eq 'all' ? qw(MSwitch_Test_Standard MSwitch_Test_FreeCmd) : ("MSwitch_Test_$which");
+    return 'Verwendung: MSwitch_Test_Install()' if @_;
+    my @main=('MSwitch_Test');
     my @create;
     # Prevent any accidental overwrite or adoption of existing devices.
     for my $n (@main) {
@@ -267,6 +1207,12 @@ $api->{Observe_Impl}=sub {
     return unless $run->{current} && $run->{phase} eq 'execute';
     my $c=$run->{capture};
     if ($type eq 'dispatch') {
+        push @{$c->{times}},scalar gettimeofday() if $run->{current}{timing};
+        if ($run->{current}{delaySec}) {
+            push @{$c->{sources}},$source//'?';
+            # Der Delay legt die Wiederholungen erst bei Faelligkeit an.
+            $c->{due}=[sort {$main::a <=> $main::b} keys %{$h->{helper}{repeats}//{}}] unless $c->{count};
+        }
         $c->{count}++; $c->{lastSource}=$source//'?';
     } elsif ($type eq 'error' || $type eq 'response') {
         $c->{diagnostic}++;
@@ -321,6 +1267,7 @@ $api->{Finish}=sub {
     my ($plan)=MSwitch_Test_Plan($n);
     my @allfailed=map { $_->{id} } grep { ReadingsVal($n,'test_result_'.$_->{id},'') =~ /^FAIL / } @$plan;
     MSwitch_Test_Reading($n,'test_failed_ids',join(',',@allfailed));
+    $h->{helper}{mswTestView}{status}=$status;
     MSwitch_Test_Reading($n,'test_status',$status);
     MSwitch_Test_Reading($n,'test_current','-');
     MSwitch_Test_Log($h,"TESTLAUF ENDE | Lauf $r->{id} | $status | PASS $r->{pass} | FAIL ".scalar(@{$r->{failed}})." | SKIP $r->{skip}");
@@ -337,6 +1284,7 @@ $api->{Result}=sub {
     $msg.=" | Ursache nicht abschliessend ermittelt; Entscheidungslogs derselben Test-ID pruefen" if $status eq 'FAIL' && !$r->{capture}{diagnostic};
     $msg.="\n  Verlauf: ".join("\n  ",@{$r->{capture}{trace}//[]}) if $status eq 'FAIL';
     MSwitch_Test_Log($h,$msg);
+    push @{$h->{helper}{mswTestView}{items}},[$c->{id},$status,substr($detail,0,800)];
     MSwitch_Test_Reading($n,'test_result_'.$c->{id},"$status | $c->{label} | $detail");
     MSwitch_Test_Reading($n,'test_passed',$r->{pass});
     MSwitch_Test_Reading($n,'test_failed',scalar @{$r->{failed}});
@@ -368,6 +1316,25 @@ $api->{Tick}=sub {
         $r->{current}=$c; $r->{capture}={count=>0,diagnostic=>0,trace=>[]}; $r->{phase}='setup';
         MSwitch_Test_Reading($n,'test_current',"T$c->{id} $c->{label}");
         MSwitch_Test_Log($h,"TEST START | Lauf $id | T$c->{id} | $c->{label} | Soll Ziel A=$c->{expected}; Dispatch=$c->{count}");
+        if (my $probe=$c->{probe}) {
+            # Nur synchron. Keine echten Attribute, Timer oder Sperren umschalten.
+            my $got;
+            my $ran=eval {
+                MSwitch_Test_Cleanup($h) unless $r->{probing};
+                $r->{probing}=1;
+                local $defs{$n}={NAME=>$n,TYPE=>'MSwitch',FUUID=>'test',STATE=>'active',READINGS=>{},helper=>{}};
+                local $attr{$n}={MSwitch_Debug=>0,MSwitch_generate_Events=>0,disable=>0};
+                local $data{MSwitch}{$n}={};
+                $got=$probe->($defs{$n});
+                1;
+            };
+            my $err=$@;
+            $got='<undef>' unless defined $got;
+            MSwitch_Test_Result($h,$ran && "$got" eq "$c->{expected}"?'PASS':'FAIL',
+                $ran?"Soll=[$c->{expected}] Ist=[$got]":"Ausnahme: $err");
+            return;
+        }
+        delete $r->{probing};
         if ($c->{action}=~/^timer/ && POSIX::strftime('%Y%m%d',localtime(time)) ne POSIX::strftime('%Y%m%d',localtime(time+8))) {
             MSwitch_Test_Result($h,'SKIP','Zeitwechsel: bitte nach Mitternacht wiederholen'); return;
         }
@@ -389,6 +1356,7 @@ $api->{Tick}=sub {
             MSwitch_Test_Config($h,$c);
             MSwitch_Test_Attr($h,'disable',0) unless $c->{disabled};
             $r->{phase}='execute';
+            $r->{capture}{start}=scalar gettimeofday() if $c->{delaySec};
             if ($c->{action}=~/^cmd([12])$/) {
                 my $cmd="set $n exec_cmd_$1 ID ".$c->{rowid};
                 MSwitch_Test_Cmd($cmd); MSwitch_Test_Cmd($cmd) if $c->{twice};
@@ -401,6 +1369,10 @@ $api->{Tick}=sub {
             } elsif ($c->{action}=~/^timer/) {
                 MSwitch_Timer_Create($h);
             } else { die "Unbekannte Testaktion"; }
+            if ($c->{timing} && !$c->{delaySec}) {
+                # Vor einem absichtlichen Abbruch auch die Planung pruefen.
+                $r->{capture}{due}=[sort {$main::a <=> $main::b} keys %{$h->{helper}{repeats}//{}}];
+            }
             if (defined $c->{early}) { $r->{earlyGot}=ReadingsVal($a,'state','<undef>'); }
             MSwitch_Test_Reading($gate,'state',$c->{change}) if defined $c->{change};
             MSwitch_Test_Cmd("set $n del_delays") if ($c->{cancel}//'') eq 'delay';
@@ -421,38 +1393,128 @@ $api->{Tick}=sub {
     push @checks,['MSwitch state',$c->{deviceState},ReadingsVal($n,'state','<undef>')] if defined $c->{deviceState};
     push @checks,['Eventhistorie','1',(grep { $_ eq "$in:probe:go" } values %{$h->{helper}{eventlog}//{}})?1:0] if $c->{history};
     push @checks,['Diagnose vorhanden',$c->{diagnostic}?1:0,$cap->{diagnostic}?1:0];
+    if ($c->{invalid}) {
+        my ($key)=split /=/,$c->{invalid};
+        push @checks,['Timerfehler',$key,($h->{helper}{wrongtimespec}//'') =~ /\((\w+)\)/ ? $1 : '-'];
+    }
     for my $check (@checks) {
         my ($what,$want,$got)=@$check; $want//=0;
         push @observed,"$what: Soll=$want Ist=$got";
         push @mismatch,$what if "$want" ne "$got";
+    }
+    if ($c->{delaySec} && $c->{count}) {
+        my $elapsed=defined $cap->{times}[0] ? $cap->{times}[0]-$cap->{start} : undef;
+        push @observed,'Delay Soll='.$c->{delaySec}.' s Ist='.(defined $elapsed?sprintf('%.3f s',$elapsed):'fehlt');
+        push @mismatch,'Delay' if !defined $elapsed || abs($elapsed-$c->{delaySec})>0.5;
+        my $sources=join(',',@{$cap->{sources}//[]});
+        push @observed,"Quellen=$sources";
+        push @mismatch,'Reihenfolge' unless $sources eq ('delay'.(',repeat' x ($c->{count}-1)));
+    }
+    if ($c->{timing} && $c->{count}) {
+        my $t=$c->{timing};
+        my @times=@{$cap->{times}//[]};
+        my @due=@{$cap->{due}//[]};
+        push @mismatch,'Timeranzahl' if @due != $t->{n};
+        for my $i (1..$t->{n}) {
+            my $want=$i*$t->{step};
+            my $plan=defined $due[$i-1] && @times ? $due[$i-1]-$times[0] : undef;
+            push @observed,sprintf('Plan %d ab Erstbefehl Soll=%.3f s Ist=%s',$i,$want,
+                defined $plan?sprintf('%.3f s',$plan):'fehlt');
+            push @mismatch,"Plan $i" if !defined $plan || abs($plan-$want)>0.25;
+            next if $i >= $c->{count};
+            if (!defined $times[$i]) { push @mismatch,"Wiederholung $i fehlt"; next; }
+            my $gap=$times[$i]-$times[$i-1];
+            push @observed,sprintf('Abstand %d Soll=%.3f s Ist=%.3f s',$i,$t->{step},$gap);
+            push @mismatch,"Laufzeit $i" if abs($gap-$t->{step})>0.5 || abs($times[$i]-$times[0]-$want)>0.5;
+        }
     }
     MSwitch_Test_Result($h,@mismatch?'FAIL':'PASS',join(' | ',@observed).(@mismatch?' | Abweichung: '.join(', ',@mismatch):($c->{diagnostic}?' | erwarteter Fehler erkannt':'')));
 };
 $api->{Set_Impl}=sub {
     # Vorher: MSwitch_Test_Set_Impl
     my ($h,$cmd,@args)=@_;
+    if (($h->{NAME}//'') eq 'MSwitch_Config' && $cmd =~ /\Aregression(?:Plan|Start)\z/) {
+        my ($scope,$policy)=@args;
+        my $name='MSwitch_Test';
+        return 'Testansicht aktualisieren' if $cmd eq 'regressionPlan' && @args;
+        my $device=$defs{$name};
+        return 'Name bereits belegt. Testgeraet und Raum pruefen.' if $device && !MSwitch_Test_IsDevice($device);
+        return MSwitch_Test_Set_Impl($device,'testList','ui') if $device && $cmd eq 'regressionPlan';
+        my ($cases)=MSwitch_Test_Plan($name);
+        if ($cmd eq 'regressionPlan') {
+            return MSwitch_UI_JSON({missing=>1,id=>'',running=>0,total=>0,items=>[],offset=>0,
+                status=>'Erst nach Bestätigung wird das Testgerät angelegt.',
+                plan=>[map { [$_->{id},$_->{group},$_->{label},$_->{wait}] } @$cases]});
+        }
+        return 'Start nicht bestaetigt' unless @args==2 && ($policy//'') =~ /\A(?:create|existing)\z/;
+        return 'Testumfang ungueltig' unless $scope eq 'all' || $scope eq 'standard' || ($device && $scope eq 'failed')
+            || grep { $scope eq 'T'.$_->{id} || $scope eq 'group_'.$_->{group} } @$cases;
+        return 'Ein Test oder eine Sicherung ist aktiv' if MSwitch_Diag_OnceLocked() || MSwitch_Ext_Active('test')
+            || ($data{MSwitch}{runningbackup}//'') eq 'ja';
+        if (!$device) {
+            return 'Testgeraet fehlt. Bitte aktualisieren.' unless $policy eq 'create';
+            my $reply=MSwitch_Test_Install();
+            return $reply unless ($reply//'') =~ /^Installiert:/;
+            $device=$defs{$name};
+        }
+        return 'Testgeraet nicht bereit' unless $device && MSwitch_Test_IsDevice($device);
+        return $scope eq 'failed' ? MSwitch_Test_Set($device,'testFailed') : MSwitch_Test_Set($device,'testRun',$scope);
+    }
     return 'Nur fuer installierte Testdevices in 00_Testlauf' unless MSwitch_Test_IsDevice($h);
-    my $n=$h->{NAME}; my ($plan)=MSwitch_Test_Plan($n);
+    my $n=$h->{NAME};
+    if ($cmd eq 'testList' && @args && $args[0] =~ /\A(?:ui|status)\z/) {
+        my $run=$h->{helper}{mswTestRun};
+        my $last=$h->{helper}{mswTestView}//{};
+        if (!$run && ($last->{status}//'') eq 'aktiv') {
+            $last->{status}='Lauf unterbrochen - Protokoll und Testgeraet pruefen';
+        }
+        my $from=defined($args[1]) && $args[1] eq ($last->{id}//'') &&
+            ($args[2]//'') =~ /\A\d{1,4}\z/ ? int($args[2]):0;
+        my $items=$last->{items}//[];
+        $from=0 if $from>@$items;
+        my $out={id=>$last->{id}//'',running=>$run?1:0,status=>$last->{status}//'Bereit',
+            total=>$last->{total}//0,current=>$run?ReadingsVal($n,'test_current','-'):'-',
+            offset=>$from,items=>[@$items[$from..$#$items]]};
+        if ($args[0] eq 'ui') {
+            my ($list)=MSwitch_Test_Plan($n);
+            $out->{plan}=[map { [$_->{id},$_->{group},$_->{label},$_->{wait}] } @$list];
+        }
+        return MSwitch_UI_JSON($out);
+    }
+    my ($plan,$rows)=MSwitch_Test_Plan($n);
     return join("\n",map { "T$_->{id} $_->{label}" } @$plan) if $cmd eq 'testList';
-    if ($cmd eq 'testStop') { MSwitch_Test_Finish($h,'abgebrochen'); return; }
+    if ($cmd eq 'testStop') {
+        my $run=$h->{helper}{mswTestRun} or return 'Kein aktiver Testlauf';
+        return 'Lauf-ID passt nicht' if @args && $args[0] ne $run->{id};
+        MSwitch_Test_Finish($h,'abgebrochen'); return;
+    }
+    return 'Level 8 oder Sicherung aktiv' if MSwitch_Diag_OnceLocked() || ($data{MSwitch}{runningbackup}//'') eq 'ja';
+    return 'Ein Testlauf ist bereits aktiv' if MSwitch_Ext_Active('test');
     return 'Testlaeuft bereits' if $h->{helper}{mswTestRun};
     my $ok=eval { MSwitch_Test_CheckIsolation($h); 1 };
     return "$@" unless $ok;
     return 'Debug 8 nicht aktiv: Device MSwitch_LogLevel auf 8 oder 6+8 stellen und MSwitch_Debug auf 3 setzen'
         unless MSwitch_Log_Enabled($n,8);
-    return 'Verwendung: testRun all oder T<Nummer>' if $cmd eq 'testRun' && @args>1;
+    return 'Verwendung: testRun all, standard, group_<Gruppe> oder T<Nummer>' if $cmd eq 'testRun' && @args>1;
     my @queue=@$plan;
     if ($cmd eq 'testFailed') {
         my %failed=map { $_=>1 } split /,/,ReadingsVal($n,'test_failed_ids','');
         @queue=grep { $failed{$_->{id}} } @queue;
+    } elsif (@args && $args[0] eq 'standard') {
+        @queue=grep { $_->{group} ne 'FreeCmd' } @queue;
+    } elsif (@args && $args[0] =~ /\Agroup_([A-Za-z]+)\z/) {
+        my $g=$1; @queue=grep { $_->{group} eq $g } @queue;
     } elsif (@args && $args[0] ne 'all') {
         my $tid=$args[0]; $tid=~s/^T//;
-        return 'Verwendung: testRun all oder T<Nummer>' unless @args==1 && $tid =~ /^\d+$/;
+        return 'Verwendung: testRun all, standard, group_<Gruppe> oder T<Nummer>' unless @args==1 && $tid =~ /^\d+$/;
         @queue=grep { $_->{id} eq $tid } @queue;
     }
     return 'Keine passenden Testfaelle' unless @queue;
-    my $id='test-'.sprintf('%.6f',gettimeofday()).'-'.(++$mswTestSerial);
-    $h->{helper}{mswTestRun}={id=>$id,queue=>\@queue,phase=>'next',pass=>0,skip=>0,failed=>[]};
+    my $id='test-'.sprintf('%.6f',scalar gettimeofday()).'-'.(++$mswTestSerial);
+    $h->{helper}{mswTestView}={id=>$id,total=>scalar @queue,status=>'aktiv',items=>[]};
+    MSwitch_Test_Reading($n,'test_total',scalar @$plan);
+    MSwitch_Test_Reading($n,'test_current','-');
+    $h->{helper}{mswTestRun}={rows=>$rows,id=>$id,queue=>\@queue,phase=>'next',pass=>0,skip=>0,failed=>[]};
     MSwitch_Test_Reading($n,'test_status','laeuft');
     MSwitch_Test_Reading($n,'test_run_id',$id);
     MSwitch_Test_Reading($n,'test_selected',scalar @queue);

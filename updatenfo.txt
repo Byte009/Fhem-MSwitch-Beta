@@ -1,4 +1,4 @@
 Version
-8.0.23
-Level-8-Einzel- und Gesamttests mit frei wählbarer Laufzeit von 60 bis 86400 Sekunden (1 Minute bis 24 Stunden). Während der Konfigurationsprüfung bleibt die MSwitch-Bedienung gesperrt; in der anschließenden Laufzeitbeobachtung sind normale Set-Befehle wieder möglich, die Konfiguration bleibt geschützt. Mobile Config-/Debug-Ansicht verbessert, Benachrichtigungen an fehlende JavaScript-Empfänger und DOM-Elemente abgesichert. Datenstruktur V6.3 unverändert.
-Vor einem Zweigwechsel vollständiges MSwitch-Backup erstellen und FHEM speichern.
+8.0.24
+Level 8 mit lokalen Lernregeln, Ressourcenprüfung und Korrekturvorschlägen. Beta-Versionsauswahl und 866 Regressionstests für Entwickler.
+Vor dem Update Wiederholungen prüfen. Sie erfolgen ein Intervall früher und können nach Delay erstmals ausgeführt werden. Moduldateien und MSwitch-Geräte sichern und FHEM speichern.

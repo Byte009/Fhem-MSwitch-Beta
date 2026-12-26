@@ -1,4 +1,4 @@
-# MSwitch 8.0.20
+# MSwitch 8.0.24
 # Combined MSwitch language and help file (DE).
 # Translate the VALUES after -> in the UI sections; retain technical keys.
 # The final [help] section contains multiline help text. Translate its prose,
@@ -21,6 +21,43 @@ diag_confirm->Level 8 starten? Die Konfiguration bleibt gesperrt. Automatisierun
 help_topic_diaglevel->Hilfe zur Level-8-Diagnose
 diag_fix->Autokorrektur prüfen
 diag_apply->Diese Änderung speichern? Nur die fehlende Klammer wird ergänzt.
+diag_storage_question->Permanente Eventspeicherung ausschalten?
+diag_storage_effect->Vorher an, danach aus. Die Liste, Trigger und die Auswertung bleiben erhalten. Nur neue Beispiele werden nicht mehr gespeichert.
+diag_storage_title->Eventspeicherung prüfen
+diag_storage_stop->Aufzeichnung ausschalten
+diag_repair_safe->Sichere Korrektur
+diag_repair_cause->Fehlerursache
+diag_repair_missing->Eine schließende runde Klammer fehlt.
+diag_repair_generic->Prüfe die vorgeschlagene Änderung.
+diag_repair_delay->Verzögerung
+diag_repair_condition->Bedingung
+diag_repair_delay_cause->Die Zeitangabe wird normalisiert. Die Gesamtdauer in Sekunden bleibt unverändert.
+diag_repair_before->Vorher
+diag_repair_after->Nachher
+diag_repair_note->Es wird ausschließlich die fehlende Klammer ergänzt. Alle anderen Bestandteile bleiben unverändert.
+diag_repair_cancel->Abbrechen
+diag_repair_apply->Korrektur übernehmen
+dialog_title->Bestätigung erforderlich
+dialog_confirm->Bestätigen
+dialog_cancel->Abbrechen
+dialog_notice->Hinweis
+dialog_ok->Schließen
+dialog_error->Fehler
+dialog_diag_single->Level 8 starten
+dialog_diag_all->Level 8 Gesamttest starten
+dialog_start->Test starten
+dialog_import->Konfiguration importieren
+dialog_apply->Übernehmen
+dialog_undo->Letzte Änderung rückgängig machen
+dialog_safemode->Safemode zurücksetzen
+dialog_leave->Ungespeicherte Änderungen
+dialog_leave_action->Seite verlassen
+dialog_delete_events->Gespeicherte Events löschen
+dialog_delete->Löschen
+dialog_change_trigger->Auslösegerät wechseln
+dialog_continue->Fortfahren
+dialog_update->Modulupdate installieren
+dialog_recovery->Update-Stand prüfen
 diag_more->Gespeichert. Weitere sichere Korrekturen verfügbar
 diag_saved->Gespeichert. Bitte Level 8 erneut starten. Der Bericht zeigt den vorherigen Stand.
 diag_stale->Speicherung nicht bestätigt. Konfiguration prüfen und Level 8 erneut starten.
@@ -29,7 +66,14 @@ ext_off->Nicht geladen
 ext_active->Geladen · aktiv
 ext_idle->Geladen · Nachlauf
 diag_start->Level 8 starten
-diag_report->Bericht laden
+diag_report->Bericht anzeigen
+report_open->Bericht anzeigen
+report_close->Schließen
+report_copy->Text kopieren
+report_copied->Bericht kopiert.
+report_manual->Text markiert. Im Textmenü „Kopieren“ wählen.
+report_print->Drucken / PDF
+report_file->Als Datei speichern
 help_topic_logdiagnose->Logausgabe und Diagnose
 safemode_1->Safemode 1 – Device deaktiviert
 safemode_2->Safemode 2 – Device vorübergehend gesperrt
@@ -105,7 +149,18 @@ section_events->Eingehende Events
 section_distributor->Event zu ID und CMD zuordnen
 section_triggerdetails->Triggerdetails
 section_devices->Geraete verwalten
-diagnosis_heading->Status beim Seitenaufruf
+diagnosis_heading->Aktueller Gerätestatus
+learn_title->Lernfunktion Level 8
+learn_ready->Bereit für Level 8
+learn_inactive->Einzeltest nicht verfügbar
+learn_watch->Beobachtung läuft · wartet auf Aktivität
+learn_observed->Aktivität erkannt · Auswertung bei Testende
+learn_setup->Prüfung läuft
+learn_saved->Gespeichert
+learn_missing->Noch nicht angelegt
+learn_error->Nicht lesbar oder ungültig
+learn_runs->Tests für dieses Gerät
+learn_enabled->aktive Regeln
 device_controls->Geraetebedienung
 branch_collapse->Befehlszweig minimieren
 branch_expand->Befehlszweig bearbeiten
@@ -165,6 +220,8 @@ js_section_refreshing->Gespeichert – abhängige Daten werden aktualisiert …
 js_section_success->Gespeichert. Abhängige Daten aktualisiert.
 js_section_refresh_failed->Speicherbefehl angenommen, aber das Nachladen ist fehlgeschlagen. Bitte nur die Aktualisierung wiederholen.
 js_section_failed->Speichern konnte nicht bestätigt werden. Bitte vor einem erneuten Versuch prüfen.
+js_diag_blocked_observe->Nicht gespeichert: Der Level-8-Test läuft. Die Konfiguration ist bis zum Ende oder Abbruch der Diagnose gesperrt.
+js_diag_blocked_prepare->Nicht gespeichert: Der Level-8-Test prüft die Konfiguration. Die Konfiguration ist bis zum Ende oder Abbruch der Diagnose gesperrt.
 js_section_wait->Bitte zuerst den laufenden Speicher- oder Aktualisierungsvorgang abschließen.
 js_section_devices_dirty->Bitte zunächst die ungespeicherten Befehlszweige und Event-Zuordnungen speichern. Beim Ändern der Geräteliste werden diese Bereiche neu geladen.
 js_section_unavailable->Bitte die aktualisierte MSwitch-Detailansicht öffnen.
@@ -670,12 +727,29 @@ modernImportApplyNotice->Der Import ersetzt die aktuelle MSwitch-Konfiguration.
 
 [help]
 <- diaglevel-
-<strong>Hilfe zur Level-8-Diagnose</strong><br>
-Wähle vor dem Start 60 bis 86400 Sekunden (1 Minute bis 24 Stunden). Während der Konfigurationsprüfung ist die MSwitch-Bedienung gesperrt. In der Laufzeitbeobachtung sind normale Set-Befehle wieder möglich. Die MSwitch-Konfiguration bleibt geschützt. Andere FHEM-Geräte bleiben bedienbar.<br>Beim Start prüft MSwitch die gespeicherte Konfiguration. Anschließend zeichnet es Aufrufe dieses Geräts für die angezeigte Dauer auf. Es erzeugt keine Testereignisse. Löse bei Bedarf einen passenden Trigger aus. Beende die Diagnose manuell oder warte das Ende ab. Lade dann den Bericht und prüfe ID, CMD und Ausdruck. Bereits gestartete Verzögerungen laufen weiter.<br>Externe Aufrufe sind möglich. Öffne FHEMWEB in einem zweiten Tab und gib einen der folgenden Befehle ein. Für einen einzelnen Zweig hänge ID und die Nummer an, z. B. ID 417. Ohne ID können mehrere Zweige schalten. Die Befehle wirken real. Die Konfiguration bleibt gesperrt.<br>Bei einer eindeutig fehlenden äußeren Klammer erscheint nach dem Lauf die Autokorrektur. Vergleiche beide Ausdrücke vor dem Bestätigen. Bei gemischtem AND und OR bleibt die Korrektur manuell.
+<strong>Hilfe zur Level-8-Diagnose</strong><br>Ressourcen und Performance<br>
+Unter MSwitch_Config → Debug zeigt die Momentaufnahme beim Öffnen oder Aktualisieren den gesamten FHEM-Speicher (RSS), MSwitch-Timer, Eventlisten und Ladevorgänge. Keine periodische Abfrage. Level 8 vergleicht Eventlisten beim Start und zum Abschluss. Ab 1000 Einträgen, dem Gerätelimit oder 128 KiB erscheint eine Warnung. Auch mindestens 100 zusätzliche Einträge im Testfenster werden gemeldet. Die Messung erfasst keine zwischenzeitlich entfernten Einträge. CPU-Zeit und RSS betreffen FHEM insgesamt. Bei großen Listen mit aktiver Aufzeichnung bietet der Einzeltest nach Bestätigung das Abschalten der dauerhaften Sammlung an. Gespeicherte Einträge und Trigger bleiben erhalten. Bei ausgeschalteter Aufzeichnung erst die Konfiguration sichern und die Liste bei Bedarf manuell bereinigen. Der Gesamttest verändert keine Einstellungen. Doppelte Ausführungstimer und ausgelassene Historienreihen werden gemeldet.<br>
+MSwitch_EventLimit begrenzt die automatische Sammlung je Gerät (Standard 2000). Vorhandene Einträge bleiben erhalten. MSwitch_EventCollect speichert mit value verschiedene Werte, mit reading nur das erste Beispiel je Quelle und Reading. Die Triggerauswertung bleibt unverändert. MSwitch_HistoryLimit begrenzt die Zahl der Messreihen (Standard 1000). Bestehende Reihen laufen weiter.<br>
+Wähle vor dem Start 60 bis 86400 Sekunden (1 Minute bis 24 Stunden). Während der Konfigurationsprüfung ist die MSwitch-Bedienung gesperrt. In der Laufzeitbeobachtung sind normale Set-Befehle wieder möglich. Die MSwitch-Konfiguration bleibt geschützt. Andere FHEM-Geräte bleiben bedienbar.<br>Beim Start prüft MSwitch die gespeicherte Konfiguration. Anschließend zeichnet es Aufrufe dieses Geräts für die angezeigte Dauer auf. Es erzeugt keine Testereignisse. Löse bei Bedarf einen passenden Trigger aus. Beende die Diagnose manuell oder warte das Ende ab. Lade dann den Bericht und prüfe ID, CMD und Ausdruck. Bereits gestartete Verzögerungen laufen weiter.<br>Externe Aufrufe sind möglich. Öffne FHEMWEB in einem zweiten Tab und gib einen der folgenden Befehle ein. Für einen einzelnen Zweig hänge ID und die Nummer an, z. B. ID 417. Ohne ID können mehrere Zweige schalten. Die Befehle wirken real. Die Konfiguration bleibt gesperrt.<br>Bei einer eindeutig fehlenden äußeren Klammer erscheint nach dem Lauf die Autokorrektur. Die Vorschau zeigt Gerät, Zweig, ID und CMD sowie die Ausdrücke vorher und nachher. Geänderte Zeichen sind farblich hervorgehoben. Vergleiche beide Ausdrücke und bestätige jede Korrektur einzeln mit Korrektur übernehmen; Abbrechen speichert nichts. Bei gemischtem AND und OR bleibt die Korrektur manuell. Sicherheitsabfragen erscheinen in einem eigenen, responsiven MSwitch-Dialog. Beim Schließen oder Neuladen einer Browserseite kann der Browser bei ungespeicherten Änderungen weiterhin seinen eigenen Warnhinweis anzeigen.
+->
+<- betahistory-
+<strong>Beta-Version auswählen</strong><br>
+Unter Modulversion stehen bis zu fünf unterschiedliche Beta-Versionen mit ihren Änderungen zur Auswahl. Die Liste wird beim Öffnen geladen. Beide Versionen prüfen aktualisiert sie. Die Installation verwendet den angezeigten GitHub-Stand. Bei einem Ausfall der GitHub-Schnittstelle ist die Ersatzliste möglicherweise älter. Auch bei gleicher Versionsnummer werden lokale Änderungen überschrieben. Vorher Moduldateien und Geräte sichern und FHEM speichern. Nach einem Wechsel auf eine ältere Version kann die Auswahl fehlen.
+->
+<- resources-
+Ressourcen und Performance<br>
+Unter MSwitch_Config → Debug zeigt die Momentaufnahme beim Öffnen oder Aktualisieren den gesamten FHEM-Speicher (RSS), MSwitch-Timer, Eventlisten und Ladevorgänge. Keine periodische Abfrage. Level 8 vergleicht Eventlisten beim Start und zum Abschluss. Ab 1000 Einträgen, dem Gerätelimit oder 128 KiB erscheint eine Warnung. Auch mindestens 100 zusätzliche Einträge im Testfenster werden gemeldet. Die Messung erfasst keine zwischenzeitlich entfernten Einträge. CPU-Zeit und RSS betreffen FHEM insgesamt. Bei großen Listen mit aktiver Aufzeichnung bietet der Einzeltest nach Bestätigung das Abschalten der dauerhaften Sammlung an. Gespeicherte Einträge und Trigger bleiben erhalten. Bei ausgeschalteter Aufzeichnung erst die Konfiguration sichern und die Liste bei Bedarf manuell bereinigen. Der Gesamttest verändert keine Einstellungen. Doppelte Ausführungstimer und ausgelassene Historienreihen werden gemeldet.<br>
+MSwitch_EventLimit begrenzt die automatische Sammlung je Gerät (Standard 2000). Vorhandene Einträge bleiben erhalten. MSwitch_EventCollect speichert mit value verschiedene Werte, mit reading nur das erste Beispiel je Quelle und Reading. Die Triggerauswertung bleibt unverändert. MSwitch_HistoryLimit begrenzt die Zahl der Messreihen (Standard 1000). Bestehende Reihen laufen weiter.
+->
+<- regression-
+<strong>Regressionstest für Entwickler</strong><br>
+Unter MSwitch_Config → Debug prüft der Regressionstest die Modulfunktionen. Für die Fehlersuche in einer eigenen Gerätekonfiguration eignet sich die Level-8-Diagnose.<br>
+Alle Testfälle verwenden MSwitch_Test. Unter Umfang stehen alle Tests, alle ohne FreeCmd, nur FreeCmd, fehlgeschlagene Tests, Gruppen und Einzelfälle zur Auswahl. FreeCmd umfasst FHEM- und Perl-Befehle einschließlich absichtlicher Fehler. Die Suche grenzt die Auswahl auf Einzelfälle ein. Für einen Gruppenlauf oder alle Tests die Suche leeren.<br>
+Erst nach Bestätigung legt MSwitch bei Bedarf das Testgerät mit fünf Dummys an. Echte Testereignisse können andere Automationen auslösen. Für vollständige Tests eine getrennte FHEM-Instanz verwenden. Abbrechen beendet den Lauf. Zuklappen beendet nur die sichtbare Aktualisierung.
 ->
 <- logdiagnose-
 <strong>Logausgabe und Diagnose</strong><br>
-Log löschen entfernt den gespeicherten Loginhalt. Fenster löschen leert nur die Anzeige. Bei LogLevel 7 oder 6+7 prüft Level 8 die Konfiguration dieses Geräts und protokolliert während der angezeigten Zeit auch laufende Ereignisse. Die Konfiguration bleibt gesperrt. Gezielte FHEMWEB-Aufrufe sind möglich. Automatisierungen laufen weiter. Anschließend den Bericht herunterladen und bei Befunden Zweig, ID und CMD prüfen. Vor Weitergabe private Daten entfernen.
+Log löschen entfernt den gespeicherten Loginhalt. Fenster löschen leert nur die Anzeige. Für Testdauer, Level-8-Start, Bericht und Korrekturen den Reiter Diagnose auswählen. Im Gesamttest stehen Geräte mit ausgelöster Safe-Mode-Sperre oder Schutzpause zuerst. Die Markierung bleibt für diesen Test erhalten, auch wenn die Schutzpause endet. „Ursachen und Lösungen“ zeigt Befunde, Ausdrücke und Vorschläge. Bei Konflikten zwischen TIME, RANDOM und REPEAT schlagen Einzel- und Gesamttest getrennte Timer mit gemeinsamen Filtern vor. Jeder Timer kann unabhängig auslösen. Keine Autokorrektur für diesen Konflikt. Über „Zum Device“ den Einzeltest starten und Korrekturen einzeln prüfen und bestätigen.<br><strong>Regressionstest</strong> unter MSwitch_Config → Debug prüft die Modulfunktionen. Testgerät und Umfang direkt auswählen. Erst beim bestätigten Start wird eine fehlende Testumgebung angelegt. Standard oder FreeCmd, einzelne Gruppen oder Testnummern starten. Test-Dummys senden echte Events, auf die Automationen reagieren können. Abbrechen beendet den Lauf. Ergebnisse aufklappen, um Soll und Ist zu vergleichen. Übersprungene Fälle gelten als ungeprüft. Fehler wiederholen prüft die zuletzt fehlgeschlagenen Fälle des gewählten Testgeräts. Aktuelle Sperren können im Debug-Reiter nach Behebung der Ursache einzeln zurückgesetzt werden. „Zum Device“ öffnet die Detailansicht. „Bereinigen“ entfernt nach Bestätigung veraltete Safe-Mode-Einträge. Deaktivierte Geräte bleiben deaktiviert. Bei LogLevel 7 oder 6+7 prüft Level 8 die Konfiguration dieses Geräts und protokolliert während der angezeigten Zeit auch laufende Ereignisse. Die Konfiguration bleibt gesperrt. Gezielte FHEMWEB-Aufrufe sind möglich. Automatisierungen laufen weiter. Über „Bericht anzeigen“ lässt sich der Bericht lesen, kopieren und über den Druckdialog als PDF sichern, sofern das Gerät dies unterstützt. In sicheren Browserkontexten ist zusätzlich der Dateidownload verfügbar. Der Hinweis verschwindet beim ersten Öffnen. Bei Befunden Zweig, ID und CMD prüfen. Vor Weitergabe private Daten entfernen.
 ->
 Help Frontend 
 
@@ -833,7 +907,7 @@ Angezeigte und markierte Events können mit "Event manuell eintragen" in das Fel
 <- repeats-
 <hr>
 Eingabe von Befehlswiederholungen.
-Bei Belegung der Felder wird ein Befehl um die Angabe "Repeats" mit der jeweiligen Verzögerung "Repeatdelay in sec" wiederholt.
+„Repeats“ gibt die Anzahl zusätzlicher Ausführungen an. „Repeatdelay in sec“ ist der Abstand zur ersten und jeder weiteren Wiederholung. Bei zwei Wiederholungen und 5 Sekunden Abstand wird der Befehl nach dem ersten Ausführen nach 5 und 10 Sekunden wiederholt. Bei einem Delay beginnt das erste Intervall mit der verzögerten Ausführung. Wird das Delay vorher gelöscht, entfallen auch die Wiederholungen. Bitte bestehende Konfigurationen prüfen, da frühere Versionen Wiederholungen nach einem Delay überspringen konnten.
 Beide Felder können mit einem Reading auf einen Wert verweisen
  - [Device:Reading]
 <hr>
@@ -1641,6 +1715,12 @@ Einstellung 2 : Selbsttriggerung aktiv , Ausloesebedingung in den Einstellungen 
 
 
 
+<strong>MSwitch_EventLimit</strong>
+Automatische Sammlung pro Gerät. Standard 2000. Bei erreichter Grenze bleiben alle gespeicherten Werte und Trigger erhalten. Neue Beispiele werden erst nach Anheben der Grenze oder manuellem Bereinigen gespeichert.<br>
+<strong>MSwitch_EventCollect</strong>
+value sammelt unterschiedliche Werte. reading sammelt nur ein Beispiel je Quelle und Reading. Eingehende Events werden weiterhin vollständig ausgewertet.<br>
+<strong>MSwitch_HistoryLimit</strong>
+Standard 1000 Messreihen. Bei all_events zählt jede Kombination aus Gerät und Reading. Bestehende Reihen werden auch am Limit weitergeführt.<br>
 <strong>MSwitch_Eventhistory_to_Reading</strong>
 eingehende Events werden chronologisch als Reading gespeichert ( mit dem Anhang _hx ).<br>
 Die Anzahl der Reaadings wird durch MSwitch_Eventhistory bestimmt<br>

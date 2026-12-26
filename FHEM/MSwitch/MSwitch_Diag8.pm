@@ -24,6 +24,74 @@ $api->{SetBlocked}=sub {
     return;
 };
 
+# Die Messung speichert nur Zaehler. Keine Eventtexte im Diagnosezustand.
+our @intAtA;
+my $diagHash=sub {
+    require Digest::SHA;
+    my $bytes=$_[0]//'';
+    utf8::encode($bytes) if utf8::is_utf8($bytes);
+    return Digest::SHA::sha256_hex($bytes);
+};
+my $resources=sub {
+    my ($h,$dup)=@_;
+    my $n=$h->{NAME};
+    ($dup)=MSwitch_ResourceTimers(\@intAtA,$n) unless defined $dup;
+    my $v=MSwitch_ResourceDevice($n,$dup);
+    $v->{record}=ReadingsVal($n,'.Trigger_log','off') eq 'on'?1:0;
+    $v->{mode}=AttrVal($n,'MSwitch_EventCollect','value') eq 'reading'?'reading':'value';
+    $v->{histLimit}=AttrVal($n,'MSwitch_HistoryLimit',1000);
+    $v->{histSize}=($h->{helper}{mswHistCount}//{})->{size}//0;
+    $v->{history}=0 if $v->{histSize}<$v->{histLimit};
+    return $v;
+};
+my $resourceIssues=sub {
+    my ($v,$base)=@_;
+    my @out;
+    my $state=$v->{record}?'aktiv':'aus';
+    my $events="$v->{events} Eintraege, $v->{bytes} Byte, Grenze $v->{limit}. Aufzeichnung $state ($v->{mode}).";
+    if ($v->{large}) {
+        my $tip=$v->{record}
+          ? 'Permanente Speicherung nach dem Einlernen abschalten. Die Liste und alle Trigger bleiben erhalten.'
+          : 'Aufzeichnung ist bereits aus. Altbestand kann die Webansicht belasten. Vor manuellem Leeren die Konfiguration sichern und verwendete Trigger pruefen.';
+        $tip.=' Beim erneuten Sammeln MSwitch_EventCollect reading fuer ein Beispiel pro Quelle und Reading nutzen.' if $v->{mode} eq 'value';
+        $events.=' Sammelgrenze erreicht, keine neuen Beispiele.' if $v->{record} && $v->{events}>=$v->{limit};
+        push @out,['EVENTLISTE_GROSS','Eventliste',$events,$tip];
+    }
+    if ($v->{duplicates}) {
+        push @out,['TIMER_MEHRFACH','Zeitsteuerung',"$v->{duplicates} zusaetzliche Timer mit identischer Kennung.",
+            'Zeit, Zweig und ID vergleichen, auch bei ARG und REPEAT. Doppelte Definitionen gezielt korrigieren, Timer neu berechnen und erneut testen. Keine pauschale Timerloeschung.'];
+    }
+    if ($v->{history}) {
+        push @out,['HISTORIE_LIMIT','Historie',"$v->{histSize} Messreihen, Grenze $v->{histLimit}. Neue Reihen wurden ausgelassen.",
+            'Bei all_events die Quellen per Whitelist einschraenken. Benoetigte Historien in Bedingungen pruefen. MSwitch_HistoryLimit nur bei ausreichendem Speicher erhoehen.'];
+    }
+    if ($base && $v->{events}-$base->{events}>=100 && !$v->{large}) {
+        push @out,['EVENTLISTE_WACHSTUM','Eventliste',"Im Test von $base->{events} auf $v->{events} Eintraege gewachsen. $events",
+           $v->{record}?'Quelle und wechselnde Messwerte pruefen. Nach dem Einlernen Speicherung abschalten oder MSwitch_EventCollect reading verwenden.':'Liste wurde veraendert. Aufzeichnung ist aktuell aus. Import und manuelle Ergaenzungen pruefen.'];
+    }
+    return @out;
+};
+$api->{ResourceIssues}=$resourceIssues;
+my $resourceText=sub {
+    my ($v,$base)=@_;
+    return "Eventliste $base->{events} -> $v->{events} Eintraege ($base->{bytes} -> $v->{bytes} Byte). Aufzeichnung ".($v->{record}?'aktiv':'aus').", Modus $v->{mode}, Grenze $v->{limit}. Zusaetzliche Timer $v->{duplicates}.";
+};
+my $canStop=sub {my ($v)=@_;return $v->{record} && $v->{large}};
+my $process=sub {
+    my ($cpu,$sys)=times;
+    my $rss;
+    if (open my $f,'<','/proc/self/status') {while(<$f>){if(/^VmRSS:\s+(\d+)/){$rss=$1;last}}}
+    return {cpu=>$cpu+$sys,rss=>$rss};
+};
+my $processText=sub {
+    my ($run)=@_;my $a=$run->{process} or return '';
+    my $b=$process->();
+    my $msg=sprintf('FHEM insgesamt: %.2f s CPU-Zeit im Testfenster.',$b->{cpu}-$a->{cpu});
+    $msg.=sprintf(' RSS %.1f -> %.1f MiB.',$a->{rss}/1024,$b->{rss}/1024) if defined $a->{rss} && defined $b->{rss};
+    return $msg.' Keine Zuordnung zu einzelnen Devices oder Nachweis eines Speicherlecks.';
+};
+
+
 $api->{Apply}=sub {
     # Vorher: neu
         my ($h,$n,undef,$id)=@_;
@@ -36,20 +104,29 @@ $api->{Apply}=sub {
             && !$h->{helper}{mswRefreshBusy} && ($h->{helper}{mode}//'') ne 'absorb';
         my ($r,$attrs,$sig)=MSwitch_Diag_ConfigSnapshot($h);
         return $err unless $sig eq $MSwitch_Diag_Repair->{sig};
-        my $key='.Device_Affected_Details_new';
+        my $storage=($MSwitch_Diag_Repair->{kind}//'') eq 'storage';
+        my $key=$storage?'.Trigger_log':'.Device_Affected_Details_new';
+        return $err if MSwitch_Ext_Active('test');
+        if ($storage) {
+            my $v=$resources->($h);
+            return $err unless $canStop->($v) && $v->{events}==$MSwitch_Diag_Repair->{events}
+                && $diagHash->(ReadingsVal($n,'.Device_Events','')) eq $MSwitch_Diag_Repair->{listHash}
+                && $v->{bytes}==$MSwitch_Diag_Repair->{bytes} && ($h->{FUUID}//'') eq $MSwitch_Diag_Repair->{uuid};
+        }
+        my $old=ReadingsVal($n,$key,'');
         my $plan=$last->{repair};
         my $new=$MSwitch_Diag_Repair->{hex};
         my $step=($MSwitch_Diag_Repair->{step}//0)+1;
         $MSwitch_Diag_Repair=undef;
         delete $last->{repair};
-        # Nur die Klammer aendert sich. Keine Events oder neuen Assoziationen.
+        # Nur das verifizierte Feld aendert sich. Keine Events oder neuen Assoziationen.
         my $ok=eval {
             readingsSingleUpdate($h,$key,$new,0);
             die unless ReadingsVal($n,$key,'') eq $new;
             1;
         };
         if (!$ok) {
-            eval { readingsSingleUpdate($h,$key,$r->{$key},0) } if ReadingsVal($n,$key,'') eq $new;
+            eval { readingsSingleUpdate($h,$key,$old,0) } if ReadingsVal($n,$key,'') eq $new;
             return MSwitch_UI_JSON({device=>$n,status=>'failed'});
         }
         delete $data{MSwitch}{$n}{Device_Affected_Details};
@@ -59,7 +136,7 @@ $api->{Apply}=sub {
         my $next=eval {
             my ($current,$a,$signature)=MSwitch_Diag_ConfigSnapshot($h);
             my %expected=%$r;
-            $expected{$key}=$new;
+            $expected{$key}=$new unless $storage;
             my $unchanged=1;
             for my $pair ([\%expected,$current],[$attrs,$a]) {
                 my ($old,$now)=@$pair;
@@ -77,8 +154,13 @@ $api->{Apply}=sub {
         # den Eintrag aus der Antwort an, auch bei ausgeschalteter Liveansicht.
         my @now=localtime;
         my $stamp=sprintf('%04d-%02d-%02d %02d:%02d:%02d',$now[5]+1900,$now[4]+1,$now[3],@now[2,1,0]);
-        my $entry="$stamp [8] AUTOKORREKTUR $step | $n | $last->{runId} | Zweig $plan->{branch} (ID $plan->{id}) CMD$plan->{cmd} | gespeichert".
+        my $where=$storage?'Permanente Eventspeicherung (.Trigger_log), Liste und Trigger unveraendert':"Zweig $plan->{branch} (ID $plan->{id}) CMD$plan->{cmd} | $plan->{field}";
+        my $entry="$stamp [8] AUTOKORREKTUR $step | $n | $last->{runId} | $where | gespeichert".
             "\n  Vorher: $plan->{before}\n  Nachher: $plan->{after}\n  Weitere sichere Korrekturen: ".($next ? $next->{preview}{remaining} : 0);
+        $entry.="\n  Erlernte Regel: $plan->{rule} | verifizierte Beispiele: ".($plan->{evidence}//0) if ($plan->{source}//'') eq 'learned';
+        if ($next && ($next->{preview}{source}//'') eq 'learned') {
+            $entry.="\n  Naechster Vorschlag: erlernte Regel $next->{preview}{rule} | Bestaetigung erforderlich.";
+        }
         my $logged=eval {
             local $data{MSwitch}{Log}=$n;
             local $h->{helper}{aktivelog}='off';
@@ -89,7 +171,217 @@ $api->{Apply}=sub {
         return MSwitch_UI_JSON({device=>$n,status=>'applied',repair=>$last->{repair},entry=>$entry,report=>$last->{report}});
 };
 
-$api->{RepairPlan}=sub {
+# Lernbare, begrenzte Transformationen. Der Speicher enthaelt nur Regel-IDs
+# und Hashes, niemals Perl, Regex, Rohwerte oder Device-Namen.
+# Neue IDs werden erst nach zwei verschiedenen, verifizierten Beispielen aktiv.
+my %ruleIds=map {$_=>1} qw(delay_pad_hour delay_seconds_short_hour delay_seconds_long_hour delay_integer_decimal);
+my $ruleOptions=sub {
+    my ($x,$mode)=@_;
+    return () unless $mode =~ /\Adelay[012]\z/ && length($x)<=32;
+    my @out;
+    if ($x =~ /\A([0-9]):([0-5][0-9]):([0-5][0-9])\z/) {
+        my ($h,$m,$s)=($1,$2,$3);
+        push @out,['delay_pad_hour',sprintf('%02d:%02d:%02d',$h,$m,$s)];
+        push @out,['delay_seconds_short_hour',sprintf('%d',$h*3600+$m*60+$s)] if $h || $m || $s;
+    }
+    if ($x =~ /\A([0-9]{3}):([0-5][0-9]):([0-5][0-9])\z/) {
+        push @out,['delay_seconds_long_hour',sprintf('%d',$1*3600+$2*60+$3)];
+    }
+    if ($x =~ /\A([0-9]{1,9})\.0{1,8}\z/ && $1>0) {
+        push @out,['delay_integer_decimal',sprintf('%d',$1)];
+    }
+    return @out;
+};
+my $ruleSignature=sub {
+    my ($r,$a)=@_;
+    # Gleiche Laengenrahmung wie ConfigSnapshot, dann nur der Hash.
+    return $diagHash->(join '',map {my $v=$_->[1]//''; length($_->[0]).':'.$_->[0].length($v).':'.$v}
+        (map {["R:$_",$r->{$_}]} sort keys %$r),(map {["A:$_",$a->{$_}]} sort keys %$a));
+};
+my $ruleFindingsHash=sub {
+    my ($lines)=@_;
+    return $diagHash->(join "\n",sort map {
+        my ($sev,$code,$where)=split / \| /,$_,4;
+        join('|',$sev,$code,$where//'')
+    } @$lines);
+};
+my $rulePath=sub {
+    require File::Spec;
+    return File::Spec->catfile(AttrVal('global','modpath','.'),'log','MSwitch_Diag8_Rules.json');
+};
+my $ruleRead=sub {
+    my ($file)=@_;
+    require JSON::PP;
+    require Fcntl;
+    my $empty={version=>1,rules=>{},pending=>{}};
+    return $empty unless -e $file || -l $file;
+    sysopen(my $fh,$file,Fcntl::O_RDONLY()|Fcntl::O_NOFOLLOW()|Fcntl::O_NONBLOCK()) or die 'Regelspeicher nicht lesbar';
+    my @st=stat($fh);
+    die 'Regelspeicher: ungueltige Datei' unless -f $fh && @st && $st[4]==$> && $st[3]==1 && $st[7]<=131072;
+    binmode($fh);
+    my $buf='';
+    while (length($buf)<=131072) {
+        my $n=read($fh,my $chunk,4096); die 'Regelspeicher: Lesefehler' unless defined $n;
+        last unless $n; $buf.=$chunk;
+    }
+    close $fh or die 'Regelspeicher: Lesefehler';
+    die 'Regelspeicher: Groessenlimit' if length($buf)>131072;
+    my $old=JSON::PP->new->utf8->max_depth(10)->decode($buf);
+    die 'Regelspeicher: falsches Format' unless ref($old) eq 'HASH' && ($old->{version}//0)==1 && ref($old->{rules}) eq 'HASH' && ref($old->{pending}) eq 'HASH';
+    for my $id (keys %ruleIds) {
+        my $e=$old->{rules}{$id};
+        next unless ref($e) eq 'HASH' && ref($e->{examples}) eq 'ARRAY';
+        my %seen;
+        my @ex=grep {defined($_) && !ref($_) && /\A[0-9a-f]{64}\z/ && !$seen{$_}++} @{$e->{examples}};
+        splice(@ex,4) if @ex>4;
+        $empty->{rules}{$id}={examples=>\@ex} if @ex;
+    }
+    my $now=time;
+    for my $key (keys %{$old->{pending}}) {
+        next unless $key =~ /\A[0-9a-f]{64}\z/;
+        my $e=$old->{pending}{$key};
+        next unless ref($e) eq 'HASH' && ($e->{at}//'') =~ /\A[0-9]{1,12}\z/ && $e->{at}<=$now+86400 && $now-$e->{at}<=30*86400 && ref($e->{items}) eq 'ARRAY';
+        my @items;
+        for my $x (@{$e->{items}}) {
+            next unless ref($x) eq 'HASH' && $ruleIds{$x->{rule}//''} && ($x->{after}//'') =~ /\A[0-9a-f]{64}\z/ && ($x->{example}//'') =~ /\A[0-9a-f]{64}\z/ && ($x->{findings}//'') =~ /\A[0-9a-f]{64}\z/;
+            push @items,{rule=>$x->{rule},after=>$x->{after},example=>$x->{example},findings=>$x->{findings}};
+            last if @items>=4;
+        }
+        $empty->{pending}{$key}={at=>0+$e->{at},items=>\@items} if @items;
+    }
+    my @keys=sort {$empty->{pending}{$b}{at}<=>$empty->{pending}{$a}{at} || $a cmp $b} keys %{$empty->{pending}};
+    if (@keys>64) { delete $empty->{pending}{$_} for @keys[64..$#keys]; }
+    return $empty;
+};
+my $ruleWrite=sub {
+    my ($file,$store)=@_;
+    require IO::Handle;
+    my @keys=sort {$store->{pending}{$b}{at}<=>$store->{pending}{$a}{at} || $a cmp $b} keys %{$store->{pending}};
+    if (@keys>64) { delete $store->{pending}{$_} for @keys[64..$#keys]; }
+    my $payload=JSON::PP->new->canonical->utf8->max_depth(10)->encode($store);
+    die 'Regelspeicher: Groessenlimit' if length($payload)>131072;
+    my $tmp=$file.'.tmp';
+    if (-e $tmp || -l $tmp) {
+        my @st=lstat($tmp);
+        die 'Regelspeicher: ungueltige Tempdatei' unless @st && !-l _ && -f _ && $st[4]==$> && $st[3]==1;
+        unlink($tmp) or die 'Regelspeicher: Tempdatei nicht loeschbar';
+    }
+    sysopen(my $fh,$tmp,Fcntl::O_WRONLY()|Fcntl::O_CREAT()|Fcntl::O_EXCL()|Fcntl::O_NOFOLLOW(),0600) or die 'Regelspeicher: Tempdatei nicht anlegbar';
+    my $ok=eval {
+        binmode($fh); print {$fh} $payload or die 'Regelspeicher: Schreibfehler';
+        $fh->flush or die 'Regelspeicher: Flushfehler';
+        $fh->sync or die 'Regelspeicher: Syncfehler';
+        close($fh) or die 'Regelspeicher: Schliessfehler';
+        rename($tmp,$file) or die 'Regelspeicher: Austauschfehler';
+        1;
+    };
+    if (!$ok) {my $err=$@; close($fh) if defined(fileno($fh)); unlink($tmp); die $err;}
+};
+my $ruleCandidates=sub {
+    my ($h,$r,$a,$enabled,$limit)=@_;
+    return [] if $limit<1;
+    my $hex=$r->{'.Device_Affected_Details_new'}//'';
+    return [] unless length($hex)<=524288 && $hex =~ /\A(?:[0-9a-f]{2})+\z/;
+    my @rows=split /#\[ND\]/,MSwitch_Asc($hex),-1;
+    my (%listed,%found);
+    $listed{$_}++ for split /,/,($r->{'.Device_Affected'}//'');
+    for (@rows) {my ($key)=split /#\[NF\]/,$_,2; $found{$key}++ if defined $key;}
+    # Billige Vorauswahl, um in normalen Devices keinen zweiten Scan auszufuehren.
+    my $hasPossible=0;
+    for my $row (@rows) {
+        my @f=split /#\[NF\]/,$row,-1;
+        next unless @f==23;
+        for my $j (7,8) {
+            next if $f[$j-6] eq '' || $f[$j-6] eq 'no_action';
+            for my $opt ($ruleOptions->($f[$j],$f[$j-2])) {
+                $hasPossible=1 if !defined($enabled) || $enabled->{$opt->[0]};
+            }
+        }
+        last if $hasPossible;
+    }
+    return [] unless $hasPossible;
+    my ($before,$lines)=MSwitch_Diag_ConfigScan($h,$r,$a);
+    return [] if @$lines>=200 || $before !~ /FEHLER [1-9]/;
+    my %base;
+    for (@$lines) {my ($sev,$code,$where)=split / \| /,$_,4; ++$base{join('|',$sev,$code,$where//'')};}
+    my @valid;
+    my $attempts=0;
+    ROW: for my $row (@rows) {
+        my @f=split /#\[NF\]/,$row,-1;
+        next unless @f==23 && $f[0]=~/\A[\w.-]+-AbsCmd\d+\z/ && $f[14]=~/\A\d+\z/;
+        next unless ($listed{$f[0]}//0)==1 && $found{$f[0]}==1;
+        for my $j (7,8) {
+            next if $f[$j-6] eq '' || $f[$j-6] eq 'no_action';
+            my $cmd=$j-6;
+            my $location="Zweig $f[0] (ID $f[14]) CMD$cmd";
+            my $expected=join('|','FEHLER','DELAY_FORMAT',$location);
+            next unless $base{$expected};
+            my @options=$ruleOptions->($f[$j],$f[$j-2]);
+            if (defined $enabled && @options==2 && ($enabled->{$options[1][0]}//0)>($enabled->{$options[0][0]}//0)) { @options=reverse @options; }
+            for my $opt (@options) {
+                my ($rule,$value)=@$opt;
+                next if defined($enabled) && !$enabled->{$rule};
+                last ROW if ++$attempts>$limit;
+                my @changed=@f; $changed[$j]=$value;
+                my %next=%$r;
+                $next{'.Device_Affected_Details_new'}=MSwitch_Hex(join('#[ND]',map {$_ eq $row ? join('#[NF]',@changed) : $_} @rows));
+                my (undef,$after) = MSwitch_Diag_ConfigScan($h,\%next,$a);
+                next if @$after>=200;
+                my %delta=%base;
+                for (@$after) {my ($sev,$code,$where)=split / \| /,$_,4; --$delta{join('|',$sev,$code,$where//'')};}
+                next unless ($delta{$expected}//0)==1 && !grep {$_ ne $expected && $delta{$_}!=0} keys %delta;
+                push @valid,{rule=>$rule,after=>$ruleSignature->(\%next,$a),example=>$diagHash->($rule.':'.$f[$j]),findings=>$ruleFindingsHash->($after),
+                    preview=>{branch=>$f[0],id=>$f[14],cmd=>$cmd,field=>'delay',code=>'DELAY_FORMAT',before=>$f[$j],after=>$value,source=>'learned',rule=>$rule},
+                    hex=>$next{'.Device_Affected_Details_new'}};
+                last ROW if @valid>=4;
+                last if defined $enabled; # Nur ein Vorschlag pro Feld, alternative Darstellungen nicht doppelt zaehlen.
+            }
+        }
+    }
+    return \@valid;
+};
+my $ruleObserve=sub {
+    my ($h,$r,$a,$signature)=@_;
+    require Fcntl;
+    my $file=$rulePath->();
+    my $key=$diagHash->($h->{NAME});
+    # Keine Schreibvorgaenge fuer Devices ohne passenden Befund oder offene Probe.
+    my $possible=$ruleCandidates->($h,$r,$a,undef,8);
+    my $current=$ruleRead->($file);
+    return [] unless @$possible || exists($current->{pending}{$key});
+    sysopen(my $lock,$file.'.lock',Fcntl::O_RDWR()|Fcntl::O_CREAT()|Fcntl::O_NOFOLLOW()|Fcntl::O_NONBLOCK(),0600) or die 'Regelspeicher: Sperre nicht verfuegbar';
+    my @st=stat($lock);
+    die 'Regelspeicher: ungueltige Sperre' unless -f $lock && @st && $st[4]==$> && $st[3]==1;
+    flock($lock,Fcntl::LOCK_EX()|Fcntl::LOCK_NB()) or die 'Regelspeicher: paralleler Schreibvorgang';
+    my $store=$ruleRead->($file);
+    my @messages;
+    my $actual=$ruleSignature->($r,$a);
+    if (my $previous=delete $store->{pending}{$key}) {
+        my $findings;
+        for my $sample (@{$previous->{items}}) {
+            next unless $sample->{after} eq $actual;
+            if (!defined $findings) {
+                my (undef,$lines)=MSwitch_Diag_ConfigScan($h,$r,$a);
+                last if @$lines>=200;
+                $findings=$ruleFindingsHash->($lines);
+            }
+            next unless $findings eq $sample->{findings};
+            my $e=$store->{rules}{$sample->{rule}} //= {examples=>[]};
+            next if grep {$_ eq $sample->{example}} @{$e->{examples}};
+            next if @{$e->{examples}}>=4;
+            push @{$e->{examples}},$sample->{example};
+            my $n=scalar @{$e->{examples}};
+            push @messages,"LERNREGEL | $sample->{rule} | $n verschiedene verifizierte Beispiele".($n>=2?' | Vorschlaege freigegeben, nur nach Bestaetigung':' | weiteres Beispiel erforderlich');
+        }
+    }
+    if (@$possible) {
+        $store->{pending}{$key}={at=>time,items=>[map {+{rule=>$_->{rule},after=>$_->{after},example=>$_->{example},findings=>$_->{findings}}} @$possible]};
+    }
+    $ruleWrite->($file,$store);
+    return \@messages;
+};
+
+my $branchPlan=sub {
     # Vorher: neu
     my ($h,$r,$a,$sig)=@_;
     my $hex=$r->{'.Device_Affected_Details_new'}//'';
@@ -98,49 +390,107 @@ $api->{RepairPlan}=sub {
     my (%listed,%found);
     $listed{$_}++ for split /,/,($r->{'.Device_Affected'}//'');
     for (@rows) {my ($key)=split /#\[NF\]/,$_,2; $found{$key}++ if defined $key;}
-    my ($plan,$count);
-    for my $row (@rows) {
+    my ($plan,$chosen);
+    my ($count,$attempts)=(0,0);
+    my ($before,$beforeLines)=MSwitch_Diag_ConfigScan($h,$r,$a);
+    return if @$beforeLines>=200;
+    my ($errors,$warnings,$notes)=$before =~ /FEHLER (\d+) \| WARNUNG (\d+) \| HINWEIS (\d+)\z/;
+    return unless $errors;
+    --$errors;
+    REPAIR_ROWS: for my $row (@rows) {
         next unless length $row;
         my @f=split /#\[NF\]/,$row,-1;
         next unless @f==23 && $f[0]=~/\A[\w.-]+-AbsCmd\d+\z/ && $f[14]=~/\A\d+\z/;
         next unless ($listed{$f[0]}//0)==1 && $found{$f[0]}==1;
-        for my $j (9,10) {
+        for my $j (9,10,7,8) {
             my $x=$f[$j];
-            next unless length($x)<=1000 && $x=~/\A\(/ && ($x=~tr/(//)==1+($x=~tr/)//);
-            # Nur numerische Vergleiche mit genau einer Verknuepfungsart.
-            my $atom=qr/\[[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:d\] *(?:==|!=|>=|<=|>|<) *-?[0-9]+(?:\.[0-9]+)?/;
-            my ($depth,$operator,$valid)=(0,'',1);
-            pos($x)=0;
-            while (1) {
-                if ($x !~ /\G *((?:\( *)*)$atom *((?:\) *)*)/gc) { $valid=0; last; }
-                my ($left,$right)=($1,$2);
-                $depth+=($left=~tr/(//);
-                $depth-=($right=~tr/)//);
-                if ($depth<1) { $valid=0; last; }
-                last if pos($x)==length($x);
-                unless ($x =~ /\G(AND|OR) +/gc && (!$operator || $operator eq $1)) { $valid=0; last; }
-                $operator=$1;
+            my ($replacement,$kind,$code,$cmd);
+            if ($j>=9) {
+                next unless length($x)<=1000 && $x=~/\A\(/ && ($x=~tr/(//)==1+($x=~tr/)//);
+                my $numeric=qr/\[[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:d\]/;
+                my $clock=qr/(?:[01][0-9]|2[0-3]):[0-5][0-9]/;
+                my $atom=qr/(?:$numeric *(?:==|!=|>=|<=|>|<) *(?:-?[0-9]+(?:\.[0-9]+)?|$numeric)|\[!?$clock-$clock\])/;
+                my ($depth,$operator,$valid)=(0,'',1);
+                pos($x)=0;
+                while (1) {
+                    if ($x !~ /\G *((?:\( *)*)$atom *((?:\) *)*)/gc) { $valid=0; last; }
+                    my ($left,$right)=($1,$2);
+                    $depth+=($left=~tr/(//);
+                    $depth-=($right=~tr/)//);
+                    if ($depth<1) { $valid=0; last; }
+                    last if pos($x)==length($x);
+                    unless ($x =~ /\G(AND|OR) +/gc && (!$operator || $operator eq $1)) { $valid=0; last; }
+                    $operator=$1;
+                }
+                next unless $valid && $depth==1;
+                ($replacement,$kind,$code,$cmd)=($x.')','condition','BEDINGUNG_KLAMMERN',$j-8);
+            } else {
+                # MSwitch_Time_ToSeconds verarbeitet exakt zwei Ziffern je Teil
+                # arithmetisch. Nur diese unveraenderte Gesamtdauer normalisieren.
+                next unless $f[$j-2] =~ /\Adelay[012]\z/ && $f[$j-6] ne '' && $f[$j-6] ne 'no_action';
+                next unless $x =~ /\A(\d\d):(\d\d):(\d\d)\z/;
+                my ($hh,$mm,$ss)=($1,$2,$3);
+                next unless $mm>59 || $ss>59;
+                my $total=$hh*3600+$mm*60+$ss;
+                my $normal=$total<360000 ? sprintf('%02d:%02d:%02d',int($total/3600),int($total/60)%60,$total%60) : "$total";
+                ($replacement,$kind,$code,$cmd)=($normal,'delay','DELAY_ZEIT',$j-6);
             }
-            next unless $valid && $depth==1;
+            last REPAIR_ROWS if ++$attempts>20;
+            my $candidate={branch=>$f[0],id=>$f[14],cmd=>$cmd,field=>$kind,code=>$code,before=>$x,after=>$replacement};
+            my @changed=@f;
+            $changed[$j]=$replacement;
+            my @newrows=map { $_ eq $row ? join('#[NF]',@changed) : $_ } @rows;
+            my %next=%$r;
+            $next{'.Device_Affected_Details_new'}=MSwitch_Hex(join('#[ND]',@newrows));
+            my ($after,$afterLines)=MSwitch_Diag_ConfigScan($h,\%next,$a);
+            next unless $after =~ /FEHLER $errors \| WARNUNG $warnings \| HINWEIS $notes\z/;
+            my %types;
+            for (@$beforeLines) { my ($sev,$c,$where)=split / \| /,$_,4; ++$types{join('|',$sev,$c,$where//'')}; }
+            for (@$afterLines) { my ($sev,$c,$where)=split / \| /,$_,4; --$types{join('|',$sev,$c,$where//'')}; }
+            my $expected=join('|','FEHLER',$code,"Zweig $f[0] (ID $f[14]) CMD$cmd".($kind eq 'condition'?' Bedingung':''));
+            next if ($types{$expected}//0)!=1 || grep { $_ ne $expected && $types{$_}!=0 } keys %types;
             ++$count;
-            next if $plan;
-            $plan={branch=>$f[0],id=>$f[14],cmd=>$j-8,before=>$x,after=>$x.')'};
-            $f[$j]=$plan->{after};
-            $row=join('#[NF]',@f);
+            if (!$plan) {
+                $plan=$candidate;
+                $chosen=$next{'.Device_Affected_Details_new'};
+            }
+        }
+    }
+    # Erlernte Regeln sind nur ein weiterer Kandidatenlieferant. Dieselbe
+    # Vorschau, Signatur und explizite Bestaetigung wie bei festen Regeln.
+    my $learnLimit=0;
+    if ($attempts<20) {
+        my $learned=eval {
+            my $memory=$ruleRead->($rulePath->());
+            my %enabled=map {$_=>scalar @{$memory->{rules}{$_}{examples}}} grep {@{$memory->{rules}{$_}{examples}}>=2} keys %{$memory->{rules}};
+            keys(%enabled) ? [$ruleCandidates->($h,$r,$a,\%enabled,20-$attempts),\%enabled] : undef;
+        };
+        if ($learned) {
+            $learnLimit=1 if @{$learned->[0]}>=4;
+            for my $item (@{$learned->[0]}) {
+                ++$count;
+                if (!$plan) {
+                    $plan=$item->{preview}; $plan->{evidence}=$learned->[1]{$item->{rule}};
+                    $chosen=$item->{hex};
+                }
+            }
         }
     }
     return unless $plan;
-    my %next=%$r;
-    $next{'.Device_Affected_Details_new'}=MSwitch_Hex(join('#[ND]',@rows));
-    # Nur eine Klammer aendern. Fremde Befunde duerfen bestehen bleiben.
-    my ($before)=MSwitch_Diag_ConfigScan($h,$r,$a);
-    my ($after)=MSwitch_Diag_ConfigScan($h,\%next,$a);
-    my ($errors,$warnings,$notes)=$before =~ /FEHLER (\d+) \| WARNUNG (\d+) \| HINWEIS (\d+)\z/;
-    return unless $errors;
-    --$errors;
-    return unless $after =~ /FEHLER $errors \| WARNUNG $warnings \| HINWEIS $notes\z/;
     $plan->{remaining}=$count;
-    return {sig=>$sig,preview=>$plan,hex=>$next{'.Device_Affected_Details_new'}};
+    $plan->{limited}=1 if $attempts>20 || $learnLimit;
+    return {sig=>$sig,preview=>$plan,hex=>$chosen};
+};
+
+$api->{RepairPlan}=sub {
+    my ($h,$r,$a,$sig)=@_;
+    my $plan=$branchPlan->(@_);
+    return $plan unless ReadingsVal($h->{NAME},'.Trigger_log','off') eq 'on';
+    my $v=$resources->($h);
+    return $plan unless $canStop->($v);
+    if ($plan) {++$plan->{preview}{remaining};return $plan}
+    return {sig=>$sig,kind=>'storage',hex=>'off',listHash=>$diagHash->(ReadingsVal($h->{NAME},'.Device_Events','')),events=>$v->{events},bytes=>$v->{bytes},uuid=>$h->{FUUID}//'',
+        preview=>{remaining=>1,field=>'storage',before=>'on',after=>'off',events=>$v->{events},bytes=>$v->{bytes}}};
 };
 
 $api->{OnceCapture}=sub {
@@ -188,6 +538,7 @@ $api->{ReadingUse}=sub {
     my $warning="WARNUNG | LAUFZEITREADING_FEHLT | $name:$rd fehlt beim Zugriff ($context)";
     return if $run->{missingEvent}{$name}{$rd};
     $run->{missingEvent}{$name}{$rd}=$warning;
+    $run->{learnObserved}{$name}=1 if $run->{phase} eq 'observe';
     if ($run->{batch}) {
         $run->{batch}{$name}='warning' unless $run->{batch}{$name} eq 'error';
     } else {
@@ -198,7 +549,9 @@ $api->{ReadingUse}=sub {
 $api->{RuntimeError}=sub {
     # Vorher: neu. Erster und bis zu neun weitere Fehler je Device, keine Vollprotokolle.
     my ($name,$message)=@_;
-    my $r=$MSwitch_Diag_OnceRun;
+    my $r=$MSwitch_Diag_OnceRun or return;
+    return if $r->{batch} ? !exists($r->{batch}{$name}) : $r->{device} ne $name;
+    $r->{learnObserved}{$name}=1 if $r->{phase} eq 'observe';
     my $now=gettimeofday();
     my $elapsed=$now-$r->{started};
     return if $elapsed>$r->{duration} || $elapsed<0;
@@ -229,6 +582,107 @@ $api->{RuntimeError}=sub {
     }
 };
 
+# Begrenzte persistente Diagnoseerfahrung. Keine Rohwerte, Namen, Befehle
+# oder Ereignisprotokolle. Datei wird nur am Ende eines beobachteten Tests geaendert.
+my $learnUpdate=sub {
+    my ($observations)=@_;
+    return {} unless keys %$observations;
+    require JSON::PP;
+    require File::Spec;
+    require Fcntl;
+    require IO::Handle;
+    my $dir=File::Spec->catdir(AttrVal('global','modpath','.'),'log');
+    my $file=File::Spec->catfile($dir,'MSwitch_Diag8_Learning.json');
+    # Ein fester, privater Lock und genau eine temporaere Datei. Auch nach
+    # einem Prozessabbruch koennen keine zufaellig benannten Dateien anwachsen.
+    my $lockPath=$file.'.lock';
+    sysopen(my $lock,$lockPath,Fcntl::O_RDWR()|Fcntl::O_CREAT()|Fcntl::O_NOFOLLOW()|Fcntl::O_NONBLOCK(),0600)
+        or die 'Lernstatistik: Lockdatei nicht verfuegbar';
+    my @lockStat=stat($lock);
+    die 'Lernstatistik: ungueltige Lockdatei' unless -f $lock && @lockStat && $lockStat[4]==$> && $lockStat[3]==1;
+    flock($lock,Fcntl::LOCK_EX()|Fcntl::LOCK_NB()) or die 'Lernstatistik: paralleler Schreibvorgang';
+    my $tmp=$file.'.tmp';
+    if (-e $tmp || -l $tmp) {
+        my @st=lstat($tmp);
+        die 'Lernstatistik: ungueltige temporaere Datei' unless @st && !-l _ && -f _ && $st[4]==$> && $st[3]==1;
+        unlink($tmp) or die 'Lernstatistik: temporaere Datei nicht entfernbar';
+    }
+    my $maxBytes=262144;
+    my $maxDevices=512;
+    my $now=time;
+    my $store={version=>1,devices=>{}};
+    my $json=JSON::PP->new->utf8->canonical->max_depth(12);
+    if (-e $file || -l $file) {
+        sysopen(my $fh,$file,Fcntl::O_RDONLY()|Fcntl::O_NOFOLLOW()|Fcntl::O_NONBLOCK()) or die 'Lernstatistik nicht lesbar';
+        my @st=stat($fh);
+        die 'Lernstatistik: Dateityp, Besitzer oder Groesse unzulaessig' unless -f $fh && @st && $st[4]==$> && $st[3]==1 && $st[7]<=$maxBytes;
+        binmode($fh);
+        my $buf='';
+        while (length($buf)<=$maxBytes) {
+            my $n=read($fh,my $chunk,8192);
+            die 'Lernstatistik nicht lesbar' unless defined $n;
+            last if !$n;
+            $buf.=$chunk;
+        }
+        close $fh or die 'Lernstatistik nicht lesbar';
+        die 'Lernstatistik: Groessenlimit' if length($buf)>$maxBytes;
+        my $old=$json->decode($buf);
+        die 'Lernstatistik: ungueltiges Format' unless ref($old) eq 'HASH' && ($old->{version}//0)==1 && ref($old->{devices}) eq 'HASH';
+        for my $key (keys %{$old->{devices}}) {
+            my $e=$old->{devices}{$key};
+            next unless $key =~ /\A[0-9a-f]{64}\z/ && ref($e) eq 'HASH' && ($e->{signature}//'') =~ /\A[0-9a-f]{64}\z/
+              && ($e->{last}//'') =~ /\A[0-9]{1,12}\z/ && $e->{last}<=$now+86400 && $now-$e->{last}<=90*86400
+              && ($e->{runs}//'') =~ /\A[0-9]{1,5}\z/ && $e->{runs}<=10000
+              && ($e->{errorRuns}//'') =~ /\A[0-9]{1,5}\z/ && $e->{errorRuns}<=$e->{runs} && ref($e->{missing}) eq 'HASH';
+            my %missing;
+            for my $rd (qw(EVENT EVTFULL EVTPART1 EVTPART2 EVTPART3)) {
+                my $c=$e->{missing}{$rd};
+                $missing{$rd}=0+$c if defined($c) && !ref($c) && $c =~ /\A[0-9]{1,5}\z/ && $c<=$e->{runs};
+            }
+            $store->{devices}{$key}={signature=>$e->{signature},last=>0+$e->{last},runs=>0+$e->{runs},errorRuns=>0+$e->{errorRuns},missing=>\%missing};
+        }
+    }
+    my %result;
+    for my $name (sort keys %$observations) {
+        my $o=$observations->{$name};
+        my $key=$diagHash->($name);
+        my $e=$store->{devices}{$key};
+        if (!$e || $e->{signature} ne $o->{signature}) {
+            $e=$store->{devices}{$key}={signature=>$o->{signature},runs=>0,errorRuns=>0,missing=>{}};
+        }
+        $e->{last}=$now;
+        if ($e->{runs}<10000) {
+            ++$e->{runs};
+            ++$e->{errorRuns} if $o->{error};
+            for my $rd (qw(EVENT EVTFULL EVTPART1 EVTPART2 EVTPART3)) {
+                ++$e->{missing}{$rd} if $o->{missing}{$rd};
+            }
+        }
+        my @lines=("LERNSTATISTIK | $e->{runs} beobachtete Tests seit gleicher Konfiguration, $e->{errorRuns} mit Laufzeitfehler.");
+        for my $rd (sort keys %{$e->{missing}}) {
+            push @lines,"HINWEIS | WIEDERKEHRENDES_READING | $rd fehlte in $e->{missing}{$rd} Tests; Eventformat bzw. Initialisierung pruefen." if $e->{missing}{$rd}>=2;
+        }
+        $result{$name}=\@lines;
+    }
+    my @keys=sort {$store->{devices}{$b}{last}<=>$store->{devices}{$a}{last} || $a cmp $b} keys %{$store->{devices}};
+    if (@keys>$maxDevices) { delete $store->{devices}{$_} for @keys[$maxDevices..$#keys]; }
+    my $payload=$json->encode($store);
+    die 'Lernstatistik: Groessenlimit erreicht' if length($payload)>$maxBytes;
+    sysopen(my $fh,$tmp,Fcntl::O_WRONLY()|Fcntl::O_CREAT()|Fcntl::O_EXCL()|Fcntl::O_NOFOLLOW(),0600)
+        or die 'Lernstatistik: temporaere Datei nicht anlegbar';
+    my $ok=eval {
+        binmode($fh);
+        print {$fh} $payload or die 'Lernstatistik: Schreiben fehlgeschlagen';
+        $fh->flush or die 'Lernstatistik: Flush fehlgeschlagen';
+        $fh->sync or die 'Lernstatistik: Sync fehlgeschlagen';
+        close($fh) or die 'Lernstatistik: Schliessen fehlgeschlagen';
+        rename($tmp,$file) or die 'Lernstatistik: atomarer Austausch fehlgeschlagen';
+        1;
+    };
+    if (!$ok) { my $err=$@; close($fh) if defined(fileno($fh)); unlink($tmp); die $err; }
+    return \%result;
+};
+
 $api->{BatchStep}=sub {
     # Vorher: neu
     my ($token)=@_;
@@ -243,12 +697,28 @@ $api->{BatchStep}=sub {
         my $state=eval {
             my $h=$defs{$n};
             die unless $h && $h->{TYPE} eq 'MSwitch';
-            my ($snapshot,$attrs)=MSwitch_Diag_ConfigSnapshot($h);
+            my ($snapshot,$attrs,$signature)=MSwitch_Diag_ConfigSnapshot($h);
+            $r->{learnSig}{$n}=$diagHash->($signature);
             my %meta;
+            my $base=$r->{startView}{$n}=$resources->($h);
             my ($summary)=MSwitch_Diag_ConfigScan($h,$snapshot,$attrs,undef,\%meta);
-            $r->{analysis}{$n}=\%meta if %meta;
             die unless $summary =~ /FEHLER (\d+) \| WARNUNG (\d+)/;
-            $1 ? 'error' : $2 ? 'warning' : 'ok';
+            my ($errors,$warnings)=($1,$2);
+            if ($errors || $warnings) {
+                $meta{total}=$errors+$warnings;
+                $meta{repairs}=0;
+                if ($errors || $canStop->($base)) {
+                    # Count only. Never retain a plan, token or changed configuration.
+                    my $plan=eval { MSwitch_Diag_RepairPlan($h,$snapshot,$attrs,$signature) };
+                    if ($@) { delete $meta{repairs}; }
+                    elsif ($plan) {
+                        $meta{repairs}=$plan->{preview}{remaining};
+                        $meta{limited}=1 if $plan->{preview}{limited};
+                    }
+                }
+            }
+            $r->{analysis}{$n}=\%meta if %meta;
+            $errors ? 'error' : $warnings ? 'warning' : 'ok';
         };
         $state='warning' if ($state//'') eq 'ok' && $r->{missingEvent}{$n};
         $r->{batch}{$n}=$state || 'unknown' unless $r->{batch}{$n} eq 'error';
@@ -279,7 +749,7 @@ $api->{OnceStart}=sub {
     $duration=0+$duration;
     my $now=gettimeofday();
     my $id='diag8-'.sprintf('%.6f',$now).'-'.(++$MSwitch_Diag_OnceSerial);
-    my $run={device=>$name,id=>$id,token=>[$id],started=>$now,until=>$now+$duration,duration=>$duration,
+    my $run={process=>$process->(),device=>$name,id=>$id,token=>[$id],started=>$now,until=>$now+$duration,duration=>$duration,
         level=>MSwitch_Diag_Level($name) eq '6+7'?'6+8':'8',phase=>'setup',lines=>[],chars=>0,omitted=>0,blocked=>{},runtimeEntries=>0,fileErrors=>0};
     if ($batch) {
         my @names=sort grep { ($defs{$_}{TYPE}//'') eq 'MSwitch' && $_ ne $name } keys %defs;
@@ -294,6 +764,7 @@ $api->{OnceStart}=sub {
         $MSwitch_Diag_OnceRun=$run;
         eval {
             InternalTimer($run->{until},'MSwitch_Diag_OnceFinish',$run->{token},0);
+            MSwitch_Diag_SafeScan($run) if defined &MSwitch_Diag_SafeScan;
             MSwitch_Diag_BatchStep($run->{stepToken});
             MSwitch_Diag_OncePush();
             1;
@@ -307,6 +778,7 @@ $api->{OnceStart}=sub {
         InternalTimer($run->{until},'MSwitch_Diag_OnceFinish',$run->{token},0);
         my (undef,undef,$signature)=MSwitch_Diag_ConfigSnapshot($h);
         $run->{signature}=$signature;
+        $run->{startView}{$name}=$resources->($h);
         MSwitch_LOG($name,8,"EINMALDIAGNOSE START | $id | $duration Sekunden | Device $name | temporaere Logstufe $run->{level} | Konfigurationspruefung | MSwitch-Bedienung gesperrt");
         my $text=MSwitch_Diag_ConfigMaybe($name,undef,1,'Einmaldiagnose Start');
         die 'Konfigurationspruefung nicht ausgefuehrt' unless defined($text);
@@ -361,7 +833,57 @@ $api->{OnceFinish}=sub {
     if ($r->{batch}) {
         eval { RemoveInternalTimer($_) } for ($r->{stepToken},$token);
         for (values %{$r->{batch}}) { $_='unknown' if $_ eq 'pending'; }
-        $main::MSwitch_Diag_BatchLast={status=>$r->{abort}?'aborted':'done',rows=>$r->{batch},analysis=>$r->{analysis},firstRuntimeError=>$r->{firstRuntimeError}};
+        MSwitch_Diag_SafeScan($r) if defined &MSwitch_Diag_SafeScan;
+        if (!$r->{abort} && !$r->{manual} && !$r->{captureFailed}) {
+            my $learnOk=eval {
+                my %obs;
+                for my $n (keys %{$r->{learnObserved}||{}}) {
+                    next unless $r->{learnSig}{$n} && $defs{$n} && ($r->{batch}{$n}//'') =~ /\A(?:ok|warning|error)\z/;
+                    my (undef,undef,$signature)=MSwitch_Diag_ConfigSnapshot($defs{$n});
+                    next unless $diagHash->($signature) eq $r->{learnSig}{$n};
+                    $obs{$n}={signature=>$r->{learnSig}{$n},error=>!!$r->{firstRuntimeError}{$n},missing=>$r->{missingEvent}{$n}||{}};
+                }
+                my $result=$learnUpdate->(\%obs);
+                for my $n (keys %$result) {
+                    push @{$r->{analysis}{$n}{notes}},@{$result->{$n}};
+                }
+                1;
+            };
+            if (!$learnOk) { for my $n (keys %{$r->{learnObserved}||{}}) {
+                push @{$r->{analysis}{$n}{notes}},'WARNUNG | LERNSTATISTIK | Speicherung fehlgeschlagen; vorhandene Datei blieb soweit moeglich erhalten.';
+            } }
+        }
+        # Ein zweiter Messpunkt am Ende, ohne periodisches Polling.
+        eval {
+            my ($dup)=MSwitch_ResourceTimers(\@intAtA);
+            for my $n (keys %{$r->{startView}//{}}) {
+                next unless $defs{$n} && ($defs{$n}{TYPE}//'') eq 'MSwitch';
+                my $v=$resources->($defs{$n},$dup);
+                my $base=$r->{startView}{$n};
+                my @issues=$resourceIssues->($v,$base);
+                next unless @issues || $base->{large} || $base->{duplicates} || $base->{history};
+                my $meta=$r->{analysis}{$n}//={};
+                my @existing=grep {$_->{code}!~/^(?:EVENTLISTE_GROSS|TIMER_MEHRFACH|HISTORIE_LIMIT)$/} @{$meta->{issues}//[]};
+                my @now=map {+{severity=>'WARNUNG',code=>$_->[0],where=>$_->[1],cause=>$_->[2],tip=>$_->[3]}} @issues;
+                $meta->{issues}=[@existing,@now];
+                my @previous=$resourceIssues->($base);
+                $meta->{total}=($meta->{total}//0)-scalar(@previous)+scalar(@now);
+                $meta->{total}=scalar(@existing)+scalar(@now) if $meta->{total}<@existing+@now;
+                if (!@now && !$meta->{total} && ($r->{batch}{$n}//'') eq 'warning' && !$r->{missingEvent}{$n}) {
+                    $r->{batch}{$n}='ok';
+                }
+                push @{$meta->{notes}},$resourceText->($v,$base);
+                $r->{batch}{$n}='warning' if @now && ($r->{batch}{$n}//'') eq 'ok';
+                if (!$r->{abort} && !$r->{manual}) {
+                    if (defined $meta->{repairs} || !defined $meta->{limited} && !@existing) {
+                        my $count=($meta->{repairs}//0)+($canStop->($v)?1:0)-($canStop->($base)?1:0);
+                        $meta->{repairs}=$count>0?$count:0;
+                    }
+                } else {delete $meta->{repairs}}
+            }
+            1;
+        } or $r->{abort}//='Ressourcenvergleich unvollstaendig';
+        $main::MSwitch_Diag_BatchLast={process=>$processText->($r),status=>$r->{abort}?'aborted':'done',rows=>$r->{batch},safeHits=>$r->{safeHits}||{},analysis=>$r->{analysis},firstRuntimeError=>$r->{firstRuntimeError}};
         $MSwitch_Diag_OnceRun=undef;
         MSwitch_Ext_Touch('diag');
         eval { InternalTimer(gettimeofday()+1,'MSwitch_RefreshConfig','postdiagnose',0) } if $r->{refreshPending};
@@ -383,10 +905,51 @@ $api->{OnceFinish}=sub {
             $end.="\n\n  WARNUNGEN BEIM LESEN\n  ".join("\n  ",map { $missing->{$_} } sort keys %$missing);
         }
         if (ref($h) eq 'HASH' && ($h->{TYPE}//'') eq 'MSwitch') {
-            my (undef,undef,$s)=MSwitch_Diag_ConfigSnapshot($h);
+            my ($currentR,$currentA,$s)=MSwitch_Diag_ConfigSnapshot($h);
             if (!defined($r->{signature}) || $s ne $r->{signature}) {
                 MSwitch_LOG($name,8,'WARNUNG | Konfiguration waehrend Diagnose geaendert (z.B. native Schutzfunktion oder FHEM-Kern); Ergebnis eingeschraenkt.');
                 MSwitch_Diag_ConfigMaybe($name,undef,1,'Einmaldiagnose Ende');
+            }
+            if (!$r->{abort} && !$r->{manual} && !$r->{captureFailed} && ($r->{learnObserved}{$name} || $r->{firstRuntimeError}{$name} || $r->{missingEvent}{$name})
+                    && defined($r->{signature}) && $s eq $r->{signature}) {
+                my $learnOk=eval {
+                    my $result=$learnUpdate->({$name=>{signature=>$diagHash->($s),error=>!!$r->{firstRuntimeError}{$name},missing=>$r->{missingEvent}{$name}||{}}});
+                    $end.="\n\n  ".join("\n  ",@{$result->{$name}||[]});
+                    1;
+                };
+                $end.="\n  WARNUNG | LERNSTATISTIK | Speicherung fehlgeschlagen; bisherige Statistik nicht ersetzt." unless $learnOk;
+            }
+            if (!$r->{abort} && !$r->{manual} && defined($r->{signature}) && $s eq $r->{signature}) {
+                my $learnOk=eval {
+                    my $messages=$ruleObserve->($h,$currentR,$currentA,$s);
+                    if (@$messages) {
+                        $end.="\n  ".join("\n  ",@$messages);
+                        # Neue Freigabe erst nach beobachteter Aenderung. Nie hier speichern.
+                        if (grep {/Vorschlaege freigegeben/} @$messages) {
+                            my $candidate=MSwitch_Diag_RepairPlan($h,$currentR,$currentA,$s);
+                            if ($candidate) {
+                                $r->{candidate}=$candidate;
+                                $end.="\n  Nach Lernen erneut geprueft: $candidate->{preview}{remaining} bestaetigungspflichtige Vorschlaege.";
+                            }
+                        }
+                    }
+                    1;
+                };
+                $end.="\n  WARNUNG | LERNREGELN | Regelspeicher nicht verfuegbar; feste Diagnose bleibt aktiv." unless $learnOk;
+            }
+            if (my $base=$r->{startView}{$name}) {
+                my $v=$resources->($h);
+                $end.="\n\nRESSOURCEN | ".$resourceText->($v,$base)."\n".$processText->($r);
+                my %initial=map {$_->[0]=>1} $resourceIssues->($base);
+                for my $item ($resourceIssues->($v,$base)) {
+                    next if $initial{$item->[0]};
+                    $end.="\nWARNUNG | $item->[0] | $item->[2]\n  Vorschlag: $item->[3]";
+                }
+                if (!$r->{abort} && defined($r->{signature}) && $s eq $r->{signature} && ($base->{large} || $v->{large})) {
+                    $r->{candidate}=MSwitch_Diag_RepairPlan($h,$currentR,$currentA,$s);
+                    $r->{footer}=~s/\nSichere Korrekturen: [^\n]+// if defined $r->{footer};
+                    $r->{footer}.="\nKorrekturen nach Bestaetigung: ".($r->{candidate}?$r->{candidate}{preview}{remaining}:0);
+                }
             }
             $end.=$r->{footer}//'';
             if (MSwitch_Log_Enabled($name,8)) { MSwitch_LOG($name,8,$end); }
@@ -596,12 +1159,36 @@ $api->{ConfigScan}=sub {
         return if @findings>=200;
         push @findings,$line;
         $tip //= $advice{$code};
+        if ($meta && ($sev eq 'FEHLER' || $sev eq 'WARNUNG')) {
+            my $list=$meta->{issues}//=[];
+            my $slot=@$list;
+            if ($slot>=10) {
+                return unless $sev eq 'FEHLER';
+                ($slot)=grep {$list->[$_]{severity} eq 'WARNUNG'} reverse 0..$#$list;
+                return unless defined $slot;
+            }
+            my $short=sub {
+                my $v=shift // '';
+                return length($v)>380 ? substr($v,0,377).'...' : $v;
+            };
+            $list->[$slot]={severity=>$sev,code=>$code,where=>$short->($where),
+                cause=>$short->($msg),value=>defined($value)?$short->(MSwitch_Condition_LogValue($value)):'',
+                tip=>$short->($tip || ($code eq 'DEVICE_FEHLT' ?
+                  'Geraetename und Verweis mit der aktuellen Geraeteliste abgleichen.' :
+                  'Betroffenes Feld im Einzeltest pruefen. Keine eindeutige Korrektur ableitbar.'))};
+        }
         if ($tip && ref($tips) eq 'ARRAY' && @$tips<20) {
             my $entry="$where | $code | $tip";
             $entry =~ s/([\x00-\x1f\x7f])/sprintf("\\x%02X",ord($1))/ge;
             push @$tips,$entry;
         }
     };
+    if (defined $name && exists $defs{$name} && $defs{$name}==$h) {
+        for my $issue ($resourceIssues->($resources->($h))) {
+            my ($code,$where,$msg,$tip)=@$issue;
+            $add->('WARNUNG',$code,$where,$msg,undef,$tip);
+        }
+    }
     my $literal=qr/\A[A-Za-z0-9_.-]+\z/;
     my $device=sub {
         my ($dev,$where,$sev,$value)=@_;
@@ -668,9 +1255,27 @@ $api->{ConfigScan}=sub {
                 $add->('FEHLER','BEDINGUNG_OPERAND',$where,"Vergleich '$op' ohne rechten Wert",$text,
                     "Vermutung: Hinter '$op' fehlt ein Grenzwert oder ein Reading. Den Sollwert aus der Schaltlogik uebernehmen.");
             }
+            # Nur eindeutig erkannte native Zeitfenster; 24 wird nativ zu 00.
+            while ($text =~ /\[!?(\d{1,2}):(\d{1,2})-(\d{1,2}):(\d{1,2})(?:(?:\||\(DAYS\))[^\]]*)?\]/g) {
+                my ($h1,$m1,$h2,$m2)=($1,$2,$3,$4);
+                $add->('FEHLER','BEDINGUNG_ZEITFENSTER',$where,'Ungueltige Uhrzeit im Bedingungsfenster',$text,
+                    'Beide Uhrzeiten im Format HH:MM kontrollieren.') if $h1>24 || $h2>24 || $m1>59 || $m2>59;
+            }
             # Same simple bracket-count test as native condition evaluator, never evaluate.
             my $p=($text =~ tr/(//)-($text =~ tr/)//);
             my $b=($text =~ tr/[//)-($text =~ tr/]//);
+            if (!$p && !$b && $text !~ /["'\\{}]/ && $text =~ /\A[\w\s.:\[\]()<>!=&|+-]+\z/) {
+                my @stack;
+                while ($text =~ /([()\[\]])/g) {
+                    my $c=$1;
+                    if ($c eq '(' || $c eq '[') { push @stack,$c; next; }
+                    if (!@stack || pop(@stack) ne ($c eq ')' ? '(' : '[')) {
+                        $add->('FEHLER','BEDINGUNG_KLAMMERFOLGE',$where,'Klammern gleich zahlreich, aber falsch verschachtelt',$text,
+                            'Schliessende Klammer dem passenden Typ und der richtigen Gruppe zuordnen.');
+                        last;
+                    }
+                }
+            }
             if ($p || $b) {
                 my $tip;
                 # Keine Korrektur aus Zeichen innerhalb von Strings oder Escapes ableiten.
@@ -760,6 +1365,7 @@ $api->{ConfigScan}=sub {
         $expr->($r->{'.Trigger_Whitelist'},'.Trigger_Whitelist',0,0);
     }
     $expr->($decode->($r->{'.Trigger_condition'},'.Trigger_condition'),'.Trigger_condition',1,0);
+    my @timerIds;
     for my $i (1..5) {
         my $time=$r->{".Trigger_time_$i"}//'';
         $expr->($time,".Trigger_time_$i",0,0);
@@ -767,20 +1373,113 @@ $api->{ConfigScan}=sub {
         my $idx=0;
         for my $spec (split /\[NEXTTIMER\]/,$time) {
             my $loc=".Trigger_time_$i Timer ".++$idx;
-            next if $spec =~ /[{}\[\]\$]/;
-            my %mode;
+            next unless length $spec;
+            # Snippets, Perl and reading substitutions may generate whole timer fields.
+            if ($spec =~ /[{}\[\]\$]/) {
+                $add->('HINWEIS','TIMER_DYNAMISCH',$loc,'Zeitvorgabe wird erst nativ aufgeloest; Format und Intervall dann pruefen');
+                next;
+            }
+            my (%field,%mode);
+            my %known=map { $_=>1 } qw(TIME RANDOM REPEAT WDAY YEAR CW DATE CDAY CMONTH ID WEEK WEEKEND MDAY ARG);
             for my $part (split /\|/,$spec) {
-                next unless $part =~ /\A(TIME|RANDOM|REPEAT)=(.+)\z/;
-                $mode{$1}=$2;
+                next if $part eq '';  # native editor uses empty separators
+                my ($key,$val)=split /=/,$part,2;
+                if (!defined($val) || !$known{$key}) {
+                    $add->('WARNUNG','TIMER_FELD',$loc,"Unbekanntes oder unvollstaendiges Timerfeld: $key",undef,
+                        'Timer im Editor neu pruefen; nur native Schluessel verwenden.');
+                    next;
+                }
+                $add->('WARNUNG','TIMER_FELD_DOPPELT',$loc,"$key mehrfach gesetzt; letzter Wert gewinnt",undef,
+                    'Die beabsichtigte Zeit oder Filterangabe einmal eintragen.') if exists $field{$key};
+                $add->('WARNUNG','TIMER_TRENNZEICHEN',$loc,"$key enthaelt weiteres Gleichheitszeichen; nativer Parser liest nur bis dorthin",undef,
+                    'Inhalt und Trennzeichen im Timereditor kontrollieren.') if $val =~ /=/;
+                $field{$key}=$val;
             }
+            %mode=map { $_=>$field{$_} } grep { defined($field{$_}) && length($field{$_}) } qw(TIME RANDOM REPEAT);
+            my $clock=qr/(?:[01][0-9]|2[0-3]):[0-5][0-9]/;
             if (keys(%mode)>1) {
-                my $list=join(' und ',sort keys %mode);
-                $add->('FEHLER','TIMER_KONFLIKT',$loc,"$list im selben Timer. MSwitch ueberspringt diesen Eintrag.",$spec,
-                    'Vermutung: Zwei Zeitvorgaben wurden zusammengefasst. Nur eine behalten oder getrennte Timer mit den jeweils passenden Filtern anlegen.');
+                # Advice only. Splitting changes the number of executions.
+                my @modes=grep { exists $mode{$_} } qw(TIME RANDOM REPEAT);
+                my @common=grep { length && !/^(?:TIME|RANDOM|REPEAT)=/ } split /\|/,$spec;
+                my $days=grep { /^DAYS=/ } @common;
+                my $note='';
+                if ($days) {
+                    $note=' DAYS ungueltig: Wochentage im Editor pruefen.';
+                    if ($days==1 && !exists($field{WDAY}) && grep { /\ADAYS=[1-7](?:,[1-7])*\z/ } @common) {
+                        s/^DAYS=/WDAY=/ for @common;
+                        $note=' Falls Wochentage gemeint sind: WDAY statt DAYS.';
+                    }
+                }
+                my $tip='Auf '.scalar(@modes).' getrennte Timer aufteilen. Jeder loest unabhaengig aus, mehrere Ausfuehrungen pro Tag moeglich.'.$note;
+                my $i=0;
+                my $examples=join(' ',map { 'Timer '.(++$i).': '.join('|',"$_=$mode{$_}",@common) } @modes);
+                $tip.=' '.(length($tip)+length($examples)<380 ? $examples :
+                    join(', ',@modes).' einzeln anlegen und gemeinsame Filter uebernehmen.');
+                $add->('FEHLER','TIMER_KONFLIKT',$loc,join(' und ',@modes).' im selben Timer; dieser wird uebersprungen',$spec,$tip);
+            } elsif (!keys %mode) {
+                $add->('WARNUNG','TIMER_OHNE_ZEIT',$loc,'Keine aktive TIME-, RANDOM- oder REPEAT-Angabe',$spec,
+                    'Zeitvorgabe im Timereditor ergaenzen oder ungenutzten Timer entfernen.');
             }
-            if (defined $mode{TIME} && $mode{TIME} =~ /\A(\d{1,2}):(\d\d)(?::(\d\d))?\z/ && ($1>23 || $2>59 || ($3//0)>59)) {
-                $add->('FEHLER','TIMER_UHRZEIT',$loc,'Feste Uhrzeit ausserhalb des Tages',$spec,
-                    'Stunde 00 bis 23, Minuten und Sekunden 00 bis 59 verwenden. Den beabsichtigten Zeitpunkt pruefen.');
+            if (exists $mode{TIME} && $mode{TIME} !~ /\A(?:$clock|[0-9]:[0-5][0-9]|$clock:[0-5][0-9])\z/) {
+                $add->('FEHLER','TIMER_UHRZEIT',$loc,'Feste Uhrzeit nicht im nativen Format oder ausserhalb des Tages',$mode{TIME},
+                    'HH:MM verwenden; Stunden 00 bis 23, Minuten 00 bis 59.');
+            }
+            if (exists $mode{RANDOM} && $mode{RANDOM} !~ /\A$clock-$clock\z/) {
+                $add->('FEHLER','TIMER_RANDOM_FORMAT',$loc,'Zufallszeitfenster nicht im Format HH:MM-HH:MM',$mode{RANDOM},
+                    'Beide Uhrzeiten mit gueltigen Stunden und Minuten eintragen.');
+            }
+            if (exists $mode{REPEAT}) {
+                my $v=$mode{REPEAT};
+                if ($v !~ /\A([0-9]{2}):([0-5][0-9])\*($clock)-($clock)\z/) {
+                    $add->('FEHLER','TIMER_REPEAT_FORMAT',$loc,'Wiederholung nicht im Format HH:MM*HH:MM-HH:MM',$v,
+                        'Positiven Wiederholungsabstand und beide Uhrzeiten zweistellig eintragen.');
+                } else {
+                    my ($hh,$mm,$from,$to)=($1,$2,$3,$4);
+                    if ($hh==0 && $mm==0) {
+                        $add->('FEHLER','TIMER_REPEAT_NULL',$loc,'Nullintervall: nativer Timer kann bei aufsteigendem Fenster endlos laufen',$v,
+                            'Kein 00:00-Intervall verwenden. Gewuenschten positiven Abstand bewusst festlegen.');
+                    }
+                    if ($from ge $to) {
+                        $add->('WARNUNG','TIMER_REPEAT_FENSTER',$loc,'Wiederholungsfenster leer oder umgekehrt; nativer Parser plant keine Wiederholung',$v,
+                            'Start vor Ende setzen; Zeitfenster ueber Mitternacht in getrennte Timer aufteilen.');
+                    }
+                }
+            }
+            for my $key (qw(WDAY CMONTH CDAY WEEK WEEKEND)) {
+                my $v=$field{$key}//'';
+                next unless length $v;
+                my $max={WDAY=>7,CMONTH=>12,CDAY=>31,WEEK=>53,WEEKEND=>1}->{$key};
+                my @parts=split /,/,$v,-1;
+                my $bad=($key eq 'WEEKEND' && $v !~ /\A[01]\z/);
+                for my $p (@parts) {
+                    next if $key eq 'CDAY' && $p =~ /\A(?:odd|even|lastday)\z/;
+                    next if $key eq 'WEEK' && $p =~ /\A(?:odd|even)\z/;
+                    $bad=1 unless $p =~ /\A[0-9]{1,2}\z/ && $p>=($key eq 'WEEKEND'?0:1) && $p<=$max;
+                }
+                $add->('WARNUNG','TIMER_FILTER',$loc,"Ungueltige Werte fuer $key",$v,
+                    'Auswahl im Timereditor pruefen; Filter koennen sonst alle Ausfuehrungen verhindern.') if $bad;
+            }
+            if (length($field{ID}//'')) {
+                if ($field{ID} !~ /\A[0-9]+\z/) {
+                    $add->('WARNUNG','TIMER_ID_FORMAT',$loc,'Timer-ID ist keine nichtnegative ganze Zahl',$field{ID},
+                        'ID im Timereditor kontrollieren.');
+                } elsif ($i>=3 && $field{ID} ne '0') {
+                    push @timerIds,[$loc,$field{ID}];
+                }
+            }
+            for my $key (qw(YEAR CW MDAY)) {
+                $add->('WARNUNG','TIMER_FILTER_INAKTIV',$loc,"$key wird im derzeitigen Timerparser nicht als Filter ausgewertet",undef,
+                    'Gewuenschte Begrenzung mit einem unterstuetzten Timerfilter oder einer Bedingung abbilden.') if length($field{$key}//'');
+            }
+            if (length($field{DATE}//'')) {
+                for my $date (split /,/,$field{DATE},-1) {
+                    my ($d,$m,$y)=split /\./,$date,-1;
+                    if ($date !~ /\A(?:[0-9]{1,2}|\*)\.(?:[0-9]{1,2}|\*)\.(?:[0-9]{4}|\*)\z/
+                        || ($d ne '*' && ($d<1 || $d>31)) || ($m ne '*' && ($m<1 || $m>12))) {
+                        $add->('WARNUNG','TIMER_DATUM',$loc,'Datumsfilter ungueltig',$date,
+                            'Tag.Monat.Jahr verwenden; * steht fuer eine beliebige Komponente.');
+                    }
+                }
             }
         }
     }
@@ -792,6 +1491,7 @@ $api->{ConfigScan}=sub {
     if ($details eq '' && ($r->{'.Device_Affected_Details'}//'') !~ /\A(?:|no_device)\z/) {
         $add->('WARNUNG','ALTE_ZWEIGDATEN','.Device_Affected_Details','Nur Altformat vorhanden; keine automatische Migration durch Diagnose');
     }
+    my %ids;
     my $nrows=0;
     for my $row (split /#\[ND\]/,$details) {
         next if $row eq '';
@@ -808,6 +1508,13 @@ $api->{ConfigScan}=sub {
             $target=$branch;
         } else {
             $add->('FEHLER','ZWEIG_KENNUNG',$where,'Ungueltige Befehlszweigkennung'); next;
+        }
+        if (defined($f[14]) && $f[14] ne '') {
+            if ($f[14] =~ /\A[0-9]+\z/) { $ids{$f[14]}=1; }
+            else {
+                $add->('WARNUNG','ZWEIG_ID_FORMAT',$where,'Zweig-ID ist keine nichtnegative ganze Zahl',$f[14],
+                    'ID im Befehlszweigeditor pruefen; keine ID automatisch ersetzen.');
+            }
         }
         for my $c (@f[1,2]) { $cmds{$target}{$c}=1 if defined $c && $c ne 'no_action'; }
         $device->($target,$where,'WARNUNG') if grep { defined($_) && $_ ne '' && $_ ne 'no_action' } @f[1,2];
@@ -834,6 +1541,20 @@ $api->{ConfigScan}=sub {
                 $device->($1,"$ctx FreeCmd",'WARNUNG');
             }
             $add->('WARNUNG','DELAY_MODUS',$ctx,"Unbekannter Zeitmodus $mode",$mode) if $mode ne '' && $mode !~ /\A(?:delay[012]|at0[12]?|at1|at2)\z/;
+            if ($mode =~ /\Adelay[012]\z/ && $delay !~ /[\[\{\$]/ && $delay ne '') {
+                if ($delay =~ /\A-\d+\z/) {
+                    $add->('WARNUNG','DELAY_NEGATIV',$ctx,'Negativer Delay liegt in der Vergangenheit',$delay,
+                        'Nichtnegative Verzogerungsdauer bewusst eintragen.');
+                } elsif ($delay =~ /\A\d+\.\d+\z/ || $delay =~ /\A(?:\d|\d{3,}):\d\d:\d\d\z/) {
+                    $add->('FEHLER','DELAY_FORMAT',$ctx,'Nativer Delayparser akzeptiert ganze Sekunden oder genau HH:MM:SS',$delay,
+                        'Zeitangabe in ganze Sekunden oder zweistelliges HH:MM:SS umwandeln; Rundung bewusst waehlen.');
+                }
+            }
+
+            if ($mode =~ /\Aat/ && $delay ne '' && $delay ne '0' && $delay !~ /[\[\{\$]/ && $delay !~ /\A(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\z/) {
+                $add->('FEHLER','AT_FORMAT',$ctx,'Feste Ausfuehrungszeit erfordert HH:MM:SS',$delay,
+                    'Gueltige feste Uhrzeit zweistellig in HH:MM:SS eintragen; nicht mit einer Sekunden-Dauer verwechseln.');
+            }
             if ($delay =~ /\A(\d+):(\d\d):(\d\d)\z/) {
                 my ($hh,$mm,$ss)=($1,$2,$3);
                 if ($mm>59 || $ss>59) {
@@ -857,10 +1578,36 @@ $api->{ConfigScan}=sub {
         if ($repeats =~ /\A\d+\z/ && $repeats>0 && $interval =~ /\A(?:|0+|00:00:00)\z/) {
             $add->('WARNUNG','REPEAT_ABSTAND',$where,'Wiederholungen mit leerem/Null-Abstand; Zeitplanung kontrollieren',$interval);
         }
+        if ($repeats =~ /\A\d+\z/ && $repeats>0 && $interval ne '' && $interval ne 'undefined' && $interval !~ /[\[\{\$]/ && $interval !~ /\A\d+(?:\.\d+)?\z/) {
+            $add->('WARNUNG','REPEAT_ABSTAND_FORMAT',$where,'Aktionswiederholung erwartet Sekunden als Zahl',$interval,
+                'Abstand in Sekunden umrechnen, sofern die urspruengliche Dauer eindeutig ist.');
+        }
+        $expr->($interval,"$where Wiederholungsabstand",0,0) if $interval =~ /[\[\{\$]/;
         $add->('WARNUNG','ZWEIG_NICHT_GELISTET',$where,'Detailzweig fehlt in .Device_Affected') unless exists $listed{$branch};
     }
     for my $branch (sort keys %listed) {
         $add->('WARNUNG','ZWEIGDETAIL_FEHLT','.Device_Affected',"Keine Detailzeile fuer $branch") unless exists $rows{$branch};
+    }
+    for my $pair (@timerIds) {
+        $add->('WARNUNG','TIMER_ID_FEHLT',$pair->[0],"Keine gespeicherte Zweig-ID $pair->[1] gefunden",undef,
+            'Ziel-ID und Befehlszweige kontrollieren. Keine ID automatisch ersetzen.') unless exists $ids{$pair->[1]};
+    }
+    # Der native Distributor liest je Zeile Event=>cmd1 ID <Nummer>.
+    # Die eigentliche Event-Regel bleibt eine Regex; hier niemals kompilieren.
+    my %routes;
+    for my $line (split /\r?\n/,($r->{'.Distributor'}//'')) {
+        next if $line eq '' || $line eq 'undef';
+        my ($event,$destination)=split /=>/,$line,2;
+        if (!defined($destination) || $event eq '' || $destination !~ /\Acmd[12] +ID +([0-9]+)(?: +.*)?\z/) {
+            $add->('WARNUNG','DISTRIBUTOR_FORMAT','.Distributor','Unvollstaendige Zuordnung; erwartet Event=>cmd1 oder cmd2, ID, Nummer',undef,
+                'Eventverteiler im Editor erneut pruefen und Zielzweig auswaehlen.');
+            next;
+        }
+        my $id=$1;
+        $add->('WARNUNG','DISTRIBUTOR_DOPPELT','.Distributor','Eventregel mehrfach definiert; letzte Zuordnung gewinnt',undef,
+            'Mehrfachdefinitionen im Eventverteiler vergleichen.') if $routes{$event}++;
+        $add->('WARNUNG','DISTRIBUTOR_ID_FEHLT','.Distributor',"Keine gespeicherte Zweig-ID $id gefunden",undef,
+            'Ziel-ID und Befehlszweige vergleichen; keine andere ID automatisch zuordnen.') if $id ne '0' && !exists $ids{$id};
     }
     if (%missing && ($meta || ref($tips) eq 'ARRAY')) {
         my %others;
@@ -958,10 +1705,15 @@ $api->{ConfigMaybe}=sub {
     if ($run && $run->{device} eq $name) {
         $run->{footer}=$footer;
         $run->{candidate}=undef;
-        if ($ok && $run->{phase} eq 'setup' && $summary =~ /FEHLER [1-9]/) {
+        if ($ok && $run->{phase} eq 'setup' && ($summary =~ /FEHLER [1-9]/ || $canStop->($resources->($h)))) {
             $run->{candidate}=eval { MSwitch_Diag_RepairPlan($h,MSwitch_Diag_ConfigSnapshot($h)) };
             if ($run->{candidate}) {
                 $run->{footer}.="\nSichere Korrekturen: ".$run->{candidate}{preview}{remaining}.". Jede Aenderung einzeln pruefen und bestaetigen.";
+                $run->{footer}.=" Weitere Kandidaten werden nach dem naechsten Schritt geprueft (Arbeitslimit)." if $run->{candidate}{preview}{limited};
+                if (($run->{candidate}{preview}{source}//'') eq 'learned') {
+                    my $p=$run->{candidate}{preview};
+                    $run->{footer}.="\nErlernte Regel: $p->{rule} | $p->{evidence} verifizierte Beispiele. Vorschau und Bestaetigung erforderlich.";
+                }
             }
         }
     } else {
@@ -977,6 +1729,12 @@ $api->{Invoke}=sub {
     local $MSwitch_Diag_Cause;
     if ($MSwitch_Diag_OnceRun && ($MSwitch_Diag_OnceRun->{batch}
         || $MSwitch_Diag_OnceRun->{device} eq $name)) {
+        if ($MSwitch_Diag_OnceRun->{phase} eq 'observe' &&
+                $routine =~ /\A(?:MSwitch_Notify_Dispatch|MSwitch_Execute_Timer|MSwitch_Delay_Execute|MSwitch_Repeat_Execute|MSwitch_Set)\z/ &&
+                (!$MSwitch_Diag_OnceRun->{batch} || exists $MSwitch_Diag_OnceRun->{batch}{$name})) {
+            # Ein Bit pro beobachtetem Device, auch bei Millionen Events.
+            $MSwitch_Diag_OnceRun->{learnObserved}{$name}=1;
+        }
         my $ctx=$MSwitch_Diag_Cause={source=>$routine};
         if ($routine eq 'MSwitch_Notify_Dispatch') {
             $ctx->{source}='Event';

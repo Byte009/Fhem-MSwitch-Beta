@@ -185,7 +185,7 @@ function teststart() {
 
     // Vorbereitung der Geräteauswahl und Umbenennungsfunktion.
     if (debug == 'on') {
-        alert(devicename + ' Debug MSwitchweb an')
+        console.debug(devicename + ' Debug MSwitchweb an')
     };
 
     ALLDEVICESALIAS.unshift("");
@@ -294,7 +294,7 @@ function teststart() {
     if (EXEC1 == '1') {
         //alert('aus java '+EXEC1);
         if (debug == 'on') {
-            alert('EXEC1')
+            console.debug('EXEC1')
         };
         var affected = document.getElementById('affected').value;
         var devices = affected.split(",");
@@ -313,7 +313,7 @@ function teststart() {
             aktset = document.getElementById(sel3).value;
 
             if (debug == 'on1') {
-                alert('document: ' + document.getElementById(sel).value + '\n sel: ' + sel1 + '\n aktset: ' + aktset +
+                console.debug('document: ' + document.getElementById(sel).value + '\n sel: ' + sel1 + '\n aktset: ' + aktset +
                     '\n sel12: ' + sel2)
             }
 
@@ -326,7 +326,7 @@ function teststart() {
             aktset = document.getElementById(sel3).value;
 
             if (debug == 'on1') {
-                alert(document.getElementById(sel).value + ' ' + sel1 + ' ' + aktset + ' ' + sel2)
+                console.debug(document.getElementById(sel).value + ' ' + sel1 + ' ' + aktset + ' ' + sel2)
             }
 
             activate(document.getElementById(sel).value, sel1, aktset, sel2);
@@ -459,6 +459,7 @@ function MSwitch_EventMonitor_Set(monitor, previousEvents, paused) {
 // Permanenter Eventspeicher: nur serverseitig bestaetigte neue Optionen
 // ergaenzen. Monitorpause, Auswahlwerte, Dirty-Baselines und Eventhandler
 // bleiben unveraendert. Keine zusaetzliche Speicherung im Browser.
+var mswOptionIndex = new WeakMap();
 var mswLiveEventTimer = null, mswLiveEventEpoch = 0, mswLiveEventInFlight = false, mswLiveEventRetry = 0;
 function MSwitch_LiveEventInvalidate() {
     mswLiveEventEpoch++;
@@ -474,7 +475,12 @@ function MSwitch_LiveEventAppend(payload) {
     if (!values.length) return;
     root.querySelectorAll('select#trigon,select#trigoff,select#trigcmdon,select#trigcmdoff,select#eventtest,select[id^="ideventNR"],select[id^="checkon"],select[id^="checkoff"]').forEach(function(field) {
         var general = !/^(trigon|trigoff|trigcmdon|trigcmdoff)$/.test(field.id);
-        var known = new Set(Array.from(field.options,function(option) {return option.value;}));
+        var index=mswOptionIndex.get(field);
+        if(!index || index.length!==field.options.length || index.first!==field.options[0]){
+            index={first:field.options[0],length:field.options.length,values:new Set(Array.from(field.options,function(o){return o.value}))};
+            mswOptionIndex.set(field,index);
+        }
+        var known=index.values;
         var selected = field.selectedIndex;
         values.forEach(function(value) {
             // Entspricht den beiden serverseitigen Optionsvorlagen.
@@ -482,7 +488,7 @@ function MSwitch_LiveEventAppend(payload) {
             if (general) value = value.trimEnd();
             if (!value || known.has(value)) return;
             field.add(new Option(value,value,false,false));
-            known.add(value);
+            known.add(value);index.length=field.options.length;index.first=field.options[0];
         });
         // Kein automatisches Waehlen eines neu eingegangenen Events.
         field.selectedIndex = selected;
@@ -558,7 +564,7 @@ function writedebug(line) {
 function deletedistributor(line) {
     //alert(line);
     if (debug == 'on') {
-        alert('deletedistributor')
+        console.debug('deletedistributor')
     };
 
     document.getElementById('aw_dist1').style.display = 'none';
@@ -570,7 +576,7 @@ function deletedistributor(line) {
 
 function adddistributor() {
     if (debug == 'on') {
-        alert('adddistributor')
+        console.debug('adddistributor')
     }; //alert('line');
 
     document.getElementById('aw_dist1').style.display = 'none';
@@ -982,7 +988,7 @@ document.addEventListener('toggle',function (event) {
 // Leert das Argumentfeld und die zugehörige Widget-Ausgabe.
 function noarg(target, copytofield) {
     if (debug == 'on') {
-        alert('noarg')
+        console.debug('noarg')
     };
     document.getElementById(copytofield).value = '';
     document.getElementById(target).innerHTML = '';
@@ -992,7 +998,7 @@ function noarg(target, copytofield) {
 // Leert die Felder, wenn keine Aktion ausgewählt ist.
 function noaction(target, copytofield) {
     if (debug == 'on') {
-        alert('noaction')
+        console.debug('noaction')
     };
     document.getElementById(copytofield).value = '';
     document.getElementById(target).innerHTML = '';
@@ -1003,7 +1009,7 @@ function noaction(target, copytofield) {
 
 function slider(first, step, last, target, copytofield) {
     if (debug == 'on') {
-        alert('slider')
+        console.debug('slider')
     };
     var selected = document.getElementById(copytofield).value;
     var selectfield = "<div class='col3'><div class='fhemWidget' cmd='pct' reading='state' dev='webtestdummy' arg='slider,1,10,100' current='farbe test1'></div></div>";
@@ -1014,7 +1020,7 @@ function slider(first, step, last, target, copytofield) {
 
 function colorpicker(aktuell, target, copytofield) {
     if (debug == 'on') {
-        alert('slider')
+        console.debug('slider')
     };
     var selected = document.getElementById(copytofield).value;
     var selectfield = "<input type='color' id='favcolor' name='favcolor' value='#ff0000'>";
@@ -1024,7 +1030,7 @@ function colorpicker(aktuell, target, copytofield) {
 
 function textfieldlong(copytofield, target) {
     if (debug == 'on') {
-        alert('textfield')
+        console.debug('textfield')
     };
     var selected = document.getElementById(copytofield).value;
     var ID = Math.random();
@@ -1110,7 +1116,7 @@ function makewidget(copytofield, target, werte) {
 
 function textfield(copytofield, target) {
     if (debug == 'on') {
-        alert('textfield')
+        console.debug('textfield')
     };
     var selected = document.getElementById(copytofield).value;
 
@@ -1130,7 +1136,7 @@ function textfield(copytofield, target) {
 
 function selectfield(args, target, copytofield) {
     if (debug == 'on') {
-        alert('selectfield')
+        console.debug('selectfield')
     };
     var cmdsatz = args.split(",");
     var selectstart = "<select id=\"" + target + "1\" name=\"" + target + "1\" onchange=\"javascript: aktvalue('" +
@@ -1156,7 +1162,7 @@ function selectfield(args, target, copytofield) {
 function activate(state, target, options, copytofield) {
     // Aufruf aus dem Auswahlfeld.
     if (debug == 'on') {
-        alert('activate')
+        console.debug('activate')
     };
     debug = 'state: ' + state + '<br>';
     debug += 'target: ' + target + '<br>';
@@ -1267,7 +1273,7 @@ function activate(state, target, options, copytofield) {
 // Übergibt einen vorbereiteten Testbefehl an MSwitch und zeigt die Antwort an.
 function testcmd(field, cmdname, opt, eventfield) {
     if (debug == 'on') {
-        alert('testcmd')
+        console.debug('testcmd')
     };
     comand = $("[name=" + field + "]").val();
     comand = comand.trim();
@@ -1301,7 +1307,7 @@ function testcmd(field, cmdname, opt, eventfield) {
 // Kennzeichnet nicht gespeicherte Triggerdetails und ruft die Sperrfunktion auf.
 function closetrigger() {
     if (debug == 'on') {
-        alert('closetrigger')
+        console.debug('closetrigger')
     }
     globallock = ' unsaved trigger details';
     ["aw_dist1", "aw_dist2", "aw_dist", "aw_dev", "aw_det", "aw_trig", "aw_md20", "aw_addevent"].forEach(lock,);
@@ -1311,7 +1317,7 @@ function closetrigger() {
 // Ruft die Entsperrfunktion für die Trigger-Bedienelemente auf.
 function opentrigger() {
     if (debug == 'on') {
-        alert('opentrigger')
+        console.debug('opentrigger')
     }
     ["aw_dist1", "aw_dist2", "aw_dist", "aw_dev", "aw_det", "aw_trig", "aw_md20", "aw_addevent"].forEach(unlock,);
     randomdev.forEach(unlock);
@@ -1320,14 +1326,14 @@ function opentrigger() {
 // Lädt die Detailseite des aktuellen MSwitch-Geräts neu.
 function reload() {
     if (debug == 'on') {
-        alert('reload')
+        console.debug('reload')
     }
     window.location.href = "/fhem?detail=" + devicename;
 }
 
 function newname() {
     if (debug == 'on') {
-        alert('newname')
+        console.debug('newname')
     }
     newname = document.getElementById('newname').value;
     if (devicename == newname) {
@@ -1346,7 +1352,7 @@ function newname() {
 
 function rename(device) {
     if (debug == 'on') {
-        alert('rename')
+        console.debug('rename')
     }
 
     newname = document.getElementById('ren2_' + device).value;
@@ -1370,7 +1376,7 @@ function lock(elem, text) {
     return;
 
     if (debug == 'on') {
-        alert('lock')
+        console.debug('lock')
     }
     if (document.getElementById(elem)) {
         document.getElementById(elem).style.backgroundColor = "#ADADAD";
@@ -1385,7 +1391,7 @@ function lock(elem, text) {
 function unlock(elem, index) {
     return;
     if (debug == 'on') {
-        alert('unlock')
+        console.debug('unlock')
     }
     if (document.getElementById(elem)) {
         document.getElementById(elem).style.backgroundColor = "";
@@ -1400,7 +1406,7 @@ function unlock(elem, index) {
 // Kodiert die Konfiguration für die Übergabe an MSwitch.
 function saveconfig(conf) {
     if (debug == 'on') {
-        alert('saveconfig')
+        console.debug('saveconfig')
     };
     conf = conf.replace(/\n/g, '#[EOL]'); // !!!
     conf = conf.replace(/:/g, '#c[dp]');
@@ -1414,7 +1420,7 @@ function saveconfig(conf) {
 // Fordert die Aktualisierung der MSwitch-Datenstruktur an.
 function vupdate() {
     if (debug == 'on') {
-        alert('vupdate')
+        console.debug('vupdate')
     };
     conf = '';
     var nm = $(t).attr("nm");
@@ -1574,7 +1580,7 @@ function MSwitch_Modern_BigWindow(root, previousOverlays) {
 // Öffnet den erweiterten Eingabedialog.
 function bigwindow(targetid, fromsc, type) {
     if (debug == 'on') {
-        alert('bigwindow')
+        console.debug('bigwindow')
     };
 
     if (typeof fromsc == 'undefined') {
@@ -1610,7 +1616,7 @@ function bigwindow(targetid, fromsc, type) {
 // Überträgt den Inhalt des erweiterten Eingabedialogs zurück in das Zielfeld.
 function bigwindowformat(targetid, fromsc) {
     if (debug == 'on') {
-        alert('bigwindowformat')
+        console.debug('bigwindowformat')
     };
     var value = document.getElementById('valtrans').value
 
@@ -1630,7 +1636,7 @@ function showgroup(group) {
 // Ausgewählte Logeinträge löschen.
 function deletelog() {
     if (debug == 'on') {
-        alert('deletelog')
+        console.debug('deletelog')
     };
     anzahl = document.getElementById('dellog').value;
     arg = '';
@@ -1652,7 +1658,7 @@ function deletelog() {
 // Überträgt die Checkbox-Auswahl in die Geräteliste.
 function removeFn() {
     if (debug == 'on') {
-        alert('removefn')
+        console.debug('removefn')
     };
     var targ = document.getElementById('devices');
     for (i = 0; i < targ.options.length; i++) {
@@ -1667,7 +1673,7 @@ function removeFn() {
 // MSwitch-Gerät zurücksetzen.
 function reset(option) {
     if (debug == 'on') {
-        alert('reset')
+        console.debug('reset')
     };
     var nm = $(t).attr("nm");
 
@@ -1839,7 +1845,7 @@ function searchtriggerdevice() {
 // Überträgt die Auswahl aus dem Eventmonitor in das Event-Eingabefeld.
 function transferevent() {
     if (debug == 'on') {
-        alert('transferevent')
+        console.debug('transferevent')
     };
     var values = $('#lf').val();
     if (values) {
@@ -1898,6 +1904,7 @@ function changesort(select) {
         if (!response.ok) throw new Error('HTTP '+response.status);
         return response.text();
     }).then(function (response) {
+        MSwitch_Diag_CheckBlocked(response);
         var result = JSON.parse(response);
         if (!result || result.device !== devicename || result.mode !== mode || typeof result.order !== 'string')
             throw new Error('Sort not confirmed');
@@ -1909,8 +1916,9 @@ function changesort(select) {
         });
         MSwitch_Sort_Reorder(rows,result.order ? result.order.split(',') : []);
         feedback('js_sort_success','Command branches sorted.','success',3500);
-    }).catch(function () {
+    }).catch(function (error) {
         if (!confirmed) select.value = saved;
+        if (!confirmed && MSwitch_Diag_ShowBlocked(error,'msw-sort-status')) return;
         if (confirmed) feedback('js_sort_mismatch','Sort saved, but displayed branches do not match the server.','error',12000);
         else feedback('js_sort_failed','Sorting could not be confirmed. Please retry.','error',10000);
     }).finally(function () {
@@ -1923,7 +1931,7 @@ function changesort(select) {
 // Gerät zu MSwitch hinzufügen.
 function addevice(device) {
     if (debug == 'on') {
-        alert('adddevice')
+        console.debug('adddevice')
     };
     var nm = $(t).attr("nm");
     var def = nm + " add_device " + device;
@@ -1933,7 +1941,7 @@ function addevice(device) {
 // Gerät aus MSwitch entfernen.
 function deletedevice(device) {
     if (debug == 'on') {
-        alert('deletedevice')
+        console.debug('deletedevice')
     };
     var nm = $(t).attr("nm");
     var def = nm + " del_device " + device;
@@ -1943,7 +1951,7 @@ function deletedevice(device) {
 // Ausgewählten Befehlswert in das Zielfeld übernehmen.
 function aktvalue(target, cmd) {
     if (debug == 'on') {
-        alert('aktvalue')
+        console.debug('aktvalue')
     };
     document.getElementById(target).value = cmd;
     return;
@@ -1952,7 +1960,7 @@ function aktvalue(target, cmd) {
 // Sequenzdaten über Writesequenz an MSwitch übergeben.
 function writeattr() {
     if (debug == 'on') {
-        alert('writeattr')
+        console.debug('writeattr')
     };
     conf = '';
     var nm = $(t).attr("nm");
@@ -1963,7 +1971,7 @@ function writeattr() {
 // Loganzeige und gespeichertes Log leeren.
 function clearlog() {
     if (debug == 'on') {
-        alert('clearlog')
+        console.debug('clearlog')
     };
 
     clearlogwindow()
@@ -1974,7 +1982,7 @@ function clearlog() {
 // Nur das angezeigte Logfenster leeren.
 function clearlogwindow() {
     if (debug == 'on') {
-        alert('clearlogwindow')
+        console.debug('clearlogwindow')
     };
     document.getElementById("log").value = '';
     return;
@@ -1983,7 +1991,7 @@ function clearlogwindow() {
 
 function savesys(conf) {
     if (debug == 'on') {
-        alert('savesys')
+        console.debug('savesys')
     };
 
     /* conf = conf.replace(/:/g,'#[dp]');
@@ -2013,7 +2021,7 @@ function savesys(conf) {
 // Widget-Wert in die zugehörigen Eingabefelder übernehmen.
 function showValue(newValue, copytofield, target) {
     if (debug == 'on') {
-        alert('showValue')
+        console.debug('showValue')
     };
     var opt = target + '_opt';
     document.getElementById(opt).value = newValue;
@@ -2029,7 +2037,7 @@ function getCookieValue(a) {
 
 function showtextfield(newValue, copytofield, target) {
     if (debug == 'on') {
-        alert('showtextfield')
+        console.debug('showtextfield')
     };
     //alert("showtextfield");
     document.getElementById(copytofield).value = newValue;
@@ -2038,7 +2046,7 @@ function showtextfield(newValue, copytofield, target) {
 // Event zur Prüfung an MSwitch übergeben.
 function checkevent(event) {
     if (debug == 'on') {
-        alert('checkevent')
+        console.debug('checkevent')
     };
     event = event.replace(/ /g, '~');
     cmd = 'get ' + devicename + ' checkevent ' + event;
@@ -2048,7 +2056,7 @@ function checkevent(event) {
 // Übergibt eine Bedingung zur Prüfung an MSwitch.
 function checkcondition(condition, event) {
     if (debug == 'on') {
-        alert('checkcondition')
+        console.debug('checkcondition')
     }
     var selected = document.getElementById(condition).value;
     if (selected == '') {
@@ -2190,6 +2198,24 @@ function MSwitch_UI_Feedback(id, message, tone, timeout) {
     item.textContent = message;
     if (timeout) item.mswHideTimer = setTimeout(function () { item.hidden = true; },timeout);
 }
+// Level-8-Sperre: nur die eindeutige Serverantwort als erwartete Ablehnung anzeigen.
+function MSwitch_Diag_BlockText(value) {
+    var response = String(value && value.message ? value.message : value || '').trim();
+    if (response === 'MSwitch: Konfiguration waehrend der Laufzeitbeobachtung gesperrt.')
+        return MSwitch_Trigger_Text('js_diag_blocked_observe','Not saved: Level 8 diagnostics is running. Configuration is locked until the test ends.');
+    if (response === 'MSwitch: Diagnose laeuft; Konfiguration und Benutzerzugriff voruebergehend gesperrt.')
+        return MSwitch_Trigger_Text('js_diag_blocked_prepare','Not saved: Level 8 diagnostics is checking the configuration. Please wait until the test ends.');
+    return '';
+}
+function MSwitch_Diag_CheckBlocked(response) {
+    if (MSwitch_Diag_BlockText(response)) throw new Error(String(response).trim());
+}
+function MSwitch_Diag_ShowBlocked(error, id) {
+    var text = MSwitch_Diag_BlockText(error);
+    if (!text) return false;
+    MSwitch_UI_Feedback(id,text,'warning',14000);
+    return true;
+}
 function MSwitch_EventSave_Status(key, fallback, error) {
     MSwitch_UI_Feedback('msw-eventsave-status',key ? MSwitch_Trigger_Text(key,fallback) : '',
         error ? 'error' : 'pending',error ? 9000 : 0);
@@ -2223,6 +2249,7 @@ function MSwitch_EventSave_Change(wanted) {
         if (!response.ok) throw new Error('HTTP '+response.status);
         return response.text();
     }).then(function (response) {
+        MSwitch_Diag_CheckBlocked(response);
         if (response.trim() !== '') throw new Error('Unexpected command response');
         var detailURL = new URL(location.pathname,location.href);
         detailURL.searchParams.set('detail',devicename);
@@ -2241,8 +2268,9 @@ function MSwitch_EventSave_Change(wanted) {
         MSwitch_EventSave_Sync(actual);
         if (actual === 'on') MSwitch_LiveEventSchedule();
         MSwitch_EventSave_Status(null,'',false);
-    }).catch(function () {
+    }).catch(function (error) {
         MSwitch_EventSave_Sync(previous);
+        if (MSwitch_Diag_ShowBlocked(error,'msw-eventsave-status')) return;
         MSwitch_EventSave_Status('js_eventsave_failed','Event storage setting could not be confirmed. Please check or retry.',true);
     }).finally(function () {
         mswEventSaveBusy = false;
@@ -2261,7 +2289,7 @@ $(document).on('click', '#msw-header-eventsave', function (event) {
 // Textfeldhöhe über die vorhandene Größenangabe anpassen.
 $(document).on('click', '#aw_little', function () {
     if (debug == 'on') {
-        alert('#aw_little')
+        console.debug('#aw_little')
     };
     var veraenderung = 3; // Vorgesehene Änderung der Textfeldhöhe: drei Zeilen.
     var sel = document.getElementById('textfie').innerHTML;
@@ -2273,13 +2301,14 @@ $(document).on('click', '#aw_little', function () {
 
 // Gespeicherte Events asynchron loeschen. Live-Monitor, Pause, Auswahl und offene Kacheln bleiben erhalten.
 // Die vorhandene Set-Routine erstellt weiterhin Undo und aendert keine Datenstruktur.
-$(document).on('click', '#aw_md20', function (event) {
+$(document).on('click', '#aw_md20', async function (event) {
     event.preventDefault();
     var button = this;
     if (button.disabled || button.dataset.mswBusy === '1') return;
     if (mswSectionBusy || mswSectionPending) { MSwitch_Section_Wait(); return; }
     if (mswEventAddBusy || mswEventAddPendingRefresh) { MSwitch_EventAdd_Wait(); return; }
-    if (!window.confirm(MSwitch_Trigger_Text('js_eventdelete_confirm','Delete the saved event list?'))) return;
+    if (!(await MSwitch_Dialog.ask(MSwitch_Trigger_Text('js_eventdelete_confirm','Delete the saved event list?'),{titleKey:'dialog_delete_events',actionKey:'dialog_delete',tone:'danger'}))) return;
+    if (!button.isConnected || button.disabled || button.dataset.mswBusy === '1' || mswSectionBusy || mswSectionPending || mswEventAddBusy || mswEventAddPendingRefresh) return;
     function result(key, fallback, color) {
         var tone = color === '#26834a' ? 'success' : color === '#c43d3d' ? 'error' : color ? 'warning' : 'pending';
         MSwitch_UI_Feedback('msw-event-delete-status',MSwitch_Trigger_Text(key,fallback),
@@ -2298,6 +2327,7 @@ $(document).on('click', '#aw_md20', function (event) {
         if (!response.ok) throw new Error('HTTP '+response.status);
         return response.text();
     }).then(function (response) {
+        MSwitch_Diag_CheckBlocked(response);
         if (response.trim() !== 'MSW_EVENT_CLEAR_OK') throw new Error('Missing confirmation');
         // Nur gespeicherte Event-Auswahloptionen und Undo-Anzeige nachladen.
         // Keine Ersetzung von Panels oder Monitor-DOM; nicht gespeicherte Auswahl beibehalten.
@@ -2332,7 +2362,8 @@ $(document).on('click', '#aw_md20', function (event) {
         }).catch(function () {
             result('js_eventdelete_refresh_failed','Saved events deleted; event choices could not be refreshed.','#b36b00');
         });
-    }).catch(function () {
+    }).catch(function (error) {
+        if (MSwitch_Diag_ShowBlocked(error,'msw-event-delete-status')) return;
         result('js_eventdelete_failed','Deletion could not be confirmed. Check before retrying.','#c43d3d');
     }).finally(function () {
         delete button.dataset.mswBusy;
@@ -2344,7 +2375,7 @@ $(document).on('click', '#aw_md20', function (event) {
 // Zwischengespeicherte Gerätebefehle löschen.
 $("#del_savecmd").click(function () {
     if (debug == 'on') {
-        alert('#del_savecmd')
+        console.debug('#del_savecmd')
     };
     var nm = $(t).attr("nm");
     var def = nm + " delcmds ";
@@ -2370,7 +2401,7 @@ $(document).on('click','#aw_new_dev',function (event) {
 // Befehlszweige nach ID filtern.
 $("#aw_showid").click(function () {
     if (debug == 'on') {
-        alert('#aw_show')
+        console.debug('#aw_show')
     };
     //alert("ok");
     showids = document.getElementById('aw_showid1').value;
@@ -2523,10 +2554,12 @@ $(document).on('click', '#aw_addevent', function (click) {
             if (!response.ok) throw new Error('HTTP '+response.status);
             return response.text();
         }).then(function (response) {
+            MSwitch_Diag_CheckBlocked(response);
             if (response.trim() !== '') throw new Error('Unexpected command response');
             mswEventAddPendingRefresh = {entered:entered,expected:expected};
             return refresh();
-        }).catch(function () {
+        }).catch(function (error) {
+            if (MSwitch_Diag_ShowBlocked(error,'msw-event-add-status')) return;
             MSwitch_EventAdd_Status('js_eventadd_failed','Adding the event could not be confirmed. Check before retrying.','error');
         });
     }
@@ -2682,11 +2715,13 @@ function MSwitch_Section_Save(kind, command, expected) {
         if (!response.ok) throw new Error('HTTP '+response.status);
         return response.text();
     }).then(function (response) {
+        MSwitch_Diag_CheckBlocked(response);
         if (response.trim() !== '') throw new Error('Unexpected command response');
         mswSectionPending = kind;
         return refresh();
-    }).catch(function () {
+    }).catch(function (error) {
         setLocked(false);
+        if (MSwitch_Diag_ShowBlocked(error,'msw-section-status')) return;
         feedback('js_section_failed','Saving could not be confirmed. Check before retrying.','error',10000);
     }).finally(function () { mswSectionBusy = false; });
 }
@@ -2744,16 +2779,18 @@ function MSwitch_Trigger_BindDetails(root) {
         };
     });
 }
-function MSwitch_Trigger_Save(transfer, selectedSource) {
+async function MSwitch_Trigger_Save(transfer, selectedSource) {
     if (mswSectionBusy || mswSectionPending) { MSwitch_Section_Wait(); return; }
     var root = document.getElementById('msw-modern-root');
     var button = root && root.querySelector('#aw_trig');
     if (!button || !selectedSource || mswTriggerBusy || mswTriggerPendingRefresh || mswEventSaveBusy) return;
     var trigger = button.closest('[data-msw-panel]');
     var changedSource = selectedSource !== mswTriggerSavedSource;
-    var dirty = MSwitch_Trigger_DependencySnapshot() !== mswTriggerDependencyBaseline;
-    if (changedSource && dirty && !window.confirm(MSwitch_Trigger_Text('trigger_discard_dependent',
-        'Changing the trigger device replaces unsaved event and trigger settings. Continue?'))) return;
+    var reviewedDependency=MSwitch_Trigger_DependencySnapshot(), reviewedSource=mswTriggerSavedSource;
+    var dirty = reviewedDependency !== mswTriggerDependencyBaseline;
+    if (changedSource && dirty && !(await MSwitch_Dialog.ask(MSwitch_Trigger_Text('trigger_discard_dependent',
+        'Changing the trigger device replaces unsaved event and trigger settings. Continue?'),{titleKey:'dialog_change_trigger',actionKey:'dialog_continue',tone:'danger'}))) return;
+    if (!root.isConnected || !button.isConnected || mswSectionBusy || mswSectionPending || mswTriggerBusy || mswTriggerPendingRefresh || mswEventSaveBusy || reviewedSource!==mswTriggerSavedSource || reviewedDependency!==MSwitch_Trigger_DependencySnapshot()) return;
     var replaceDependents = changedSource || !dirty;
     var status = root.querySelector('#msw-trigger-save-status');
     if (!status) {
@@ -2834,12 +2871,15 @@ function MSwitch_Trigger_Save(transfer, selectedSource) {
         if (!response.ok) throw new Error('HTTP '+response.status);
         return response.text();
     }).then(function (response) {
+        MSwitch_Diag_CheckBlocked(response);
         if (response.trim() !== 'MSW_TRIGGER_OK') throw new Error(response);
         if (window.MSwitch_Modern_DirtySaved) window.MSwitch_Modern_DirtySaved(['trigger-0']);
         mswTriggerPendingRefresh = refresh;
         return refresh();
-    }).catch(function () {
+    }).catch(function (error) {
         setBusy(false,false);
+        var blocked = MSwitch_Diag_BlockText(error);
+        if (blocked) { status.textContent = blocked; MSwitch_Diag_ShowBlocked(error,'msw-trigger-blocked-status'); return; }
         status.textContent = MSwitch_Trigger_Text('trigger_save_failed','Saving could not be confirmed. Check the current values before trying again.');
     });
 }
@@ -2847,7 +2887,7 @@ function MSwitch_Trigger_Save(transfer, selectedSource) {
 $("#aw_trig").click(function () {
     if (mswEventAddBusy || mswEventAddPendingRefresh) { MSwitch_EventAdd_Wait(); return; }
     if (debug == 'on') {
-        alert('#aw_trig')
+        console.debug('#aw_trig')
     };
     var nm = $(t).attr("nm");
     trigdev = $("[name=trigdevnew]").val();
@@ -3116,6 +3156,7 @@ function instconf(button) {
         if (!response.ok) throw new Error('HTTP '+response.status);
         return response.text();
     }).then(function (response) {
+        MSwitch_Diag_CheckBlocked(response);
         var match = response.trim().match(/^MSW_CONFIG_OK:([^\s<>]+)$/);
         if (!match) throw new Error('Installation not confirmed');
         CONFIGD = match[1];
@@ -3124,9 +3165,10 @@ function instconf(button) {
         caption.textContent = MSwitch_Trigger_Text('js_openconf','Installed – open device');
         button.title = caption.textContent;
         MSwitch_UI_Feedback('msw-config-status',MSwitch_Trigger_Text('js_config_installed','Config-Service installed successfully.'),'success',6500);
-    }).catch(function () {
+    }).catch(function (error) {
         caption.textContent = oldText;
         button.title = oldTitle;
+        if (MSwitch_Diag_ShowBlocked(error,'msw-config-status')) return;
         MSwitch_UI_Feedback('msw-config-status',MSwitch_Trigger_Text('js_config_failed','Installation could not be confirmed. Check FHEM log before retrying.'),'error',12000);
     }).finally(function () {
         button.disabled = false;
@@ -3468,8 +3510,8 @@ function generatesaved(data) {
     return data1;
 }
 
-function testfeld(data) {
-    alert($("[name=cmdonopt" + data + "]").val());
+async function testfeld(data) {
+    await MSwitch_Dialog.notice($("[name=cmdonopt" + data + "]").val());
     $("[name=cmdonopt" + data + "]").val("changed");
 
     return;
