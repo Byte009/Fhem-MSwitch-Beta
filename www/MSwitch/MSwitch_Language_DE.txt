@@ -1,4 +1,4 @@
-# MSwitch 8.0.25
+# MSwitch 8.0.26
 # Combined MSwitch language and help file (DE).
 # Translate the VALUES after -> in the UI sections; retain technical keys.
 # The final [help] section contains multiline help text. Translate its prose,
@@ -767,6 +767,7 @@ modernImportApplyNotice->Der Import ersetzt die aktuelle MSwitch-Konfiguration.
 
 [help]
 <- diaglevel-
+Fehlende Zielgeräte im Befehlszweig lassen sich nach der Einzelprüfung ersetzen. Wähle ein Gerät, das die benötigten Befehle anbietet, oder lösche nur den angezeigten Zweig. Prüfe Ziel, Werte und Bedingungen. Weitere Verweise bleiben unverändert. Jede Änderung erfordert eine Bestätigung.<br>
 <strong>Hilfe zur Level-8-Diagnose</strong><br>Ressourcen und Performance<br>
 Logdateiverwaltung: Debugdateien wechseln vor dem Überschreiten von 5 MB (5 × 1.048.576 Byte). Eine Sicherung .log.1 bleibt erhalten. MSwitch_LogMaxMB am Gerät hat Vorrang vor MSwitch_Config. 0 bedeutet unbegrenzt. Nach Änderung mit Save config speichern. Erst nach Bestätigung gezielt leeren oder die Sicherung löschen. Beim Abschalten von Debug bleibt die Sicherung separat erhalten. Die Logausgabe zeigt Debugmodus und aktuellen Log-Level.<br>
 Unter MSwitch_Config → Debug zeigt die Momentaufnahme beim Öffnen oder Aktualisieren den gesamten FHEM-Speicher (RSS), MSwitch-Timer, Eventlisten und Ladevorgänge. Keine periodische Abfrage. Level 8 vergleicht Eventlisten beim Start und zum Abschluss. Ab 1000 Einträgen, dem Gerätelimit oder 128 KiB erscheint eine Warnung. Auch mindestens 100 zusätzliche Einträge im Testfenster werden gemeldet. Die Messung erfasst keine zwischenzeitlich entfernten Einträge. CPU-Zeit und RSS betreffen FHEM insgesamt. Bei großen Listen mit aktiver Aufzeichnung bietet der Einzeltest nach Bestätigung das Abschalten der dauerhaften Sammlung an. Gespeicherte Einträge und Trigger bleiben erhalten. Bei ausgeschalteter Aufzeichnung erst die Konfiguration sichern und die Liste bei Bedarf manuell bereinigen. Der Gesamttest verändert keine Einstellungen. Doppelte Ausführungstimer und ausgelassene Historienreihen werden gemeldet.<br>
@@ -792,6 +793,9 @@ Alle Testfälle verwenden MSwitch_Test. Unter Umfang stehen alle Tests, alle ohn
 Erst nach Bestätigung legt MSwitch bei Bedarf das Testgerät mit fünf Dummys an. Echte Testereignisse können andere Automationen auslösen. Für vollständige Tests eine getrennte FHEM-Instanz verwenden. Abbrechen beendet den Lauf. Zuklappen beendet nur die sichtbare Aktualisierung.
 ->
 <- logdiagnose-
+Fehlende Auslöser und Zielgeräte werden oben angezeigt. Der Hinweis öffnet die betroffene Stelle. Bei mehreren Treffern führt jeder Klick zum nächsten.<br>
+Fehlende Ziele werden direkt unter Aktionen angezeigt. „Ziel prüfen“ öffnet eine nach Alias oder Gerätenamen sortierte Liste. Die Suche findet auch technische Gerätenamen und Typen. „In Verwendung“ kennzeichnet bereits in diesem MSwitch eingesetzte Ziele. Ersetzen und Löschen erfordern eine Bestätigung und betreffen nur den ausgewählten Zweig. Vorher wird die Konfiguration des MSwitch-Geräts mit allen Zweigen gesichert. Jeder Level-8-Rücksetzpunkt bleibt mit Zeitstempel in der Backup-Auswahl erhalten.<br>
+„Zum Device“ im Gesamttest öffnet die Diagnose mit Log-Level 7 für diese Seite. Nach dem Neuladen gelten wieder die Geräteattribute. Nach Bestätigung ist ein einzelner Level-8-Test auch bei ausgeschaltetem Debug möglich. Nur während des Tests wird für dieses Gerät mit Level 8 protokolliert.<br>
 <strong>Logausgabe und Diagnose</strong><br>
 Log löschen entfernt den gespeicherten Loginhalt. Fenster löschen leert nur die Anzeige. Für Testdauer, Level-8-Start, Bericht und Korrekturen den Reiter Diagnose auswählen. Im Gesamttest stehen Geräte mit ausgelöster Safe-Mode-Sperre oder Schutzpause zuerst. Die Markierung bleibt für diesen Test erhalten, auch wenn die Schutzpause endet. „Ursachen und Lösungen“ zeigt Befunde, Ausdrücke und Vorschläge. Bei Konflikten zwischen TIME, RANDOM und REPEAT schlagen Einzel- und Gesamttest getrennte Timer mit gemeinsamen Filtern vor. Jeder Timer kann unabhängig auslösen. Keine Autokorrektur für diesen Konflikt. Über „Zum Device“ den Einzeltest starten und Korrekturen einzeln prüfen und bestätigen.<br><strong>Regressionstest</strong> unter MSwitch_Config → Debug prüft die Modulfunktionen. Testgerät und Umfang direkt auswählen. Erst beim bestätigten Start wird eine fehlende Testumgebung angelegt. Standard oder FreeCmd, einzelne Gruppen oder Testnummern starten. Test-Dummys senden echte Events, auf die Automationen reagieren können. Abbrechen beendet den Lauf. Ergebnisse aufklappen, um Soll und Ist zu vergleichen. Übersprungene Fälle gelten als ungeprüft. Fehler wiederholen prüft die zuletzt fehlgeschlagenen Fälle des gewählten Testgeräts. Aktuelle Sperren können im Debug-Reiter nach Behebung der Ursache einzeln zurückgesetzt werden. „Zum Device“ öffnet die Detailansicht. „Bereinigen“ entfernt nach Bestätigung veraltete Safe-Mode-Einträge. Deaktivierte Geräte bleiben deaktiviert. Bei LogLevel 7 oder 6+7 prüft Level 8 die Konfiguration dieses Geräts und protokolliert während der angezeigten Zeit auch laufende Ereignisse. Die Konfiguration bleibt gesperrt. Gezielte FHEMWEB-Aufrufe sind möglich. Automatisierungen laufen weiter. Über „Bericht anzeigen“ lässt sich der Bericht lesen, kopieren und über den Druckdialog als PDF sichern, sofern das Gerät dies unterstützt. In sicheren Browserkontexten ist zusätzlich der Dateidownload verfügbar. Der Hinweis verschwindet beim ersten Öffnen. Bei Befunden Zweig, ID und CMD prüfen. Vor Weitergabe private Daten entfernen.
 ->
@@ -2016,9 +2020,7 @@ Bei Supportanfragen sollte dieses immer mit geposted werden.
 
 <strong>get DEVICE restore_MSwitch_Data</strong>
 
-Stellt die Daten des Devices aus einem vorherigen 
- - set DEVIVE backup_MSwitch - 
-wieder her, sofern diese in der Backupdatei gefunden werden (gesucht wird hier nach dem Namen des Devices).
+Ohne Dateinamen wird das neueste manuelle Einzelbackup dieses Geräts geladen, ersatzweise die alte Datei ohne Zeitstempel. Für einen bestimmten Stand den Dateinamen anhängen oder in MSwitch_Config unter Backup auswählen. Level-8-Sicherungen sind dort gesondert gekennzeichnet.
 
 Die Devices sind nach einem Restore funktionsfähig.
 Empfohlen wird ein Neustart von FHEM.. 
@@ -2147,11 +2149,7 @@ Bewirkt das sofortige Ausführen des entsprechenden Befehlszweiges 2.
 Bei Angabe einer ID werden nur die Befehle mit der entsprechenden ID ausgeführt. 
 
 <strong>set DEVICE backup_MSwitch</strong>
-Erstellt eine Backup-Datei wahlweise dieses oder aller Mswitches.
-Diese Daten können im Bedarfsfall für einzelne oder gleichzeitig alle MSwitch Devices wieder zurückgespieltb werden.
-In der Grundkonfiguration liegen die Daten im Verzeichniss /opt/fhem/restoreDir/MSwitch. 
-Sollte im globaldevice das ATTR 'backupdir' gesetzt sein, dann werden die Daten in entsprechendem 
-in diesem Verzeichniss gespeichert. 
+Erstellt ein Einzelbackup mit Datum und Uhrzeit unter backupdir/MSwitch (Standard restoreDir/MSwitch). Mehrere Sicherungen pro Sekunde werden fortlaufend nummeriert. Bestehende Dateien bleiben erhalten. Level-8-Rücksetzpunkte liegen im Unterordner Level8. Alte Sicherungen bei Bedarf in MSwitch_Config entfernen.
 
 <strong>set DEVICE reset_cmd_count: 1|2</strong>
 Löscht das entsprechende EVT_CMD_COUNT - Reading; entspricht damit einer Rückstellung auf '0'. 

@@ -116,3 +116,18 @@ im Browser auf Kollisionen geprüft, ohne zusätzliche Timer oder Netzabfragen.
 Regressionstest – Zeitmessung
 Bei Delay und Wiederholung gelten für gemessene Ausführungszeiten bis 500 ms Abweichung als bestanden, darüber bis 1500 ms als Zeitwarnung und darüber als Fehler. Bei Zeitabweichungen folgt einmalig ein Kontrolllauf mit erneuten Testereignissen. Beide Versuche zählen zusammen als ein Test, das schlechtere Ergebnis bleibt bestehen. Planungsfehler, fehlende Befehle und falsche Reihenfolge bleiben Fehler. Der maximale Verzug des FHEM-Testtimers zeigt, wie spät die Ereignisschleife reagiert hat. Er belegt keine bestimmte Ursache.
 MSwitch_Test.pm verwendet den laufgebundenen Testtimer im 100-ms-Raster bei Wiederholungen mit erwarteten Befehlen. Keine zusätzliche dauerhafte Abfrage. Bei ausstehender Ausführung maximal 1,6 s Reserve ab Solltermin. WARN wird im Reading test_warnings separat gezählt. Planprüfung ±250 ms bleibt unabhängig.
+
+Gesamttest – Gerätesprung
+mswDiag7=1 öffnet die Diagnose mit Level-7-Filter in der Detailansicht des Zielgeräts. history.replaceState entfernt den Parameter ohne Reload. Keine Änderungen an Attributen, Aufzeichnung, Schutz oder Testlauf. Kein automatischer Diagnosestart.
+
+Einmalstart nach Direkteinstieg: Die Ansicht erhält eine gerätebezogene Kennung (maximal 16 je Gerät). Erst ein bestätigter Teststart verbraucht sie. jumpOnce schaltet die Diagnoseausgabe ausschließlich für das Ziel bis zum Abschluss oder Abbruch frei. Die reguläre Startprüfung und die Berechtigung für Korrekturen bleiben unverändert.
+
+Fehlende direkte Befehlsziele
+Der Gesamttest zählt je eindeutig gespeichertem fehlendem Zielzweig eine Korrektur. Erst beim Öffnen des Einzelvorschlags werden Setlisten geprüft. Beide aktiven Befehle müssen vorhanden sein. Freie Argumente sind manuell zu prüfen. Niemals automatische Auswahl. Geräteliste und Detaildaten werden gemeinsam aktualisiert, danach erfolgt eine neue Konfigurationsprüfung. Vor jeder bestätigten Zielkorrektur entsteht unter backupdir/MSwitch/Level8 ein eigenes Einzelbackup im Format MSwitch_Device_<Name>~JJJJ-MM-TT_hh-mm-ss.txt. Bei gleichen Zeitstempeln folgt eine laufende Nummer. MSwitch_Config zeigt auch frühere Dateien ohne Zeitstempel. Es erfolgt keine automatische Löschung. Das Einzelbackup umfasst alle Zweige des MSwitch-Geräts und ist unabhängig von Undo. Scheitert die Sicherung, entfällt die Änderung. Keine Bearbeitung von Gruppen, dynamischen Zielen oder anderen MSwitch-Geräten.
+
+Direkte Zielprüfung in FHEMWEB
+Die vorhandene Erkennung markiert fehlende Ziele beim Aufbau der Aktionen. „Ziel prüfen“ lädt bei Bedarf die statische Zweigprüfung aus MSwitch_Diag8.pm. Kein Laufzeittest, keine zusätzliche periodische Abfrage. Die Vorschau bindet den gewählten Zweig an Konfigurationsstand und Zielidentität. Vor dem Schreiben prüft MSwitch die Setliste erneut. Der Korrekturpfad entspricht der Einzeldiagnose. Fehlende Auslöser behalten die Namenskorrektur.
+
+Ersatzgeräteauswahl: Gemeinsame durchsuchbare Liste für FHEMWEB und Level 8. Das Feld used wird numerisch ausgewertet. Gleiche Aliase werden durch den technischen Namen unterschieden. Beim Ausfiltern der Auswahl wird die Ersetzung gesperrt.
+
+Die moderne Kopfzeile verlinkt erkannte fehlende Auslöser und Ziele direkt im jeweiligen Reiter. Die Navigation startet keinen Test und ändert keine Konfiguration.

@@ -256,7 +256,7 @@ Verzögerung mit Bedingungsprüfung sofort:
 Verzögerung mit Bedingungsprüfung vor Ausführung:
  - die ggf. angegebene Bedingung wird nur vor Ausführung geprüft
  
-Das Fekd readingname(ident)steht nur im Expertenmodus zur Verfügung.
+Das Feld readingname(ident)steht nur im Expertenmodus zur Verfügung.
 Hiier kann für entprechendes Delay ein Name angelegt werden . Dieser wird bei aktivem Delay
 alsReading genutzt , um verschiedene Informationen zu generieren.
 
@@ -267,7 +267,7 @@ lastsetting_delay_ident - Name des Delays ( entspricht dem angegebenen Namen )
 lastsetting_delay_time - Laufzeit des Delays
 
 In Abhängigkeit mit dem Attribut MSwitch_Delay_Count kann ein Reading angelegt haben , welches in Echtzeit
-die Restlaufzeit des Delays anzeigt.Doeses Reading trägt den Namen des Delays.
+die Restlaufzeit des Delays anzeigt.Dieses Reading trägt den Namen des Delays.
 
 Die Ausgabeformatierung kann mit dem Attribut MSwitch_Format_Lastdelay beeinflusst werden.
  

@@ -100,14 +100,158 @@ my $processText=sub {
 };
 
 
+# Direkte Zielzweige. Keine FHEM-Abfragen nach Setlisten im Gesamttest.
+my $targetPlan=sub {
+    my ($h,$r,$a,$sig,$wanted)=@_;
+    my $hex=$r->{'.Device_Affected_Details_new'}//'';
+    return unless $hex=~/\A(?:[0-9a-f]{2})+\z/;
+    my @rows=split /#\[ND\]/,MSwitch_Asc($hex),-1;
+    my (%listed,%found,%group);
+    $listed{$_}++ for split /,/,($r->{'.Device_Affected'}//'');
+    for (@rows){my ($k)=split /#\[NF\]/,$_,2; ++$found{$k} if defined $k}
+    for (split /\r?\n/,($a->{MSwitch_Device_Groups}//'')){my ($g)=split /->/; $group{$g}=1 if defined $g}
+    my $plan;
+    for my $row (@rows){
+        my @f=split /#\[NF\]/,$row,-1;
+        next unless @f>=19 && @f<=23 && $f[14]=~/\A\d+\z/ && $f[0]=~/\A([A-Za-z0-9_.-]+)-AbsCmd(\d+)\z/;
+        my ($old,$slot)=($1,$2);
+        next if defined($wanted) && $f[0] ne $wanted;
+        next if exists($defs{$old}) || $group{$old} || $old=~/\A(?:FreeCmd|MSwitch_Self|no_device|undefined)\z/;
+        next unless ($listed{$f[0]}//0)==1 && $found{$f[0]}==1 && grep {length && $_ ne 'no_action'} @f[1,2];
+        $plan//={kind=>'target',sig=>$sig,uuid=>$h->{FUUID}//'',fields=>\@f,groups=>\%group,old=>$old,slot=>$slot,
+            preview=>{field=>'target',branch=>$f[0],id=>$f[14],before=>$old,remaining=>0}};
+        ++$plan->{preview}{remaining};
+    }
+    return $plan;
+};
+my $compatible=sub {
+    my ($p,$id,$owner)=@_;
+    return unless defined $id && $id=~/\A[A-Za-z0-9_.]+\z/ && exists $defs{$id} && !$p->{groups}{$id};
+    return if $id eq $owner || $id=~/\A(?:MSwitch_Self|FreeCmd|global|no_device|MSwitch_Config)\z/;
+    my $type=$defs{$id}{TYPE}//'';
+    return if $type=~/\A(?:FileLog|DbLog|weblink|SVG|FHEMWEB|readingsGroup)\z/i;
+    my $family=$p->{old}=~/^ECHO_/i?'echodevice':$p->{old}=~/^HUEDevice/i?'HUEDevice':$p->{old}=~/^MQTT2_/i?'MQTT2_DEVICE':$p->{old}=~/^HM_/i?'CUL_HM':'';
+    return if $family && lc($family) ne lc($type);
+    my $sets=eval {getAllSets($id)};return unless defined($sets) && length($sets);
+    my %set;
+    for(split /\s+/,$sets){my ($key,$spec)=split /:/,$_,2; $set{$key}=$spec//'' if defined $key}
+    my @f=@{$p->{fields}};
+    for my $side (1,2){
+        my $c=$f[$side];next if !length($c) || $c eq 'no_action';
+        return unless exists $set{$c};
+        my $spec=$set{$c};my $arg=$f[$side+2];$arg=~s/#\[sp\]/ /g;
+        next if $spec eq '' || $spec=~/\AtextField(?:-long)?\z/;
+        if ($spec eq 'noArg'){return if length($arg);next}
+        if ($spec=~/\Aslider,(-?[\d.]+),([\d.]+),(-?[\d.]+)\z/){
+            my ($lo,$step,$hi)=($1,$2,$3);
+            return unless $arg=~/\A-?\d+(?:\.\d+)?\z/ && $step>0 && $arg>=$lo && $arg<=$hi;
+            my $x=($arg-$lo)/$step;return if abs($x-int($x+0.5))>0.000001;
+        }else{return unless grep {$_ eq $arg} split /,/,$spec}
+    }
+    return 1;
+};
+my $targetAction=sub {
+    my ($h,$r,$p,$op,$id)=@_;
+    my $n=$h->{NAME};my $v=$p->{preview};my $old=$p->{old};my $branch=$v->{branch};
+    return unless ($h->{FUUID}//'') eq $p->{uuid} && !exists($defs{$old});
+    my @fields=@{$p->{fields}};
+    if ($op eq 'options'){
+        my (@choices,@refs);
+        my %present=map {my $k=$_;$k=~s/-AbsCmd\d+$//;($k=>1)} split /,/,($r->{'.Device_Affected'}//'');
+        for my $d (sort keys %defs){
+            if (($defs{$d}{TYPE}//'') eq 'MSwitch' && $d ne $n && ReadingsVal($d,'.Device_Affected','')=~/(?:^|,)\Q$old\E-AbsCmd\d+(?:,|$)/){push @refs,$d}
+            next unless $compatible->($p,$d,$n);
+            my $alias=AttrVal($d,'alias','');
+            my $why=lc($alias) eq lc($old)?'Alias entspricht dem alten Namen':lc($d) eq lc($old)?'Gleicher Name bis auf Groß- und Kleinschreibung':'';
+            push @choices,{name=>$d,alias=>$alias,type=>$defs{$d}{TYPE},why=>$why,used=>$present{$d}//0};
+        }
+        $p->{offered}={map {$_->{name}=>($defs{$_->{name}}{FUUID}//'')} @choices};
+        for(@fields){s/#\[sp\]/ /g;s/#\[nl\]/\n/g}
+        return {device=>$n,status=>'options',choices=>\@choices,refs=>\@refs,fields=>\@fields};
+    }
+    return unless $p->{offered};
+    my @list=split /,/,$r->{'.Device_Affected'},-1;
+    my @rows=split /#\[ND\]/,MSwitch_Asc($r->{'.Device_Affected_Details_new'}),-1;
+    my $new;
+    if ($op eq 'replace'){
+        return unless defined $id && exists $p->{offered}{$id} && $compatible->($p,$id,$n)
+            && ($defs{$id}{FUUID}//'') eq $p->{offered}{$id};
+        my %taken=map {$_=>1} @list;
+        for(@rows){my ($k)=split /#\[NF\]/; $taken{$k}=1 if defined $k}
+        my $slot=$p->{slot};++$slot while $taken{"$id-AbsCmd$slot"};
+        $new="$id-AbsCmd$slot";
+        for(@list){$_=$new if $_ eq $branch}
+        for(@rows){s/\A\Q$branch\E(?=#\[NF\])/$new/}
+    }elsif($op eq 'remove' && !defined($id)){
+        @list=grep {$_ ne $branch} @list;
+        @rows=grep {!/\A\Q$branch\E#\[NF\]/} @rows;
+    }else{return}
+    my $list=join(',',@list);$list='no_device' unless length $list;
+    my $raw=join('#[ND]',@rows);
+    my $hex=(grep {length} @rows) ? MSwitch_Hex($raw) : 'no_device';
+    my $key='.Device_Affected_Details_new';
+    my %next=(%$r,'.Device_Affected'=>$list,$key=>$hex);
+    my (undef,$attrs,$sig)=MSwitch_Diag_ConfigSnapshot($h);
+    return unless $sig eq $p->{sig};
+    my ($summary)=MSwitch_Diag_ConfigScan($h,\%next,$attrs);
+    return unless defined $summary;
+    # Eigener, versionierter Rücksetzpunkt im nativen Einzelbackupformat.
+    require File::Path;require File::Spec;require File::Temp;
+    return unless $n=~/\A[\w.-]+\z/;
+    my $dir=File::Spec->catdir(AttrVal('global','backupdir','restoreDir'),'MSwitch','Level8');
+    File::Path::make_path($dir,{mode=>0700}) unless -d $dir;
+    my $backup=MSwitch_Backup_SaveDevice($h,'rename');
+    return unless $backup && index(MSwitch_Asc($backup),'#S .Device_Affected -> ')>=0 && index(MSwitch_Asc($backup),'#S .Device_Affected_Details_new -> ')>=0;
+    my $file=MSwitch_Backup_Version($dir,$n,$backup) or return;
+    MSwitch_Make_Undo($h);
+    $p->{hex}=$hex;$p->{list}=$list;$p->{backup}=$file;
+    $v->{after}=$new//'Befehlszweig gelöscht';
+    return 1;
+};
+
+# Direkter Zweigeditor: nur statische Level-8-Prüfung bei Bedarf.
+# Die Vorschau bindet Auswahl und Konfigurationsstand an genau einen Zweig.
+$api->{TargetEditor}=sub {
+    my ($h,$n,undef,$branch,$op,$proof,$choice)=@_;
+    my $stale=MSwitch_UI_JSON({device=>$n,status=>'stale'});
+    return $stale unless defined($branch) && $branch=~/\A[A-Za-z0-9_.-]+-AbsCmd\d+\z/
+        && $n ne 'MSwitch_Config' && $defs{$n}==$h && !MSwitch_Diag_OnceLocked()
+        && !MSwitch_Ext_Active('test') && ($data{MSwitch}{runningbackup}//'') ne 'ja'
+        && !$h->{helper}{mswRefreshBusy} && ($h->{helper}{mode}//'') ne 'absorb';
+    my ($r,$a,$sig)=MSwitch_Diag_ConfigSnapshot($h);
+    my $p=$targetPlan->($h,$r,$a,$sig,$branch) or return $stale;
+    my $stamp=sub {
+        my ($target)=@_;
+        return $diagHash->(join("\0",$sig,$n,$p->{uuid},$branch,$target//'',defined($target)?($defs{$target}{FUUID}//''):''));
+    };
+    if (@_==5 && $op eq 'options'){
+        my $result=eval {$targetAction->($h,$r,$p,'options')};
+        return $stale unless ref($result) eq 'HASH';
+        $result->{removeProof}=$stamp->(undef);
+        $_->{proof}=$stamp->($_->{name}) for @{$result->{choices}};
+        return MSwitch_UI_JSON($result);
+    }
+    return $stale unless ((@_==6 && $op eq 'remove') ||
+        (@_==7 && $op eq 'replace' && defined($choice) && exists $defs{$choice}))
+        && defined($proof) && $proof eq $stamp->($choice);
+    $p->{offered}=defined($choice)?{$choice=>($defs{$choice}{FUUID}//'')}:{};
+    # Gleicher Schreibpfad mit Sicherung und erneuter Prüfung. Berichte anderer
+    # Geräte sowie die Freigabe der letzten Einzeldiagnose bleiben getrennt.
+    my $id='editor-'.substr($proof,0,12);
+    local $MSwitch_Diag_Repair=$p;
+    local $MSwitch_Diag_OnceLast={device=>$n,runId=>$id,jumpOnce=>1,repair=>$p->{preview},report=>''};
+    return MSwitch_Diag_Apply($h,$n,'diag8Apply',$id,$op,defined($choice)?($choice):());
+};
+
 $api->{Apply}=sub {
     # Vorher: neu
-        my ($h,$n,undef,$id)=@_;
+        my ($h,$n,undef,$id,$op,$choice)=@_;
         my $last=$MSwitch_Diag_OnceLast;
         my $err=MSwitch_UI_JSON({device=>$n,status=>'stale'});
-        return $err unless @_==4 && !MSwitch_Diag_OnceLocked() && $last && $MSwitch_Diag_Repair
+        my $target=$MSwitch_Diag_Repair && ($MSwitch_Diag_Repair->{kind}//'') eq 'target';
+        return $err unless ($target ? (@_==5 || @_==6) : @_==4) && !MSwitch_Diag_OnceLocked() && $last && $MSwitch_Diag_Repair
             && $last->{repair} && $last->{device} eq $n && ($last->{repair}{token}//$last->{runId}) eq $id
-            && $defs{$n}==$h && MSwitch_Diag_OnceEligible($n)
+            && $defs{$n}==$h && (MSwitch_Diag_OnceEligible($n) || ($target && $last->{jumpOnce}))
             && ($data{MSwitch}{runningbackup}//'') ne 'ja' && !$h->{helper}{mswTestRun}
             && !$h->{helper}{mswRefreshBusy} && ($h->{helper}{mode}//'') ne 'absorb';
         my ($r,$attrs,$sig)=MSwitch_Diag_ConfigSnapshot($h);
@@ -115,6 +259,13 @@ $api->{Apply}=sub {
         my $storage=($MSwitch_Diag_Repair->{kind}//'') eq 'storage';
         my $key=$storage?'.Trigger_log':'.Device_Affected_Details_new';
         return $err if MSwitch_Ext_Active('test');
+        my $pending=$MSwitch_Diag_Repair;
+        if ($target) {
+            my $action=eval {$targetAction->($h,$r,$pending,$op,$choice)};
+            return MSwitch_UI_JSON({device=>$n,status=>'failed'}) if $@;
+            return $err unless $action;
+            return MSwitch_UI_JSON($action) if ref($action);
+        }
         if ($storage) {
             my $v=$resources->($h);
             return $err unless $canStop->($v) && $v->{events}==$MSwitch_Diag_Repair->{events}
@@ -129,22 +280,35 @@ $api->{Apply}=sub {
         delete $last->{repair};
         # Nur das verifizierte Feld aendert sich. Keine Events oder neuen Assoziationen.
         my $ok=eval {
+            if($target){
+                readingsSingleUpdate($h,'.Device_Affected',$pending->{list},0);
+                die unless ReadingsVal($n,'.Device_Affected','') eq $pending->{list};
+            }
             readingsSingleUpdate($h,$key,$new,0);
             die unless ReadingsVal($n,$key,'') eq $new;
             1;
         };
         if (!$ok) {
+            eval {readingsSingleUpdate($h,'.Device_Affected',$r->{'.Device_Affected'},0)} if $target;
             eval { readingsSingleUpdate($h,$key,$old,0) } if ReadingsVal($n,$key,'') eq $new;
             return MSwitch_UI_JSON({device=>$n,status=>'failed'});
         }
         delete $data{MSwitch}{$n}{Device_Affected_Details};
         delete $data{MSwitch}{$n}{TCond};
         delete $h->{helper}{mswConfigDiag};
+        my $scan='';
+        if($target){
+            delete $h->{helper}{$_} for qw(config eventtoid);
+            eval {MSwitch_UpdateAssociations($h)};
+            ($scan)=eval {my ($rr,$aa)=MSwitch_Diag_ConfigSnapshot($h);MSwitch_Diag_ConfigScan($h,$rr,$aa)};
+            $scan||='Nachprüfung fehlgeschlagen';
+        }
         # Jeder Schritt bekommt eine eigene Kennung. Alte Klicks bleiben wirkungslos.
         my $next=eval {
             my ($current,$a,$signature)=MSwitch_Diag_ConfigSnapshot($h);
             my %expected=%$r;
             $expected{$key}=$new unless $storage;
+            $expected{'.Device_Affected'}=$pending->{list} if $target;
             my $unchanged=1;
             for my $pair ([\%expected,$current],[$attrs,$a]) {
                 my ($old,$now)=@$pair;
@@ -162,17 +326,18 @@ $api->{Apply}=sub {
         # den Eintrag aus der Antwort an, auch bei ausgeschalteter Liveansicht.
         my @now=localtime;
         my $stamp=sprintf('%04d-%02d-%02d %02d:%02d:%02d',$now[5]+1900,$now[4]+1,$now[3],@now[2,1,0]);
-        my $where=$storage?'Permanente Eventspeicherung (.Trigger_log), Liste und Trigger unveraendert':"Zweig $plan->{branch} (ID $plan->{id}) CMD$plan->{cmd} | $plan->{field}";
+        my $where=$target?"Zweig $plan->{branch} (ID $plan->{id})":$storage?'Permanente Eventspeicherung (.Trigger_log), Liste und Trigger unveraendert':"Zweig $plan->{branch} (ID $plan->{id}) CMD$plan->{cmd} | $plan->{field}";
         my $entry="$stamp [8] AUTOKORREKTUR $step | $n | $last->{runId} | $where | gespeichert".
-            "\n  Vorher: $plan->{before}\n  Nachher: $plan->{after}\n  Weitere sichere Korrekturen: ".($next ? $next->{preview}{remaining} : 0);
+            "\n  Vorher: $plan->{before}\n  Nachher: $plan->{after}\n  Weitere Korrekturvorschläge: ".($next ? $next->{preview}{remaining} : 0);
         $entry.="\n  Erlernte Regel: $plan->{rule} | verifizierte Beispiele: ".($plan->{evidence}//0) if ($plan->{source}//'') eq 'learned';
         if ($next && ($next->{preview}{source}//'') eq 'learned') {
             $entry.="\n  Naechster Vorschlag: erlernte Regel $next->{preview}{rule} | Bestaetigung erforderlich.";
         }
+        $entry.="\n  Rücksetzpunkt: $pending->{backup}\n  Nachprüfung: $scan" if $target;
         my $logged=eval {
             local $data{MSwitch}{Log}=$n;
             local $h->{helper}{aktivelog}='off';
-            MSwitch_Log_WriteDevice($h,$entry);
+            MSwitch_Log_WriteDevice($h,$entry,$target && $last->{jumpOnce});
         };
         $entry.="\n  WARNUNG: Schreiben ins Device-Log fehlgeschlagen." unless $logged;
         $last->{report}.="\n$entry\n";
@@ -493,6 +658,11 @@ my $branchPlan=sub {
 $api->{RepairPlan}=sub {
     my ($h,$r,$a,$sig)=@_;
     my $plan=$branchPlan->(@_);
+    my $target=$targetPlan->(@_);
+    if ($target) {
+        $target->{preview}{remaining}+=$plan->{preview}{remaining} if $plan && MSwitch_Diag_OnceEligible($h->{NAME});
+        $plan=$target;
+    }
     return $plan unless ReadingsVal($h->{NAME},'.Trigger_log','off') eq 'on';
     my $v=$resources->($h);
     return $plan unless $canStop->($v);
@@ -715,7 +885,7 @@ $api->{BatchStep}=sub {
             if ($errors || $warnings) {
                 $meta{total}=$errors+$warnings;
                 $meta{repairs}=0;
-                if ($errors || $canStop->($base)) {
+                if ($errors || $warnings || $canStop->($base)) {
                     # Count only. Never retain a plan, token or changed configuration.
                     my $plan=eval { MSwitch_Diag_RepairPlan($h,$snapshot,$attrs,$signature) };
                     if ($@) { delete $meta{repairs}; }
@@ -742,11 +912,11 @@ $api->{BatchStep}=sub {
 
 $api->{OnceStart}=sub {
     # Vorher: MSwitch_Diag_OnceStart
-    my ($h,$batch,$seconds)=@_;
+    my ($h,$batch,$seconds,$jumpOnce)=@_;
     my $name=$h->{NAME};
     return MSwitch_Diag_OnceStatus($name) if MSwitch_Diag_OnceLocked();
     return {device=>$name,status=>'error',error=>'MSwitch_Debug 2/3 und MSwitch_LogLevel 7 oder 6+7 erforderlich.'}
-        unless $batch || MSwitch_Diag_OnceEligible($name);
+        unless $batch || $jumpOnce || MSwitch_Diag_OnceEligible($name);
     return {device=>$name,status=>'error',error=>'Nicht waehrend eines allgemeinen Testlaufs oder Backups starten.'}
         if ($data{MSwitch}{runningbackup}//'') eq 'ja' || grep {
             ($defs{$_}{TYPE}//'') eq 'MSwitch' && ($defs{$_}{helper}{mswTestRun} || $defs{$_}{helper}{mswRefreshBusy}
@@ -758,7 +928,7 @@ $api->{OnceStart}=sub {
     my $now=gettimeofday();
     my $id='diag8-'.sprintf('%.6f',$now).'-'.(++$MSwitch_Diag_OnceSerial);
     my $run={process=>$process->(),device=>$name,id=>$id,token=>[$id],started=>$now,until=>$now+$duration,duration=>$duration,
-        level=>MSwitch_Diag_Level($name) eq '6+7'?'6+8':'8',phase=>'setup',lines=>[],chars=>0,omitted=>0,blocked=>{},runtimeEntries=>0,fileErrors=>0};
+        jumpOnce=>$jumpOnce?1:0,level=>!$jumpOnce && MSwitch_Diag_Level($name) eq '6+7'?'6+8':'8',phase=>'setup',lines=>[],chars=>0,omitted=>0,blocked=>{},runtimeEntries=>0,fileErrors=>0};
     if ($batch) {
         my @names=sort grep { ($defs{$_}{TYPE}//'') eq 'MSwitch' && $_ ne $name } keys %defs;
         return {status=>'error',error=>'Keine MSwitch-Devices vorhanden.'} unless @names;
@@ -955,7 +1125,7 @@ $api->{OnceFinish}=sub {
                 }
                 if (!$r->{abort} && defined($r->{signature}) && $s eq $r->{signature} && ($base->{large} || $v->{large})) {
                     $r->{candidate}=MSwitch_Diag_RepairPlan($h,$currentR,$currentA,$s);
-                    $r->{footer}=~s/\nSichere Korrekturen: [^\n]+// if defined $r->{footer};
+                    $r->{footer}=~s/\nKorrekturvorschläge: [^\n]+// if defined $r->{footer};
                     $r->{footer}.="\nKorrekturen nach Bestaetigung: ".($r->{candidate}?$r->{candidate}{preview}{remaining}:0);
                 }
             }
@@ -984,7 +1154,7 @@ $api->{OnceFinish}=sub {
     }
     $report.="\nWARNUNG: $r->{fileErrors} Fehler beim Schreiben des Device-Logs; Download enthaelt verfuegbare Eintraege.\n" if $r->{fileErrors};
     $report.="\nABBRUCH: $r->{abort}\n" if $r->{abort};
-    $MSwitch_Diag_OnceLast={device=>$name,status=>$r->{abort}?'aborted':'done',runId=>$r->{id},duration=>$r->{duration},elapsed=>$elapsed,
+    $MSwitch_Diag_OnceLast={jumpOnce=>$r->{jumpOnce},device=>$name,status=>$r->{abort}?'aborted':'done',runId=>$r->{id},duration=>$r->{duration},elapsed=>$elapsed,
         runtimeEntries=>$r->{runtimeEntries},report=>$report};
     if (!$r->{abort} && $r->{candidate}) {
         $MSwitch_Diag_Repair=$r->{candidate};
@@ -1644,6 +1814,7 @@ $api->{ConfigScan}=sub {
         for my $dev (sort keys %missing) {
             my $hint=$replacement->($dev,$name,$needs{$dev}||{},$cmds{$dev}||{},$context{$dev}||{});
             my $msg="Fehlendes Device $dev (".join(', ',sort keys %{$missing{$dev}})."). $hint";
+            $msg.=' Direktes Befehlsziel: Kompatible Geräte prüfen oder nur den betroffenen Zweig löschen.' if grep {/^Zweig /} keys %{$missing{$dev}};
             push @notes,$msg;
             if (ref($tips) eq 'ARRAY') {
                 $msg.=' Weitere MSwitch-Verweise: '.join(', ',@{$others{$dev}}).'.' if $others{$dev};
@@ -1713,10 +1884,10 @@ $api->{ConfigMaybe}=sub {
     if ($run && $run->{device} eq $name) {
         $run->{footer}=$footer;
         $run->{candidate}=undef;
-        if ($ok && $run->{phase} eq 'setup' && ($summary =~ /FEHLER [1-9]/ || $canStop->($resources->($h)))) {
+        if ($ok && $run->{phase} eq 'setup' && ($summary =~ /(?:FEHLER|WARNUNG) [1-9]/ || $canStop->($resources->($h)))) {
             $run->{candidate}=eval { MSwitch_Diag_RepairPlan($h,MSwitch_Diag_ConfigSnapshot($h)) };
             if ($run->{candidate}) {
-                $run->{footer}.="\nSichere Korrekturen: ".$run->{candidate}{preview}{remaining}.". Jede Aenderung einzeln pruefen und bestaetigen.";
+                $run->{footer}.="\nKorrekturvorschläge: ".$run->{candidate}{preview}{remaining}.". Jede Aenderung einzeln pruefen und bestaetigen.";
                 $run->{footer}.=" Weitere Kandidaten werden nach dem naechsten Schritt geprueft (Arbeitslimit)." if $run->{candidate}{preview}{limited};
                 if (($run->{candidate}{preview}{source}//'') eq 'learned') {
                     my $p=$run->{candidate}{preview};

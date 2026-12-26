@@ -1,4 +1,4 @@
 Version
-8.0.25
-Live-Log mit ID-Filter, Logdateiverwaltung und 881 Regressionstests mit Zeitwarnungen und Kontrolllauf.
-Debugdateien wechseln standardmäßig bei 5 MB mit einer Sicherung. Ältere Sicherungen vorher archivieren. Bei Umstieg von vor 8.0.24 auch die Hinweise zu Wiederholungen in CHANGED beachten.
+8.0.26
+Direkter Diagnosesprung, Prüfung fehlender Zielgeräte mit bestätigter Korrektur, zeitgestempelte Einzelbackups und fünf zusätzliche Regressionstests (886 insgesamt).
+Bei Umstieg von vor 8.0.24 die Hinweise zu Wiederholungen in CHANGED beachten.

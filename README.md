@@ -1,9 +1,9 @@
-# MSwitch für FHEM · 8.0.25 Beta
+# MSwitch für FHEM · 8.0.26 Beta
 
 Mit MSwitch verknüpfst du Geräteereignisse, Zeitpläne und Bedingungen mit Schaltbefehlen in FHEM. Ein MSwitch kann etwa auf einen Taster reagieren, nach Sonnenuntergang eine Lampe einschalten und sie mit Verzögerung wieder ausschalten.
 
 > **Stand der Dokumentation vom 26.12.2026**  
-> [Beta 8.0.25 vom 26.12.2026](CHANGED) verwendet die Datenstruktur V6.3. **Beim Umstieg von einer Version vor 8.0.24** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
+> [Beta 8.0.26 vom 26.12.2026](CHANGED) verwendet die Datenstruktur V6.3. **Beim Umstieg von einer Version vor 8.0.24** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
 
 | Was möchtest du tun? | Einstieg |
 |---|---|
@@ -47,6 +47,13 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 - **Ausführung.** Verzögerte FreeCmd-Aufrufe und Wiederholungen behalten den benötigten Perl- und Eventkontext. Die Protokolle zeigen zusammengehörige Aufrufe, Bedingungswerte und Entscheidungen. Interne Benachrichtigungen werden für den Schleifenschutz von tatsächlichen Auslösern unterschieden.
 - **Einrichtung und Wartung.** Der Wizard bietet eine durchsuchbare Vorlagenhilfe, kopierbare Beispiele und den Dummy-Modus. Der frühere PRECONF-Import entfällt im Wizard, der separate Get-Befehl bleibt verfügbar. Der Config-Service prüft Updates und bietet bei Problemen einen kopierbaren Supportbericht. Die Versionshistorie steht in [CHANGED](CHANGED).
 
+### Neu in 8.0.26
+
+- Die Diagnose öffnet betroffene Geräte aus dem Gesamttest direkt im Diagnose-Reiter mit Level-7-Ansicht. Ein bestätigter einmaliger Level-8-Start ist auch ohne dauerhaftes Debug-Attribut möglich.
+- Fehlende Auslöser und direkte Befehlsziele werden in der Kopfzeile angezeigt. Die Hinweise springen zur betroffenen Stelle. „Ziel prüfen“ und die Level-8-Einzelkorrektur bieten eine durchsuchbare Auswahl kompatibler Ersatzgeräte; Änderungen oder das Löschen eines Zweigs erfolgen erst nach Bestätigung.
+- Einzelbackups und Rücksetzungspunkte für Level-8-Korrekturen erhalten Zeitstempel im Format der Gesamtbackups; weitere Sicherungen in derselben Sekunde werden nummeriert. Bestehende Sicherungen bleiben erhalten und können gezielt wiederhergestellt werden.
+- Fünf zusätzliche Regressionstests decken fehlende Zielzweige, doppelte IDs, Gruppen, Duplikate und inaktive Zweige ab.
+
 ### Neu in 8.0.25
 
 - Level 7 filtert nach Zweig und Aufruf. Auslöser, Verzögerungen und Wiederholungen lassen sich im Live-Log verfolgen. Technische Meldungen in Level 6 sind übersichtlicher formatiert.
@@ -65,7 +72,7 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 
 **Automatisierung, Schaltung und Verarbeitung von Ereignissen in FHEM**
 
-MSwitch 8.0.25 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
+MSwitch 8.0.26 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
 
 Dieses Handbuch richtet sich an Anwender von MSwitch – vom ersten Schaltvorgang bis zur umfangreichen Automatisierung. Es beschreibt die Bedienung und die verfügbaren Funktionen, einschließlich der nur über Attribute zugänglichen Möglichkeiten. Programmierkenntnisse sind für den Einstieg nicht erforderlich.
 
@@ -1012,7 +1019,7 @@ Einige Funktionen sind zusätzlich über Schaltflächen im Gerät erreichbar. Di
 
 | Befehl nach set MS_Test | Funktion |
 |---|---|
-| backup_MSwitch | Einzelbackup erstellen. |
+| backup_MSwitch | Einzelbackup mit Zeitstempel erstellen. Ältere Sicherungen bleiben erhalten. |
 | fullbackup | Gesamtbackup der MSwitch-Geräte, soweit der Befehl verfügbar ist. |
 | wizard | Assistent für Vorlagen bzw. Import vorhandener at-/notify-Definitionen; bei neuem Gerät und verfügbarer Zusatzdatei. |
 | reset_device | Vollständiges Zurücksetzen über die bestätigte Reset-Funktion; Konfiguration und Werte gehen verloren. |
@@ -1034,7 +1041,7 @@ Einige Funktionen sind zusätzlich über Schaltflächen im Gerät erreichbar. Di
 | statistics | Laufzeitstatistik bei aktiviertem MSwitch_Statistic anzeigen. |
 | config | Informationen zur Konfiguration bzw. Konfigurationsdarstellung. |
 | support_info | Diagnoseinformationen für die Fehlersuche zusammenstellen. |
-| restore_MSwitch_Data | Vorhandenes Einzelbackup wiederherstellen. Trotz get-Syntax eine schreibende Aktion! |
+| restore_MSwitch_Data [Dateiname] | Ohne Dateinamen das neueste manuelle Einzelbackup oder die alte Datei ohne Zeitstempel wiederherstellen. Gezielte Auswahl über Dateiname. Trotz get-Syntax eine schreibende Aktion! |
 | sysextension | Systemerweiterung bei entsprechender Aktivierung öffnen. |
 
 Befehlstests, Eventtests und Condition-Prüfungen in der Oberfläche sind zur Fehlersuche gedacht, aber nicht pauschal nebenwirkungsfrei. Vor allem ein Befehlstest oder Fakeevent kann ein physisches Gerät schalten.
@@ -1190,7 +1197,7 @@ Der Verfügbarkeitshinweis verschwindet nach dem ersten Öffnen in der Browsersi
 
 ### Korrekturen und Lernfunktion
 
-Der Gesamttest zählt mögliche Korrekturen. Er verändert keine Konfiguration. Nur die Einzelansicht bietet die Übernahme an. Prüfe für jede Änderung Gerät, Zweig, ID, CMD und den Vorher-Nachher-Vergleich. Erst deine Bestätigung übernimmt genau diesen Schritt. MSwitch kontrolliert die Konfiguration erneut, protokolliert die Änderung und aktualisiert die verbleibenden Vorschläge. Prüfe das Gerät anschließend erneut.
+Der Gesamttest zählt mögliche Korrekturen. Er verändert keine Konfiguration. Bei auffälligen Geräten öffnet „Zum Device“ direkt die Diagnose mit Level-7-Ansicht. Fehlende direkte Zielgeräte können nach einer Einzelprüfung durch ein kompatibles Gerät ersetzt oder der betroffene Zweig gezielt entfernt werden. Die Auswahl ist durchsuchbar; eine Übernahme erfordert eine Bestätigung und einen Rücksetzungspunkt. Nur die Einzelansicht bietet die Übernahme an. Prüfe für jede Änderung Gerät, Zweig, ID, CMD und den Vorher-Nachher-Vergleich. Erst deine Bestätigung übernimmt genau diesen Schritt. MSwitch kontrolliert die Konfiguration erneut, protokolliert die Änderung und aktualisiert die verbleibenden Vorschläge. Prüfe das Gerät anschließend erneut.
 
 | Beispiel | Möglicher Vorschlag |
 |---|---|
@@ -1232,7 +1239,7 @@ MSwitch_Read_Log ermöglicht es, Logmeldungen selbst als Auslöser zu verarbeite
 
 ## 18. Sicherung, Wiederherstellung und Vorlagen
 
-Ein einzelnes MSwitch-Gerät kann über backup_MSwitch gesichert und über die vorgesehene Restore-Funktion wiederhergestellt werden. Für mehrere Geräte steht je nach Oberfläche bzw. Konfiguration ein Gesamtbackup zur Verfügung. Vor umfangreichen Änderungen oder einem Moduswechsel empfiehlt sich zusätzlich eine externe Sicherung von FHEM.
+Ein einzelnes MSwitch-Gerät kann über backup_MSwitch gesichert und über die vorgesehene Restore-Funktion wiederhergestellt werden. Jede Sicherung erhält einen Zeitstempel (YYYY-MM-DD_HH-MM-SS), bei mehreren Sicherungen pro Sekunde zusätzlich eine fortlaufende Nummer. Rücksetzungspunkte von Level-8-Korrekturen werden separat im Unterverzeichnis Level8 gespeichert. Wähle im Restore die gewünschte Sicherung. Für mehrere Geräte steht je nach Oberfläche bzw. Konfiguration ein Gesamtbackup zur Verfügung. Vor umfangreichen Änderungen oder einem Moduswechsel empfiehlt sich zusätzlich eine externe Sicherung von FHEM.
 
 Die Weboberfläche bietet je nach aktivierter Systemkonfiguration weitere Möglichkeiten:
 
@@ -1266,7 +1273,7 @@ Bei `delay1` ist zum Beispiel beim Planen eine Bedingung wahr, bei Fälligkeit f
 #### Auswahl und Start in der Oberfläche
 
 1. Öffne **MSwitch_Config → Debug → Regressionstest · Modulfunktionen**.
-2. **Umfang** zeigt alle 881 Fälle, die 829 Fälle ohne FreeCmd, die 52 FreeCmd-Fälle sowie Gruppen und einzelne Testnummern bereits vor der Installation an. Das Öffnen und der Wechsel der Auswahl legen keine Geräte an.
+2. **Umfang** zeigt alle 886 Fälle, die 834 Fälle ohne FreeCmd, die 52 FreeCmd-Fälle sowie Gruppen und einzelne Testnummern bereits vor der Installation an. Das Öffnen und der Wechsel der Auswahl legen keine Geräte an.
 3. Wähle **Alle Tests**, eine Gruppe oder einen einzelnen Fall. Über **Test suchen** findest du einzelne Fälle nach Nummer, Gruppe, Attribut oder Bezeichnung. Leere die Suche für einen Gruppenlauf. Bei einem vorhandenen Testgerät steht auch **Nur fehlgeschlagene Tests** zur Verfügung.
 4. Wähle **Test starten** und prüfe die Rückfrage. Beim ersten bestätigten Start legt MSwitch das gemeinsame Testgerät und die fünf zugehörigen Dummys mit den Endungen `_In`, `_Gate`, `_A`, `_B` und `_Other` an. Abbrechen im Bestätigungsdialog lässt die Installation unverändert.
 5. Beobachte den aktuellen Fall und die Zähler. **Abbrechen** beendet den aktiven Lauf. Das Zuklappen des Bereichs beendet nur die laufende Anzeigeaktualisierung. Öffne den Bereich erneut, um den Stand abzurufen.
@@ -1297,7 +1304,7 @@ Die Grenzen erlauben 100, 500, 1000, 2000, 5000 oder 10000. Neue Events werden a
 
 Bei einer großen Liste mit aktiver Aufzeichnung kann der Einzeltest nach Bestätigung die permanente Eventspeicherung ausschalten. Die gespeicherten Einträge und Trigger bleiben erhalten. Wenn sich die geprüfte Liste vor der Bestätigung ändert, ist eine neue Prüfung erforderlich. Der Gesamttest zeigt ausschließlich Vorschläge. Vor einer manuellen Bereinigung die Konfiguration sichern und die Trigger prüfen.
 
-#### Testumfang in 8.0.25
+#### Testumfang in 8.0.26
 
 | Gruppe | Fälle | Beispiele |
 |---|---:|---|
@@ -1313,14 +1320,14 @@ Bei einer großen Liste mit aktiver Aufzeichnung kann der Einzeltest nach Bestä
 | Konfiguration, Befehle, Bedienung und Setlisten | 77 | Zustandsbildung, dynamische Auswahllisten, Selbsttrigger und Reset-Befehle |
 | Ereignisse, Quellen und Historie | 73 | Ereigniszuordnung, Abonnements, Wartezeiten, Zeitstempel und Verlauf |
 | Messwerte, Zähler und Zufall | 37 | Mittelwert, Differenz, Trend, Zähler und Wertebereiche |
-| Safemode, Diagnose und Sperren | 112 | Sperrbelege, veraltete Einträge, manuelle Deaktivierung, Logstufen und statische Fehlerbilder |
+| Safemode, Diagnose und Sperren | 117 | Sperrbelege, veraltete Einträge, manuelle Deaktivierung, Logstufen und statische Fehlerbilder |
 | Laufzeit, Kalender und Zeitwerte | 43 | Nächste Aktion, Wartungstimer, Wochentage und Zeitformatierung |
 | Generator und Priorität | 54 | Namen, Auslöser, Zeitfenster und Sortierung mit und ohne Expertenmodus |
 | Daten, SetMagic, Web, Sicherung und HTTP | 74 | Platzhalter, Zeichencodierung, HTML, Export, Restore-Puffer und lokale Antwortdaten |
 | Ressourcen | 23 | Freigabe der Diagnose, Timerkennungen mit ARG, Duplikaterkennung, Eventlisten, Wachstum, Historiengrenzen und Korrekturvorschläge |
-| **Alle Tests ohne FreeCmd** | **829** | Gemeinsamer Testplan |
+| **Alle Tests ohne FreeCmd** | **834** | Gemeinsamer Testplan |
 | FreeCmd zusätzlich | 52 | Block- und Zeilenverarbeitung, Perl, Events, Verzögerungen, Wiederholungen und Fehlerpfade |
-| **Alle Tests** | **881** | Die 829 Standardfälle plus 52 zusätzliche Fälle |
+| **Alle Tests** | **886** | Die 834 Standardfälle plus 52 zusätzliche Fälle |
 
 Wer nur die 52 zusätzlichen Prüfungen ausführen möchte, wählt unter **Umfang** die Option **Nur FreeCmd**. Die Gruppe **Schutz** prüft Simulation und Deaktivierung. Sie ist kein vollständiger Belastungstest des Schleifenschutzes.
 

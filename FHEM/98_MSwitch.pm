@@ -112,7 +112,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'on';                                 # off/on
-my $version      = '8.0.25';                               # version
+my $version      = '8.0.26';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $importnotify = 'on';                                 # on/off   - not in use
 my $importat     = 'on';                                 # on/off   - not in use
@@ -278,7 +278,7 @@ sub MSwitch_Condition_CheckDay($$$$);
 sub MSwitch_Timer_Create($);
 sub MSwitch_Execute_Timer($);
 sub MSwitch_LoadHelper($);
-sub MSwitch_Log_WriteDevice($$);
+sub MSwitch_Log_WriteDevice($$;$);
 sub MSwitch_Add_Device($$);
 sub MSwitch_Del_Device($$);
 sub MSwitch_Exec_Notif($$$$$);
@@ -2135,7 +2135,7 @@ sub MSwitch_Config_DebugTab {
      sub.textContent=stale?'Veralteter Safe-Mode-Eintrag'+(item.disabled==='1'?' · deaktiviert':''):(item.stage==='1'?'Safe Mode 1 · gesperrt':'Safe Mode 2 · Schutzpause');
      label.append(sub);
      const link=document.createElement('a');
-     link.href=location.pathname+'?detail='+encodeURIComponent(name);
+     link.href=location.pathname+'?detail='+encodeURIComponent(name)+'&mswDiag7=1';
      link.target='_blank';link.rel='noopener noreferrer';link.textContent='Zum Device';
      row.append(label,link);
      if(item.stage==='2')next=Math.min(next,Number(item.until));
@@ -2299,7 +2299,7 @@ sub MSwitch_Config_DebugTab {
          }
          if(!running){
            const a=document.createElement('a');
-           a.href=location.pathname+'?detail='+encodeURIComponent(name);
+           a.href=location.pathname+'?detail='+encodeURIComponent(name)+'&mswDiag7=1';
            a.className='msw-open-device';a.target='_blank';a.rel='noopener noreferrer';
            a.title=name+' in neuem Tab öffnen';a.setAttribute('aria-label',a.title);
            a.textContent='Zum Device';row.append(' ',a);
@@ -2988,7 +2988,7 @@ sub MSwitch_Get($$@) {
     }
 
     if ( $opt eq 'restore_MSwitch_Data' ) {
-        $ret = MSwitch_Backup_RestoreDevice( $hash, "backupfile" );
+        $ret = MSwitch_Backup_RestoreDevice( $hash, $args[0] ? "backupfile:$args[0]" : "backupfile" );
         return $ret;
     }
 
@@ -4903,6 +4903,19 @@ sub MSwitch_Set($@) {
         my $seconds=@_==4 ? $_[3] : 100;
         return MSwitch_UI_JSON(MSwitch_Diag_OnceStart($_[0],1,$seconds));
     }
+    if (defined($_[2]) && $_[2] eq 'diag8Start' && @_==5) {
+        my ($h,$name,undef,$seconds,$key)=@_;
+        my $keys=$h->{helper}{mswJumpTickets} // [];
+        return MSwitch_UI_JSON({device=>$name,status=>'error',error=>'Einmalstart nicht verfügbar. Bitte erneut über den Gesamttest öffnen.'})
+            unless $name ne 'MSwitch_Config' && defined($key) && grep {$_ eq $key} @$keys;
+        return MSwitch_UI_JSON(MSwitch_Diag_OnceStatus($name)) if MSwitch_Diag_OnceLocked();
+        my $reply=MSwitch_Diag_OnceStart($h,0,$seconds,1);
+        if (($reply->{runId}//'') ne '') {
+            @$keys=grep {$_ ne $key} @$keys;
+            $reply={%$reply,jumpUsed=>1};
+        }
+        return MSwitch_UI_JSON($reply);
+    }
     if (defined($_[2]) && $_[2] eq 'diag8Start') {
         return MSwitch_UI_JSON({device=>$diagName,status=>'error',error=>'Verwendung: set <Device> diag8Start [Sekunden]'}) if @_!=3 && @_!=4;
         return MSwitch_UI_JSON(MSwitch_Diag_OnceStart($_[0],0,$_[3]));
@@ -4918,6 +4931,11 @@ sub MSwitch_Set($@) {
         return MSwitch_UI_JSON(MSwitch_Diag_OnceStatus($diagName,$_[3]));
     }
     return MSwitch_Diag_OnceBlocked($diagName,'SET') if MSwitch_Diag_OnceSetBlocked($_[0],@_[2..$#_]);
+    if (($_[2]//'') eq 'mswTargetEditor') {
+        my $api=MSwitch_Diag_Load();
+        return MSwitch_UI_JSON({device=>$diagName,status=>'failed'}) unless $api && $api->{TargetEditor};
+        return $api->{TargetEditor}->(@_);
+    }
     if (defined($_[2]) && $_[2] eq 'diag8Apply') {
         return MSwitch_UI_JSON({device=>$diagName,status=>'stale'}) unless $MSwitch_Diag_OnceLast && $MSwitch_Diag_OnceLast->{repair};
         return MSwitch_Diag_Apply(@_);
@@ -5320,7 +5338,8 @@ if ( $cmd eq "toggle" && ReadingsVal( $name, "state", 'undef' ) eq "off" ) {$cmd
         return;
     }
     if ( $cmd eq 'backup_MSwitch' ) {
-        MSwitch_Backup_SaveDevice( $hash, "" );
+        my $saved=MSwitch_Backup_SaveDevice( $hash, "" );
+        return $saved unless $saved eq "ready";
         return;
     }
 
@@ -9197,21 +9216,8 @@ s/\[MSwitch_Widget:$a$lastpart\]/$data{MSwitch}{Widget}{$a}{script}$html/g;
             push( @nondevices,    $triggerdevice );
             push( @found_devices, $triggerdevice );
 
-            $alert1 =
-'<span style="display:inline-block; padding: 4px; border:1px solid black; background: red;">Dieses Device ist nicht vorhanden, Namenskorrektur noetig: ';
-            $alert1 .=
-                "<input style='display:none;' disabled name='' id ='ren1_"
-              . $triggerdevice
-              . "' type='text' value='$triggerdevice'>";
-            $alert1 .= "";
-            $alert1 .=
-                "<input name='' id ='ren2_"
-              . $triggerdevice
-              . "' type='text' value=''>";
-            $alert1 .=
-"&nbsp;<input name='' type='button' value='umbenennen' onclick=\"rename('"
-              . $triggerdevice . "')\">";
-            $alert1 .= "</span>";
+            my $source=MSwitch_Modern_Escape($triggerdevice);
+            $alert1=qq{<span class="msw-missing msw-missing-trigger"><strong>Auslöser fehlt · $source</strong><input type="text" id="ren2_$source" aria-label="Neuer Gerätename" placeholder="Neuer Gerätename" autocomplete="off"><input type="button" value="Umbenennen" data-msw-source="$source" onclick="rename(this.dataset.mswSource)"></span>};
         }
     }
 
@@ -9738,21 +9744,8 @@ MS-NAMESATZ
                 my $foundnondev = grep( /^$devicenamet$/, @nondevices );
 
                 if ( $foundnondev > 0 ) {
-                    $alert =
-'<span style="display:inline-block; padding: 4px; border:1px solid black; background: red;"> Dieses Device ist nicht vorhanden, Namenskorrektur noetig: ';
-                    $alert .=
-                      "<input style='display:none;' disabled name='' id ='ren1_"
-                      . $aktdevice
-                      . "' type='text' value='$devicenamet'>";
-                    $alert .= "";
-                    $alert .=
-                        "<input name='' id ='ren2_"
-                      . $aktdevice
-                      . "' type='text' value=''>";
-                    $alert .=
-"&nbsp;<input name='' type='button' value='umbenennen' onclick=\"rename('"
-                      . $aktdevice . "')\">";
-                    $alert .= "</span>";
+                    my $branch=MSwitch_Modern_Escape($aktdevice);
+                    $alert=qq{<span class="msw-missing"><strong>Zielgerät fehlt</strong><button type="button" data-msw-target-check="$branch" aria-label="Ziel prüfen für $branch">Ziel prüfen</button><span role="status"></span></span>};
                     $cmdsatz{$devicenamet} =
                         $savedetails{ $aktdevice . '_on' } . " "
                       . $savedetails{ $aktdevice . '_off' };
@@ -10731,8 +10724,10 @@ MSW_IDFILTER_HTML
 		 ";
     }
 
-    # debugmode
-    if ( $debugmode eq '2' || $debugmode eq '3' ) {
+    # Einmalige Level-7-Ansicht aus dem Gesamttest, nur fuer diesen HTTP-Aufruf.
+    my $jump7=($FW_webArgs{mswDiag7}//'') eq '1' && ($FW_webArgs{detail}//'') eq $Name && $Name ne 'MSwitch_Config';
+    my $moduleLog='';
+    if ( $jump7 || $debugmode eq '2' || $debugmode eq '3' ) {
         my $Zeilen = "";
 		my $pfad =  AttrVal( 'global', 'logdir', './log/' ) ;
 
@@ -10764,8 +10759,10 @@ MSW_IDFILTER_HTML
         }
 
         # Auch im versteckten Modulmodus dieselben IDs und Log-Controls verwenden.
-        $ret .= MSwitch_Modern_Debug_Log($debugmode, $text, $Zeilen, $CLEARLOG,
-            $CLEARWINDOW, $activelog, $STOPLOG, $language, $Name, $tail);
+        my $panel=MSwitch_Modern_Debug_Log($debugmode, $text, $Zeilen, $CLEARLOG,
+            $CLEARWINDOW, $activelog, $STOPLOG, $language, $Name, $tail, $jump7);
+        if ($jump7 && AttrVal($Name,'MSwitch_Modul_Mode','0') eq '1') { $moduleLog=$panel }
+        else { $ret.=$panel }
     }
 
     # einblendung wrong timespec
@@ -12322,11 +12319,11 @@ treffer='<table>'+treffer+'</table>';
         # Das verborgene Formular wird für Widgets im Modulmodus und gemeinsame Handler benötigt.
         my $hidden_form = "<table style='display:none'><tr><td>$ret<br>$detailhtml</td></tr></table>";
         $modmode = MSwitch_Modern_Layout($ret, $detailhtml, $hash, $language,
-            $expertmode, $devicemode, $system, 1, $confdevice) . $hidden_form;
+            $expertmode, $devicemode, $system, 1, $confdevice,$jump7,$moduleLog) . $hidden_form;
         $system = '';
     } else {
         $modmode = MSwitch_Modern_Layout($ret, $detailhtml, $hash, $language,
-            $expertmode, $devicemode, $system, 0, $confdevice);
+            $expertmode, $devicemode, $system, 0, $confdevice,$jump7);
         unless (defined $modmode) {
             my $message = $language eq 'DE'
                 ? 'MSwitch: Die Konfigurationsansicht konnte nicht aufgebaut werden. Bitte FHEM-Log pruefen.'
@@ -12859,6 +12856,10 @@ dialog.msw-common-dialog[open],html.msw-import-embedded body > dialog.msw-common
 .msw-common-dialog::backdrop {background:#0007}
 .msw-common-dialog-head {padding:15px 18px 12px;border-bottom:1px solid var(--msw-dialog-border,#aaa);font-weight:650;font-size:18px;line-height:1.3;overflow-wrap:anywhere}
 .msw-common-dialog-message {padding:16px 18px;min-height:0;overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.msw-common-dialog .msw-confirm-branch {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;line-height:1.35}
+.msw-confirm-target {font-size:.92em;opacity:.88}
+.msw-confirm-commands {display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 12px;padding:9px 10px;background:#8881;border:1px solid var(--msw-dialog-border);border-radius:6px}
+.msw-confirm-backup {display:block;border-left:3px solid #639269;background:#63926914;padding:6px 9px;font-size:.9em}
 .msw-common-dialog-actions {display:flex;justify-content:flex-end;align-items:stretch;flex-wrap:wrap;gap:8px;padding:12px 18px;border-top:1px solid var(--msw-dialog-border,#aaa)}
 .msw-common-dialog-actions button {box-sizing:border-box;min-height:44px;margin:0;padding:8px 14px;max-width:100%;border:1px solid var(--msw-dialog-border,#aaa);border-radius:5px;font:inherit;white-space:normal;cursor:pointer;background:var(--msw-dialog-bg,Canvas);color:var(--msw-dialog-ink,CanvasText)}
 .msw-common-dialog-actions button:focus-visible {outline:2px solid #278246;outline-offset:2px}
@@ -12896,7 +12897,21 @@ dialog.msw-common-dialog[open],html.msw-import-embedded body > dialog.msw-common
         function make(parent,tag,cls,text){var n=document.createElement(tag);n.className=cls||'';if(text!==undefined)n.textContent=String(text);parent.appendChild(n);return n;}
         var title=options.title||label(options.titleKey,question?label('dialog_title','Confirmation required'):label('dialog_notice','Notice'));
         make(dialog,'div','msw-common-dialog-head',title).id='msw-common-dialog-title';
-        make(dialog,'div','msw-common-dialog-message',message).id='msw-common-dialog-message';
+        var content=make(dialog,'div','msw-common-dialog-message');
+        content.id='msw-common-dialog-message';
+        if(options.branchInfo){
+            var info=options.branchInfo;
+            content.classList.add('msw-confirm-branch');
+            make(content,'strong','',info.device+' · ID '+info.id+' · Zweig '+info.number);
+            make(content,'div','msw-confirm-target','Fehlendes Ziel · '+info.target);
+            var commands=make(content,'div','msw-confirm-commands');
+            info.commands.forEach(function(value,i){
+                make(commands,'strong','','CMD'+(i+1));
+                make(commands,'span','',value.trim()||'–');
+            });
+            make(content,'div','',message);
+            make(content,'small','msw-confirm-backup','Vorher sichert MSwitch die Konfiguration von „'+info.device+'“ mit allen Zweigen. Jeder Level-8-Rücksetzpunkt erhält einen Zeitstempel. Frühere Sicherungen bleiben erhalten.');
+        }else content.textContent=String(message);
         var actions=make(dialog,'div','msw-common-dialog-actions');
         var cancel=question?make(actions,'button','',label('dialog_cancel','Cancel')):null;
         var accept=make(actions,'button','msw-common-dialog-accept',options.action||label(options.actionKey,question?label('dialog_confirm','Confirm'):label('dialog_ok','OK')));
@@ -12947,6 +12962,17 @@ MSW_DIALOG_HTML
 # Service bleibt unveraendert. Auswahl und Download muessen zusammenpassen.
 sub MSwitch_UI_BetaHistory {
     my ($html)=@_;
+    my $versionInfo=<<'MSW_BACKUP_VERSION_JS';
+    var d = /^(Level8\/)?MSwitch_Device_([\w.-]+)(?:~(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)-(\d\d)(?:_(\d{4}))?)?\.txt$/.exec(name);
+    if(d){
+        var time=d[3]?d[5]+'.'+d[4]+'.'+d[3]+' - '+d[6]+':'+d[7]+':'+d[8]+(d[9]?' #'+Number(d[9]):''):'ohne Zeitstempel';
+        return {key:d[3]?d.slice(3,9).join('')+(d[9]||'0000'):'',label:time+' | '+d[2]+(d[1]?' · Level 8':' · Einzelbackup')};
+    }
+MSW_BACKUP_VERSION_JS
+    $html =~ s/(function mswBackupInfo\(name\)\s*\{)/$1\n$versionInfo/;
+    $html =~ s!download\(data,msg,!download(data,msg.split('/').pop(),!;
+    $html =~ s/function uploadlocal2\(\)\s*\{/function uploadlocal2(data){if(data \&\& data.trim()){document.getElementById("backupfile").value=data;return;}/;
+
     return $html if index($html,'id="msw-beta-pick"')>=0;
     my $next=$html;
     my $menu=<<'BETA_MENU';
@@ -15807,7 +15833,7 @@ sub MSwitch_Modern_Section_Text {
 
 sub MSwitch_Modern_Debug_Log {
     # Vorher: MSwitch_Modern_Debug_Log
-    my ($mode,$note,$lines,$clearlog,$clearwindow,$active,$live,$language,$name,$tail) = @_;
+    my ($mode,$note,$lines,$clearlog,$clearwindow,$active,$live,$language,$name,$tail,$jump7) = @_;
     $tail ||= 0;
     my $texts = MSwitch_UI_Texts($language);
     my $heading = MSwitch_Modern_Escape($texts->{log_heading});
@@ -15823,24 +15849,39 @@ sub MSwitch_Modern_Debug_Log {
     $live = MSwitch_Modern_Escape($live);
     $active = $active eq 'checked' ? 'checked' : '';
     my ($buttons,$result,$info) = ('','','');
-    if (MSwitch_Diag_OnceEligible($name)) {
+    if ($jump7 || MSwitch_Diag_OnceEligible($name)) {
+        my $ticket='';
+        if ($jump7) {
+            # Nur kurzlebige Ansichtskennungen, keine Readings oder Attribute.
+            my $keys=$defs{$name}{helper}{mswJumpTickets} //= [];
+            my $key=sprintf('%.6f-%08x',scalar gettimeofday(),int(rand(4294967296)));
+            push @$keys,$key;
+            shift @$keys while @$keys>16;
+            $ticket=" data-msw-once='$key'";
+            $ticket.=" data-msw-repair-eligible" if MSwitch_Diag_OnceEligible($name);
+        }
         my $label = MSwitch_Modern_Section_Text($texts,'diag_start','Start level 8');
         my $seconds=MSwitch_Diag_OnceWindow();
         my $download = MSwitch_Modern_Section_Text($texts,'report_open','View report');
         my $tip=MSwitch_Modern_Section_Text($texts,'help_topic_diaglevel','Level 8');
         my $repair=MSwitch_Modern_Section_Text($texts,'diag_fix','Review correction');
-        $buttons = qq{<span class="msw-diag-pair"><label><input type="number" data-msw-duration min="60" max="86400" step="1" required value="$seconds" title="60 – 86400 s" aria-label="Level 8 (s)" style="width:6em"> s</label><input type="button" data-msw-diag8-start value="$label"><input name='info' type='button' value='&#9432;' class='msw-context-help' aria-label='$tip' title='$tip' onclick="hilfe('diaglevel')"></span>} . qq{<input type="button" data-msw-diag8-download hidden disabled value="$download"><input type="button" data-msw-diag8-fix hidden value="$repair">};
+        $buttons = qq{<span class="msw-diag-pair"><label><input type="number" data-msw-duration min="60" max="86400" step="1" required value="$seconds" title="60 – 86400 s" aria-label="Level 8 (s)" style="width:6em"> s</label><input type="button" data-msw-diag8-start$ticket value="$label"><input name='info' type='button' value='&#9432;' class='msw-context-help' aria-label='$tip' title='$tip' onclick="hilfe('diaglevel')"></span>} . qq{<input type="button" data-msw-diag8-download hidden disabled value="$download"><input type="button" data-msw-diag8-fix hidden value="$repair">};
         $result = qq{<div data-msw-diag8-status role="status" aria-live="polite"></div>};
     }
     if (AttrVal($name,'MSwitch_Help','0') eq '1') {
         $info = qq{<input name='info' type='button' value='&#9432;' class='msw-context-help' onclick="hilfe('logdiagnose')">};
     }
-    my $tracelevel = MSwitch_Diag_Level($name);
-    my $displaylevel = MSwitch_Log_Enabled($name) || $tracelevel;
+    if ($jump7) {
+        $modetext='Debug '.MSwitch_Modern_Escape($mode) unless $mode eq '2' || $mode eq '3';
+        $note=$language eq 'DE' ? 'Temporäre Ansicht bis zum Neuladen. Die Aufzeichnung bleibt unverändert.' : 'Temporary view until reload. Recording is unchanged.';
+    }
+    my $openLog=$jump7?' open':'';
+    my $tracelevel = $jump7 ? '7' : MSwitch_Diag_Level($name);
+    my $displaylevel = $jump7 ? '7' : (MSwitch_Log_Enabled($name) || $tracelevel);
     # ID log bleibt absichtlich vor dem Ereignismonitor im DOM wie bisher.
     return <<"MSW_DEBUG_HTML";
 <section class='msw-modern-section msw-modern-card msw-modern-debug-panel'>
-    <details class='msw-modern-debug-details' data-msw-view-key='log'>
+    <details class='msw-modern-debug-details' data-msw-view-key='log'$openLog>
         <summary>$heading $info <span class='msw-debug-mode'>$modetext</span><span class='msw-debug-mode' data-log-badge>Log-Level $displaylevel</span></summary>
         <div class='msw-debug-note'>$note</div>
         <div class='msw-debug-toolbar'>
@@ -15906,7 +15947,7 @@ sub MSwitch_Modern_Section_Configured {
 
 sub MSwitch_Modern_Layout {
     # Vorher: MSwitch_Modern_Layout
-    my ($ret, $detailhtml, $hash, $language, $expertmode, $devicemode, $system_html, $module_view, $confdevice) = @_;
+    my ($ret, $detailhtml, $hash, $language, $expertmode, $devicemode, $system_html, $module_view, $confdevice,$jump7,$moduleLog) = @_;
     $system_html = '' if !defined $system_html;
     my @parts = split /<!--MSW_MODERN_SPLIT:(?:trigger|event|distributor|triggerdetail|devices)-->/, $ret, -1;
     # Die fuenf Grenzen werden beim Aufbau der Standardabschnitte immer erzeugt.
@@ -15937,7 +15978,7 @@ sub MSwitch_Modern_Layout {
         ['actions', MSwitch_Modern_Escape($texts->{tab_actions})]
     );
     my $modern_debug = AttrVal($name, 'MSwitch_Debug', 0);
-    my $show_diagnosis = defined($modern_debug) && $modern_debug =~ /\A[0-9]+\z/ && $modern_debug > 0;
+    my $show_diagnosis = $jump7 || defined($modern_debug) && $modern_debug =~ /\A[0-9]+\z/ && $modern_debug > 0;
     push @tabs, ['diagnosis', MSwitch_Modern_Escape($texts->{tab_diagnosis})] if $show_diagnosis;
     my $html = <<'MSW_MODERN_CSS';
 <style type="text/css">
@@ -16302,6 +16343,35 @@ dialog.msw-report-reader [role=status]:empty {display:none}
 #msw-modern-root .msw-repair-dialog {box-sizing:border-box;width:min(880px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);margin:auto;padding:0;border:1px solid var(--msw-border,currentColor);border-radius:12px;background:var(--msw-card,Canvas);color:var(--msw-ink,CanvasText);box-shadow:0 12px 45px #0005;font:inherit;overflow:hidden}
 #msw-modern-root .msw-repair-dialog:not([open]) {display:none!important}
 #msw-modern-root .msw-repair-dialog[open] {display:flex;flex-direction:column}
+#msw-modern-root .msw-missing {
+ display:flex;flex-flow:row wrap;align-items:center;justify-content:space-between;
+ gap:6px 12px;box-sizing:border-box;width:100%;margin:7px 0 2px;padding:6px 9px;
+ border-left:3px solid #bc7718;border-radius:4px 8px 8px 4px;background:rgba(207,145,35,.11);
+ font-weight:400;font-size:14px;line-height:1.35;color:var(--msw-ink,inherit);white-space:normal;
+}
+#msw-modern-root .msw-missing strong{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+#msw-modern-root .msw-missing strong::before{content:'!';display:inline-grid;place-items:center;flex:none;width:17px;height:17px;border-radius:50%;background:#a4630c;color:white;font:700 13px/1 sans-serif}
+#msw-modern-root .msw-missing :is(button,input[type=button]){box-sizing:border-box;margin:0;padding:6px 11px;min-height:36px;width:auto;max-width:100%;font-weight:400;font-size:14px;line-height:1.3;color:var(--msw-accent,inherit);background:var(--msw-card,transparent);border:1px solid var(--msw-border,currentColor);border-radius:6px;cursor:pointer;white-space:normal}
+#msw-modern-root .msw-missing button:disabled{opacity:.65;cursor:wait}
+#msw-modern-root .msw-missing [role=status]:empty{display:none}
+#msw-modern-root .msw-missing [role=status]{flex-basis:100%;font-size:13px;font-weight:400}
+#msw-modern-root .msw-missing input[type=text]{min-width:100px;max-width:100%;flex:1 1 130px;box-sizing:border-box;margin:0;padding:6px;font-size:16px}
+#msw-modern-root #msw-header-issues[hidden]{display:none!important}
+#msw-modern-root #msw-header-issues{background:#fff2cf;color:#75420b;border-color:#c69142}
+#msw-modern-root #msw-header-issues .msw-header-config-text>*{color:inherit}
+#msw-modern-root .msw-missing.msw-issue-focus{outline:3px solid #bc720b;outline-offset:2px;scroll-margin-block:16px}
+#msw-modern-root .msw-missing-trigger strong{flex-basis:100%}
+@media(max-width:720px){
+ #msw-modern-root .msw-missing :is(button,input){min-height:44px}
+ #msw-modern-root .msw-missing{padding:5px 7px;gap:5px 8px}
+ #msw-modern-root .msw-missing:not(.msw-missing-trigger){
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr));
+  margin:12px 0 16px;padding:12px;gap:12px;align-items:center;
+ }
+ #msw-modern-root .msw-missing button[data-msw-target-check]{width:100%;min-height:44px}
+ #msw-modern-root .msw-missing [role=status]{grid-column:1/-1}
+}
+@container(max-width:285px){#msw-modern-root .msw-missing button{flex:1 0 100%}}
 #msw-modern-root .msw-repair-dialog::backdrop {background:#0007}
 #msw-modern-root .msw-repair-head {padding:16px 18px 12px;border-bottom:1px solid var(--msw-border);display:flex;flex-direction:column;gap:6px;min-width:0}
 #msw-modern-root .msw-repair-head h3 {font-size:20px;line-height:1.25;margin:0;color:var(--msw-accent);overflow-wrap:anywhere}
@@ -17317,6 +17387,29 @@ dialog.msw-report-reader [role=status]:empty {display:none}
  .msw-native-settings-panel > :is(div,form,table) {max-width:100%;min-width:0;box-sizing:border-box}
  .msw-native-settings-panel :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea) {max-width:100%;box-sizing:border-box}
 }
+#msw-modern-root .msw-target-choice {width:min(540px,calc(100vw - 20px));max-width:calc(100vw - 20px);max-height:92dvh}
+#msw-modern-root .msw-target-choice :is(header,div,label,details,small,span){overflow-wrap:anywhere;min-width:0}
+#msw-modern-root .msw-target-choice .msw-repair-head {padding:14px 16px 10px;gap:3px}
+#msw-modern-root .msw-target-choice .msw-repair-head strong {font-weight:400;font-size:14px}
+#msw-modern-root .msw-target-choice .msw-repair-body {padding:0 14px 10px;gap:0;scroll-padding-top:62px}
+#msw-modern-root .msw-target-choice .msw-repair-body>*{flex:none}
+#msw-modern-root .msw-target-choice details{font-size:14px;line-height:1.55;padding:9px 0}
+#msw-modern-root .msw-target-choice summary{cursor:pointer;color:var(--msw-accent);font-weight:600}
+#msw-modern-root .msw-target-choice .msw-pick-search{box-sizing:border-box;position:sticky;top:0;z-index:1;align-self:stretch;width:100%;margin:0 0 6px;padding:10px 12px;min-height:44px;font-size:16px;border:1px solid var(--msw-border,#aaa);border-radius:7px;background:var(--msw-card,Canvas);color:inherit}
+#msw-modern-root .msw-target-choice .msw-pick-row{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:3px 9px;width:100%;margin:0;min-height:48px;box-sizing:border-box;padding:10px 8px;text-align:left;background:transparent;box-shadow:none;color:inherit;font:inherit;line-height:1.35;white-space:normal;border:0;border-bottom:1px solid var(--msw-border,#ddd);border-radius:0}
+#msw-modern-root .msw-target-choice .msw-pick-row::before{content:'';border:1px solid currentColor;width:15px;height:15px;border-radius:50%;opacity:.55}
+#msw-modern-root .msw-target-choice .msw-pick-row[aria-pressed=true]{background:rgba(70,140,75,.14);border-radius:7px}
+#msw-modern-root .msw-target-choice .msw-pick-row[aria-pressed=true]::before{background:var(--msw-accent,#286537);box-shadow:inset 0 0 0 3px var(--msw-card,Canvas);opacity:1;color:var(--msw-accent,#286537)}
+#msw-modern-root .msw-target-choice .msw-pick-meta{grid-column:2/-1;font-size:12px;opacity:.8}
+#msw-modern-root .msw-target-choice :is(.msw-pick-used,.msw-pick-hint){grid-column:3;font-size:11px;border-radius:5px;padding:3px 5px;background:rgba(198,140,23,.18)}
+#msw-modern-root .msw-target-choice .msw-pick-hint{background:rgba(70,140,75,.14)}
+#msw-modern-root .msw-target-choice [hidden]{display:none!important}
+#msw-modern-root .msw-target-choice .msw-target-remove{background:transparent;color:inherit;border:none;text-decoration:underline;text-underline-offset:3px;font-size:14px;margin:6px auto 0;padding:5px 12px;min-height:44px}
+#msw-modern-root .msw-target-choice .msw-repair-footer {display:grid;grid-template-columns:1fr 1.4fr;padding:10px 12px;gap:7px}
+#msw-modern-root .msw-target-choice .msw-repair-footer button{font-size:14px;min-width:0;white-space:normal;margin:0;padding:6px}
+#msw-modern-root .msw-target-choice .msw-repair-footer small {grid-column:1/-1;font-size:13px;line-height:1.35}
+#msw-modern-root .msw-target-choice .msw-repair-footer small:empty{display:none}
+#msw-modern-root .msw-target-choice button:disabled{opacity:.5}
 </style>
 MSW_MODERN_CSS
     # Statusfarbe und Deckkraft zentral halten; FHEM-Theme beachten.
@@ -17335,7 +17428,8 @@ MSW_MODERN_CSS
     }));
     my $runtime = MSwitch_Runtime_Snapshot($hash);
     my $runtime_json = MSwitch_Modern_Escape(MSwitch_UI_JSON($runtime));
-    $html .= "<div id='msw-modern-root' data-msw-runtime='$runtime_json' data-msw-device='$modern_device' data-language='" . lc($language) . "' data-msw-saved-config='$saved_config'$native_overview$module_marker>";
+    $module_marker.=" data-msw-jump7='1' data-msw-diag-view" if $jump7;
+    $html .= "<div id='msw-modern-root'  data-msw-runtime='$runtime_json' data-msw-device='$modern_device' data-language='" . lc($language) . "' data-msw-saved-config='$saved_config'$native_overview$module_marker>";
     # Bei einer aelteren Sprachdatei bleibt die Ansichtsbezeichnung lesbar.
     my $style_label = $texts->{style_modern};
     $style_label = 'modern' if !defined($style_label) || $style_label eq '' || $style_label eq '[style_modern]';
@@ -17390,6 +17484,8 @@ MSW_MODERN_CSS
         $html .= "<span id='msw-eventsave-status' class='msw-header-eventsave-status' role='status' aria-live='polite' hidden></span>";
     }
     $html .= "<button type='button' id='msw-header-config-service' class='msw-header-config$config_class' data-msw-config-device='$config_device_attr' onclick='$config_action' title='$config_label'><span class='msw-header-config-icon' aria-hidden='true'>&#9881;</span><span class='msw-header-config-text'><strong>Config-Service</strong><small>$config_label</small></span></button>";
+    my $issue_de = $language eq 'DE' ? 1 : 0;
+    $html .= "<button type='button' id='msw-header-issues' class='msw-header-config' data-de='$issue_de' hidden><span class='msw-header-config-icon' aria-hidden='true'>&#9888;</span><span class='msw-header-config-text'><strong></strong><small></small></span></button>";
     if (MSwitch_UndoEnabled()) {
         my $undo_label = $language eq 'DE' ? 'Letzte Aenderung rueckgaengig machen?' : 'Undo last change?';
         my $undo_ready = MSwitch_UndoAvailable($hash);
@@ -17507,6 +17603,7 @@ MSW_MODERN_CSS
         $html .= "</dl></section>";
     }
     }
+    $html.=$moduleLog if $module_view && $jump7 && $moduleLog;
     my $stoplabel=MSwitch_Modern_Section_Text($texts,'diag_finish','Finish and create report');
     my $external=MSwitch_Modern_Section_Text($texts,'diag_external','Use FHEMWEB in a second tab. Commands have real effects.');
     my $confirm_diag=MSwitch_Modern_Section_Text($texts,'diag_confirm','Start diagnosis with configuration locked?');
@@ -17518,6 +17615,21 @@ MSW_MODERN_CSS
     $html .= <<'MSW_MODERN_JS';
     var root = document.getElementById('msw-modern-root');
     if (!root) return;
+    var jump7=root.hasAttribute('data-msw-jump7');
+    if (jump7) {
+        var cleanURL=new URL(location.href);
+        cleanURL.searchParams.delete('mswDiag7');
+        history.replaceState(history.state,'',cleanURL.href);
+    }
+    function focusJumpLog() {
+        var log=root.querySelector('.msw-modern-debug-details');
+        if(!jump7 || !log || !root.isConnected)return;
+        log.open=true;
+        requestAnimationFrame(function(){
+            if(log.isConnected && log.open && root.hasAttribute('data-msw-diag-view'))
+                log.scrollIntoView({block:'start',behavior:'instant'});
+        });
+    }
     var mswAbort=new AbortController(),mswExports={};
     function mswListen(target,type,fn,opts){
         target.addEventListener(type,fn,Object.assign({},typeof opts==='boolean'?{capture:opts}:opts,{signal:mswAbort.signal}));
@@ -17542,10 +17654,12 @@ MSW_MODERN_CSS
         var duration = root.querySelector('[data-msw-duration]');
         var observing=false;
         var start = root.querySelector('[data-msw-diag8-start]');
+        var onceKey=start && start.dataset.mswOnce, onceUsed=false;
         var fix = root.querySelector('[data-msw-diag8-fix]');
         var fixLabel = fix ? fix.value : '';
         function updateRepairButton(remaining, locked) {
             if (!fix) return;
+            if(onceKey && !start.hasAttribute('data-msw-repair-eligible') && !(report && report.jumpOnce && report.repair && report.repair.field==='target')) remaining=0;
             var count = Number(remaining);
             var visible = Number.isInteger(count) && count > 0;
             fix.value = fixLabel + (visible ? ' (' + count + ')' : '');
@@ -17764,12 +17878,15 @@ MSW_MODERN_CSS
         function hide() {
             diagnosticLive(false);
             observing=false;
-            if(duration)duration.disabled=false;
+            if(duration)duration.disabled=onceUsed;
             if(stop.parentNode && stop.parentNode!==controls)controls.append(stop);
             active = false; pendingStop=null; controls.hidden=true;
             if (typeof modal.close === 'function' && modal.open) modal.close();
             else modal.removeAttribute('open');
-            if (start) start.disabled = false;
+            if (start) {
+                start.disabled = onceUsed;
+                if(onceUsed)start.value=t('Einmaltest beendet','Single test finished');
+            }
         }
         modal.addEventListener('cancel',function (e) {e.preventDefault();});
         function schedule() {
@@ -17854,7 +17971,7 @@ MSW_MODERN_CSS
             }).finally(ready);
         }
         if (start) start.addEventListener('click',async function () {
-            if (busy || active) return;
+            if (busy || active || onceUsed) return;
             if (duration && !duration.reportValidity()) return;
             var requestedDuration=duration?duration.valueAsNumber:null;
             if (!(await MSwitch_Dialog.ask(modal.getAttribute('data-confirm'),{titleKey:'dialog_diag_single',actionKey:'dialog_start'}))) return;
@@ -17863,12 +17980,167 @@ MSW_MODERN_CSS
             updateRepairButton(0, true);
             diagnosticLive(true);
             show(t('Diagnose wird gestartet …','Starting diagnostic …'));
-            request('set '+device+' diag8Start'+(duration?' '+duration.valueAsNumber:'')).then(apply).catch(function () {
+            request('set '+device+' diag8Start'+(duration?' '+duration.valueAsNumber:'')+(onceKey?' '+onceKey:'')).then(function(data){
+                if(onceKey && data.jumpUsed){
+                    onceUsed=true;
+                    start.value=t('Einmaltest gestartet','Single test started');
+                    start.disabled=true;
+                }
+                apply(data);
+            }).catch(function () {
                 show(t('Startstatus wird geprüft …','Checking start status …')); schedule();
             }).finally(ready);
         });
         // Bestaetigungsdialog: nur Vorschau, alle Werte als Text; kein HTML oder eval.
         var reviewingRepair=false;
+        async function refreshTargetPanels(conflict){
+            var url=new URL(location.pathname,location.href);url.searchParams.set('detail',device);
+            var html=await fetch(url.href,{cache:'no-store',credentials:'same-origin'}).then(r=>r.text());
+            var fresh=new DOMParser().parseFromString(html,'text/html').getElementById('msw-modern-root');
+            if(!fresh || fresh.dataset.mswDevice!==device || conflict())throw Error();
+            for(var key of ['affected_first_devices','affected_second_devices','affected_third_devices']){
+                var here=root.querySelector('#'+key),src=fresh.querySelector('#'+key);
+                if(here && src)here.replaceChildren(...Array.from(src.options,o=>document.importNode(o,true)));
+            }
+            window.MSwitch_Modern_RefreshSavedPanels(fresh,'devices');
+        }
+        function targetConflict(){
+            return !root.isConnected || active || busy || dirtyGroups().length ||
+                (window.MSwitch_Section_Conflict && window.MSwitch_Section_Conflict());
+        }
+        root.addEventListener('click',async function(event){
+            var button=event.target.closest('button[data-msw-target-check]');
+            if(!button || reviewingRepair || button.disabled)return;
+            var box=button.closest('.msw-missing'),notice=box.querySelector('[role=status]');
+            var branch=button.dataset.mswTargetCheck;
+            var base='set '+device+' mswTargetEditor '+branch+' ';
+            var changed=false;
+            var label=button.textContent;
+            if(targetConflict()){notice.textContent='Bitte offene Änderungen zuerst speichern und laufende Tests beenden.';return;}
+            button.disabled=true;reviewingRepair=true;
+            notice.textContent='';button.textContent='Prüfe …';
+            try {
+                var data=await request(base+'options');
+                if(!button.isConnected)return;
+                if(data.status!=='options'||data.device!==device||data.fields[0]!==branch){
+                    notice.textContent='Zweig nicht eindeutig oder Gerät inzwischen vorhanden. Bitte die Ansicht aktualisieren.';return;
+                }
+                var answer=await chooseTarget({branch:branch,id:data.fields[14]},data);
+                if(!answer || !button.isConnected)return;
+                if(targetConflict()){notice.textContent='Stand geändert. Bitte erneut prüfen.';return;}
+                var command='remove '+data.removeProof;
+                if(answer!=='remove'){
+                    var target=data.choices.find(c=>answer==='replace '+c.name);
+                    if(!target)throw Error();
+                    command='replace '+target.proof+' '+target.name;
+                }
+                button.textContent='Speichere …';
+                var result=await request(base+command);
+                if(result.status!=='applied'||result.device!==device){
+                    notice.textContent=result.status==='failed'?'Sicherung oder Änderung fehlgeschlagen. Gerätestand prüfen.':'Stand geändert oder Gerät gesperrt. Bitte erneut prüfen.';return;
+                }
+                changed=true;
+                if(report && report.repair){report.repair=null;updateRepairButton(0,false);}
+                await refreshTargetPanels(targetConflict);
+                if(typeof MSwitch_UI_Feedback==='function')MSwitch_UI_Feedback('msw-target-feedback',answer==='remove'?'Zweig gelöscht und Konfiguration geprüft.':'Ziel ersetzt und Konfiguration geprüft.','success',6500);
+            } catch(e) {
+                notice.textContent=changed?'Gespeichert. Ansicht bitte aktualisieren.':'Stand konnte nicht bestätigt werden. Bitte Ansicht aktualisieren.';
+                if(typeof MSwitch_UI_Feedback==='function')MSwitch_UI_Feedback('msw-target-feedback',notice.textContent,'warning',8000);
+            } finally {reviewingRepair=false;button.disabled=changed;button.textContent=label;}
+        });
+        async function chooseTarget(plan,data) {
+            if(!data)data=await request('set '+device+' diag8Apply '+(plan.token || report.runId)+' options');
+            if(data.status!=='options'||data.device!==device)throw Error();
+            var dialog=document.createElement('dialog');
+            dialog.className='msw-repair-dialog msw-target-choice';
+            function add(parent,tag,text,cls){
+                var el=document.createElement(tag);el.textContent=text||'';
+                if(cls)el.className=cls;parent.append(el);return el;
+            }
+            var head=add(dialog,'header','','msw-repair-head');
+            add(head,'h3',data.choices.length?'Ersatzgerät wählen · '+data.choices.length:'Zielgerät fehlt');
+            add(head,'strong',device+' · ID '+plan.id);
+            var body=add(dialog,'div','','msw-repair-body');
+            var fields=data.fields;
+            var full=add(body,'details');
+            add(full,'summary','Fehlendes Ziel und Befehlszweig anzeigen');
+            var names=['Zweig','CMD1','CMD2','Argument 1','Argument 2','Verzögerung 1','Verzögerung 2','Zeit 1','Zeit 2','Bedingung 1','Bedingung 2','Wiederholungen','Intervall','Priorität','ID','Kommentar','Abbruch 1','Abbruch 2','Anzeige','Feld 19','Erneute Prüfung','Countdown 1','Countdown 2'];
+            fields.forEach(function(value,j){add(full,'div',names[j]+' · '+(value||'–'));});
+            if(data.refs.length)add(full,'p','Weitere Verweise bleiben unverändert · '+data.refs.join(', '));
+            var selected=null,replace,previous,notice;
+            function title(c){return (c.alias||'').trim()||c.name;}
+            function used(c){return Number(c.used)===1;}
+            function description(c){return (title(c)===c.name?'':c.name+' · ')+c.type;}
+            if(data.choices.length){
+                var choices=data.choices.slice().sort((a,b)=>title(a).localeCompare(title(b),'de',{numeric:true,sensitivity:'base'}));
+                var duplicates=new Map();
+                choices.forEach(c=>duplicates.set(title(c).toLowerCase(),(duplicates.get(title(c).toLowerCase())||0)+1));
+                var hints=choices.filter(c=>c.why);
+                var search=add(body,'input','','msw-pick-search');
+                search.type='search';search.placeholder='Name oder Geräte-ID suchen';
+                search.setAttribute('aria-label',search.placeholder);search.autocomplete='off';
+                var list=add(body,'div','','msw-pick-list');
+                list.setAttribute('role','group');list.setAttribute('aria-label','Ersatzgerät');
+                var entries=choices.map(function(c){
+                    var row=add(list,'button','','msw-pick-row');
+                    row.type='button';row.setAttribute('aria-pressed','false');
+                    row.title=description(c);
+                    var name=add(row,'span',title(c),'msw-pick-name');
+                    if(used(c))add(row,'small','In Verwendung','msw-pick-used');
+                    if(hints.length===1 && c.why)add(row,'small','Vorschlag','msw-pick-hint');
+                    var meta=add(row,'small',description(c),'msw-pick-meta');
+                    var duplicate=duplicates.get(title(c).toLowerCase())>1;
+                    meta.hidden=!duplicate;
+                    var entry={row:row,text:[c.alias,c.name,c.type].join(' ').toLowerCase(),reset:function(){
+                        row.setAttribute('aria-pressed','false');meta.hidden=!duplicate;
+                    }};
+                    row.onclick=function(){
+                        if(previous)previous.reset();
+                        previous=entry;selected=c;row.setAttribute('aria-pressed','true');meta.hidden=false;
+                        replace.disabled=false;
+                        notice.textContent=used(c)?'Bereits Ziel in diesem Gerät. Doppelte Ausführung prüfen.':c.why||'';
+                        row.scrollIntoView({block:'nearest'});
+                    };
+                    return entry;
+                });
+                var empty=add(list,'p','Kein Treffer. Suchbegriff ändern.');empty.hidden=true;
+                search.oninput=function(){
+                    var terms=search.value.toLowerCase().trim().split(/\s+/);
+                    var count=0;
+                    entries.forEach(function(entry){
+                        entry.row.hidden=!terms.every(term=>entry.text.includes(term));
+                        if(!entry.row.hidden)count++;
+                    });
+                    if(previous && previous.row.hidden){
+                        previous.reset();previous=selected=null;replace.disabled=true;notice.textContent='';
+                    }
+                    empty.hidden=!!count;
+                };
+            }else add(body,'p','Kein passendes Ersatzgerät gefunden.');
+            var remove=add(body,'button','Befehlszweig löschen …','msw-target-remove');
+            remove.type='button';remove.onclick=()=>dialog.close('remove');
+            var footer=add(dialog,'footer','','msw-repair-footer');
+            function action(text,val,cls){
+                var b=add(footer,'button',text,cls);b.type='button';b.onclick=()=>dialog.close(val);return b;
+            }
+            notice=add(footer,'small');notice.setAttribute('role','status');
+            var cancel=action('Abbrechen','cancel');
+
+            if(data.choices.length){replace=action('Gerät ersetzen','replace','msw-repair-apply');replace.disabled=true;}
+            var op=await new Promise(function(resolve){
+                dialog.onclose=function(){dialog.remove();resolve(dialog.returnValue);};
+                root.append(dialog);dialog.showModal();cancel.focus();
+            });
+            if(op!=='remove' && !(op==='replace' && selected))return false;
+            var question=op==='remove'?'Nur dieser Zweig wird gelöscht. Alle anderen Zweige und Geräte bleiben erhalten.':'Ziel durch '+title(selected)+' ('+description(selected)+') ersetzen? Befehle und Argumente bleiben erhalten.'+(used(selected)?' Dieses Ziel wird bereits verwendet. Doppelte Ausführung prüfen.':'');
+            var deleting=op==='remove', actionName=deleting?'Zweig löschen':'Gerät ersetzen';
+            var ok=await MSwitch_Dialog.ask(question,{
+                title:deleting?'Befehlszweig löschen?':'Zielgerät ersetzen?',action:actionName,tone:deleting?'danger':'warning',
+                branchInfo:{device:device,id:plan.id,number:plan.branch.split('-AbsCmd').pop(),target:plan.branch.replace(/-AbsCmd[0-9]+$/,''),
+                    commands:[fields[1]+' '+fields[3],fields[2]+' '+fields[4]]}
+            });
+            return ok && (op==='remove'?'remove':'replace '+selected.name);
+        }
         function confirmRepair(plan,lang) {
             function tr(key,fallback) {return lang[key] || fallback;}
             if(plan.field==='storage'){
@@ -17937,20 +18209,22 @@ MSW_MODERN_CSS
             var plan=report.repair;
             var fieldKind=plan.field || 'condition';
             var storage=fieldKind==='storage';
-            if (!storage && fieldKind!=='condition' && fieldKind!=='delay') return;
+            var target=fieldKind==='target';
+            if (!storage && !target && fieldKind!=='condition' && fieldKind!=='delay') return;
             var fieldPrefix=fieldKind==='delay'?(Number(plan.cmd)===1?'timeseton':'timesetoff'):(Number(plan.cmd)===1?'conditionon':'conditionoff');
-            var field=storage?null:document.getElementsByName(fieldPrefix+plan.branch)[0];
-            var base=storage?null:document.getElementById(plan.branch+'-SAVE');
+            var field=(storage||target)?null:document.getElementsByName(fieldPrefix+plan.branch)[0];
+            var base=(storage||target)?null:document.getElementById(plan.branch+'-SAVE');
             var lang=window.MSwitch_UI_Texts || {};
             function conflict() {
                 if(storage && typeof mswEventSaveBusy!=='undefined' && mswEventSaveBusy)return true;
-                return dirtyGroups().length || (window.MSwitch_Section_Conflict && window.MSwitch_Section_Conflict()) ||
+                return (root.getAttribute('data-msw-module-view')!=='1' && dirtyGroups().length) || (window.MSwitch_Section_Conflict && window.MSwitch_Section_Conflict()) ||
                     (field && field.value!==plan.before);
             }
             if (conflict()) {status.textContent=lang.diag_unsaved || 'Check unsaved changes.'; return;}
             var reviewedReport=report, accepted=false;
             reviewingRepair=true;
-            try {accepted=await confirmRepair(plan,lang);} finally {reviewingRepair=false;}
+            try {accepted=target?await chooseTarget(plan):await confirmRepair(plan,lang);}
+            catch(e){status.textContent='Vorschlag nicht verfügbar. Diagnose erneut starten.';return;} finally {reviewingRepair=false;}
             if (!accepted) return;
             // Nach dem asynchronen Dialog Zustand erneut pruefen; Servervalidierung bleibt zusaetzlich bestehen.
             if (!root.isConnected || active || busy || report!==reviewedReport || report.repair!==plan || (field && !field.isConnected) || conflict()) {
@@ -17958,7 +18232,8 @@ MSW_MODERN_CSS
             }
             busy=true; fix.disabled=true;
             var nextRepair=null;
-            request('set '+device+' diag8Apply '+(plan.token || report.runId)).then(function (res) {
+            request('set '+device+' diag8Apply '+(plan.token || report.runId)+(target?' '+accepted:'')).then(async function (res) {
+                if(res.status==='failed'){status.textContent='Sicherung oder Änderung fehlgeschlagen. Gerätestand prüfen.';return;}
                 if (res.device!==device || res.status!=='applied') throw new Error('not confirmed');
                 if (res.report) report.report=res.report;
                 if (logArea && res.entry && !(logArea.value || '').includes(res.entry)) {
@@ -17980,6 +18255,12 @@ MSW_MODERN_CSS
                 nextRepair=res.repair || null;
                 status.textContent=nextRepair ? (lang.diag_more || 'Saved. Further corrections available')+' ('+nextRepair.remaining+')' :
                     lang.diag_saved || 'Saved. Run level 8 again.';
+                if(target && !nextRepair)status.textContent='Gespeichert und erneut geprüft. Ergebnis im Bericht.';
+                if(target && root.getAttribute('data-msw-module-view')!=='1'){
+                    try {
+                        await refreshTargetPanels(conflict);
+                    }catch(e){status.textContent='Gespeichert. Ansicht bitte neu laden.';return;}
+                }
                 if (typeof MSwitch_UI_Feedback==='function') MSwitch_UI_Feedback('msw-diag-repair-feedback',status.textContent,'success',8000);
             }).catch(function () {
                 status.textContent=lang.diag_stale || 'Check configuration and run level 8 again.';
@@ -18858,7 +19139,7 @@ MSW_MODERN_CSS
         mswExports.MSwitch_Modern_Restore_Mobile_FhemSettings=window.MSwitch_Modern_Restore_Mobile_FhemSettings=function () {stopped=true;restore();};
     })();
     // MSW_MODULMODE_MODERN: only theme and native overview, no editor hooks.
-    if (root.getAttribute('data-msw-module-view') === '1') return;
+    if (root.getAttribute('data-msw-module-view') === '1') { if(jump7)focusJumpLog(); return; }
     var active = null;
     var lockedTabs = new Set();
     var tabHistory = [];
@@ -19092,7 +19373,7 @@ MSW_MODERN_CSS
             lockedTabs:Array.from(lockedTabs),tabHistory:tabHistory.slice(),respectDisclosureState:respectDisclosureState};
     }
     function rememberView(maxDelay) {
-        if (!viewDevice) return;
+        if (!viewDevice || jump7) return;
         try {
             saveIntent = {at:Date.now(),maxDelay:maxDelay,view:snapshotView()};
         } catch (ignore) { saveIntent = null; }
@@ -19168,9 +19449,10 @@ MSW_MODERN_CSS
         } catch (ignore) { return null; }
     }
     var savedView = consumeSavedView();
+    if(jump7)savedView=null;
     function restoreViewState(saved) {
         respectDisclosureState = !!(saved && saved.respectDisclosureState);
-        var selected = saved ? saved.tab : 'trigger';
+        var selected = jump7 ? 'diagnosis' : saved ? saved.tab : 'trigger';
         if (!tabs.some(function (tab) { return !tab.hidden && tab.getAttribute('data-msw-tab') === selected; })) {
             var first = tabs.find(function (tab) { return !tab.hidden; });
             selected = first ? first.getAttribute('data-msw-tab') : 'trigger';
@@ -19202,7 +19484,7 @@ MSW_MODERN_CSS
             var key = details.getAttribute('data-msw-view-key');
             // Der Verteiler ist beim normalen Start standardmaessig ausgeklappt.
             // Nach Speichern gilt der zuletzt gewaehlte Zustand.
-            details.open = opened.has(key) || (!saved && key === 'distributor');
+            details.open = (jump7 && key === 'log') || opened.has(key) || (!saved && key === 'distributor');
         });
         // Locks nur bei der vorhandenen Speicher-Wiederherstellung uebernehmen.
         // Ein normaler neuer Seitenaufruf beginnt ohne Locks.
@@ -19426,6 +19708,7 @@ MSW_MODERN_CSS
         enrich();
         syncAllDisclosures();
         saveIntent = null;
+        syncHeaderIssues();
     };
     tabs.forEach(function (item) {
         item.hidden = !panels.some(function (panel) {
@@ -19749,6 +20032,7 @@ MSW_MODERN_CSS
         enrich();
         syncAllDisclosures();
         saveIntent = null;
+        syncHeaderIssues();
     };
 
     // Erst nach MSwitch_Web.js/teststart die gemeinsamen Formularfelder auswerten.
@@ -19764,6 +20048,7 @@ MSW_MODERN_CSS
         if (!viewInitialized) {
             viewInitialized = true;
             restoreViewState(savedView);
+            if(jump7)focusJumpLog();
             savedView = null;
         }
         syncAllDisclosures();
@@ -19771,6 +20056,49 @@ MSW_MODERN_CSS
         // Neue Event-Verteiler aus rawcode werden weiterhin vom alten JS erzeugt.
         observeTriggerDistributor();
     };
+    if(jump7) {
+        activate('diagnosis');
+        mswListen(window,'pageshow',function(){if(active==='diagnosis')focusJumpLog();});
+    }
+    var issueButton = root.querySelector('#msw-header-issues'), issueIndex = 0, issueMark, issueTimer;
+    function syncHeaderIssues() {
+        if (!issueButton) return [];
+        var items = Array.from(root.querySelectorAll('[data-msw-panel] .msw-missing'));
+        issueButton.hidden = !items.length;
+        if (!items.length) { issueIndex = 0; return items; }
+        issueIndex %= items.length;
+        var trigger = items[issueIndex].classList.contains('msw-missing-trigger');
+        var de = issueButton.dataset.de === '1';
+        issueButton.querySelector('strong').textContent = trigger ? (de?'Auslöser fehlt':'Missing trigger') : (de?'Zielgerät fehlt':'Missing target');
+        issueButton.querySelector('small').textContent = (trigger ? (de?'Zum Auslöser':'Show trigger') : (de?'Zum Zweig':'Show branch')) +
+            (items.length > 1 ? ' · '+(issueIndex+1)+'/'+items.length : '');
+        return items;
+    }
+    function jumpToIssue() {
+        var items = syncHeaderIssues(), mark = items[issueIndex];
+        if (!mark) return;
+        activate(mark.closest('[data-msw-panel]').getAttribute('data-msw-panel'));
+        for (var el = mark.parentElement; el && el !== root; el = el.parentElement)
+            if (el.tagName === 'DETAILS') el.open = true;
+        var all = root.querySelector('#mswitch-id-filter [data-filter-id="all"]');
+        if (all && !mark.classList.contains('msw-missing-trigger') && !mark.getClientRects().length && !all.disabled) all.click();
+        syncAllDisclosures();
+        clearTimeout(issueTimer);
+        if (issueMark) issueMark.classList.remove('msw-issue-focus');
+        issueMark = mark;
+        mark.classList.add('msw-issue-focus');
+        mark.tabIndex = -1;
+        requestAnimationFrame(function(){
+            if (!mark.isConnected || issueMark !== mark) return;
+            mark.focus({preventScroll:true});
+            mark.scrollIntoView({block:'center',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+        });
+        issueTimer = setTimeout(function(){mark.classList.remove('msw-issue-focus');issueMark=null;},3000);
+        issueIndex++;
+        syncHeaderIssues();
+    }
+    if (issueButton) mswListen(issueButton,'click',jumpToIssue);
+    syncHeaderIssues();
     // Auch vor dem Laden des bestehenden Scripts bleiben die Tabs bedienbar.
     enrich();
 })();
@@ -23598,6 +23926,46 @@ sub MSwitch_VersionUpdate($) {
 # ======================================================================
 # Backup und Restore
 # ======================================================================
+# Einzelbackups: fertige Datei ohne Überschreiben veröffentlichen.
+sub MSwitch_Backup_Version {
+    my ($dir,$name,$bytes)=@_;
+    return unless defined $name && $name =~ /\A[\w.-]+\z/ && length($bytes//'');
+    require File::Temp;
+    require File::Path;
+    require POSIX;
+    require Errno;
+    File::Path::make_path($dir,{mode=>0700}) unless -d $dir;
+    my $tmp=File::Temp->new(DIR=>$dir);
+    binmode $tmp,':raw';
+    utf8::encode($bytes) if utf8::is_utf8($bytes);
+    die "Einzelbackup: $!" unless print {$tmp} $bytes;
+    die "Einzelbackup: $!" unless close($tmp) && -s $tmp->filename == length($bytes);
+    my $stamp=POSIX::strftime('%Y-%m-%d_%H-%M-%S',localtime);
+    my $base="$dir/MSwitch_Device_$name~$stamp";
+    for my $i (0..9999) {
+        my $file=$base.($i?sprintf('_%04d',$i):'').'.txt';
+        return $file if link($tmp->filename,$file);
+        die "Einzelbackup: $!" unless $! == Errno::EEXIST();
+    }
+    die "Zu viele Sicherungen in einer Sekunde";
+}
+
+sub MSwitch_Backup_Versions {
+    my ($dir,$name)=@_;
+    my @out;
+    for my $prefix ('','Level8/') {
+        opendir(my $dh,"$dir/$prefix") or next;
+        while (defined(my $file=readdir $dh)) {
+            next unless $file =~ /\AMSwitch_Device_([\w.-]+)(?:~\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d(?:_\d{4})?)?\.txt\z/;
+            next if defined($name) && $1 ne $name;
+            next unless -f "$dir/$prefix$file" && !-l "$dir/$prefix$file";
+            push @out,$prefix.$file;
+        }
+        closedir $dh;
+    }
+    return sort {$b cmp $a} @out;
+}
+
 sub MSwitch_Backup_RestoreDevice($$) {
     # Vorher: MSwitch_restore_this
 
@@ -23642,19 +24010,18 @@ sub MSwitch_Backup_RestoreDevice($$) {
 
 
 
-    if ( $arg eq "backupfile" ) {
-        open( BACKUPDATEI,
-            "<" . $pfad . "MSwitch_Device_" . $Name . ".txt" )
-          || return "no Backupfile found!";
-        while (<BACKUPDATEI>) {
-            $Zeilen .= $_;
-        }
-        close(BACKUPDATEI);
+    if ($arg =~ /\Abackupfile(?::(.*))?\z/) {
+        my $requested=$1;
+        my @versions=MSwitch_Backup_Versions($pfad,$Name);
+        my ($file)=grep {defined($requested) ? $_ eq $requested : !m{^Level8/}} @versions;
+        return "Kein passendes Einzelbackup gefunden" unless defined $file;
+        open(my $fh,'<:raw',$pfad.$file) or return "Einzelbackup nicht lesbar";
+        {local $/; $Zeilen=<$fh>;}
+        close $fh;
+        return "Ungültiges Einzelbackup" unless length($Zeilen//'') && MSwitch_Asc($Zeilen) =~ /\A#T -> Einzelrestore\r?\n#N -> \Q$Name\E\r?\n/;
     }
-	
 
-	
-	if ( $arg eq "undo" ) {
+    if ( $arg eq "undo" ) {
 
 	    $Zeilen = $data{MSwitch}{$hash}{undo};
 		delete $data{MSwitch}{$hash}{undotime};
@@ -23909,19 +24276,9 @@ sub MSwitch_Backup_SaveDevice($$) {
         return $BD;
     }
 # modus backup
-my $nzusatz="MSwitch_Device_";
-my $pfad =  AttrVal( 'global', 'backupdir', $restoredirn ) ;
-$pfad.="/MSwitch/";
-
-
-if(-d $pfad) {
-	# nichtvorhanden 
-	} else { mkdir($pfad ,0777);}
-#    open( BACKUPDATEI, ">" . $pfad . "MSwitch_Device_" . $Name . ".txt" );
-open( BACKUPDATEI, ">" . $pfad . $nzusatz . $Name . ".txt" );
-
-    print BACKUPDATEI "$BD";
-    close(BACKUPDATEI);
+    my $dir=AttrVal('global','backupdir',$restoredirn).'/MSwitch';
+    my $path=eval {MSwitch_Backup_Version($dir,$Name,$BD)};
+    return 'Einzelbackup konnte nicht gespeichert werden' unless $path;
     return "ready";
 }
 
@@ -23944,10 +24301,7 @@ sub MSwitch_Get_Backup($) {
     my @files1 = grep { /MSwitch_Save.*/ } readdir DIR;
     closedir(DIR);
 
-    opendir( DIR, "$pfad" ) || MSwitch_File_Error($hash);
-    my @files2 = grep { /MSwitch_Device_.*/ } readdir DIR;
-    closedir(DIR);
-	
+    my @files2=MSwitch_Backup_Versions($pfad);
     if ( @files == 0 && @files1 == 0 && @files2 == 0 ) { return "leer"; }
 
     return "@files @files1 DEVICES @files2";
@@ -24223,6 +24577,14 @@ sub MSwitch_Backup_UploadLocal(@)
 		
 		my $pfad =  AttrVal( 'global', 'backupdir', $restoredirn ) ;
 		$pfad.="/MSwitch/";
+        if (($filename//'') =~ /\AMSwitch_Device_/) {
+            my $bytes=delete $data{MSwitch}{localbackup};
+            my $decoded=MSwitch_Asc($bytes//'');
+            return 'Ungültiges Einzelbackup' unless $decoded =~ /\A#T -> Einzelrestore\r?\n#N -> ([\w.-]+)\r?\n/;
+            my $device=$1;
+            return 'Einzelbackup konnte nicht gespeichert werden' unless eval {MSwitch_Backup_Version($pfad,$device,$bytes)};
+            return;
+        }
         open( BACKUPDATEI, ">" . $pfad . $filename );
         print BACKUPDATEI $data{MSwitch}{localbackup};
         close(BACKUPDATEI);
@@ -25993,6 +26355,10 @@ sub MSwitch_Log_Enabled {
     # Fuer den Sammellauf nur die Level-8-Laufzeitpfade zuschalten.
     return '8' if $MSwitch_Diag_OnceRun && defined($level) && $level eq '8'
         && $MSwitch_Diag_OnceRun->{batch} && exists $MSwitch_Diag_OnceRun->{batch}{$name};
+    if ($MSwitch_Diag_OnceRun && $MSwitch_Diag_OnceRun->{jumpOnce} && $MSwitch_Diag_OnceRun->{device} eq $name) {
+        return '8' if !defined($level) || $level eq '7' || $level eq '8';
+        return;
+    }
     my $deviceattr = $attr{$name};
     return unless $deviceattr;
     my $debug = $deviceattr->{MSwitch_Debug} // "";
@@ -26011,11 +26377,11 @@ sub MSwitch_Log_Enabled {
     return $selection;
 }
 
-sub MSwitch_Log_WriteDevice($$) {
+sub MSwitch_Log_WriteDevice($$;$) {
     # Vorher: MSwitch_debug2
     my ( $hash, $cs ) = @_;
     my $name = $hash->{NAME};
-    return unless MSwitch_Log_Enabled($name);
+    return unless $_[2] || MSwitch_Log_Enabled($name);
     return if $cs eq '';
     my $once=$MSwitch_Diag_OnceRun && $MSwitch_Diag_OnceRun->{device} eq $name ? $MSwitch_Diag_OnceRun : undef;
     $once=undef if $once && $once->{batch};

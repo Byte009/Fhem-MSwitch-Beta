@@ -1156,6 +1156,21 @@ CATALOG
         }
         return $ids{MSwitchWebTR}?'OK':'Trigger-ID fehlt';
     });
+    $next=3199;
+    for my $mode (qw(fehlend gleicheID Gruppe doppelt inaktiv)){
+        $probe->('Diagnose',"Zielzweig $mode",$mode eq 'fehlend'?1:$mode eq 'gleicheID'?2:0,sub {
+            my $h=shift;my $missing=$n.'_Missing';
+            my @rows=(MSwitch_Test_Row($missing,1,7,$mode eq 'inaktiv'?{on=>'no_action',off=>'no_action'}:{}));
+            push @rows,MSwitch_Test_Row($missing,2,7,{}) if $mode eq 'gleicheID';
+            push @rows,$rows[0] if $mode eq 'doppelt';
+            $attr{$n}{MSwitch_Device_Groups}="$missing->$a" if $mode eq 'Gruppe';
+            $h->{READINGS}{'.Device_Affected'}{VAL}=join(',',map {$_->[0]} @rows);
+            $h->{READINGS}{'.Device_Affected_Details_new'}{VAL}=MSwitch_Hex(join('#[ND]',map {join('#[NF]',@$_)} @rows));
+            my ($rr,$aa,$sig)=MSwitch_Diag_ConfigSnapshot($h);
+            my $plan=MSwitch_Diag_RepairPlan($h,$rr,$aa,$sig);
+            return $plan && ($plan->{kind}//'') eq 'target'?$plan->{preview}{remaining}:0;
+        });
+    }
     return (\@cases,\@rows);
 };
 $api->{Config}=sub {

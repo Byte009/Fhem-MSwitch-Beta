@@ -1,3 +1,9 @@
+MSwitch 8.0.26 Beta - 26.12.2026
+- Die Diagnose öffnet betroffene Geräte aus dem Gesamttest direkt im Diagnose-Reiter mit Level-7-Ansicht. Ein bestätigter einmaliger Level-8-Start ist auch ohne dauerhaftes Debug-Attribut möglich.
+- Fehlende Auslöser und direkte Befehlsziele werden in der Kopfzeile angezeigt. Die Hinweise springen zur betroffenen Stelle. „Ziel prüfen“ und die Level-8-Einzelkorrektur bieten eine durchsuchbare Auswahl kompatibler Ersatzgeräte; Änderungen oder das Löschen eines Zweigs erfolgen erst nach Bestätigung.
+- Einzelbackups und Rücksetzungspunkte für Level-8-Korrekturen erhalten Zeitstempel im Format der Gesamtbackups; weitere Sicherungen in derselben Sekunde werden nummeriert. Bestehende Sicherungen bleiben erhalten und können gezielt wiederhergestellt werden.
+- Fünf zusätzliche Regressionstests decken fehlende Zielzweige, doppelte IDs, Gruppen, Duplikate und inaktive Zweige ab.
+
 MSwitch 8.0.25 Beta - 26.12.2026
 - Level 7 filtert nach Zweig und Aufruf. Auslöser, Verzögerungen und Wiederholungen lassen sich im Live-Log verfolgen. Technische Meldungen in Level 6 sind übersichtlicher formatiert.
 - Begrenzter Live-Puffer im Browser. Debugdateien wechseln standardmäßig bei 5 MB mit einer Sicherung. MSwitch_LogMaxMB und die Logdateiverwaltung erlauben abweichende Grenzen.
