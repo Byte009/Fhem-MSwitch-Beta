@@ -220,3 +220,67 @@ Die Auszüge werden lokal als UTF-8-Text erzeugt. Zum erneuten Import den vollst
 
 MSwitch übernimmt den CSRF-Schutz der jeweiligen FHEMWEB-Instanz. Bei HTTP 400 oder 403 fragt MSwitch den aktuellen Token für künftige Aufrufe ab. Bei einer Fehlermeldung zuerst den gespeicherten Zustand prüfen, ggf. neu anmelden oder Seite aktualisieren. Schreibbefehle werden nicht automatisch wiederholt. Umgebung prüft die Anbindung und im Browser GET und POST. Ohne Token ist die Prüfung des aktiven Schutzes übersprungen.
 T5020–T5022: Adapter, JS-Einbindung, Maskierung. CSRF-Werte gehören nicht in Supportberichte. HTTP 400 kann auch andere Ursachen haben. Keine Veränderung bestehender WEB-Attribute.
+
+Prüfkatalog der Level-8-Diagnose und Korrekturen
+Level 8 prüft fehlende Gruppenmitglieder auch bei ausgeschaltetem Lernen. Unter Autokorrektur ein Mitglied auswählen, nach Name oder Alias suchen und ersetzen, einzeln entfernen oder alle fehlenden Einträge dieser Gruppe entfernen. Ignorieren schließt die Vorschau ohne Änderung. Leere und mehrdeutige Gruppen werden geschützt. Vor dem Bestätigen Vorher und Nachher prüfen. MSwitch sichert das Gerät, aktualisiert MSGroup_ und prüft erneut. Danach die FHEM-Konfiguration speichern.
+T5100–T5108, Gruppe Gruppen. Einzel- und Gesamttest verwenden dieselbe serverseitige Prüfung. Änderungen betreffen nur MSwitch_Device_Groups. Nur statische eindeutige Listen. Bei Änderung der Konfiguration erneut testen.
+
+Bedingte Korrektur nach Vorschau. DEVICE_FEHLT gilt für direkte Ziele, eindeutige Schreibweisen in Bedingungen und jetzt statische Gruppen. Zeitangaben nur bei eindeutiger Umrechnung. Keine neuen Werte erraten.
+DEVICE_FEHLT BEDINGUNG_KLAMMERN READING_FEHLT COMMAND_CASE ARGUMENT_CASE DELAY_ZEIT TIMER_IDENTISCH EVENTLISTE_GROSS
+
+Nur bei belegten Regeln und passendem Kontext. Ohne Regel manuell prüfen.
+VERGLEICH_FORMAT DELAY_FORMAT
+
+Geführte Auswahl nach Bestätigung für die folgenden Codes, ausgenommen SNIPPET_FEHLT (fehlender Inhalt unbekannt). Bei Duplikaten die wirksame Reihenfolge und Referenzen prüfen. Keine pauschale Löschung oder ID-Ersetzung.
+DISTRIBUTOR_DOPPELT TIMER_FELD_DOPPELT SNIPPET_DOPPELT ZWEIG_DOPPELT TIMER_ID_FEHLT DISTRIBUTOR_ID_FEHLT GRUPPE_UNGENUTZT SNIPPET_FEHLT COMMAND_UNKNOWN ARGUMENT_UNKNOWN
+
+Laufzeit, Status und Ressourcen. Erst Events, Auslastung und tatsächliche Verwendung prüfen.
+DEAKTIVIERT DYNAMISCHES_ZIEL LAUFZEITREADING PERL_LAUFZEIT VARIABLE_LAUFZEIT WHITELIST TIMER_DYNAMISCH EVENTLISTE_WACHSTUM HISTORIE_LIMIT DEBUG_LOGGROESSE TIMER_MEHRFACH AUSGABE_BEGRENZT LERNSTATISTIK LERNREGELN
+
+Manuelle Entscheidung erforderlich. Datenstrukturen aus geprüftem Backup rekonstruieren. Bei Zeit-, Bedingungs-, Perl- und Wiederholungsfehlern fehlt die beabsichtigte Wirkung. Laufzeitfehler und fremde Befehlsantworten nicht automatisch umschreiben.
+ALTE_ZWEIGDATEN ALTFORMAT AT_FORMAT AT_ZEIT BEDINGUNG_KLAMMERFOLGE BEDINGUNG_OPERAND BEDINGUNG_ZEITFENSTER DATENVERSION DELAY_MODUS DELAY_NEGATIV DISTRIBUTOR_FORMAT FELDANZAHL FREECMD_LEER GRUPPENFORMAT HEX_FORMAT KONFIGREADING_FEHLT PERL_OPERAND REPEAT_ABSTAND REPEAT_ABSTAND_FORMAT REPEAT_ANZAHL TIMER_DATUM TIMER_FELD TIMER_FILTER TIMER_FILTER_INAKTIV TIMER_ID_FORMAT TIMER_KONFLIKT TIMER_OHNE_ZEIT TIMER_RANDOM_FORMAT TIMER_REPEAT_FENSTER TIMER_REPEAT_FORMAT TIMER_REPEAT_NULL TIMER_TRENNZEICHEN TIMER_UHRZEIT ZWEIGDETAIL_FEHLT ZWEIG_ID_FORMAT ZWEIG_KENNUNG ZWEIG_NICHT_GELISTET
+
+
+Geführte Korrekturen – T5200 bis T5217, Gruppe Korrekturwahl
+Level 8 → Autokorrektur bietet für doppelte Eventregeln, Timerfelder, Snippets und Zweige Varianten zur Auswahl. Bei Snippets bedeutet + zusammenführen. Fehlende ID-Verweise lassen sich einer vorhandenen ID zuordnen. Mehrere Befehlszweige dürfen dieselbe ID einschließlich ID 0 verwenden. Sie werden bei einem passenden Aufruf gemeinsam angesprochen. Dafür gibt es keinen Befund und keinen Korrekturvorschlag. Eine fehlende ID ist eine Warnung, eine ungültige ID ein Fehler. Nur Zweige mit fehlender oder ungültiger ID können eine freie oder bisher nicht zugeordnete ID erhalten. Ungenutzte Gruppen erst nach Prüfung dynamischer Verweise entfernen. Für unbekannte Befehle und Argumente werden statische setList-Optionen von Dummys angeboten. Die Anzahl zählt Varianten. Jeden Vorschlag einzeln vergleichen und bestätigen. Abbrechen ändert nichts. Vor jeder Änderung entsteht ein Gerätebackup. Anschließend die Konfiguration speichern.
+Nur statische Timerfelder. Keine Auswertung von Perl, Devspec oder regulären Ausdrücken zur Ermittlung von Alternativen. Mehrfach verwendete IDs sind zulässig. Doppelte Zweigkennungen und Verweise auf nicht vorhandene IDs werden separat geprüft. Vorschläge binden Gerätekennung, Konfiguration und Zielwert. Bei geänderten Daten erneut prüfen. Pro Schritt werden die betreffende Einstellung, Vorher/Nachher, Sicherung und Nachprüfung protokolliert. Keine dauerhafte Übernahme als Lernregel. Bei vielen Varianten begrenzte Auswahl, nach jeder Änderung erneut prüfen.
+
+
+Gesamttest – Ergebnisanzeige
+Im Gesamttest haben Fehler und Warnungen Vorrang. Blau kennzeichnet freiwillige Optimierungen oder Hinweise. Grün bedeutet, dass die abgeschlossene Prüfung keinen Fehler ergeben hat. Die Zahl der Vorschläge enthält auch Alternativen. Jeden Vorschlag einzeln prüfen und bestätigen.
+Maximal 32 Kurzvorschauen pro Gerät, je Feld bis 120 Zeichen. Die Auswahl wird beim Öffnen neu geprüft.
+
+
+Kompakte Autokorrektur
+Die Autokorrektur im Einzel- und Gesamttest führt durch drei Schritte. Eintrag auswählen, Korrektur auswählen, Änderung prüfen und bestätigen. Zurück und Schließen speichern nichts. Bei fehlenden Gruppenmitgliedern sind je nach Verfügbarkeit Ersetzen, einzelnes Entfernen oder Entfernen aller fehlenden Mitglieder möglich. Eine Gruppe darf nicht leer werden. Details in der Ergebnisliste zeigen Ursachen, Varianten und Verlauf.
+
+
+Zielwechsel und Änderungsvorschau
+Beim Zielwechsel zeigen Vorher und Nachher den vollständigen Zweignamen einschließlich -AbsCmd und Nummer. Ist die bisherige Nummer beim neuen Ziel belegt, wird die nächste freie höhere Nummer verwendet. Die Zweig-ID bleibt erhalten. Bei Gruppen wird die betroffene Gruppenzeile angezeigt.
+Die Zielauswahl enthält newBranch. Vorschau und Übernahme prüfen die Belegung in .Device_Affected und .Device_Affected_Details_new. Die Anzeige von Kurztexten endet bei Kürzung mit … .
+
+
+Importsicherheit (T5300–T5315). MSwitch sichert eindeutig erkannte Einzelimporte bei laufendem FHEM unter backupdir/MSwitch/Imports und ordnet sie der Hauptkonfiguration zu. Danach FHEM speichern. Bestehende externe Zuordnungen werden beim Laden und in Level 8 geprüft. Nur bei nicht eingebundenen Dateien wird die Übernahme nach Bestätigung angeboten. Dauerhafte Includes, unklare Include-Ketten, temporäre Geräte und ConfigDB werden nicht automatisch umgestellt. Die Quelldatei bleibt erhalten.
+CONFIG_DATEI_FEHLT, CONFIG_DATEI_SCHREIBSCHUTZ, CONFIG_IMPORT_TEMPORAER und CONFIG_NEUSTART_RISIKO prüfen die Dateizuordnung. Keine Änderung von Rechten. Einzelquellen bis 1 MiB, statische Include-Prüfung bis 32 Dateien und insgesamt 4 MiB. Bei unbekannten Pfaden manuell prüfen.
+
+
+Eventlisten und Entwickler-Viewer
+Unter Ressourcen und Performance stoppt Ausschalten die Aufzeichnung neuer Events. Events löschen leert nach Bestätigung nur die gesammelten Beispiele des Geräts. Eingerichtete Trigger bleiben erhalten. Bei aktiver Aufzeichnung können neue Events hinzukommen. Im Entwickler-Viewer lassen sich mehrere Zweig-IDs auswählen oder ausblenden. Eine Aufruf-ID im Log zeigt den zugehörigen Ablauf einschließlich verknüpfter Verzögerungen. Weitere Filter enthält Zeitraum, Zweig und Testlauf.
+
+
+Entwicklerfunktion – Ablauf-Viewer. Level-8-Protokoll einlesen oder einfügen, dann den Ablauf-Viewer öffnen. Links steht die Aufrufliste, rechts der Verlauf. Zweig-ID, CMD, Device, Ergebnis und Ereignis filtern die Aufrufe. Folgeaufrufe werden anhand protokollierter Eltern- und Ursprungs-IDs verbunden. Eine Übergabe ist keine Bestätigung des Gerätezustands. Der Download enthält den gewählten Ablauf mit den eingeblendeten Folgeaufrufen. Keine Befehlsausführung.
+MSwitch_Ablauf.js wird per dynamischem Import geladen. Gruppierung pro Device und Lauf. Ohne ID bleibt der Eintrag getrennt. Nur explizite Verweise verbinden Aufrufe. Anzeige in Abschnitten zu 150 Aufrufen und Schritten, Download ohne Seitenbegrenzung.
+
+Nach dem Import bündelt der Ablauf-Viewer alle Ansichten. Ohne Laufzeitaufrufe öffnet sich die vorhandene Konfigurationsprüfung mit Zweigzahl, Befunden und verfügbaren Lösungsvorschlägen. Im Gesamtprotokoll stehen Logfilter, Fehlernavigation, Trefferdownload und Originalprotokoll bereit. Eine Aufruf-ID öffnet den zugehörigen Verlauf.
+
+Im Level-8-Bericht des Geräts öffnet „Ablauf-Viewer öffnen“ den angezeigten Text direkt im Browser. Nach dem Schließen bleibt der Bericht geöffnet.
+
+Der Zweigfilter grenzt Verlauf und Download auf die ausgewählte ID ein. „Zum Abbruch“ öffnet den protokollierten Schritt mit Uhrzeit, ID und Ursache. Eine Abbruchoption stoppt weitere Zweige, bereits eingeplante Aktionen können noch laufen. Übersprungene Bedingungen und ein manuelles Aufnahmeende werden getrennt angezeigt.
+MSwitch_Baum.js · 
+Im Ablauf-Viewer zeigt die Baumansicht den gewählten Aufruf mit Zweig-IDs, Bedingungen, Verzögerungen und Wiederholungen. Zweige aufklappen, eine ID wählen oder nur Auffälligkeiten anzeigen. Zum Abbruch öffnet den protokollierten Grund mit Uhrzeit. Angeforderte IDs ohne Ausführungsnachweis bleiben gekennzeichnet. Die Wiedergabe zeigt aufgezeichnete Schritte in Reihenfolge, ohne Schaltbefehle auszuführen.
+
+MSwitch_DiagnoseUI.js · Nach dem Level-8-Gesamttest lädt Testbericht herunterladen eine druckbare HTML-Datei mit den verfügbaren Befunden aller Geräte. Abgebrochene Läufe sind als unvollständig markiert. Der Bericht kann private Gerätenamen und Befehle enthalten. Im Gerät zeigt Live-Baum bei aktiver Liveansicht die Aufrufe im begrenzten Logpuffer. Die Pause hält nur die Anzeige an.
+
+Live-Baum blendet den Live-Monitor aus. „Live-Monitor zusätzlich anzeigen“ aktiviert beide Ansichten. Der Logpuffer läuft weiter. Diagnoseeinträge werden je Aufruf gebündelt. Optionale Zeitmessung je Gerät mit set <Device> mswTiming start, stop oder clear und get <Device> mswTiming. Automatisches Ende nach 600 Sekunden. Nur im Arbeitsspeicher, maximal 100 Timer. Dauer und Abweichung in ms, Start als Unix-Zeit. file, capture und notify sind Teilzeiten und dürfen nicht zur Gesamtdauer addiert werden.
+
+Live-Baum steht nur bei eingestelltem Log-Level 7 zur Verfügung, auch während der vorübergehenden Level-8-Diagnose.

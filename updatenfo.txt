@@ -1,4 +1,5 @@
 Version
-8.0.27
-Entwickler-Viewer, gemeinsamer Testbericht, CSRF-Unterstützung, asynchrone Perl-Prüfungen und erweiterte Regressionstests. Beide Lernmodi sind standardmäßig aus. Browser nach dem Update neu laden.
+8.0.28
+ACHTUNG: Testversion – möglicherweise instabil. Vor dem Update sichern. Bei hoher Ereignislast können längere Antwortzeiten auftreten.
+Ablauf-Viewer, Live-Baum, HTML-Berichte, Importsicherheit und optionale Laufzeitmessung. Browser nach dem Update vollständig neu laden.
 Bei Umstieg von vor 8.0.24 die Hinweise zu Wiederholungen in CHANGED beachten.

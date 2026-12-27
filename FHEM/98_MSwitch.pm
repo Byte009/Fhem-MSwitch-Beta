@@ -113,7 +113,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'on';                                 # off/on
-my $version      = '8.0.27';                               # version
+my $version      = '8.0.28';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $importnotify = 'on';                                 # on/off   - not in use
 my $importat     = 'on';                                 # on/off   - not in use
@@ -635,6 +635,7 @@ sub MSwitch_Initialize($) {
     $hash->{DelayedShutdownFn}       = "MSwitch_Shutdown_Delayed";
     $hash->{AttrList}                = $attrresetlist;
     MSwitch_Diag_OnceAbort('FHEM-Modul wurde neu geladen') if MSwitch_Diag_OnceLocked();
+    InternalTimer(gettimeofday()+1,'MSwitch_ImportAudit','startup',0);
     if ($init_done) { MSwitch_Diag_MigrateLogLevel(); }
     else { InternalTimer(gettimeofday()+1,'MSwitch_Diag_MigrateLogLevel','startup',0); }
     # Bei reload koennen bereits vorhandene Devices noch eigene alte Attributlisten haben.
@@ -1440,6 +1441,118 @@ sub MSwitch_LoadHelper($) {
 # ======================================================================
 # Gerätedefinition und Initialisierung
 # ======================================================================
+# Importsicherheit: CFGFN steuert das Schreibziel von FHEM.
+# Nur kleine, lokale Konfigurationen lesen. Keine Include-Befehle ausführen.
+sub MSwitch_ImportRead {
+    my ($path,$limit)=@_;
+    return unless defined $path && length $path && -f $path && -s _ <= $limit;
+    open my $fh,'<:raw',$path or return;
+    my $buf='';
+    my $got=read($fh,$buf,$limit+1);
+    return unless defined $got && $got<=$limit && eof($fh);
+    return $buf;
+}
+sub MSwitch_ImportLink {
+    my ($root,$file)=@_;
+    require File::Spec;
+    require Cwd;
+    my $canon=sub {Cwd::abs_path($_[0]) // File::Spec->canonpath(File::Spec->rel2abs($_[0]))};
+    my $want=$canon->($file);
+    my @queue=($root);
+    my %visited;
+    my $left=4194304;
+    my $unclear=0;
+    while(@queue){
+        my $f=shift @queue;
+        if(!length($f//'') || $f=~/[\*\?\[\]\$\%{}]/){$unclear=1;next}
+        my $path=$canon->($f);
+        return 'linked' if $path eq $want;
+        next if $visited{$path}++;
+        return 'unknown' if keys(%visited)>32;
+        my $txt=MSwitch_ImportRead($f,$left);
+        unless(defined $txt){$unclear=1;next}
+        $left-=length $txt;
+        for(split /\r?\n/,$txt){
+            next if /^\s*#/;
+            if(/^\s*include\s+([^;#]+?)\s*(?:#.*)?$/i){push @queue,$1}
+            elsif(/\b(?:include|CommandInclude)\b/i){$unclear=1}
+        }
+    }
+    return $unclear?'unknown':'detached';
+}
+sub MSwitch_ImportSingle {
+    my ($name,$text)=@_;
+    return 0 unless defined $text && length $text;
+    my $count=0;
+    for(split /\r?\n/,$text){
+        next if /^\s*(?:#|$)/;
+        if(/^\s*define\s+\Q$name\E\s+MSwitch(?:\s+HEX\s+[0-9a-f]+)?\s*$/i){$count++;next}
+        next if /^\s*(?:attr|setuuid|setstate)\s+\Q$name\E\s+[^;]+$/;
+        # Einmaliger MSwitch-Export mit geschütztem CommandDefine.
+        if(/^\{\s*my \$n='\Q$name\E';;.*?CommandDefine\(undef,"\$n MSwitch"\).*?MSwitch_Notify_SetDevice\(\$h\).*?\}\s*$/ && !/\b(?:include|CommandInclude)\b/i && (()=/CommandDefine\(/g)==1){$count++;next}
+        return 0;
+    }
+    return $count==1?1:0;
+}
+sub MSwitch_ImportPolicy {
+    my ($db,$startup,$link,$runtime,$single,$shared)=@_;
+    return 'skip' if $db;
+    return 'keep' if $startup || $link eq 'linked';
+    return 'review' if $link ne 'detached' || $shared;
+    return ($runtime && $single)?'auto':'confirm';
+}
+sub MSwitch_ImportInfo {
+    my ($h,$runtime,$test)=@_;
+    my $file=$h->{CFGFN}//'';
+    return unless length($file) && !$h->{TEMPORARY} && !$h->{VOLATILE} && $h->{NAME} ne 'MSwitch_Config';
+    return if $test ? $test->[1] : (!defined(&configDBUsed) || configDBUsed());
+    my $root=$test?$test->[0]:AttrVal('global','configfile','');
+    return unless length $root;
+    my $linked=($h->{helper}{mswStartupInclude}//'') eq $file;
+    my $link=$linked?'linked':MSwitch_ImportLink($root,$file);
+    my $shared=grep {$_ ne $h->{NAME} && ($defs{$_}{CFGFN}//'') eq $file} keys %defs;
+    my $exists=-f $file;
+    my $writable=$exists && -w $file && (!$test || ((stat($file))[2]&0222));
+    my $raw;
+    $raw=MSwitch_ImportRead($file,1048576) if $runtime && $link eq 'detached' && !$shared;
+    my $policy=MSwitch_ImportPolicy(0,$linked,$link,$runtime,MSwitch_ImportSingle($h->{NAME},$raw),$shared);
+    my @codes;
+    push @codes,!$exists?'CONFIG_DATEI_FEHLT':'CONFIG_DATEI_SCHREIBSCHUTZ' unless $writable;
+    push @codes,'CONFIG_IMPORT_TEMPORAER' if $policy eq 'auto' || $policy eq 'confirm';
+    push @codes,'CONFIG_NEUSTART_RISIKO' unless $policy eq 'keep';
+    return unless @codes;
+    my @stat=stat($file);
+    return {codes=>\@codes,file=>$file,root=>$root,policy=>$policy,raw=>$raw,
+        stamp=>join('|',$file,$root,$policy,@codes,@stat[0,1,2,7,9,10])};
+}
+sub MSwitch_ImportCheck {
+    my ($h,$runtime)=@_;
+    return unless $h->{CFGFN};
+    my $info=MSwitch_ImportInfo($h,$runtime) or return;
+    if($info->{policy} eq 'auto'){
+        require File::Temp;require File::Path;require File::Spec;
+        my $dir=File::Spec->catdir(AttrVal('global','backupdir','restoreDir'),'MSwitch','Imports');
+        File::Path::make_path($dir,{mode=>0700}) unless -d $dir;
+        my $name=$h->{NAME};
+        my ($fh,$path)=File::Temp::tempfile('MSwitch-XXXXXXXX',DIR=>$dir,SUFFIX=>'.bak',UNLINK=>0);
+        binmode $fh;
+        die "Import backup" unless print {$fh} $info->{raw};
+        die "Import backup" unless close($fh) && (MSwitch_ImportRead($path,1048576)//'') eq $info->{raw};
+        delete $h->{CFGFN};
+        Log3($name,3,"MSwitch $name: Einzelimport in Hauptkonfiguration, Sicherung $path");
+        return;
+    }
+    Log3($h->{NAME},2,"MSwitch $h->{NAME}: ".join(', ',@{$info->{codes}})." - Level 8");
+}
+sub MSwitch_ImportAudit {
+    return unless $init_done;
+    for my $h(values %defs){
+        next unless ($h->{TYPE}//'') eq 'MSwitch' && $h->{CFGFN};
+        eval {MSwitch_ImportCheck($h,0)};
+        Log3($h->{NAME},2,"MSwitch Importcheck: $@") if $@;
+    }
+}
+
 sub MSwitch_DefineHEX($$$) {
     # Vorher: MSwitch_DefineHEX
 
@@ -1466,6 +1579,18 @@ sub MSwitch_Define($$) {
     my $loglevel   = 0;
     my @a          = split( "[ \t][ \t]*", $def );
     my $name       = $a[0];
+    if($hash->{CFGFN} && !$hash->{OLDDEF} && !$hash->{TEMPORARY}){
+        if(!$init_done){$hash->{helper}{mswStartupInclude}=$hash->{CFGFN}}
+        else {
+            my $depth=0;
+            for my $level(0..60){
+                my $fn=(caller($level))[3] or last;
+                $depth++ if $fn eq 'main::CommandInclude';
+            }
+            my $ok=eval {MSwitch_ImportCheck($hash,$depth==1);1};
+            return "MSwitch: Importsicherung fehlgeschlagen: $@" unless $ok;
+        }
+    }
     my $mswLogCall = MSwitch_Log_Enabled($name) ? MSwitch_Log_CallBegin($name,"DEFINE") : undef;
     # Warten, bis fhem.cfg und fhem.save eingelesen wurden.
     if ($name eq "MSwitch_Config") {
@@ -1956,6 +2081,14 @@ sub MSwitch_Config_DebugTab {
 #msw-all-debug a.msw-event-link:hover{background:#164f29}
 #msw-all-debug a.msw-event-link:focus-visible{outline:3px solid #bc720b;outline-offset:2px}
 @media(max-width:650px){#msw-all-debug a.msw-event-link{width:100%;min-height:44px}}
+#msw-all-debug .msw-resource-list .msw-ev-row {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 4px;overflow-wrap:anywhere}
+#msw-all-debug .msw-ev-actions {display:flex;gap:8px;flex-wrap:wrap}
+#msw-all-debug .msw-ev-actions button {display:inline-flex;align-items:center;gap:7px;justify-content:center;min-height:34px;padding:6px 12px;border:1px solid #21613d;border-radius:6px;background:#20673d;color:#fff;font:inherit;cursor:pointer;box-shadow:none}
+#msw-all-debug .msw-ev-actions span {display:flex;font-size:17px}
+#msw-all-debug .msw-ev-actions button.ev-clear {background:#fffaf6;color:#992e28;border-color:#bc756c}
+#msw-all-debug .msw-ev-actions button:enabled:hover {filter:brightness(.91)}
+#msw-all-debug .msw-ev-actions button:disabled {background:transparent;color:inherit;border-color:#8888;opacity:.62;cursor:default}
+@media(max-width:600px){#msw-all-debug .msw-ev-actions {width:100%}#msw-all-debug .msw-ev-actions button {flex:1;min-height:42px}}
 #msw-all-debug .msw-resource-list{margin-top:10px}
 #msw-all-debug .msw-resource-list div{border-top:1px solid var(--msw-border,#aaa);padding:7px 0}
 #msw-all-debug [data-logfiles]{border-top:1px solid var(--msw-border,#aaa);padding-top:8px}
@@ -1995,6 +2128,17 @@ sub MSwitch_Config_DebugTab {
 #msw-all-debug .msw-load [data-failed="yes"] {color:#b51c30;font-weight:bold}
 #msw-all-debug .results div {padding:8px;border-bottom:1px solid var(--msw-border,#aaa);overflow-wrap:anywhere}
 #msw-all-debug .results b {display:inline-block;min-width:32%}
+#msw-all-debug .msw-pass {color:#185c31;background:#e2f5e6;border-radius:4px;padding:4px 8px}
+#msw-all-debug .results > div > span {margin:3px 6px 3px 0;white-space:normal}
+#msw-all-debug .results > .msw-compact-row {display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;padding:9px 12px;border-bottom:1px solid #8884;overflow-wrap:anywhere}
+#msw-all-debug .results .msw-compact-row > b {min-width:0;width:min(23%,275px);padding:0}
+#msw-all-debug .msw-brief {font-weight:400}
+#msw-all-debug .msw-row-actions {margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#msw-all-debug .msw-compact-row > details {width:100%;font-size:13px;font-weight:400}
+#msw-all-debug .msw-compact-row > details > summary {padding:0}
+#msw-all-debug .msw-compact-row details details {padding-left:12px}
+@media(max-width:760px){#msw-all-debug .results .msw-compact-row > b {width:100%}#msw-all-debug .msw-row-actions {margin-left:0}}
+
 #msw-all-debug .issue {font-weight:bold;background:var(--msw-soft,#eee)}
 #msw-all-debug .inactive {display:inline-block;font-size:12px;padding:2px 6px;margin-left:6px;border:1px solid currentColor;border-radius:4px}
 #msw-all-debug .common {border:1px solid var(--msw-border,#aaa);border-radius:7px;margin:12px 0;padding:9px;overflow-wrap:anywhere}
@@ -2145,12 +2289,13 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
 <div aria-live="polite" style="white-space:pre-line;margin-top:8px"></div>
 <details data-logfiles style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">@@c71@@</summary><section></section></details>
 </details>
-<details data-msw-viewer style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px;overflow-wrap:anywhere" ontoggle="if(this.open)import(FW_root+'/pgm2/MSwitch_Viewer.js?v=4').then(m=>m.openPanel(this)).catch(()=>this.lastElementChild.textContent='@@c505@@')">
+<details data-msw-viewer style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px;overflow-wrap:anywhere" ontoggle="if(this.open)import(FW_root+'/pgm2/MSwitch_Viewer.js?v=12').then(m=>m.openPanel(this)).catch(()=>this.lastElementChild.textContent='@@c505@@')">
 <summary style="cursor:pointer;font-weight:600">@@c850@@</summary>
 <span hidden data-labels style="display:none">@@c851@@</span>
+<span hidden data-flow-labels style="display:none">@@c927@@</span>
 <div></div>
 </details>
-<details class="msw-reg" style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px" ontoggle="if(this.open)import(FW_root+'/pgm2/MSwitch_Regression.js?v=15').then(m=>m.openPanel(this)).catch(()=>this.lastElementChild.textContent='@@c505@@')">
+<details class="msw-reg" style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px" ontoggle="if(this.open)import(FW_root+'/pgm2/MSwitch_Regression.js?v=16').then(m=>m.openPanel(this)).catch(()=>this.lastElementChild.textContent='@@c505@@')">
 <summary style="cursor:pointer;font-weight:600">@@c72@@</summary>
 <noscript>JavaScript deaktiviert / JavaScript disabled</noscript>
 <div>Testansicht wird geladen …</div>
@@ -2161,6 +2306,20 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
  stop=box.querySelector('[data-batch-abort]'), duration=box.querySelector('input[type=number]'), scanOnly=box.querySelector('[data-scan-only]'), info=box.querySelector('[role=status]'), log=box.querySelector('.results');
  let timer,busy=false,last='',runId=null,queued=null;
  const clear=box.querySelector('[data-batch-clear]'),common=box.querySelector('.common');
+ const exportReport=document.createElement('button');
+ exportReport.type='button';exportReport.hidden=true;
+ const exportWords=box.querySelector('[data-flow-labels]').textContent.split('~').slice(128);
+ exportReport.textContent=exportWords[0];clear.after(exportReport);
+ let resultForExport=null;
+ exportReport.onclick=async()=>{
+   const state=resultForExport;if(!state)return;
+   exportReport.disabled=true;
+   try{
+    const ui=await import(FW_root+'/pgm2/MSwitch_DiagnoseUI.js?v=2');
+    if(state===resultForExport)ui.download(state,exportWords);
+   }catch(e){exportReport.textContent=exportWords[15]}
+   finally{exportReport.disabled=false}
+ };
  const stats=box.querySelector('[data-learning-stats]'),statsRows=stats.querySelector('section');
  function resetStats(){
    stats.hidden=true;stats.open=false;statsRows.replaceChildren();stats.querySelector('span').textContent='';
@@ -2201,6 +2360,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
  function emptyReports(e){
    if(!box.isConnected||resetStamp===e.detail)return;
    resetStamp=e.detail;resetEpoch++;
+   resultForExport=null;exportReport.hidden=true;
    clearTimeout(timer);last='';lastRun=runId=queued=null;
    cleared={};snapshot={};log.replaceChildren();commonRows.replaceChildren();common.hidden=clear.hidden=true;resetStats();
    info.textContent='@@c65@@';info.dataset.result='idle';
@@ -2349,9 +2509,16 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
      analysis[name]={...meta,notes};
    }
    const rows={...(data.rows||{})}, names=Object.keys(rows).sort(), first=data.firstRuntimeError||{};
+   for(const n of names){
+     const m=analysis[n]||{},sev=(m.issues||[]).map(x=>x.severity);
+     if(first[n]||sev.includes('FEHLER'))rows[n]='error';
+     else if(rows[n]!=='error'&&(sev.includes('WARNUNG')||Number(data.runtimeWarnings?.[n])||m.notes?.some(t=>t.startsWith('WARNUNG |'))))rows[n]='warning';
+     else if(rows[n]==='ok'&&Number(m.repairs)>0)rows[n]='optional';
+     else if(rows[n]==='ok'&&Number(m.review))rows[n]='notice';
+   }
    for(const n of names)if(rows[n]==='ok' && analysis[n]?.notes?.some(t=>!t.startsWith('Eventliste ')))rows[n]='notice';
    if(data.status==='done' || data.status==='aborted'){
-     const rank={error:0,warning:1,notice:2,ok:3,unknown:4,pending:5};
+     const rank={error:0,warning:1,optional:2,notice:3,ok:4,unknown:5,pending:6};
      const alpha=new Intl.Collator('de',{sensitivity:'base',numeric:true});
      names.sort((a,b)=>(Number(safe(b))-Number(safe(a))) || (rank[rows[a]]-rank[rows[b]]) || alpha.compare(a,b));
    }
@@ -2361,18 +2528,22 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
    const visible=names.filter(name=>cleared[name]!==snapshot[name]);
    clear.hidden=!visible.length;
    const issues=names.filter(n=>rows[n]==='error').length;
-   const msg={idle:'@@c65@@',locked:'@@c159@@',aborted:'Test abgebrochen. Ergebnisse unvollständig.',
+   const msg={idle:'@@c65@@',locked:'@@c159@@',aborted:'@@c907@@',
      done:Number(data.scanOnly)?'@@c720@@':'@@c161@@',running:data.phase!=='observe'?'@@c164@@ '+(data.current||''):'@@c162@@ '+data.remaining+' s · '+'@@c165@@'};
    info.textContent=data.error || (msg[data.status]||'@@c166@@')+(names.length?' · '+names.length+' @@c167@@ '+issues+' @@c168@@':'');
    const inactive=names.filter(name=>analysis[name]?.disabled==='1'||analysis[name]?.disabled===1).length;
    const notices=names.filter(n=>rows[n]==='notice').length;
    const warnings=names.filter(n=>rows[n]==='warning').length;
    if(warnings)info.textContent+=' · '+warnings+' @@c169@@';
+   const optionalCount=names.filter(n=>rows[n]==='optional').length;
+   if(optionalCount)info.textContent+=' · '+optionalCount+' @@c901@@';
    if(notices)info.textContent+=' · '+notices+' @@c170@@';
    if(inactive)info.textContent+=' · '+inactive+' @@c500@@';
    const count=names.filter(safe).length;
    if(count)info.textContent+=' · '+count+' @@c171@@';
    if(data.process){const p=document.createElement('div');p.style.cssText='font-size:.9em;font-weight:400;margin-top:6px';p.textContent=data.process;info.append(p)}
+   resultForExport=['done','aborted'].includes(data.status)?{data,names,rows,analysis,first,hits,summary:info.firstChild?.textContent||'',states:{pending:'@@c181@@',ok:'@@c183@@',warning:'@@c184@@',error:'@@c185@@',unknown:'@@c186@@',optional:'@@c900@@',notice:'@@c188@@'}}:null;
+   exportReport.hidden=!resultForExport;
    const key=JSON.stringify([rows,running,data.current,visible,first,analysis,learning,hits,data.status]);
    if(last!==key){
      last=key;
@@ -2410,20 +2581,23 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
        }
        const text={pending:'@@c181@@',ok:running?'@@c182@@':'@@c183@@',
         warning:'@@c184@@',error:'@@c185@@',unknown:'@@c186@@'};
-       if(state==='notice'){
+       if(state==='optional'){
+         const badge=document.createElement('span');badge.className='result-label';
+         badge.textContent='@@c900@@';row.append(badge);
+       }else if(state==='notice'){
          row.className='issue notice';
          const marker=document.createElement('span');
          marker.className='result-label';
-         marker.textContent=meta.notes.length===1?'@@c188@@':meta.notes.length+' @@c189@@';
+         marker.textContent=!meta.notes?.length?'@@c911@@':meta.notes.length===1?'@@c188@@':meta.notes.length+' @@c189@@';
          row.append(' ',marker);
        }else if(state==='error'||state==='warning'){
          const badge=document.createElement('span');
          badge.className='result-label';
          badge.textContent=(state==='error'?'✖ ':'⚠ ')+text[state];
          row.append(' ',badge);
-       }else if(!safe(name) || state!=='ok'){const result=document.createElement('span');result.className='msw-debug-status';result.textContent=' '+(name===data.current && state==='pending'?'@@c190@@':text[state]);row.append(result);}
-       if(safe(name) || ['warning','error'].includes(state) || (state==='unknown' && data.status!=='aborted')){
-         row.className='issue '+state+(safe(name)?' safe-row':'');
+       }else if(!safe(name) || state!=='ok'){const result=document.createElement('span');result.className='msw-debug-status'+(state==='ok'&&data.status==='done'?' msw-pass':'');result.textContent=' '+(name===data.current && state==='pending'?'@@c190@@':text[state]);row.append(result);}
+       if(safe(name) || Number(meta.repairs)>0 || ['warning','error'].includes(state) || (state==='unknown' && data.status!=='aborted')){
+         row.className='issue '+(state==='optional'?'notice':state)+(safe(name)?' safe-row':'');
          if(state==='error' && Object.prototype.hasOwnProperty.call(first,name)){
            const item=first[name], detail=document.createElement('details'), title=document.createElement('summary');
            detail.dataset.device=name;
@@ -2442,8 +2616,8 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
          if(meta.issues?.length){
            const panel=document.createElement('details'), title=document.createElement('summary');
            panel.dataset.device='issues:'+name;panel.open=expanded.has(panel.dataset.device);
-           const repairs=meta.repairs==null?'@@c199@@':(Number(meta.limited)?'mindestens ':'')+meta.repairs;
-           title.textContent='@@c200@@ '+repairs;
+           const repairs=meta.repairs==null?'@@c199@@':(Number(meta.limited)?'@@c908@@'+' ':'')+meta.repairs;
+           title.textContent='@@c917@@';
            panel.append(title);
            const line=(label,value)=>{
              const p=document.createElement('p'),strong=document.createElement('strong');
@@ -2456,12 +2630,37 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
              line('@@c203@@ ',issue.tip);
            }
            if(Number(meta.total)>meta.issues.length)line('@@c204@@ ',Number(meta.total)-meta.issues.length);
-           if(Number(meta.repairs))line('@@c205@@ ','@@c206@@');
+           if(Number(meta.repairs)&&running)line('@@c205@@ ','@@c206@@');
            row.append(panel);
-         }else if(first[name]){
+         }else if(Number(data.runtimeWarnings?.[name])&&!first[name]){
+           const hint=document.createElement('span');hint.textContent='@@c909@@';row.append(hint);
+         }else if(first[name]&&state!=='error'){
            const hint=document.createElement('span');hint.textContent='@@c207@@';row.append(hint);
-         }else if(!safe(name)){
+         }else if(!safe(name)&&!first[name]&&!meta.notes?.length&&!Number(meta.repairs)&&['warning','error','unknown'].includes(state)){
            const hint=document.createElement('span');hint.textContent='@@c208@@';row.append(hint);
+         }
+         if(Number(meta.repairs)>0){
+           const opts=meta.options||[],firstOpt=opts[0],count=Number(meta.repairs);
+           const group=firstOpt?.field==='group' && opts.length===count && !Number(meta.limited) && opts.every(x=>x.field==='group'&&x.branch===firstOpt.branch);
+           const brief=document.createElement('span');brief.className='msw-brief';
+           const labels={GRUPPE_UNGENUTZT:'@@c903@@',ZWEIG_ID_FEHLT:'@@c904@@'};
+           brief.textContent=group?firstOpt.branch+' · '+count+' '+(count===1?'@@c913@@':'@@c914@@'):
+              firstOpt&&labels[firstOpt.code]&&opts.every(x=>x.code===firstOpt.code)?labels[firstOpt.code]:
+              count+(Number(meta.limited)?'+':'')+' '+(count===1?'@@c915@@':'@@c910@@');
+           row.insertBefore(brief,row.querySelector('details'));
+           if(opts.length){
+             const details=document.createElement('details'),head=document.createElement('summary');
+             details.dataset.device='options:'+name;details.open=expanded.has(details.dataset.device);
+             head.textContent='@@c916@@';details.append(head);
+             if(group){const line=document.createElement('p');line.textContent=opts.map(x=>x.member).join(', ');details.append(line)}
+             else for(const x of opts){
+               const line=document.createElement('p');
+               line.textContent=[x.branch,x.member,x.cmd?'CMD'+x.cmd:'',labels[x.code]||x.code||x.field,x.field==='group'||x.field==='target'?'':x.code==='GRUPPE_UNGENUTZT'?x.before:[x.before,x.after].filter(Boolean).join(' → ')].filter(Boolean).join(' · ');
+               details.append(line);
+             }
+             if(opts.length<count||Number(meta.limited))details.append('@@c905@@');
+             row.append(details);
+           }
          }
          if(!running){
            const a=document.createElement('a');
@@ -2494,89 +2693,46 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
          }
          row.append(explain);
        }
+       const actions=document.createElement('div');actions.className='msw-row-actions';
+       for(const el of row.querySelectorAll('a.msw-open-device,button.msw-batch-fix'))actions.append(el);
+       const folds=[...row.children].filter(x=>x.tagName==='DETAILS');
+       if(actions.children.length)row.append(actions);
+       if(folds.length){
+         const more=document.createElement('details'),head=document.createElement('summary');
+         more.dataset.device='more:'+name;more.open=expanded.has(more.dataset.device);
+         head.textContent='@@c912@@';more.append(head);
+         for(const el of folds)more.append(el);
+         row.append(more);
+       }
+       row.classList.add('msw-compact-row');
        fragment.append(row);
      }
      log.replaceChildren(fragment);log.scrollTop=top;
    }
    if(locked) timer=setTimeout(()=>check(false),1000);
  }
- async function batchFix(name,button,pick){
-   if(currentTest || busy || button.disabled || !/^[\w.-]+$/.test(name))return;
+ async function batchFix(name,button){
+   if(currentTest||busy||button.disabled||!/^[\w.-]+$/.test(name))return;
    const cmd='set '+name+' diag8BatchFix ';
-   const dlg=document.createElement('dialog');
-   dlg.className='msw-batch-preview';dlg.setAttribute('aria-label',name);
-   function add(tag,value,parent=dlg){
-     const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;
-   }
-   const title=add('h3','@@c700@@'+' · '+name);
-   const area=add('div','@@c702@@');
-   const close=add('button','@@c703@@');close.type='button';close.onclick=()=>dlg.close();
-   button.disabled=true;document.body.append(dlg);
-   dlg.onclose=()=>{button.disabled=false;dlg.remove()};
-   dlg.oncancel=e=>{if(close.disabled)e.preventDefault()};
-   dlg.showModal();
+   button.disabled=true;
    try{
-     const d=await request(cmd+(pick?pick+'-':'')+'preview');
-     if(!dlg.open)return;
-     if(d.status!=='preview'||d.device!==name)throw Error();
-     const p=d.plan,target=p.field==='target';
-     const prefix=cmd+p.pick+'-';
-     area.replaceChildren();
-     if(d.menu?.length>1){
-       add('strong','@@c732@@'+' ('+d.menu.length+')',area);
-       const list=add('section','',area);
-       list.style.cssText='max-height:28vh;overflow:auto;margin:8px 0';
-       for(const entry of d.menu){
-         const row=add('button',[entry.branch||'.Trigger_log',entry.cmd?'CMD'+entry.cmd:'',entry.code||entry.field,entry.before.slice(0,100),entry.after?'→ '+entry.after.slice(0,100):''].filter(Boolean).join(' · '),list);
-         row.type='button';row.style.cssText='text-align:left;overflow-wrap:anywhere;white-space:normal;margin:3px 0';
-         row.disabled=entry.pick===p.pick;
-         row.onclick=()=>{dlg.onclose=null;dlg.close();dlg.remove();button.disabled=false;batchFix(name,button,entry.pick)};
-         if(row.disabled)requestAnimationFrame(()=>{list.scrollTop=row.offsetTop-list.firstElementChild.offsetTop});
-       }
+     async function preview(id){
+       const d=await request(cmd+(id?id+'-':'')+'preview');
+       if(d.status!=='preview'||d.device!==name)throw Error();
+       return d;
      }
-     add('b',p.branch?p.branch+(p.id!=null?' · ID '+p.id:'')+(p.cmd?' · CMD'+p.cmd:''):' .Trigger_log',area);
-     if(p.confidence!=null)add('p','@@c733@@'+' '+p.confidence+'/100 · '+'@@c734@@',area);
-     if(p.field==='timer')add('p','@@c735@@',area);
-     if(p.rule)add('p','@@c704@@'+' '+p.rule,area);
-     if(d.commands)for(let i=0;i<2;i++)add('p','CMD'+(i+1)+' · '+d.commands[i]+' '+d.commands[i+2],area);
-     add('strong','@@c705@@',area);add('pre',p.before,area);
-     let op='apply '+d.proof;
-     let select;
-     if(target){
-       op='';add('p','@@c706@@',area);
-       select=add('select','',area);select.setAttribute('aria-label','@@c707@@');
-       select.add(new Option('@@c707@@',''));
-       for(const c of d.choices)select.add(new Option([+c.preferred?'★':'',c.name,c.alias,c.type,c.room].filter(Boolean).join(' · '),'replace '+c.proof+' '+c.name));
-       select.add(new Option('@@c708@@','remove '+d.proof));
-     }
-     add('strong','@@c709@@',area);
-     const after=add('pre',target?'—':p.after,area);
-     const label=add('label','',area),accept=add('input','',label);
-     accept.type='checkbox';label.append(' '+('@@c710@@'));
-     const apply=add('button','@@c711@@',area);apply.type='button';apply.disabled=true;
-     accept.onchange=()=>{apply.disabled=!accept.checked||!op};
-     if(select)select.onchange=()=>{
-       op=select.value;after.textContent=op?select.selectedOptions[0].textContent:'—';
-       accept.checked=false;apply.disabled=true;
-     };
-     const reject=add('button','@@c736@@',area);reject.type='button';reject.style.cssText='color:#862629;background:#fff3ef;border-color:#862629';
-     const lock=()=>{for(const b of area.querySelectorAll('button,input,select'))b.disabled=true;close.disabled=true};
-     reject.onclick=async()=>{
-       lock();
-       try{const response=await request(prefix+'reject '+d.proof);area.textContent=response.status==='rejected'?'@@c737@@':'@@c713@@'}
-       catch(e){area.textContent='@@c713@@'}finally{close.disabled=false}
-     };
-     apply.onclick=async()=>{
-       if(!op||!accept.checked||apply.disabled)return;
-       lock();
-       try{
-         const result=await request(prefix+op);
-         if(result.status!=='applied'||result.device!==name)throw Error();
-         area.replaceChildren();add('b','@@c712@@',area);add('pre',result.entry,area);
-       }catch(e){area.textContent='@@c713@@'}
-       finally{close.disabled=false;last=null;check(false)}
-     };
-   }catch(e){area.textContent='@@c713@@'}
+     const initial=await preview();
+     const menu=initial.menu?.length?initial.menu:[initial.plan];menu.initial=initial;
+     const answer=await window.MSwitch_CompactFix(name,menu,x=>x.pick===initial.plan.pick?initial:preview(x.pick),true);
+     if(!answer)return;
+     if(currentTest||busy||!button.isConnected)throw Error();
+     const d=answer.data;
+     const result=await request(cmd+d.plan.pick+'-'+(answer.reject?'reject '+d.proof:answer.op));
+     if(answer.reject?result.status!=='rejected':result.status!=='applied'||result.device!==name)throw Error();
+     last=null;check(false);
+     await MSwitch_Dialog.notice(answer.reject?'@@c737@@':'@@c712@@');
+   }catch(e){await MSwitch_Dialog.notice('@@c713@@')}
+   finally{button.disabled=false}
  }
  async function request(command,plain=false){
      const u=new URL(location.pathname,location.href);
@@ -2594,7 +2750,8 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
    link.title=name+' · '+(tip||label+' · '+'@@c723@@');link.setAttribute('aria-label',link.title);
  }
  const resPanel=box.querySelector('[data-resources]'),resButton=resPanel.querySelector('button'),resOut=resPanel.querySelector('div');
- async function resourceSnapshot(){
+ let eventPending=false;
+ async function resourceSnapshot(keep=false){
    if(!resPanel.open || resButton.disabled || !box.isConnected || document.hidden || !resPanel.getClientRects().length)return;
    resButton.disabled=true;
    try{
@@ -2602,7 +2759,8 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
      const lines=['@@c213@@ '+d.rss+' MiB','@@c214@@ '+d.devices+' @@c215@@ '+d.events,
       'MSwitch-Timer '+d.timers+' @@c216@@ '+d.clock,'@@c217@@','@@c218@@ '+d.diag+' · Regression '+d.test,''];
      lines.push(d.rows.some(r=>+r.large||+r.duplicates||+r.history)?'@@c219@@':'@@c220@@');
-     for(const r of d.rows)lines.push(r.name+' · '+r.events+' / '+r.limit+' Events · '+r.bytes+' @@c222@@ '+(r.record==='on'?'an':'aus')+(+r.large?' @@c223@@':'')+(+r.duplicates?' @@c224@@ '+r.duplicates:'')+(+r.history?' @@c225@@':''));
+     for(const r of d.rows)lines.push(r.name+' · '+r.events+' / '+r.limit+' Events · '+r.bytes+' @@c222@@ '+(r.record==='on'?'@@c925@@':'@@c926@@')+(+r.large?' @@c223@@':'')+(+r.duplicates?' @@c224@@ '+r.duplicates:'')+(+r.history?' @@c225@@':''));
+     const expanded=resOut.querySelector("details")?.open;
      resOut.replaceChildren();
      const metrics=elem(resOut,'div');metrics.className='msw-metrics';
      for(const [label,value] of [['@@c213@@',d.rss+' MiB'],['@@c214@@',d.devices],['@@c226@@',d.events],['@@c227@@',d.timers+' / '+d.clock]]){
@@ -2610,11 +2768,45 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
      }
      elem(resOut,'small',lines[3]+' · '+lines[4]);
      const more=elem(resOut,'details');more.className='msw-resource-list';
-     more.open=d.rows.some(r=>+r.large||+r.duplicates||+r.history);
+     more.open=expanded??d.rows.some(r=>+r.large||+r.duplicates||+r.history);
      elem(more,'summary',lines[6]+' ('+d.rows.length+')');
      for(const [i,r] of d.rows.entries()){
-       const item=elem(more,'div');elem(item,'strong',r.name);elem(item,'small',lines[i+7].slice(r.name.length+3));
-       const links=elem(item,'section');
+       const item=elem(more,'div');item.className='msw-ev-row';
+       const info=elem(item,'section');elem(info,'strong',r.name);
+       elem(info,'small',lines[i+7].slice(r.name.length+3));
+       const links=elem(info,'section');
+       const actions=elem(item,'section');actions.className='msw-ev-actions';
+       const note=elem(info,'small');note.setAttribute('role','status');
+       if(r.name!=='MSwitch_Config' && /^[\w.-]+$/.test(r.name)){
+         const action=(op,title,disabled)=>{
+           const b=elem(actions,'button');b.type='button';b.disabled=disabled;b.className='ev-'+op;
+           b.setAttribute('aria-label',title+' · '+r.name);
+           const icon=elem(b,'span',op==='stop'?'⏻':'');icon.setAttribute('aria-hidden','true');
+           if(op==='clear'){
+             const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+             svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width','16');svg.setAttribute('height','16');
+             const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d','M3 6H21 M9 6V3H15V6 M5 6L6 21H18L19 6 M10 10V17 M14 10V17');
+             path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','2');svg.append(path);icon.append(svg);
+           }
+           b.append(title);
+           b.onclick=async()=>{
+             if(eventPending||b.disabled)return;
+             eventPending=true;
+             try{
+               const question=op==='clear'?'@@c920@@'+(r.record==='on'?' '+'@@c921@@':''):'@@c922@@';
+               if(!await MSwitch_Dialog.ask(question,{title:r.name+' · '+title,action:title,tone:op==='clear'?'danger':'warning'}))return;
+               if(!b.isConnected)return;
+               b.disabled=true;
+               const result=await request('set '+r.name+' mswEventList '+op+' confirm '+r.stamp);
+               if(result.status!=='ok'||result.device!==r.name||result.op!==op)throw Error();
+               await resourceSnapshot(true);
+             }catch(e){b.disabled=false;await MSwitch_Dialog.notice('@@c923@@');await resourceSnapshot(true)}
+             finally{eventPending=false}
+           };
+         };
+         action('stop',r.record==='on'?'@@c918@@':'@@c924@@',r.record!=='on');
+         action('clear','@@c919@@',!Number(r.events));
+       }
        links.style.cssText='display:flex;flex-wrap:wrap;gap:0 8px';
        if(+r.large)resourceLink(links,r.name,'events','@@c721@@','@@c722@@');
        if(+r.duplicates){
@@ -3055,6 +3247,34 @@ sub MSwitch_Log_FileAction {
     return MSwitch_UI_JSON({data=>MIME::Base64::encode_base64($chunk,'')});
 }
 
+sub MSwitch_EventListStamp {
+    my ($h)=@_;
+    require Digest::SHA;
+    my $n=$h->{NAME};
+    my $v=join("\0",$n,$h->{FUUID}//'',map {ReadingsVal($n,$_,'')} qw(.Device_Events .Trigger_log .Trigger_device .Trigger_on .Trigger_off .Trigger_cmd_on .Trigger_cmd_off));
+    utf8::encode($v) if utf8::is_utf8($v);
+    return Digest::SHA::sha256_hex($v);
+}
+sub MSwitch_EventListAction {
+    my ($h,$n,undef,$op,$confirm,$stamp)=@_;
+    my $bad=MSwitch_UI_JSON({status=>'stale'});
+    return $bad unless @_==6 && $defs{$n}==$h && $n ne 'MSwitch_Config' && $confirm eq 'confirm'
+        && ($op eq 'stop' || $op eq 'clear') && $stamp eq MSwitch_EventListStamp($h)
+        && !MSwitch_Diag_OnceLocked() && !MSwitch_Ext_Active('test') && !$h->{helper}{mswRefreshBusy}
+        && ($data{MSwitch}{runningbackup}//'') ne 'ja' && !$h->{helper}{mswTestRun};
+    if($op eq 'stop'){
+        return $bad unless ReadingsVal($n,'.Trigger_log','off') eq 'on';
+        readingsSingleUpdate($h,'.Trigger_log','off',0);
+        return $bad unless ReadingsVal($n,'.Trigger_log','') eq 'off';
+    }else{
+        return $bad if exists $data{MSwitch}{$n}{setdata}{'.Device_Events'};
+        MSwitch_Make_Undo($h);
+        return $bad unless MSwitch_Trigger_DeleteMemory($h);
+        delete $h->{helper}{mswEventIndex};
+    }
+    return MSwitch_UI_JSON({status=>'ok',device=>$n,op=>$op});
+}
+
 sub MSwitch_ResourceStatus {
     my %fields;
     my ($dup,$total,$clock)=MSwitch_ResourceTimers(\@intAtA,undef,\%fields);
@@ -3064,6 +3284,7 @@ sub MSwitch_ResourceStatus {
     my @show=grep {$_->{large} || $_->{duplicates} || $_->{history}} @rows;
     @show=splice(@rows,0,5) unless @show;
     for my $row (@show) {
+        $row->{stamp}=MSwitch_EventListStamp($defs{$row->{name}});
         $row->{timerFields}=[sort keys %{$fields{$row->{name}}}] if $row->{duplicates};
     }
     my $rss='-';
@@ -3075,6 +3296,11 @@ sub MSwitch_ResourceStatus {
 sub MSwitch_Get($$@) {
     # Vorher: MSwitch_Get
     my ( $hash, $name, $opt, @args ) = @_;
+    if (($opt//'') eq 'mswTiming' && !@args) {
+        my $p=$defs{$name}{helper}{mswTiming};
+        $p->{active}=0 if $p && gettimeofday()>$p->{until};
+        return MSwitch_UI_JSON($p||{active=>0});
+    }
     if (($opt//'') eq 'logOverview' && $name eq 'MSwitch_Config' && ReadingsVal($name,'.msconfig',0) eq '1') {
         my $cl=$hash->{CL};
         my @logs=grep { @{$_->{files}} || $_->{problem} || $_->{custom} }
@@ -5460,6 +5686,15 @@ sub MSwitch_UI_TriggerCheck {
 sub MSwitch_Set($@) {
     # Vorher: MSwitch_Set
     my $diagName=$_[1];
+    if (($_[2]//'') eq 'mswTiming' && @_==4) {
+        my $h=$_[0];
+        return MSwitch_Diag_OnceBlocked($diagName,'SET') if MSwitch_Diag_OnceLocked();
+        if($_[3] eq 'start'){$h->{helper}{mswTiming}={active=>1,until=>gettimeofday()+600,stats=>{},timers=>[]};return}
+        if($_[3] eq 'stop'){my $p=$h->{helper}{mswTiming};$p->{active}=0 if $p;return}
+        if($_[3] eq 'clear'){delete $h->{helper}{mswTiming};return}
+        return 'mswTiming start|stop|clear';
+    }
+    return MSwitch_EventListAction(@_) if ($_[2]//'') eq 'mswEventList';
     if (($_[2]//'') eq 'clearTestReports') {
         return MSwitch_UI_JSON({error=>'Nur in MSwitch_Config nach Bestätigung verfügbar.'})
             unless @_==4 && $diagName eq 'MSwitch_Config' && ReadingsVal($diagName,'.msconfig',0) eq '1' && $_[3] eq 'confirm';
@@ -16710,6 +16945,7 @@ sub MSwitch_Modern_Debug_Log {
     }
     my $openLog=$jump7?' open':'';
     my $tracelevel=MSwitch_Diag_Level($name);
+    my $treeEligible=AttrVal($name,'MSwitch_LogLevel','7') eq '7' ? 1:0;
     my $displaylevel=MSwitch_Log_Enabled($name)||$tracelevel;
     # ID log bleibt absichtlich vor dem Ereignismonitor im DOM wie bisher.
     return <<"MSW_DEBUG_HTML";
@@ -16729,7 +16965,7 @@ sub MSwitch_Modern_Debug_Log {
             </div>
         </div>
         $result
-        <textarea name="log" id="log" data-msw-level="$tracelevel" data-msw-tail="$tail" rows="5" cols="160" STYLE="font-family:Arial;font-size:9pt;" aria-label="$heading">$lines</textarea>
+        <textarea name="log" id="log" data-msw-level="$tracelevel" data-msw-tree-eligible="$treeEligible" data-msw-tail="$tail" rows="5" cols="160" STYLE="font-family:Arial;font-size:9pt;" aria-label="$heading">$lines</textarea>
     </details>
 </section>
 MSW_DEBUG_HTML
@@ -18487,6 +18723,9 @@ MSW_MODERN_CSS
     $html .= "</div>";
     $html .= "<script type='text/javascript'>(function () {\n";
     $html .= "var texts = window.MSwitch_UI_Texts;\n";
+    if (-f 'www/pgm2/MSwitch_Viewer.js' && -f 'www/pgm2/MSwitch_Ablauf.js') {
+        $html .= 'var mswReportStrings=' . MSwitch_UI_Text_JSON({flow=>MSwitch_Config_String('c927',$language),log=>MSwitch_Config_String('c851',$language)}) . ';';
+    }
     $html .= <<'MSW_MODERN_JS';
     var root = document.getElementById('msw-modern-root');
     if (!root) return;
@@ -18545,7 +18784,11 @@ MSW_MODERN_CSS
             const mode=v.known?'3':String(v.mode);
             badge.previousElementSibling.textContent='Debug '+mode;
             badge.textContent='Log-Level '+v.level;
-            if(logArea)logArea.dataset.mswLevel=v.level;
+            if(logArea){
+                logArea.dataset.mswLevel=v.level;
+                if(v.treeEligible!=null)logArea.dataset.mswTreeEligible=String(v.treeEligible);
+                logArea.mswSyncTree?.();
+            }
             if(start)start.hidden=!Number(v.eligible);
             if(duration)duration.parentElement.hidden=!Number(v.eligible);
             if(onlyScan)onlyScan.parentElement.hidden=!Number(v.eligible);
@@ -18625,6 +18868,34 @@ MSW_MODERN_CSS
         var liveBox=root.querySelector('#activelog'), previousLive=null;
         // The modal stays open. Forward only scrolling over the exposed log.
         var logArea=root.querySelector('textarea#log'), followLog=root.querySelector('#autoscroll');
+        if(logArea&&device!=='MSwitch_Config'&&typeof mswReportStrings!=='undefined'){
+            const toolbar=logArea.closest('details')?.querySelector('.msw-debug-actions');
+            if(toolbar){
+                const liveTree=document.createElement('button'),host=document.createElement('div');
+                const words=mswReportStrings.flow.split('~');
+                liveTree.type='button';liveTree.textContent=words[137];liveTree.setAttribute('aria-expanded','false');
+                let disposeTree;
+                const allowed=()=>logArea.dataset.mswLevel==='7'&&logArea.dataset.mswTreeEligible==='1';
+                const closeTree=()=>{disposeTree?.();disposeTree=null;host.remove();liveTree.setAttribute('aria-expanded','false')};
+                logArea.mswSyncTree=()=>{
+                    if(!allowed()){if(host.isConnected)closeTree();liveTree.remove()}
+                    else if(!liveTree.isConnected)toolbar.append(liveTree);
+                };
+                logArea.mswSyncTree();
+                liveTree.onclick=async()=>{
+                    if(!allowed()||host.isConnected){closeTree();return}
+                    liveTree.disabled=true;logArea.before(host);
+                    try{
+                        const ui=await import(FW_root+'/pgm2/MSwitch_DiagnoseUI.js?v=2');
+                        if(!allowed()||!host.isConnected)return;
+                        disposeTree=await ui.live(host,logArea,liveBox,mswReportStrings);
+                        if(!allowed()||!host.isConnected){closeTree();return}
+                        liveTree.setAttribute('aria-expanded','true');
+                    }catch(e){host.remove();liveTree.textContent=words[137]+' · '+words[79]}
+                    finally{liveTree.disabled=false}
+                };
+            }
+        }
         // Befundziele bleiben nur im geoeffneten Device. Keine schreibenden Befehle.
         const links=document.createElement('div');
         links.className='msw-finding-links';
@@ -19150,8 +19421,12 @@ MSW_MODERN_CSS
                 root.append(dialog);dialog.showModal();cancel.focus();
             });
             if(op!=='remove' && !(op==='replace' && selected))return false;
+            if(op==='replace'&&!selected.newBranch)throw Error();
             var question=op==='remove'?'Nur dieser Zweig wird gelöscht. Alle anderen Zweige und Geräte bleiben erhalten.':'Ziel durch '+title(selected)+' ('+description(selected)+') ersetzen? Befehle und Argumente bleiben erhalten.'+(used(selected)?' Dieses Ziel wird bereits verwendet. Doppelte Ausführung prüfen.':'');
             var deleting=op==='remove', actionName=deleting?'Zweig löschen':'Gerät ersetzen';
+            const labels=window.MSwitch_UI_Texts.diag_group.split('~');
+            const steps=window.MSwitch_UI_Texts.diag_steps.split('~');
+            question=labels[7]+' · '+plan.branch+'\n'+labels[8]+' · '+(deleting?steps[48]:selected.newBranch)+'\n\n'+question;
             var ok=await MSwitch_Dialog.ask(question,{
                 title:deleting?'Befehlszweig löschen?':'Zielgerät ersetzen?',action:actionName,tone:deleting?'danger':'warning',
                 branchInfo:{device:device,id:plan.id,number:plan.branch.split('-AbsCmd').pop(),target:plan.branch.replace(/-AbsCmd[0-9]+$/,''),
@@ -19159,121 +19434,53 @@ MSW_MODERN_CSS
             });
             return ok && (op==='remove'?'remove':'replace '+selected.name);
         }
-        function confirmRepair(plan,lang) {
-            function tr(key,fallback) {return lang[key] || fallback;}
-            if(plan.field==='storage'){
-                return MSwitch_Dialog.ask([device,plan.events+' Events · '+plan.bytes+' Byte',
-                    tr('diag_storage_question','Permanente Eventspeicherung ausschalten?'),
-                    tr('diag_storage_effect','Vorher an, danach aus. Die Liste, Trigger und die Auswertung bleiben erhalten. Nur neue Beispiele werden nicht mehr gespeichert.')].join('\n\n'),
-                    {title:tr('diag_storage_title','Eventspeicherung prüfen'),action:tr('diag_storage_stop','Aufzeichnung ausschalten')});
-            }
-            var before=String(plan.before), after=String(plan.after);
-            var missingClose=after===before+')';
-            var delayFormat=plan.field==='delay';
-            var fieldLabel=delayFormat?tr('diag_repair_delay','Delay'):plan.field==='condition'?tr('diag_repair_condition','Condition'):plan.code;
-            var dialog=document.createElement('dialog');
-            // Auch ohne HTMLDialogElement keine native Browser-Abfrage verwenden.
-            if (typeof dialog.showModal!=='function') return MSwitch_Dialog.ask([device+' / '+plan.branch+' / ID '+plan.id+' / CMD'+plan.cmd,'- '+before,'+ '+after,tr('diag_apply','Save this correction?')].join('\n\n'),{title:tr('diag_fix','Review correction'),action:tr('diag_repair_apply','Apply correction')});
-            dialog.className='msw-repair-dialog';
-            dialog.setAttribute('aria-labelledby','msw-repair-title');
-            dialog.setAttribute('aria-modal','true');
-            function make(parent,tag,cls,value) {
-                var node=document.createElement(tag);
-                if (cls) node.className=cls;
-                if (value!==undefined) node.textContent=value;
-                parent.appendChild(node); return node;
-            }
-            var head=make(dialog,'header','msw-repair-head');
-            make(head,'h3','',tr('diag_fix','Review correction')).id='msw-repair-title';
-            make(head,'span','msw-repair-safe',tr('diag_review','Review')+' · '+(plan.confidence??50)+'/100');
-            make(head,'div','msw-repair-device',device);
-            var meta=make(head,'div','msw-repair-meta');
-            [plan.branch,plan.id!=null?'ID '+plan.id:'',plan.cmd?'CMD'+plan.cmd:'',fieldLabel].filter(Boolean).forEach(function (value) {make(meta,'span','',String(value));});
-            var body=make(dialog,'div','msw-repair-body');
-            make(body,'strong','',tr('diag_repair_cause','Reason'));
-            make(body,'p','',plan.field==='timer'?tr('diag_timer_review','Review timer'):missingClose?tr('diag_repair_missing','A closing parenthesis is missing.'):delayFormat&&!plan.rule?tr('diag_repair_delay_cause','Normalize duration without changing total seconds.'):tr('diag_repair_generic','Check the proposed change.'));
-            var diff=make(body,'div','msw-repair-diff');
-            // Gemeinsamen Anfang und Schluss ermitteln; nur die abweichenden Zeichen markieren.
-            var a=Array.from(before), b=Array.from(after), prefix=0, suffix=0;
-            while(prefix<Math.min(a.length,b.length) && a[prefix]===b[prefix]) prefix++;
-            while(suffix<Math.min(a.length,b.length)-prefix && a[a.length-1-suffix]===b[b.length-1-suffix]) suffix++;
-            function side(label,cls,chars) {
-                var box=make(diff,'section','msw-repair-value '+cls);
-                make(box,'strong','',label);
-                var pre=make(box,'pre','');
-                pre.appendChild(document.createTextNode(chars.slice(0,prefix).join('')));
-                var change=chars.slice(prefix,chars.length-suffix).join('');
-                if (change) make(pre,'mark','',change);
-                if (suffix) pre.appendChild(document.createTextNode(chars.slice(chars.length-suffix).join('')));
-            }
-            side(tr('diag_repair_before','Before'),'msw-repair-before',a);
-            side(tr('diag_repair_after','After'),'msw-repair-after',b);
-            make(body,'p','msw-repair-note',missingClose?tr('diag_repair_note','Only the missing parenthesis will be added. All other characters remain unchanged.'):tr('diag_apply','Save this correction?'));
-            var footer=make(dialog,'footer','msw-repair-footer');
-            var cancel=make(footer,'button','',tr('diag_repair_cancel','Cancel'));
-            var approve=make(footer,'button','msw-repair-apply',tr('diag_repair_apply','Apply correction'));
-            cancel.type=approve.type='button';
-            return new Promise(function (resolve) {
-                var reject=make(footer,'button','',tr('diag_reject','Reject'));reject.type='button';
-                reject.onclick=async()=>{reject.disabled=approve.disabled=true;try{await request('set '+device+' diag8Choose '+report.runId+' reject')}finally{if(dialog.open)dialog.close('cancel')}};
-                cancel.addEventListener('click',function () {dialog.close('cancel');});
-                approve.addEventListener('click',function () {dialog.close('apply');});
-                dialog.addEventListener('cancel',function (e) {e.preventDefault();dialog.close('cancel');});
-                dialog.addEventListener('close',function () {var accepted=dialog.returnValue==='apply';dialog.remove();resolve(accepted);},{once:true});
-                root.appendChild(dialog);
-                try {dialog.showModal();cancel.focus();} catch(e) {dialog.remove();resolve(false);}
-            });
-        }
-        async function chooseCorrection(){
-            const lang=window.MSwitch_UI_Texts||{};
-            const cmd='set '+device+' diag8Choose '+report.runId+' ';
-            const choices=await request(cmd+'list');
-            if(!choices.menu?.length)throw Error();
-            const dlg=document.createElement('dialog');dlg.className='msw-repair-dialog';
-            const title=document.createElement('h3');title.textContent=(lang.diag_pick||'Select')+' ('+choices.menu.length+')';dlg.append(title);
-            const list=document.createElement('div');list.className='msw-repair-body';list.style.cssText='max-height:52vh;overflow:auto';
-            dlg.append(list);
-            function option(text,value){
-                const b=document.createElement('button');b.type='button';b.textContent=text;
-                b.style.cssText='width:100%;padding:10px;margin:4px 0;text-align:left;overflow-wrap:anywhere;white-space:normal;height:auto';
-                b.onclick=()=>dlg.close(value);list.append(b);
-            }
-            for(const x of choices.menu)option([x.branch||'.Trigger_log',x.cmd?'CMD'+x.cmd:'',x.code||x.field,x.before.slice(0,100),x.after?'→ '+x.after.slice(0,100):''].filter(Boolean).join(' · '),x.pick);
-            option(lang.diag_repair_cancel||'Cancel','');
-            document.body.append(dlg);
-            const pick=await new Promise(resolve=>{dlg.onclose=()=>{dlg.remove();resolve(dlg.returnValue)};dlg.showModal()});
-            if(!pick)return null;
-            const data=await request(cmd+pick);
-            if(!data.repair)throw Error();
-            return data.repair;
-        }
         if (fix) fix.addEventListener('click',async function () {
-            if (active || busy || reviewingRepair || !report || !report.repair) return;
-            if(+report.repair.remaining>1){
-                const current=report;reviewingRepair=true;
-                try{const selected=await chooseCorrection();if(!selected||current!==report)return;report.repair=selected}
-                catch(e){status.textContent=window.MSwitch_UI_Texts?.diag_stale||'Check configuration';return}
-                finally{reviewingRepair=false}
-            }
+            if(active||busy||reviewingRepair||!report?.repair)return;
+            const current=report,lang=window.MSwitch_UI_Texts||{};
+            const cmd='set '+device+' diag8Choose '+current.runId+' ';
+            let answer;
+            reviewingRepair=true;
+            try{
+                if((root.getAttribute('data-msw-module-view')!=='1'&&dirtyGroups().length)||window.MSwitch_Section_Conflict?.()){status.textContent=lang.diag_unsaved;return}
+                const first=current.repair;
+                const menu=+first.remaining>1?(await request(cmd+'list')).menu:[first];
+                if(!menu?.length)throw Error();
+                menu.initial={plan:first};
+                answer=await window.MSwitch_CompactFix(device,menu,async x=>{
+                    if(current!==report||active||busy)throw Error();
+                    const p=current.repair.pick===x.pick?current.repair:(await request(cmd+x.pick)).repair;
+                    if(!p||current!==report)throw Error();
+                    current.repair=p;
+                    let data={};
+                    if(['group','target'].includes(p.field)){
+                        data=await request('set '+device+' diag8Apply '+(p.token||current.runId)+' options');
+                        if(data.status!=='options'||data.device!==device)throw Error();
+                        if(data.fields)data.commands=data.fields.slice(1,5);
+                    }
+                    return {...data,plan:p};
+                },false);
+                if(!answer)return;
+                if(current!==report||answer.data.plan!==report.repair||active||busy)throw Error();
+                if(answer.reject){const z=await request(cmd+'reject');if(z.status!=='rejected')throw Error();return}
+            }catch(e){status.textContent=lang.diag_stale||'Check configuration';return}
+            finally{reviewingRepair=false}
             var plan=report.repair;
             var fieldKind=plan.field || 'condition';
             var storage=fieldKind==='storage';
-            var target=fieldKind==='target';
+            var guided=fieldKind==='guided';
+            var group=fieldKind==='group';
+            var target=fieldKind==='target'||group;
             const other=!storage&&!target&&fieldKind!=='condition'&&fieldKind!=='delay';
             var fieldPrefix=fieldKind==='delay'?(Number(plan.cmd)===1?'timeseton':'timesetoff'):(Number(plan.cmd)===1?'conditionon':'conditionoff');
             var field=(storage||target||other)?null:document.getElementsByName(fieldPrefix+plan.branch)[0];
             var base=(storage||target||other)?null:document.getElementById(plan.branch+'-SAVE');
-            var lang=window.MSwitch_UI_Texts || {};
             function conflict() {
                 if(storage && typeof mswEventSaveBusy!=='undefined' && mswEventSaveBusy)return true;
                 return (root.getAttribute('data-msw-module-view')!=='1' && dirtyGroups().length) || (window.MSwitch_Section_Conflict && window.MSwitch_Section_Conflict()) ||
                     (field && field.value!==plan.before);
             }
             if (conflict()) {status.textContent=lang.diag_unsaved || 'Check unsaved changes.'; return;}
-            var reviewedReport=report, accepted=false;
-            reviewingRepair=true;
-            try {accepted=target?await chooseTarget(plan):await confirmRepair(plan,lang);}
-            catch(e){status.textContent='Vorschlag nicht verfügbar. Diagnose erneut starten.';return;} finally {reviewingRepair=false;}
+            var reviewedReport=report, accepted=answer.op;
             if (!accepted) return;
             // Nach dem asynchronen Dialog Zustand erneut pruefen; Servervalidierung bleibt zusaetzlich bestehen.
             if (!root.isConnected || active || busy || report!==reviewedReport || report.repair!==plan || (field && !field.isConnected) || conflict()) {
@@ -19281,7 +19488,7 @@ MSW_MODERN_CSS
             }
             busy=true; fix.disabled=true;
             var nextRepair=null;
-            request('set '+device+' diag8Apply '+(plan.token || report.runId)+(target?' '+accepted:'')).then(async function (res) {
+            request('set '+device+' diag8Apply '+(plan.token || report.runId)+(guided?' confirm '+plan.pick:target?' '+accepted:'')).then(async function (res) {
                 if(res.status==='failed'){status.textContent='Sicherung oder Änderung fehlgeschlagen. Gerätestand prüfen.';return;}
                 if (res.device!==device || res.status!=='applied') throw new Error('not confirmed');
                 syncKnown(res.view);
@@ -19302,13 +19509,20 @@ MSW_MODERN_CSS
                     if(typeof MSwitch_LiveEventInvalidate==='function')MSwitch_LiveEventInvalidate();
                     if(typeof MSwitch_EventSave_Sync==='function')MSwitch_EventSave_Sync('off');
                 }
-                findings=findings.filter(f=>!(plan.branch && f.where.startsWith('Zweig '+plan.branch+' (ID ') && (target || (f.code===plan.code && f.where.includes(' CMD'+plan.cmd)))));
+                if((group||guided)&&Array.isArray(res.findings)){findings=res.findings;report.findings=findings}
+                else findings=findings.filter(f=>!(plan.branch && f.where.startsWith('Zweig '+plan.branch+' (ID ') && (target || (f.code===plan.code && f.where.includes(' CMD'+plan.cmd)))));
                 drawLinks(links);paint();
                 nextRepair=res.repair || null;
                 status.textContent=nextRepair ? (lang.diag_more || 'Saved. Further corrections available')+' ('+nextRepair.remaining+')' :
                     lang.diag_saved || 'Saved. Run level 8 again.';
                 if(target && !nextRepair)status.textContent='Gespeichert und erneut geprüft. Ergebnis im Bericht.';
-                if((target||other) && root.getAttribute('data-msw-module-view')!=='1'){
+                if(guided&&res.updatedField){
+                    const match=/^\.Trigger_time_([1-5])$/.exec(plan.editKey);
+                    const input=match?root.querySelector('#'+['','timeon','timeoff','timeononly','timeoffonly','timeonoffonly'][Number(match[1])]):null;
+                    if(input)input.value=res.updatedField.replaceAll('#[dp]',':').replaceAll('[NEXTTIMER]','␔');
+                }
+                if(group||guided)status.textContent+=' '+(lang.diag_group||'').split('~')[13];
+                if(!group && (!guided||plan.editKey==='.Device_Affected_Details_new'||plan.editKey==='.Device_Affected') && (target||other) && root.getAttribute('data-msw-module-view')!=='1'){
                     try {
                         if(fieldKind==='timer'){
                             const timerField=root.querySelector('#'+['','timeon','timeoff','timeononly','timeoffonly','timeonoffonly'][Number(plan.branch.slice(-1))]);
@@ -19379,6 +19593,19 @@ MSW_MODERN_CSS
                     frame.contentWindow.print();
                 }catch(e){frame.remove();note.textContent=t('Drucken nicht verfügbar. Bitte Text kopieren.','Printing unavailable. Copy the text instead.');}
             });
+            if(typeof mswReportStrings!=='undefined' && field.value.trim()){
+                const flowText=mswReportStrings.flow.split('~');
+                const openViewer=button(flowText[0],async function(){
+                    openViewer.disabled=true;
+                    note.textContent='';
+                    try{
+                        const viewer=await import(FW_root+'/pgm2/MSwitch_Viewer.js?v=12');
+                        await viewer.openReport(field.value,mswReportStrings,()=>panel.open);
+                    }catch(e){note.textContent=flowText[79];}
+                    finally{openViewer.disabled=false;}
+                });
+                openViewer.style.cssText='background:#196240;color:white;border-color:#196240;font-weight:600';
+            }
             if(window.isSecureContext)button(labels.report_file||t('Als Datei speichern','Save file'),function(){
                 var url=URL.createObjectURL(new Blob([field.value],{type:'text/plain;charset=utf-8'}));
                 var link=document.createElement('a');
@@ -25104,6 +25331,7 @@ sub MSwitch_Backup_RestoreDevice($$) {
 
     # arg backupfile oder configfile
     my ( $hash, $arg ) = @_;
+    MSwitch_ImportCheck($hash,0) if $init_done && $hash->{CFGFN} && $arg=~/^backupfile/;
     my $Name    = $hash->{NAME};
     my $Zeilen  = "";
     my $aktname = $hash->{NAME};
@@ -26505,6 +26733,7 @@ sub MSwitch_Repeat_Execute_DiagImpl($) {
     my $incomming = $msg;
     my ($cs,$name,$time,$device,$cmd) = MSwitch_Repeat_Unpack($msg);
     return unless defined $name && exists $defs{$name};
+    my $perf=MSwitch_TimingBegin($defs{$name},'repeat',$time) if $defs{$name}{helper}{mswTiming};
     my $origin=delete $defs{$name}{helper}{mswLogRepeatOrigin}{$time};
     my $mswLogCall = MSwitch_Log_Enabled($name) ? MSwitch_Log_CallBegin($name,"WIEDERHOLUNG ".MSwitch_Log_Branch($cmd),1,$origin) : undef;
     MSwitch_Log_Enabled($name,8) && MSwitch_Diag_Timer($defs{$name},"Wiederholung",$time,$origin);
@@ -26681,6 +26910,7 @@ sub MSwitch_Delay_Execute_DiagImpl($) {
     my ( $timecondition, $name ) = split( /-/, $incomming );
     my $hash = $modules{MSwitch}{defptr}{$name};
     return unless ref($hash) eq 'HASH';
+    my $perf=MSwitch_TimingBegin($hash,'delay',$timecondition) if $hash->{helper}{mswTiming};
     my $origin=$hash->{helper}{delaydetails}{$timecondition}{mswLogOrigin};
     my $mswLogCall = MSwitch_Log_Enabled($name) ? MSwitch_Log_CallBegin($name,"DELAY",1,$origin) : undef;
     MSwitch_Log_Enabled($name,8) && MSwitch_Diag_Timer($hash,"Delay",$timecondition,$origin);
@@ -27514,7 +27744,7 @@ sub MSwitch_Diag_Known {
 sub MSwitch_Diag_View {
     # Neu: effektive Protokollierung, keine Änderung der Schaltlogik.
     my ($n)=@_;
-    return {known=>MSwitch_Diag_Known($n),mode=>AttrVal($n,'MSwitch_Debug','0'),level=>MSwitch_Diag_Level($n),eligible=>MSwitch_Diag_OnceEligible($n)?1:0};
+    return {known=>MSwitch_Diag_Known($n),mode=>AttrVal($n,'MSwitch_Debug','0'),level=>MSwitch_Diag_Level($n),treeEligible=>(AttrVal($n,"MSwitch_LogLevel","7") eq "7"?1:0),eligible=>MSwitch_Diag_OnceEligible($n)?1:0};
 }
 sub MSwitch_Log_Enabled {
     # Vorher: MSwitch_Log_Enabled
@@ -27558,7 +27788,51 @@ sub MSwitch_Log_WriteDevice($$;$) {
     return if $cs eq '';
     my $once=$MSwitch_Diag_OnceRun && $MSwitch_Diag_OnceRun->{device} eq $name ? $MSwitch_Diag_OnceRun : undef;
     $once=undef if $once && $once->{batch};
+    my $capture=MSwitch_TimingBegin($hash,'capture') if $once && $hash->{helper}{mswTiming};
     MSwitch_Diag_OnceCapture($name,$cs) if $once;
+    undef $capture;
+    my $q=($mswLogScopes{$name} && @{$mswLogScopes{$name}}) ? ($mswLogScopes{$name}[0]{batch}||={}) : {};
+    my $live=$once || ($hash->{helper}{aktivelog}//'') eq 'on' ? 1:0;
+    my $bytes=1+do {use bytes;length($cs)};
+    if($q->{bytes} && ($q->{bytes}+$bytes>4096 || $q->{live}!=$live || ($q->{once}//'') ne ($once//''))){
+        MSwitch_Log_Flush($hash,$q);
+    }
+    $q->{once}=$once;$q->{live}=$live;$q->{bytes}+=$bytes;
+    push @{$q->{lines}},$cs;
+    return MSwitch_Log_Flush($hash,$q) if !$mswLogScopes{$name} || $q->{bytes}>=4096 || @{$q->{lines}}>=20;
+    return 1;
+}
+sub MSwitch_TimingBegin {
+    my ($h,$key,$due)=@_;
+    my $p=$h->{helper}{mswTiming} or return;
+    return unless $p->{active};
+    my $now=gettimeofday();
+    if($now>$p->{until}){$p->{active}=0;return}
+    return bless [$p,$key,$now,$due], 'MSwitch::TimingGuard';
+}
+sub MSwitch::TimingGuard::DESTROY {
+    my ($g)=@_;
+    local $@; local $!; local $?;
+    my ($p,$key,$start,$due)=@$g;
+    my $ms=(gettimeofday()-$start)*1000;
+    my $s=$p->{stats}{$key}||={n=>0,total=>0,max=>0};
+    ++$s->{n};$s->{total}+=$ms;
+    if($ms>$s->{max}){$s->{max}=$ms;$s->{at}=$start}
+    if(defined $due){
+        push @{$p->{timers}},[$key,$start,sprintf("%.3f",$ms),$due=~/^\d+(?:\.\d+)?$/?sprintf("%.3f",1000*($start-$due)):undef];
+        shift @{$p->{timers}} if @{$p->{timers}}>100;
+    }
+}
+sub MSwitch_Log_Flush {
+    my ($hash,$q)=@_;
+    return unless $q && @{$q->{lines}||[]};
+    my $name=$hash->{NAME};
+    my $once=$q->{once};
+    my $lines=delete $q->{lines};
+    my $live=delete $q->{live};
+    $q->{bytes}=0;
+    my $cs=join("\n",@$lines);
+    my $io=MSwitch_TimingBegin($hash,'file') if $hash->{helper}{mswTiming};
 	my $pfad =  AttrVal( 'global', 'logdir', './log/' ) ;
 	my $cap=MSwitch_Log_MB($name)*1048576;
     my ($fh,$problem)=MSwitch_Log_Open($pfad."/MSwitch_debug_$name.log",$cap,1+do {use bytes;length($cs)});
@@ -27574,9 +27848,11 @@ sub MSwitch_Log_WriteDevice($$;$) {
     if (!$written || !$closed) { $once->{fileErrors}++ if $once; Log3($name,0,"MSwitch: Diagnoselog Schreibfehler: $!"); }
 	my $write =  $cs;
     # Live waehrend des Laufs, ohne die Benutzereinstellung zu veraendern.
-    if ($once || ($hash->{helper}{aktivelog}//'') eq 'on') {
+    undef $io;
+    if ($live) {
+        my $pushTime=MSwitch_TimingBegin($hash,'notify') if $hash->{helper}{mswTiming};
         eval { FW_directNotify("FILTER=$name", "#FHEMWEB:WEB",
-            MSwitch_UI_Notify_JS('writedebug', "$write"), ""); };
+            MSwitch_UI_Notify_JS('writedebug', @$lines), ""); };
     }
     return $written && $closed;
 }
@@ -27661,10 +27937,12 @@ sub MSwitch_Log_CallEnd {
         && !($MSwitch_Diag_OnceRun && $MSwitch_Diag_OnceRun->{device} eq $name)) {
         MSwitch_Diag_ConfigMaybe($name,$scope->{id},0,undef,1);
     }
+    MSwitch_Log_CallMarker($scope,"ENDE",$scope->{started}) if $scope->{started};
+    MSwitch_Log_Flush($defs{$name},$scope->{batch}) if $scope->{batch} && $defs{$name};
     @$stack = grep { $_ != $scope } @$stack;
     delete $mswLogScopes{$name} unless @$stack;
     # 'ENDE' meldet nur das Ende des Aufrufs, keine Erfolge von Befehlen.
-    MSwitch_Log_CallMarker($scope,"ENDE",$scope->{started}) if $scope->{started};
+
     return;
 }
 
@@ -29897,6 +30175,7 @@ sub MSwitch_Test_Observe {
 # - Keine Migration bestehender Zustandswerte: erneutes SET schreibt korrekt.
 # - Datenstruktur V6.3, SET-Signatur und Modulversion bleiben unveraendert.
 # DIAGNOSE-LOG (V6.3 unveraendert):
+# Live-Baum blendet den Live-Monitor aus. „Live-Monitor zusätzlich anzeigen“ aktiviert beide Ansichten. Der Logpuffer läuft weiter. Diagnoseeinträge werden je Aufruf gebündelt. Optionale Zeitmessung je Gerät mit set <Device> mswTiming start, stop oder clear und get <Device> mswTiming. Automatisches Ende nach 600 Sekunden. Nur im Arbeitsspeicher, maximal 100 Timer. Dauer und Abweichung in ms, Start als Unix-Zeit. file, capture und notify sind Teilzeiten und dürfen nicht zur Gesamtdauer addiert werden.
 # - Device-Attribut MSwitch_LogLevel: 7 (Standard), 6, 6+7, 8 (7 plus Diagnose), 6+8 (alle).
 #   Fehlende oder ungueltige Werte fallen auf 7 zurueck.
 # - Zentrale Formatierung mit Zeit, Level, Device und Routine; keine neuen Readings.
@@ -30063,6 +30342,7 @@ sub MSwitch_Test_Observe {
 # set MSwitch_Test testRun group_FreeCmd
 # set MSwitch_Test testRun T140
 # set MSwitch_Test testRun group_Attribute
+# set MSwitch_Test testRun group_Level 8
 # T900 ff. pruefen Attribute und Funktionen in lokalen Datenkopien.
 # Testlogik und Fallkatalog bleiben in der Nachladedatei MSwitch_Test.pm.
 # set MSwitch_Test testFailed

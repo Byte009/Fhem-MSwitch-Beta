@@ -1595,6 +1595,137 @@ CATALOG
     $probe->('Umgebung','CSRF / report masking','OK',sub {
         return MSwitch_UI_MaskCsrf('a&fwcsrf=sample42&b=1 X-FHEM-csrfToken: sample42') eq 'a&fwcsrf=***&b=1 X-FHEM-csrfToken: ***'?'OK':'FAIL';
     });
+    # Gruppenpläne in isolierter Konfiguration, ohne Schreibzugriff.
+    $next=5099;
+    for my $example(
+        ['drei fehlende Mitglieder','MSWLive,MSWMiss1,MSWMiss2,MSWMiss3',3],
+        ['vorhandene Mitglieder','MSWLive',0],
+        ['ein Mitglied fehlt','MSWLive,MSWMiss1',1],
+        ['dynamische Liste','TYPE=dummy,MSWMiss1',0],
+        ['doppelte Einträge','MSWMiss1,MSWMiss1',0],
+        ['letztes Mitglied nur ersetzen','MSWMiss1',1],
+        ['Untergruppe',"MSWChild\nMSWChild->MSWLive",0],
+        ['doppelte Gruppendefinition',"MSWLive\nMSWSet->MSWMiss1",0],
+        ['anderer Gruppenname',"MSWLive\nMSWOther->MSWMiss1",0]
+    ){
+        my ($label,$members,$want)=@$example;
+        $probe->('Gruppen',$label,$want,sub {
+            my $h=shift;
+            local $defs{MSWLive}={NAME=>'MSWLive',TYPE=>'dummy'};
+            my $r={'.Device_Affected'=>'MSWSet-AbsCmd1'};
+            my $a={MSwitch_Device_Groups=>"MSWSet->$members"};
+            my @menu;
+            MSwitch_Diag_Load()->{RepairPlan}->($h,$r,$a,'group-test','',\@menu);
+            return scalar grep {$_->{field} eq 'group' && $_->{branch} eq 'MSWSet'} @menu;
+        });
+    }
+    # Geführte Korrekturen: echte Planer, ausschließlich temporäre Testdaten.
+    $next=5199;
+    for my $example(
+      ['DISTRIBUTOR_DOPPELT','X=>cmd1 ID 7'."\n".'X=>cmd2 ID 7'],
+      ['DISTRIBUTOR_ID_FEHLT','X=>cmd2 ID 99'],
+      ['TIMER_FELD_DOPPELT','TIME=06:15|TIME=07:30'],
+      ['TIMER_ID_FEHLT','TIME=06:15|ID=99'],
+      ['TIMER_ID_FORMAT','TIME=06:15|ID=x'],
+      ['SNIPPET_DOPPELT',"[Snippet:1]\na\n[Snippet:1]\nb"],
+      ['ZWEIG_DOPPELT','list'],['ZWEIG_DOPPELT','details'],
+      ['ZWEIG_ID_FORMAT','x'],['ZWEIG_ID_FEHLT',''],['Gemeinsame ID','7'],
+      ['GRUPPE_UNGENUTZT','GFree->MSWFixTest'],
+      ['COMMAND_UNKNOWN','typo'],['ARGUMENT_UNKNOWN','bad'],
+      ['none','kein Duplikat'],['none','dynamischer Timer'],['none','verschachtelte Gruppe'],['Gemeinsame ID','0']
+    ){
+        my ($code,$value)=@$example;
+        $probe->('Korrekturwahl',"$code $value"=~s/\n/ /gr,1,sub {
+            my $h=shift;my $n=$h->{NAME};
+            local $defs{MSWFixTest}={NAME=>'MSWFixTest',TYPE=>'dummy'};
+            local $attr{MSWFixTest}={setList=>'scene:red,blue on:noArg'};
+            my ($r,$a)=MSwitch_Diag_ConfigSnapshot($h);
+            my $one=MSwitch_Test_Row('MSWFixTest',1,7,{on=>'on',off=>'no_action'});
+            my @lines=($one);
+            if($code eq 'Gemeinsame ID'){
+                $one->[14]=$value;
+                push @lines,MSwitch_Test_Row('MSWFixTest',2,$value,{on=>'on',off=>'no_action'});
+                $r->{'.Distributor'}="X=>cmd1 ID $value";
+            }
+            if($code=~/^ZWEIG_ID/){
+                push @lines,MSwitch_Test_Row('MSWFixTest',2,$value,{on=>'on',off=>'no_action'});
+            }
+            push @lines,[@$one] if $value eq 'details';
+            $one->[1]=$value if $code eq 'COMMAND_UNKNOWN';
+            if($code eq 'ARGUMENT_UNKNOWN'){$one->[1]='scene';$one->[3]=$value}
+            $r->{'.Device_Affected'}=join(',',map {$_->[0]} @lines);
+            $r->{'.Device_Affected'}.=','.$one->[0] if $value eq 'list';
+            $r->{'.Device_Affected'}=$one->[0] if $value eq 'details';
+            $r->{'.Device_Affected_Details_new'}=MSwitch_Hex(join('#[ND]',map {join('#[NF]',@$_)} @lines));
+            $r->{'.Distributor'}=$value if $code=~/^DISTRIBUTOR/;
+            $r->{'.Trigger_time_3'}=$value if $code=~/^TIMER/;
+            $a->{MSwitch_Snippet}=$value if $code eq 'SNIPPET_DOPPELT';
+            $a->{MSwitch_Device_Groups}=$value if $code eq 'GRUPPE_UNGENUTZT';
+            $r->{'.Trigger_time_3'}='TIME=[day:time]|TIME=07:00' if $value eq 'dynamischer Timer';
+            if($value eq 'verschachtelte Gruppe'){
+                $a->{MSwitch_Device_Groups}="GroupA->GroupB\nGroupB->MSWFixTest";
+                $r->{'.Trigger_condition'}=MSwitch_Hex('[GroupA:state]');
+            }
+            my @menu;
+            my $api=MSwitch_Diag_Load();
+            $api->{RepairPlan}->($h,$r,$a,'qa','',\@menu);
+            my @found=grep {$_->{field} eq 'guided'} @menu;
+            if($code eq 'Gemeinsame ID' || $code=~/^ZWEIG_ID/){
+                my %meta;
+                my (undef,$lines)=MSwitch_Diag_ConfigScan($h,$r,$a,undef,\%meta);
+                if($code eq 'Gemeinsame ID'){
+                    return 0 if @found || $meta{review} || grep { / \| (?:ZWEIG_ID_\w+|DISTRIBUTOR_ID_FEHLT|ZWEIG_DOPPELT) \| / } @$lines;
+                    return 1;
+                }
+                my $sev=$code eq 'ZWEIG_ID_FEHLT'?'WARNUNG':'FEHLER';
+                return 0 unless grep { /^\Q$sev | $code |\E/ } @$lines;
+            }
+            return @found?0:1 if $code eq 'none';
+            my ($v)=grep {$_->{code} eq $code} @found;
+            return 0 unless $v;
+            my $p=$api->{RepairPlan}->($h,$r,$a,'qa',$v->{pick});
+            return $p && $p->{preview}{code} eq $code && defined($p->{hex}) && !exists($p->{preview}{_value})?1:0;
+        });
+    }
+    $next=5299;
+    for my $example(
+        ['ConfigDB','skip',1,0,'detached',1,1,0],
+        ['Start mit Include','keep',0,1,'detached',0,1,0],
+        ['Dauerhaft verknuepft','keep',0,0,'linked',1,1,0],
+        ['Unklarer Include-Pfad','review',0,0,'unknown',1,1,0],
+        ['Datei gemeinsam genutzt','review',0,0,'detached',1,1,1],
+        ['Einzelimport','auto',0,0,'detached',1,1,0],
+        ['Bestehendes Device','confirm',0,0,'detached',0,1,0],
+        ['Mehrere Definitionen','confirm',0,0,'detached',1,0,0]){
+        my ($label,$expected,@args)=@$example;
+        $probe->('Importsicherheit',$label,$expected,sub {return MSwitch_ImportPolicy(@args)});
+    }
+    for my $ex (['Einzeldatei',1,"define Solo MSwitch\nattr Solo room Test\n"],
+                ['Fremdes Device',0,"define Solo MSwitch\ndefine Other dummy\n"],
+                ['Verschachtelter Import',0,"include other.cfg\ndefine Solo MSwitch\n"]){
+        my ($label,$expected,$text)=@$ex;
+        $probe->('Importsicherheit',$label,$expected,sub {return MSwitch_ImportSingle('Solo',$text)});
+    }
+    for my $kind(qw(Fehlend Schreibschutz Temporaer Neustart Include)){
+        $probe->('Importsicherheit',"Dateipruefung $kind",1,sub {
+            require File::Temp;
+            my $dir=File::Temp->newdir();
+            my $path="$dir/device.cfg";
+            my $root="$dir/main.cfg";
+            for my $p($root,$path){
+                open my $fh,'>',$p or return 0;
+                print {$fh} ($p eq $path?"define Solo MSwitch\n":$kind eq 'Include'?"include $path\n":"# Test\n");
+                close $fh or return 0;
+            }
+            if($kind eq 'Include'){return MSwitch_ImportLink($root,$path) eq 'linked'?1:0}
+            return 0 unless MSwitch_ImportLink($root,$path) eq 'detached';
+            unlink $path if $kind eq 'Fehlend';
+            chmod 0444,$path if $kind eq 'Schreibschutz';
+            my $info=MSwitch_ImportInfo({NAME=>'Solo',CFGFN=>$path},0,[$root,0]);
+            my %expected=(Fehlend=>'CONFIG_DATEI_FEHLT',Schreibschutz=>'CONFIG_DATEI_SCHREIBSCHUTZ',Temporaer=>'CONFIG_IMPORT_TEMPORAER',Neustart=>'CONFIG_NEUSTART_RISIKO');
+            return scalar(grep {$_ eq $expected{$kind}} @{$info->{codes}});
+        });
+    }
     return (\@cases,\@rows);
 };
 $api->{Config}=sub {
@@ -2089,6 +2220,11 @@ $api->{Set_Impl}=sub {
     # Vorher: MSwitch_Test_Set_Impl
     my ($h,$cmd,@args)=@_;
     if (($h->{NAME}//'') eq 'MSwitch_Config' && $cmd =~ /\Aregression(?:Plan|Start)\z/) {
+        # FHEM separates command words. Keep the final confirmation argument distinct.
+        if ($cmd eq 'regressionStart' && @args>2 && $args[0]=~/\Agroup_/){
+            my $confirm=pop @args;
+            @args=(join(' ',@args),$confirm);
+        }
         my ($scope,$policy)=@args;
         my $name='MSwitch_Test';
         return 'Testansicht aktualisieren' if $cmd eq 'regressionPlan' && @args;
@@ -2161,6 +2297,7 @@ $api->{Set_Impl}=sub {
     return "$@" unless $ok;
     return 'Debug 8 nicht aktiv: Device MSwitch_LogLevel auf 8 oder 6+8 stellen und MSwitch_Debug auf 3 setzen'
         unless MSwitch_Log_Enabled($n,8);
+    @args=(join(' ',@args)) if $cmd eq 'testRun' && @args>1 && $args[0]=~/\Agroup_/;
     return 'Verwendung: testRun all, standard, group_<Gruppe> oder T<Nummer>' if $cmd eq 'testRun' && @args>1;
     my @queue=@$plan;
     if ($cmd eq 'testFailed') {
@@ -2168,7 +2305,7 @@ $api->{Set_Impl}=sub {
         @queue=grep { $failed{$_->{id}} } @queue;
     } elsif (@args && $args[0] eq 'standard') {
         @queue=grep { $_->{group} ne 'FreeCmd' } @queue;
-    } elsif (@args && $args[0] =~ /\Agroup_([A-Za-z]+)\z/) {
+    } elsif (@args && $args[0] =~ /\Agroup_(.+)\z/) {
         my $g=$1; @queue=grep { $_->{group} eq $g } @queue;
     } elsif (@args && $args[0] ne 'all') {
         my $tid=$args[0]; $tid=~s/^T//;

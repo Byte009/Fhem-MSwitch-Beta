@@ -1,3 +1,15 @@
+MSwitch 8.0.28 Beta – Testversion – möglicherweise instabil
+27.12.2026
+
+Vor dem Einsatz auf einem produktiven System ein Backup anlegen. Unter hoher Ereignislast können längere Antwortzeiten auftreten. Die Ursachenanalyse läuft. Diese Version enthält keine Behebung der beobachteten Blockaden.
+
+- Der Ablauf-Viewer vereint Konfigurationsprüfung, Aufrufe, Baumansicht, Filter und Gesamtprotokoll. Zweige, Verzögerungen, Wiederholungen und protokollierte Abbruchgründe lassen sich einzeln verfolgen.
+- Bei eingestelltem Log-Level 7 ist der Live-Baum in der Gerätediagnose verfügbar. Der Live-Monitor pausiert dabei standardmäßig. Die gemeinsame Anzeige ist optional.
+- Der Level-8-Gesamttest bietet einen druckbaren HTML-Bericht. Abgebrochene Durchläufe sind als unvollständig markiert. Berichte vor dem Weitergeben auf private Daten prüfen.
+- Protokolleinträge werden gebündelt. Die optionale Laufzeitmessung startet mit `set <Device> mswTiming start`. `get <Device> mswTiming` liefert die Werte. Mit `stop` bzw. `clear` lässt sie sich beenden bzw. löschen. Die Messung endet nach spätestens zehn Minuten.
+- Überarbeitete Diagnoseergebnisse, Korrekturvorschauen und Prüfungen zur Importsicherheit. Eine gemeinsam verwendete Zweig-ID allein löst keine Aufteilung mehr aus.
+- Nach dem Update den Browser vollständig neu laden.
+
 MSwitch 8.0.27 Beta - 27.12.2026
 - Unter MSwitch_Config → Debug → Entwicklerfunktion lassen sich Level-8-Protokolle und Regressionstestberichte per Datei oder Zwischenablage lokal auswerten. Browserprüfung und Regression haben getrennte Filter und Downloads.
 - Die Gruppe Umgebung prüft unter anderem Perl, JavaScript, AJAX und CSRF. Der Testbericht enthält auch die Ergebnisse der Browserprüfung.

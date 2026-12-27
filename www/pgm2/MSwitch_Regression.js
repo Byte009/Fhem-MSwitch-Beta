@@ -274,7 +274,8 @@ export function openPanel(panel) {
   el('only').onchange=()=>list.querySelectorAll('[data-result=PASS]').forEach(r=>r.hidden=el('only').checked);
   el('start').onclick=()=>{
     const choice=scope.value;
-    if(!/^(?:all|standard|failed|group_[A-Za-z]+|T\d+)$/.test(choice))return;
+    const validGroup=/^group_[\p{L}\d_-]+(?: +[\p{L}\d_-]+)*$/u.test(choice)&&plan.some(([,g])=>choice==='group_'+g);
+    if(!validGroup&&!/^(?:all|standard|failed|T\d+)$/.test(choice))return;
     const setup=missing?(' '+L.c464):'';
     const extra=choice==='failed'?(' '+L.c465):
       selected(choice).some(([,g])=>g==='FreeCmd')?(' '+L.c466):'';

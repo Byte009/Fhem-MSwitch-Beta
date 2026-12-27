@@ -159,11 +159,115 @@ my $compatible=sub {
     }
     return 1;
 };
+# Gruppenkorrektur nur für eindeutige statische Mitglieder.
+my $groupPlans=sub {
+    my ($h,$r,$a,$rows,$list)=@_;
+    my $value=$a->{MSwitch_Device_Groups}//'';
+    return unless length $value;
+    my (%groups,@lines);
+    for my $line(split /\n/,$value,-1){
+        next if $line eq '';
+        return unless $line=~/\A([A-Za-z0-9_.-]+)->(.+)\z/ && !exists $groups{$1};
+        $groups{$1}=$2;
+    }
+    for my $g(sort keys %groups){
+        next unless $groups{$g}=~/\A[A-Za-z0-9_.-]+(?:,[A-Za-z0-9_.-]+)*\z/;
+        my @members=split /,/,$groups{$g};
+        my %seen;
+        next if grep {$seen{$_}++ || $_ eq $g || /^(?:MSwitch_Self|FreeCmd|no_device|undefined)$/} @members;
+        my @missing=grep {!exists($defs{$_}) && !exists($groups{$_})} @members;
+        next unless @missing;
+        my %parents=($g=>1);
+        for(1..scalar keys %groups){
+            my $count=keys %parents;
+            for my $key(keys %groups){
+                $parents{$key}=1 if grep {$parents{$_}} split /,/,$groups{$key};
+            }
+            last if keys(%parents)==$count;
+        }
+        my @commands;
+        for my $row(@$rows){
+            my @f=split /#\[NF\]/,$row,-1;
+            next unless @f>=19 && $f[0]=~/^(.+)-AbsCmd\d+$/ && $parents{$1};
+            push @commands,[@f[0..4]] if grep {length && $_ ne 'no_action'} @f[1,2];
+        }
+        my $refs=join("\n",@$rows,values %$r);
+        next unless @commands || keys(%parents)>1 || $refs=~/(?<![\w.-])\Q$g\E(?:-AbsCmd\d+)?(?![\w.-])/;
+        for my $old(@missing){
+            push @$list,{field=>'group',branch=>$g,code=>'DEVICE_FEHLT',before=>"$g->$groups{$g}",member=>$old,
+                missing=>\@missing,members=>\@members,commands=>\@commands,groups=>[sort keys %groups]};
+        }
+    }
+};
+my $groupAction=sub {
+    my ($h,$r,$p,$op,$id)=@_;
+    my $n=$h->{NAME};my $v=$p->{preview};my $g=$v->{branch};my $old=$v->{member};
+    return unless ($h->{FUUID}//'') eq $p->{uuid} && !exists $defs{$old};
+    my %missing=map {$_=>1} @{$v->{missing}};
+    my %present=map {$_=>1} @{$v->{members}};
+    my %groups=map {$_=>1} @{$v->{groups}};
+    my $valid=sub {
+        my ($d)=@_;
+        return unless defined $d && !$present{$d} && @{$v->{commands}};
+        for my $f(@{$v->{commands}}){
+            return unless $compatible->({old=>$old,groups=>\%groups,fields=>$f},$d,$n);
+        }
+        return 1;
+    };
+    if($op eq 'options'){
+        my @options;
+        for my $d(sort keys %defs){
+            next unless $valid->($d);
+            push @options,{name=>$d,alias=>AttrVal($d,'alias',''),type=>$defs{$d}{TYPE}};
+        }
+        $p->{offered}={map {$_->{name}=>($defs{$_->{name}}{FUUID}//'')} @options};
+        return {device=>$n,status=>'options',choices=>\@options,fields=>['','','','','']};
+    }
+    return unless $p->{offered} && $op=~/\A(?:remove|purge|replace)\z/;
+    if($op eq 'replace'){
+        return unless $valid->($id) && exists $p->{offered}{$id} && $p->{offered}{$id} eq ($defs{$id}{FUUID}//'');
+    }else{return if defined $id}
+    my @new;
+    for(@{$v->{members}}){
+        next if $op eq 'purge' && $missing{$_};
+        next if $op eq 'remove' && $_ eq $old;
+        push @new,($_ eq $old?$id:$_);
+    }
+    return unless @new;
+    my $value=AttrVal($n,'MSwitch_Device_Groups','');
+    my $after=$g.'->'.join(',',@new);
+    my $before=$v->{before};
+    return unless $value=~s/^\Q$before\E$/$after/m;
+    my (undef,$attrs,$sig)=MSwitch_Diag_ConfigSnapshot($h);
+    return unless $sig eq $p->{sig} && !grep {exists $defs{$_}} keys %missing;
+    my %test=(%$attrs,MSwitch_Device_Groups=>$value);
+    my ($summary)=MSwitch_Diag_ConfigScan($h,$r,\%test);
+    return unless defined $summary;
+    require File::Path;require File::Spec;require File::Temp;
+    my $dir=File::Spec->catdir(AttrVal('global','backupdir','restoreDir'),'MSwitch','Level8');
+    File::Path::make_path($dir,{mode=>0700}) unless -d $dir;
+    my $copy=MSwitch_Backup_SaveDevice($h,'rename');
+    return unless $copy && index(MSwitch_Asc($copy),'#A MSwitch_Device_Groups -> ')>=0;
+    $p->{backup}=MSwitch_Backup_Version($dir,$n,$copy) or return;
+    $v->{after}=$after;$p->{hex}=$value;$p->{reading}=join(',',@new);
+    return 1;
+};
+
 my $targetAction=sub {
+    return $groupAction->(@_) if ($_[2]{kind}//"") eq "group";
     my ($h,$r,$p,$op,$id)=@_;
     my $n=$h->{NAME};my $v=$p->{preview};my $old=$p->{old};my $branch=$v->{branch};
     return unless ($h->{FUUID}//'') eq $p->{uuid} && !exists($defs{$old});
     my @fields=@{$p->{fields}};
+    my @list=split /,/,$r->{'.Device_Affected'},-1;
+    my @rows=split /#\[ND\]/,MSwitch_Asc($r->{'.Device_Affected_Details_new'}),-1;
+    my %taken=map {$_=>1} @list;
+    for(@rows){my ($k)=split /#\[NF\]/; $taken{$k}=1 if defined $k}
+    my $branchFor=sub {
+        my ($id)=@_;
+        my $slot=$p->{slot};++$slot while $taken{"$id-AbsCmd$slot"};
+        return "$id-AbsCmd$slot";
+    };
     if ($op eq 'options'){
         my (@choices,@refs);
         my %present=map {my $k=$_;$k=~s/-AbsCmd\d+$//;($k=>1)} split /,/,($r->{'.Device_Affected'}//'');
@@ -172,7 +276,7 @@ my $targetAction=sub {
             next unless $compatible->($p,$d,$n);
             my $alias=AttrVal($d,'alias','');
             my $why=lc($alias) eq lc($old)?'Alias entspricht dem alten Namen':lc($d) eq lc($old)?'Gleicher Name bis auf Groß- und Kleinschreibung':'';
-            push @choices,{name=>$d,alias=>$alias,type=>$defs{$d}{TYPE},why=>$why,used=>$present{$d}//0};
+            push @choices,{name=>$d,alias=>$alias,type=>$defs{$d}{TYPE},why=>$why,newBranch=>$branchFor->($d),used=>$present{$d}//0};
         }
         $p->{offered}={map {$_->{name}=>($defs{$_->{name}}{FUUID}//'')} @choices};
         for(@fields){s/#\[sp\]/ /g;s/#\[nl\]/\n/g}
@@ -180,16 +284,11 @@ my $targetAction=sub {
         return {device=>$n,status=>'options',choices=>\@choices,refs=>\@refs,fields=>\@fields};
     }
     return unless $p->{offered};
-    my @list=split /,/,$r->{'.Device_Affected'},-1;
-    my @rows=split /#\[ND\]/,MSwitch_Asc($r->{'.Device_Affected_Details_new'}),-1;
     my $new;
     if ($op eq 'replace'){
         return unless defined $id && exists $p->{offered}{$id} && $compatible->($p,$id,$n)
             && ($defs{$id}{FUUID}//'') eq $p->{offered}{$id};
-        my %taken=map {$_=>1} @list;
-        for(@rows){my ($k)=split /#\[NF\]/; $taken{$k}=1 if defined $k}
-        my $slot=$p->{slot};++$slot while $taken{"$id-AbsCmd$slot"};
-        $new="$id-AbsCmd$slot";
+        $new=$branchFor->($id);
         for(@list){$_=$new if $_ eq $branch}
         for(@rows){s/\A\Q$branch\E(?=#\[NF\])/$new/}
     }elsif($op eq 'remove' && !defined($id)){
@@ -258,17 +357,23 @@ $api->{Apply}=sub {
         my ($h,$n,undef,$id,$op,$choice)=@_;
         my $last=$MSwitch_Diag_OnceLast;
         my $err=MSwitch_UI_JSON({device=>$n,status=>'stale'});
-        my $target=$MSwitch_Diag_Repair && ($MSwitch_Diag_Repair->{kind}//'') eq 'target';
-        return $err unless ($target ? (@_==5 || @_==6) : @_==4) && !MSwitch_Diag_OnceLocked() && $last && $MSwitch_Diag_Repair
+        my $group=$MSwitch_Diag_Repair && ($MSwitch_Diag_Repair->{kind}//'') eq 'group';
+        my $target=$group || ($MSwitch_Diag_Repair && ($MSwitch_Diag_Repair->{kind}//'') eq 'target');
+        my $guidedConfirm=$MSwitch_Diag_Repair && ($MSwitch_Diag_Repair->{kind}//'') eq 'guided' && !($last && $last->{central});
+        return $err unless ($guidedConfirm ? (@_==6 && $op eq 'confirm' && $choice eq $MSwitch_Diag_Repair->{preview}{pick}) : $target ? (@_==5 || @_==6) : @_==4) && !MSwitch_Diag_OnceLocked() && $last && $MSwitch_Diag_Repair
             && $last->{repair} && $last->{device} eq $n && ($last->{repair}{token}//$last->{runId}) eq $id
-            && $defs{$n}==$h && (MSwitch_Diag_OnceEligible($n) || ($target && $last->{jumpOnce}))
+            && $defs{$n}==$h && (MSwitch_Diag_OnceEligible($n) || ($last->{central} && $last->{optional}) || ($target && $last->{jumpOnce}))
             && ($data{MSwitch}{runningbackup}//'') ne 'ja' && !$h->{helper}{mswTestRun}
             && !$h->{helper}{mswRefreshBusy} && ($h->{helper}{mode}//'') ne 'absorb';
         my ($r,$attrs,$sig)=MSwitch_Diag_ConfigSnapshot($h);
         return $err unless $sig eq $MSwitch_Diag_Repair->{sig};
         my $storage=($MSwitch_Diag_Repair->{kind}//'') eq 'storage';
         my $timer=($MSwitch_Diag_Repair->{kind}//'') eq 'timer';
-        my $key=$storage?'.Trigger_log':$timer?$last->{repair}{branch}:'.Device_Affected_Details_new';
+        my $guidedEdit=($MSwitch_Diag_Repair->{kind}//'') eq 'guided';
+        my $key=$guidedEdit?$last->{repair}{editKey}:$storage?'.Trigger_log':$timer?$last->{repair}{branch}:'.Device_Affected_Details_new';
+        my $moveConfig=$guidedEdit && $key eq 'CFGFN';
+        my $attrEdit=$guidedEdit && $key=~/^MSwitch_/;
+        $timer=1 if $guidedEdit && $key=~/^\.Trigger_time_[1-5]$/;
         if(my $pick=$last->{repair}{pick}){
             my $check=$selectPlan->($h,$r,$attrs,$sig,$pick);
             return $err unless $check && ($check->{hex}//'') eq ($MSwitch_Diag_Repair->{hex}//'');
@@ -292,40 +397,81 @@ $api->{Apply}=sub {
             my $dir=File::Spec->catdir(AttrVal('global','backupdir','restoreDir'),'MSwitch','Level8');
             File::Path::make_path($dir,{mode=>0700}) unless -d $dir;
             my $copy=MSwitch_Backup_SaveDevice($h,'rename');
-            return $err unless $copy && index(MSwitch_Asc($copy),"#S $key -> ")>=0;
+            return $err unless $copy && ($moveConfig ? index(MSwitch_Asc($copy),"#N -> $n")>=0 : index(MSwitch_Asc($copy),($attrEdit?"#A ":"#S ")."$key -> ")>=0);
             $MSwitch_Diag_Repair->{backup}=MSwitch_Backup_Version($dir,$n,$copy) or return $err;
         }
-        my $old=ReadingsVal($n,$key,'');
+        my $old=$moveConfig?$h->{CFGFN}:$attrEdit?$attrs->{$key}:$group?$attrs->{MSwitch_Device_Groups}:ReadingsVal($n,$key,'');
         my $plan=$last->{repair};
         my $new=$MSwitch_Diag_Repair->{hex};
         my $step=($MSwitch_Diag_Repair->{step}//0)+1;
         $MSwitch_Diag_Repair=undef;
         delete $last->{repair};
         # Nur das verifizierte Feld aendert sich. Keine Events oder neuen Assoziationen.
+        my $writeAttr=sub {
+            my ($value)=@_;
+            my $error=length($value)?CommandAttr(undef,"$n $key $value"):CommandDeleteAttr(undef,"$n $key");
+            die if length($error//'') || AttrVal($n,$key,'') ne $value;
+        };
         my $ok=eval {
+            if($moveConfig){
+                my $info=MSwitch_ImportInfo($h,0);
+                die unless $info && $info->{policy} eq 'confirm' && $diagHash->($info->{stamp}) eq $new && $old eq $plan->{before};
+                delete $h->{CFGFN};
+                addStructChange('modify',$n,"$n MSwitch CFGFN");
+            }elsif($attrEdit){
+                $writeAttr->($new);
+            }elsif($group){
+                my $error=CommandAttr(undef,"$n MSwitch_Device_Groups $new");
+                die if length($error//'') || AttrVal($n,'MSwitch_Device_Groups','') ne $new
+                    || ReadingsVal($n,'MSGroup_'.$plan->{branch},'') ne $pending->{reading};
+            }else{
             if($target){
                 readingsSingleUpdate($h,'.Device_Affected',$pending->{list},0);
                 die unless ReadingsVal($n,'.Device_Affected','') eq $pending->{list};
             }
             readingsSingleUpdate($h,$key,$new,0);
             die unless ReadingsVal($n,$key,'') eq $new;
+            if($key eq '.Distributor'){
+                delete $h->{helper}{eventtoid};
+                MSwitch_LoadDistributor($h,$n);
+            }
             if($timer){
                 delete $h->{helper}{config};
                 MSwitch_Timer_Create($h) unless IsDisabled($n);
             }
+            }
             1;
         };
         if (!$ok) {
+            if($moveConfig){
+                $h->{CFGFN}=$old;
+                return MSwitch_UI_JSON({device=>$n,status=>'failed',backup=>$pending->{backup}});
+            }
+            if($attrEdit){
+                eval {$writeAttr->($old)} if AttrVal($n,$key,'') eq $new;
+                return MSwitch_UI_JSON({device=>$n,status=>'failed',backup=>$pending->{backup}});
+            }
+            if($group){
+                eval {CommandAttr(undef,"$n MSwitch_Device_Groups $old")} if AttrVal($n,'MSwitch_Device_Groups','') eq $new;
+                return MSwitch_UI_JSON({device=>$n,status=>'failed',backup=>$pending->{backup}});
+            }
             eval {readingsSingleUpdate($h,'.Device_Affected',$r->{'.Device_Affected'},0)} if $target;
             eval { readingsSingleUpdate($h,$key,$old,0) } if ReadingsVal($n,$key,'') eq $new;
+            eval {delete $h->{helper}{eventtoid}; MSwitch_LoadDistributor($h,$n)} if $key eq '.Distributor';
             eval {MSwitch_Timer_Create($h)} if $timer && !IsDisabled($n);
             return MSwitch_UI_JSON({device=>$n,status=>'failed'});
         }
-        my $learnOK=$feedback->($plan,$n,'accepted',$choice);
+        my $learnOK=($guidedEdit||$group)?1:$feedback->($plan,$n,'accepted',$choice);
         delete $data{MSwitch}{$n}{Device_Affected_Details};
         delete $data{MSwitch}{$n}{TCond};
         delete $h->{helper}{mswConfigDiag};
         my $scan='';
+        if($guidedEdit){
+            delete $h->{helper}{config};
+            eval {MSwitch_UpdateAssociations($h)};
+            ($scan)=eval {my ($rr,$aa)=MSwitch_Diag_ConfigSnapshot($h);MSwitch_Diag_ConfigScan($h,$rr,$aa)};
+            $scan||='Nachprüfung fehlgeschlagen';
+        }
         if($target){
             delete $h->{helper}{$_} for qw(config eventtoid);
             eval {MSwitch_UpdateAssociations($h)};
@@ -336,8 +482,10 @@ $api->{Apply}=sub {
         my $next=eval {
             my ($current,$a,$signature)=MSwitch_Diag_ConfigSnapshot($h);
             my %expected=%$r;
-            $expected{$key}=$new unless $storage;
-            $expected{'.Device_Affected'}=$pending->{list} if $target;
+            $expected{$key}=$new unless $moveConfig || $storage || $group || $attrEdit;
+            if($attrEdit){if(length $new){$attrs->{$key}=$new}else{delete $attrs->{$key}}}
+            $attrs->{MSwitch_Device_Groups}=$new if $group;
+            $expected{'.Device_Affected'}=$pending->{list} if $target && !$group;
             my $unchanged=1;
             for my $pair ([\%expected,$current],[$attrs,$a]) {
                 my ($old,$now)=@$pair;
@@ -355,15 +503,17 @@ $api->{Apply}=sub {
         # den Eintrag aus der Antwort an, auch bei ausgeschalteter Liveansicht.
         my @now=localtime;
         my $stamp=sprintf('%04d-%02d-%02d %02d:%02d:%02d',$now[5]+1900,$now[4]+1,$now[3],@now[2,1,0]);
-        my $where=$timer?$key:$target?"Zweig $plan->{branch} (ID $plan->{id})":$storage?'Permanente Eventspeicherung (.Trigger_log), Liste und Trigger unveraendert':"Zweig $plan->{branch} (ID $plan->{id}) CMD$plan->{cmd} | $plan->{field}";
+        my $where=$guidedEdit?"$key | $plan->{branch} | $plan->{code}":$group?"Gruppe $plan->{branch} | $op":$timer?$key:$target?"Zweig $plan->{branch} (ID $plan->{id})":$storage?'Permanente Eventspeicherung (.Trigger_log), Liste und Trigger unveraendert':"Zweig $plan->{branch} (ID $plan->{id}) CMD$plan->{cmd} | $plan->{field}";
+        my $shownBefore=$target && !$group ? $plan->{branch} : $plan->{before};
+        my $shownAfter=($plan->{code}//'') eq 'GRUPPE_UNGENUTZT' ? 'Gruppe entfernt' : $plan->{after};
         my $entry="$stamp [8] AUTOKORREKTUR $step | $n | $last->{runId} | $where | gespeichert".
-            "\n  Vorher: $plan->{before}\n  Nachher: $plan->{after}\n  Weitere Korrekturvorschläge: ".($next ? $next->{preview}{remaining} : 0);
+            "\n  Vorher: $shownBefore\n  Nachher: $shownAfter\n  Weitere Korrekturvorschläge: ".($next ? $next->{preview}{remaining} : 0);
         $entry.="\n  Erlernte Regel: $plan->{rule} | verifizierte Beispiele: ".($plan->{evidence}//0) if ($plan->{source}//'') eq 'learned';
         if ($next && ($next->{preview}{source}//'') eq 'learned') {
             $entry.="\n  Naechster Vorschlag: erlernte Regel $next->{preview}{rule} | Bestaetigung erforderlich.";
         }
-        $entry.="\n  Rücksetzpunkt: $pending->{backup}\n  Nachprüfung: $scan" if $target;
-        $entry.="\n  Rücksetzpunkt: $pending->{backup}" if !$target;
+        $entry.="\n  Rücksetzpunkt: $pending->{backup}\n  Nachprüfung: $scan" if $target || $guidedEdit;
+        $entry.="\n  Rücksetzpunkt: $pending->{backup}" if !$target && !$guidedEdit;
         $entry.="\n  WARNUNG: Lernstatistik nicht gespeichert." unless $learnOK;
         my $logged=eval {
             local $data{MSwitch}{Log}=$n;
@@ -371,6 +521,13 @@ $api->{Apply}=sub {
             MSwitch_Log_WriteDevice($h,$entry,$last->{central} || ($target && $last->{jumpOnce}));
         };
         $entry.="\n  WARNUNG: Schreiben ins Device-Log fehlgeschlagen." unless $logged;
+        if($group||$guidedEdit){
+            my ($rr,$aa)=MSwitch_Diag_ConfigSnapshot($h);
+            my ($result,$lines)=MSwitch_Diag_ConfigScan($h,$rr,$aa);
+            $last->{findings}=[map {my ($severity,$code,$where,$message)=split / \| /,$_,4;
+                +{severity=>$severity,code=>$code,where=>$where,message=>$message}} grep {/^(FEHLER|WARNUNG) \| /} @$lines];
+            $entry.="\n  ".join("\n  ",@$lines) if @$lines;
+        }
         $last->{report}.="\n$entry\n";
         ($scan)=eval {my ($rr,$aa)=MSwitch_Diag_ConfigSnapshot($h);MSwitch_Diag_ConfigScan($h,$rr,$aa)} unless $target;
         if (($scan//'') =~ /FEHLER ([0-9]+) . WARNUNG ([0-9]+)/) {
@@ -378,7 +535,7 @@ $api->{Apply}=sub {
             my $rt=$last->{runtimeState}||'';
             MSwitch_Diag_Known($n,$e || $rt eq 'error'?'error':$w || $rt?'warning':'ok');
         }
-        return MSwitch_UI_JSON({device=>$n,view=>MSwitch_Diag_View($n),status=>'applied',repair=>$last->{repair},entry=>$entry,report=>$last->{report}});
+        return MSwitch_UI_JSON({device=>$n,view=>MSwitch_Diag_View($n),status=>'applied',updatedField=>($guidedEdit && $timer?$new:''),findings=>$last->{findings},repair=>$last->{repair},entry=>$entry,report=>$last->{report}});
 };
 
 # Lokale Muster enthalten begrenzte Feldbeispiele. Standardexport nur mit Basisregeln und Hashwerten.
@@ -1472,6 +1629,214 @@ my $timerFix=sub {
     my $new=join('[NEXTTIMER]',@out);
     return $new ne $time?$new:undef;
 };
+my $referenceText=sub {
+    # Vorher: neu
+    my ($r,$a)=@_;
+    my @parts;
+    for my $key (keys %$r) {
+        next unless $key =~ /^\.(?:Device_Affected|Trigger_|Distributor)/;
+        my $v=$r->{$key}//'';
+        $v=pack('H*',$v) if $key =~ /^(?:\.Device_Affected_Details_new|\.Trigger_condition)$/ && length($v)%2==0 && $v =~ /\A[0-9A-Fa-f]+\z/;
+        push @parts,$v;
+    }
+    push @parts,map { $a->{$_}//'' } grep { /^(?:MSwitch_Snippet|MSwitch_Condition|MSwitch_Sequenz|MSwitch_Eventmap)/ } keys %$a;
+    my $text=join("\n",@parts);
+    $text =~ s/#\[sp\]/ /g;
+    $text =~ s/#\[dp\]/:/g;
+    return $text;
+};
+my $used=sub {
+    # Vorher: neu
+    my ($text,$key)=@_;
+    return $text =~ /(?<![A-Za-z0-9_.-])\Q$key\E(?:-AbsCmd\d+)?(?![A-Za-z0-9_.-])/ ? 1:0;
+};
+# Bestätigte Einzeländerungen. Die Oberfläche erhält nur eine Auswahlkennung.
+my $guided=sub {
+    my ($h,$r,$a,$rows,$list)=@_;
+    my $details='.Device_Affected_Details_new';
+    my $listed='.Device_Affected';
+    my (%ids,%by,%listed,%reserved,%seen);
+    my @branches=split /,/,($r->{$listed}//''),-1;
+    $listed{$_}++ for @branches;
+    my @raw;@raw=split /#\[ND\]/,MSwitch_Asc($r->{$details}),-1 if ($r->{$details}//'')=~/\A(?:[a-fA-F0-9]{2})+\z/;
+    for my $i(0..$#raw){
+        my @f=split /#\[NF\]/,$raw[$i],-1;
+        next unless @f>=19 && @f<=23 && $f[0]=~/\A[\w.-]+(?:-AbsCmd\d+)?\z/;
+        push @{$by{$f[0]}},$i;
+        $ids{$f[14]}++ if $f[14]=~/^\d+$/;
+    }
+    my @routes=split /\n/,($r->{'.Distributor'}//''),-1;
+    for (@routes){$reserved{$1}=1 if /=>cmd[12] +ID +(\d+)/}
+    for my $i(1..5){
+        my $time=$r->{".Trigger_time_$i"}//'';
+        while($time=~/\bID=(\d+)/g){$reserved{$1}=1}
+    }
+    my $free=1;
+    ++$free while $ids{$free} || $reserved{$free};
+    my @active=sort {$main::a <=> $main::b} grep {$_ ne '0' && $_=~/^\d+$/} keys %ids;
+    my ($budget,$count)=(4194304,0);
+    my $offer=sub {
+        my ($code,$key,$label,$before,$after,$new)=@_;
+        if($count>=256 || $budget<length($new)){$_->{limited}=1 for @$list;return}
+        $budget-=length($new);++$count;
+        return if !defined($new) || $before eq $after || length($new)>1048576;
+        return if $seen{join("\0",$code,$key,$label,$after)}++;
+        push @$list,{field=>'guided',branch=>$label,code=>$code,before=>$before,after=>$after,
+           editKey=>$key,changeHash=>$diagHash->($new),_value=>$new};
+    };
+    my $branchEdit=sub {
+        my ($idx,$f,$code,$label,$before,$after)=@_;
+        my @updated=@raw;
+        $updated[$idx]=join('#[NF]',@$f);
+        $offer->($code,$details,$label,$before,$after,MSwitch_Hex(join('#[ND]',@updated)));
+    };
+    for my $key(sort keys %listed){
+        next unless $listed{$key}>1 && $key=~/\A[\w.-]+\z/ && $key ne 'no_device';
+        my $first=0;
+        my $next=join(',',grep {$_ ne $key || !$first++} @branches);
+        $offer->('ZWEIG_DOPPELT',$listed,$key,$r->{$listed},$next,$next);
+    }
+    for my $key(sort keys %by){
+        my @idx=@{$by{$key}};
+        if(@idx>1){
+            my %dup=map {$_=>1} @idx;
+            for my $keep(@idx){
+                my @out=map {$raw[$_]} grep {!$dup{$_} || $_==$keep} 0..$#raw;
+                $offer->('ZWEIG_DOPPELT',$details,$key.' #'.($keep+1),join("\n",@raw[@idx]),$raw[$keep],MSwitch_Hex(join('#[ND]',@out)));
+            }
+            next;
+        }
+        next unless ($listed{$key}//0)==1;
+        my $idx=$idx[0];
+        my @f=split /#\[NF\]/,$raw[$idx],-1;
+        my $old=$f[14];
+        if($old!~/\A[0-9]+\z/){
+            my $code=$old eq ''?'ZWEIG_ID_FEHLT':'ZWEIG_ID_FORMAT';
+            for my $id($free,sort grep {!$ids{$_} && $_ ne '0'} keys %reserved){
+                my @new=@f;$new[14]=$id;
+                $branchEdit->($idx,\@new,$code,$key,'ID '.$old,'ID '.$id);
+            }
+        }
+        my $dev=$key;$dev=~s/-AbsCmd\d+$//;
+        next unless exists $defs{$dev} && ($defs{$dev}{TYPE}//'') eq 'dummy';
+        my %set=map {my ($k,$v)=split /:/,$_,2;($k=>$v//'')} split /\s+/,AttrVal($dev,'setList','');
+        for my $side(1,2){
+            my ($cmd,$arg)=@f[$side,$side+2];
+            next unless $cmd=~/^[\w.-]+$/ && $cmd ne 'no_action';
+            my $unknown=!exists $set{$cmd};
+            next if $unknown && (exists $set{state} || exists $set{'*'} || !grep {length} values %set);
+            next if $unknown && $sameCase->($cmd,keys %set);
+            for my $c($unknown?(sort keys %set):($cmd)){
+                next unless $c=~/^[\w.-]+$/ && $c ne 'no_action';
+                my $spec=$set{$c};my @values;
+                if($spec=~/^[\w.-]+(?:,[\w.-]+)+$/){
+                    @values=split /,/,$spec;
+                    next if !$unknown && ($arg!~/^[\w.-]+$/ || (grep {$_ eq $arg} @values) || $sameCase->($arg,@values));
+                }elsif($unknown && $spec eq 'noArg'){@values=('')}
+                elsif($unknown && $spec=~/^(?:textField(?:-long)?|)$/){@values=($arg)}
+                elsif($unknown && $spec=~/^slider,(-?[\d.]+),([\d.]+),(-?[\d.]+)$/){
+                    my ($lo,$step,$hi)=($1,$2,$3);
+                    next unless $step>0 && $arg=~/^-?\d+(?:\.\d+)?$/ && $arg>=$lo && $arg<=$hi;
+                    my $x=($arg-$lo)/$step;next if abs($x-int($x+0.5))>0.000001;
+                    @values=($arg);
+                }else{next}
+                for my $val(@values){
+                    my @new=@f;@new[$side,$side+2]=($c,$val);
+                    $branchEdit->($idx,\@new,$unknown?'COMMAND_UNKNOWN':'ARGUMENT_UNKNOWN',"$key CMD$side","$cmd $arg","$c $val");
+                }
+            }
+        }
+    }
+    my %events;
+    for my $i(0..$#routes){
+        next unless $routes[$i]=~/^(.+?)=>(cmd[12] +ID +)(\d+)( .*)?$/;
+        my ($event,$cmd,$id,$rest)=($1,$2,$3,$4//'');
+        push @{$events{$event}},$i;
+        next if $id eq '0' || $ids{$id};
+        for my $target(@active){
+            my @out=@routes;$out[$i]=$event.'=>'.$cmd.$target.$rest;
+            $offer->('DISTRIBUTOR_ID_FEHLT','.Distributor','Event #'.($i+1),$routes[$i],$out[$i],join("\n",@out));
+        }
+    }
+    for my $e(sort keys %events){
+        my @idx=@{$events{$e}};next unless @idx>1;
+        my %dup=map {$_=>1} @idx;
+        for my $keep(@idx){
+            my @out=map {$routes[$_]} grep {!$dup{$_}||$_==$keep} 0..$#routes;
+            $offer->('DISTRIBUTOR_DOPPELT','.Distributor','Event #'.($keep+1),join("\n",@routes[@idx]),$routes[$keep],join("\n",@out));
+        }
+    }
+    for my $i(1..5){
+        my $key=".Trigger_time_$i";
+        my @spec=split /\[NEXTTIMER\]/,($r->{$key}//''),-1;
+        for my $j(0..$#spec){
+            my $x=$spec[$j];$x=~s/#\[dp\]/:/g;
+            next if $x=~/[{}\[\]\$]/;
+            my @parts=split /\|/,$spec[$j],-1;
+            my %fields;
+            for my $k(0..$#parts){
+                next unless $parts[$k]=~/^(TIME|RANDOM|REPEAT|WDAY|YEAR|CW|DATE|CDAY|CMONTH|ID|WEEK|WEEKEND|MDAY|ARG)=/;
+                push @{$fields{$1}},$k;
+            }
+            my $offerTime=sub {
+                my ($code,$label,@out)=@_;
+                my @all=@spec;$all[$j]=join('|',@out);
+                $offer->($code,$key,"$key #".($j+1)." $label",$spec[$j],$all[$j],join('[NEXTTIMER]',@all));
+            };
+            for my $field(sort keys %fields){
+                my @idx=@{$fields{$field}};
+                if(@idx>1){
+                    my %dup=map {$_=>1} @idx;
+                    for my $keep(@idx){
+                        $offerTime->('TIMER_FELD_DOPPELT',$parts[$keep],map {$parts[$_]} grep {!$dup{$_} || $_==$keep} 0..$#parts);
+                    }
+                }elsif($field eq 'ID' && $parts[$idx[0]]=~/^ID=(.*)$/){
+                    my $id=$1;
+                    next if $id=~/^\d+$/ && ($i<3 || $id eq '0' || $ids{$id});
+                    for my $target(@active){
+                        my @out=@parts;$out[$idx[0]]="ID=$target";
+                        $offerTime->($id=~/^\d+$/?'TIMER_ID_FEHLT':'TIMER_ID_FORMAT',"ID=$target",@out);
+                    }
+                }
+            }
+        }
+    }
+    my $sn='MSwitch_Snippet';
+    my @blocks=split /(?=^\[Snippet:[^\]\r\n]+\]\r?$)/m,($a->{$sn}//'');
+    my %snips;
+    for my $i(0..$#blocks){push @{$snips{$1}},$i if $blocks[$i]=~/^\[Snippet:([^\]\r\n]+)\]\r?$/m}
+    for my $id(sort keys %snips){
+        my @idx=@{$snips{$id}};next unless @idx>1;
+        my %dup=map {$_=>1} @idx;
+        my $before=join('',@blocks[@idx]);
+        for my $keep(@idx){
+            my @out=map {$blocks[$_]} grep {!$dup{$_}||$_==$keep} 0..$#blocks;
+            $offer->('SNIPPET_DOPPELT',$sn,"Snippet $id #".($keep+1),$before,$blocks[$keep],join('',@out));
+        }
+        my @out=@blocks;
+        for my $k(@idx[1..$#idx]){ $out[$k]=~s/^\[Snippet:[^\]]+\]\r?\n?//;$out[$idx[0]].=$out[$k];$out[$k]='' }
+        $out[$idx[0]].="\n" if $out[$idx[0]]!~/\n\z/ && grep {length $out[$_]} $idx[0]+1..$#out;
+        $offer->('SNIPPET_DOPPELT',$sn,"Snippet $id +",$before,$out[$idx[0]],join('',@out));
+    }
+    my $gkey='MSwitch_Device_Groups';
+    if(length($a->{$gkey}//'')){
+        my $refs=$referenceText->($r,$a);
+        my @lines=split /\n/,$a->{$gkey},-1;
+        my %members;
+        for(@lines){
+            next if $_ eq '';
+            return unless /^([\w.-]+)->(.+)$/ && !exists $members{$1};
+            $members{$1}=$2;
+        }
+        for my $g(sort keys %members){
+            next if $used->($refs,$g) || grep {$_ ne $g && $used->($members{$_},$g)} keys %members;
+            my $new=join("\n",grep {!/^\Q$g\E->/} @lines);
+            $new='' if $new!~/\S/;
+            $offer->('GRUPPE_UNGENUTZT',$gkey,$g,"$g->$members{$g}",'−',$new);
+        }
+    }
+};
+
 my $discover=sub {
     my ($h,$r,$a,$sig,$db)=@_;
     my @list;my $n=$h->{NAME};
@@ -1551,10 +1916,20 @@ my $discover=sub {
         push @list,{field=>'storage',before=>'on',after=>'off',events=>$v->{events},bytes=>$v->{bytes}} if $canStop->($v);
     }
     $patternsFor->($db,$h,$r,\@list,undef);
+    $groupPlans->($h,$r,$a,\@rows,\@list);
+    $guided->($h,$r,$a,\@rows,\@list);
+    if(my $cfg=MSwitch_ImportInfo($h,0)){
+        if($cfg->{policy} eq 'confirm'){
+            push @list,{field=>'guided',code=>'CONFIG_IMPORT_TEMPORAER',editKey=>'CFGFN',branch=>$n,
+                before=>$cfg->{file},after=>$cfg->{root},changeHash=>$diagHash->($cfg->{stamp})};
+        }
+    }
     for my $v(@list){
         my $k=$v->{rule}||$v->{field};
         my $e=$db->{memory}{$k}||{};
+        my $pendingValue=delete $v->{_value};
         my $id=$diagHash->(join("\0",$sig,$n,$h->{FUUID}//'',MSwitch_UI_JSON($v)));
+        $v->{_value}=$pendingValue if defined $pendingValue;
         $v->{pick}=$id;
         $v->{previous}=1 if $v->{after} && (($e->{pairs}||{})->{$diagHash->($v->{before})}//'') eq $diagHash->($v->{after});
         $v->{rejected}=$e->{rejected}||0;
@@ -1574,13 +1949,33 @@ $selectPlan=sub {
         my %seen;
         for my $v(@$list){
             next if $seen{$v->{pick}}++;
-            push @$menu,{map {$_=>$v->{$_}//''} qw(pick field branch cmd id code before after rule previous rejected confidence)};
+            push @$menu,{map {$_=>$v->{$_}//''} qw(pick field branch cmd id code before after rule previous rejected confidence member)};
         }
     }
     for my $v(@$list){
         next if $pick && $pick ne $v->{pick};
         my $plan;
-        if($v->{field} eq 'target'){
+        if(($v->{editKey}//'') eq 'CFGFN'){
+            $plan={kind=>'guided',sig=>$sig,hex=>$v->{changeHash},preview=>$v};
+        }elsif($v->{field} eq 'guided'){
+            my $key=$v->{editKey};
+            my $new=delete $v->{_value};
+            my (%rr,%aa);%rr=%$r;%aa=%$a;
+            if($key=~/^MSwitch_/){
+                if(length $new){$aa{$key}=$new}else{delete $aa{$key}}
+            }else{$rr{$key}=$new}
+            local $mswCheckAll=1;
+            my (undef,$before)=MSwitch_Diag_ConfigScan($h,$r,$a);
+            my (undef,$after)=MSwitch_Diag_ConfigScan($h,\%rr,\%aa);
+            my %diff;
+            for(@$before){my ($sev,$code)=split / \| /; $diff{$code}++}
+            for(@$after){my ($sev,$code)=split / \| /; $diff{$code}--}
+            next if grep {$diff{$_}<0 && $_ ne 'GRUPPE_UNGENUTZT'} keys %diff;
+            next unless ($diff{$v->{code}}//0)>0 || $v->{code} eq 'ZWEIG_DOPPELT';
+            $plan={kind=>'guided',sig=>$sig,hex=>$new,preview=>$v};
+        }elsif($v->{field} eq 'group'){
+            $plan={kind=>'group',sig=>$sig,uuid=>$h->{FUUID}//'',preview=>$v};
+        }elsif($v->{field} eq 'target'){
             $plan=$targetPlan->($h,$r,$a,$sig,$v->{branch}) or next;
             $plan->{preview}{pick}=$v->{pick};
             $plan->{preview}{confidence}=$v->{confidence};
@@ -1677,6 +2072,21 @@ $api->{Audit}=sub {
 };
 
 # Neu: Keine dauerhafte Vorschau. Auf jedem Weg den aktuellen Plan prüfen.
+my $batchOptions=sub {
+    my ($meta,$h,$r,$a,$sig)=@_;
+    my @menu;
+    delete @$meta{qw(options limited)};
+    my $plan=$selectPlan->($h,$r,$a,$sig,'',\@menu) or return;
+    my @short;
+    for my $item (@menu) {
+        push @short,{map {my $v=$item->{$_}//'';$_=>(length($v)>120?substr($v,0,119).'…':$v)} qw(code field branch cmd member before after)};
+        last if @short>=32;
+    }
+    $meta->{options}=\@short;
+    $meta->{limited}=1 if $plan->{preview}{limited};
+    return $plan;
+};
+$api->{BatchOptions}=$batchOptions;
 $api->{BatchFix}=sub {
     my ($h,$n,undef,$op,$proof,$choice)=@_;
     my $pick='';
@@ -1688,12 +2098,16 @@ $api->{BatchFix}=sub {
         && ($b->{analysis}{$n}{repairs}//0)>0 && !MSwitch_Diag_OnceLocked()
         && !MSwitch_Ext_Active('test') && !$h->{helper}{mswTestRun}
         && ($data{MSwitch}{runningbackup}//'') ne 'ja' && !$h->{helper}{mswRefreshBusy}
-        && ($h->{helper}{mode}//'') ne 'absorb' && MSwitch_Diag_OnceEligible($n);
+        && ($h->{helper}{mode}//'') ne 'absorb';
     my ($r,$a,$sig)=MSwitch_Diag_ConfigSnapshot($h);
     my @menu;
     my $p=$selectPlan->($h,$r,$a,$sig,$pick,$op eq 'preview'?\@menu:undef) or return $stale;
     my $v=$p->{preview};
-    my $target=($p->{kind}//'') eq 'target';
+    my $optional=$b->{analysis}{$n}{review} && ($p->{kind}//'') eq 'guided'
+        && ($v->{code}//'') =~ /^(GRUPPE_UNGENUTZT)$/;
+    return $stale unless $optional || MSwitch_Diag_OnceEligible($n);
+    my $group=($p->{kind}//'') eq 'group';
+    my $target=$group || ($p->{kind}//'') eq 'target';
     my $stamp=sub {
         my ($action,$d)=@_;
         return $diagHash->(join("\0",$b->{runId}//"$b",$n,$h->{FUUID}//'',$sig,
@@ -1704,7 +2118,9 @@ $api->{BatchFix}=sub {
         if ($target){
             my $list=$targetAction->($h,$r,$p,'options') or return $stale;
             $out->{choices}=$list->{choices};
-            $out->{commands}=[@{$list->{fields}}[1..4]];
+            $out->{refs}=$list->{refs} if !$group;
+            $out->{commands}=[@{$list->{fields}}[1..4]] unless $group;
+            $out->{purgeProof}=$stamp->('purge') if $group;
             $_->{proof}=$stamp->('replace',$_->{name}) for @{$out->{choices}};
         }
         $out->{proof}=$stamp->($target?'remove':'apply');
@@ -1713,14 +2129,14 @@ $api->{BatchFix}=sub {
     if($op eq 'reject' && @_==5 && $proof eq $stamp->($target?'remove':'apply')){
         return MSwitch_UI_JSON({status=>$feedback->($v,$n,'rejected')?'rejected':'failed'});
     }
-    return $stale unless ($target ? ((@_==5 && $op eq 'remove') ||
+    return $stale unless ($target ? ((@_==5 && ($op eq 'remove' || ($group && $op eq 'purge'))) ||
         (@_==6 && $op eq 'replace' && exists $defs{$choice})) : (@_==5 && $op eq 'apply'))
         && $proof eq $stamp->($op,$choice);
     $p->{offered}=defined($choice)?{$choice=>($defs{$choice}{FUUID}//'')}:{} if $target;
     my $id='batchfix-'.substr($proof,0,16);
     my $rt=$b->{firstRuntimeError}{$n}?'error':$b->{runtimeWarnings}{$n}?'warning':'';
     local $MSwitch_Diag_Repair=$p;
-    local $MSwitch_Diag_OnceLast={device=>$n,central=>1,runId=>$id,repair=>$v,report=>'',runtimeState=>$rt};
+    local $MSwitch_Diag_OnceLast={device=>$n,central=>1,optional=>$optional,runId=>$id,repair=>$v,report=>'',runtimeState=>$rt};
     my $result=MSwitch_Diag_Apply($h,$n,'diag8Apply',$id,($target?($op,defined($choice)?($choice):()):()));
     return $result unless length $MSwitch_Diag_OnceLast->{report};
     my $prev=$b->{analysis}{$n};
@@ -1731,7 +2147,7 @@ $api->{BatchFix}=sub {
     if ($summary=~/FEHLER (\d+) \| WARNUNG (\d+)/) {
         my ($e,$w)=($1,$2);
         $meta{total}=$e+$w;
-        my $next=MSwitch_Diag_RepairPlan($h,$rr,$aa,$ss);
+        my $next=$batchOptions->(\%meta,$h,$rr,$aa,$ss);
         $meta{repairs}=$next?$next->{preview}{remaining}:0;
         $meta{limited}=1 if $next && $next->{preview}{limited};
         $b->{rows}{$n}=$e || $rt eq 'error'?'error':$w || $rt?'warning':'ok';
@@ -2024,12 +2440,12 @@ $api->{BatchStep}=sub {
             my ($summary)=MSwitch_Diag_ConfigScan($h,$snapshot,$attrs,undef,\%meta);
             die unless $summary =~ /FEHLER (\d+) \| WARNUNG (\d+)/;
             my ($errors,$warnings)=($1,$2);
-            if ($errors || $warnings) {
+            if ($errors || $warnings || $meta{review}) {
                 $meta{total}=$errors+$warnings;
                 $meta{repairs}=0;
-                if ($errors || $warnings || $canStop->($base)) {
+                if ($errors || $warnings || $meta{review} || $canStop->($base)) {
                     # Count only. Never retain a plan, token or changed configuration.
-                    my $plan=eval { MSwitch_Diag_RepairPlan($h,$snapshot,$attrs,$signature) };
+                    my $plan=eval { $batchOptions->(\%meta,$h,$snapshot,$attrs,$signature) };
                     if ($@) { delete $meta{repairs}; }
                     elsif ($plan) {
                         $meta{repairs}=$plan->{preview}{remaining};
@@ -2041,7 +2457,7 @@ $api->{BatchStep}=sub {
             if($@){push @{$meta{notes}},'WARNUNG | LERNREGELN | Regelspeicher nicht verfügbar.'}
             elsif(@$messages){
                 push @{$meta{notes}},@$messages;
-                my $new=MSwitch_Diag_RepairPlan($h,$snapshot,$attrs,$signature);
+                my $new=$batchOptions->(\%meta,$h,$snapshot,$attrs,$signature);
                 $meta{repairs}=$new?$new->{preview}{remaining}:0;
             }
             $r->{analysis}{$n}=\%meta if %meta;
@@ -2054,7 +2470,7 @@ $api->{BatchStep}=sub {
                 my ($again)=@_;
                 return if $waitForProofs->($r,sub {$again->($again)});
                 my $h=$defs{$n} or die 'gone';
-                my $plan=MSwitch_Diag_RepairPlan($h,MSwitch_Diag_ConfigSnapshot($h));
+                my $plan=$batchOptions->($r->{analysis}{$n}//={},$h,MSwitch_Diag_ConfigSnapshot($h));
                 $r->{analysis}{$n}{repairs}=$plan?$plan->{preview}{remaining}:0;
                 MSwitch_Diag_BatchStep($token);
             };
@@ -2239,6 +2655,11 @@ $api->{OnceFinish}=sub {
                     if (defined $meta->{repairs} || !defined $meta->{limited} && !@existing) {
                         my $count=($meta->{repairs}//0)+($canStop->($v)?1:0)-($canStop->($base)?1:0);
                         $meta->{repairs}=$count>0?$count:0;
+                        if ($canStop->($v)!=$canStop->($base)) {
+                            my @items=grep {$_->{field} ne 'storage'} @{$meta->{options}||[]};
+                            push @items,{field=>'storage',code=>'EVENTLISTE_GROSS',branch=>'.Trigger_log'} if $canStop->($v);
+                            $meta->{options}=\@items;
+                        }
                     }
                 } else {delete $meta->{repairs}}
             }
@@ -2387,27 +2808,6 @@ $api->{ConfigSnapshot}=sub {
 };
 
 # Nur Metadaten lesen. Keine Set-/Get-Abfragen, keine Aenderung von Devices.
-my $referenceText=sub {
-    # Vorher: neu
-    my ($r,$a)=@_;
-    my @parts;
-    for my $key (keys %$r) {
-        next unless $key =~ /^\.(?:Device_Affected|Trigger_|Distributor)/;
-        my $v=$r->{$key}//'';
-        $v=pack('H*',$v) if $key =~ /^(?:\.Device_Affected_Details_new|\.Trigger_condition)$/ && length($v)%2==0 && $v =~ /\A[0-9A-Fa-f]+\z/;
-        push @parts,$v;
-    }
-    push @parts,map { $a->{$_}//'' } grep { /^(?:MSwitch_Snippet|MSwitch_Condition|MSwitch_Sequenz|MSwitch_Eventmap)/ } keys %$a;
-    my $text=join("\n",@parts);
-    $text =~ s/#\[sp\]/ /g;
-    $text =~ s/#\[dp\]/:/g;
-    return $text;
-};
-my $used=sub {
-    # Vorher: neu
-    my ($text,$key)=@_;
-    return $text =~ /(?<![A-Za-z0-9_.-])\Q$key\E(?:-AbsCmd\d+)?(?![A-Za-z0-9_.-])/ ? 1:0;
-};
 my $normalize=sub {
     # Vorher: neu
     my $v=shift;
@@ -2527,6 +2927,7 @@ $api->{ConfigScan}=sub {
         my $line="$sev | $code | $where | $msg";
         $line .= " | Ausdruck: ".MSwitch_Condition_LogValue($value) if defined $value;
         return if $seen{$line}++;
+        $meta->{review}=1 if $meta && $code=~/^(GRUPPE_UNGENUTZT)$/;
         $count{$sev}++;
         return if !$mswCheckAll && @findings>=200;
         push @findings,$line;
@@ -2556,6 +2957,17 @@ $api->{ConfigScan}=sub {
         }
     };
     if (defined $name && exists $defs{$name} && $defs{$name}==$h) {
+        if(my $cfg=MSwitch_ImportInfo($h,0)){
+            my %message=(
+                CONFIG_DATEI_FEHLT=>'Externe Konfigurationsdatei fehlt oder ist nicht erreichbar.',
+                CONFIG_DATEI_SCHREIBSCHUTZ=>'FHEM kann die externe Konfigurationsdatei nicht schreiben.',
+                CONFIG_IMPORT_TEMPORAER=>'Externe Datei ohne nachweisbare dauerhafte Einbindung.',
+                CONFIG_NEUSTART_RISIKO=>'Laden beim Neustart nicht gesichert. Einbindung kontrollieren.');
+            for my $code(@{$cfg->{codes}}){
+                $add->('WARNUNG',$code,'CFGFN',$message{$code},$cfg->{file},
+                    $cfg->{policy} eq 'confirm'?'Bei einmaligem Import in die Hauptkonfiguration uebernehmen und FHEM speichern.':'Include und Dateizugriff pruefen. Keine automatische Verschiebung.');
+            }
+        }
         for my $issue ($resourceIssues->($resources->($h))) {
             my ($code,$where,$msg,$tip)=@$issue;
             $add->('WARNUNG',$code,$where,$msg,undef,$tip);
@@ -2889,10 +3301,13 @@ $api->{ConfigScan}=sub {
         } else {
             $add->('FEHLER','ZWEIG_KENNUNG',$where,'Ungueltige Befehlszweigkennung'); next;
         }
+        $add->('WARNUNG','ZWEIG_ID_FEHLT',$where,'Keine ID eingetragen. Zuordnung vor einer Vergabe prüfen.') if !defined($f[14]) || $f[14] eq '';
         if (defined($f[14]) && $f[14] ne '') {
-            if ($f[14] =~ /\A[0-9]+\z/) { $ids{$f[14]}=1; }
+            if ($f[14] =~ /\A[0-9]+\z/) {
+                $ids{$f[14]}=1;
+            }
             else {
-                $add->('WARNUNG','ZWEIG_ID_FORMAT',$where,'Zweig-ID ist keine nichtnegative ganze Zahl',$f[14],
+                $add->('FEHLER','ZWEIG_ID_FORMAT',$where,'Zweig-ID ist keine nichtnegative ganze Zahl',$f[14],
                     'ID im Befehlszweigeditor pruefen; keine ID automatisch ersetzen.');
             }
         }
@@ -3035,6 +3450,7 @@ $api->{ConfigScan}=sub {
             my $msg="Fehlendes Device $dev (".join(', ',sort keys %{$missing{$dev}})."). $hint";
             $msg.=' Direktes Befehlsziel: Kompatible Geräte prüfen oder nur den betroffenen Zweig löschen.' if grep {/^Zweig \Q$dev\E(?:-AbsCmd\d+)? \(ID [^)]+\)\z/} keys %{$missing{$dev}};
             $msg.=' In der Bedingung den Geraetenamen vor dem Doppelpunkt und das Reading pruefen. Das Befehlsziel bleibt erhalten.' if grep {/ Bedingung\z/} keys %{$missing{$dev}};
+            $msg.=' Gruppe: Fehlendes Mitglied einzeln ersetzen oder entfernen. Vor dem Entfernen die Zuordnung pruefen. Leere Gruppen sind gesperrt.' if grep {/^Gruppe /} keys %{$missing{$dev}};
             push @notes,$msg;
             if (ref($tips) eq 'ARRAY') {
                 $msg.=' Weitere MSwitch-Verweise: '.join(', ',@{$others{$dev}}).'.' if $others{$dev};
@@ -3114,7 +3530,7 @@ $api->{ConfigMaybe}=sub {
             $run->{knownScan}=$summary =~ /FEHLER [1-9]/?'error':$summary =~ /WARNUNG [1-9]/?'warning':'ok';
         }
         $run->{candidate}=undef;
-        if ($ok && $run->{phase} eq 'setup' && ($summary =~ /(?:FEHLER|WARNUNG) [1-9]/ || $canStop->($resources->($h)))) {
+        if ($ok && $run->{phase} eq 'setup' && ($summary =~ /(?:FEHLER|WARNUNG) [1-9]/ || (grep {/ \| (?:GRUPPE_UNGENUTZT) \| /} @$lines) || $canStop->($resources->($h)))) {
             $run->{candidate}=eval { MSwitch_Diag_RepairPlan($h,MSwitch_Diag_ConfigSnapshot($h)) };
             if ($run->{candidate}) {
                 $run->{footer}.="\nKorrekturvorschläge: ".$run->{candidate}{preview}{remaining}.". Jede Aenderung einzeln pruefen und bestaetigen.";
