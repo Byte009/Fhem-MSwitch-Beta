@@ -238,7 +238,8 @@ Diese Option hat nur den Zweck, die Ansicht anzupassen.
 Befehle verzögert oder zu späterem Zeitpunkt ausführen.
 
 Die Zeitangabe kann in 2 Formaten angegeben werden:
- - HH:MM:SS oder S
+ - HH:MM:SS oder Sekunden (z. B. 1.5, 0.2 = 200 ms; Dezimalpunkt)
+0 oder 0.0 = sofort. Eine feste Uhrzeit erfordert HH:MM:SS. Minuten und Sekunden in einer Dauer normgerecht 00 bis 59 eingeben.
 
 die Angabe kann auch durch ein Verweis auf ein Reading erfolgen, welches eine Zeitngabe in gefordertem Format enthält.
  - [NAME:reading]

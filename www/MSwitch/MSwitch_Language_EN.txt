@@ -5,9 +5,42 @@
 
 
 [ui]
+learn_title->Level 8 learning
+learn_on_msg->Enabled for all MSwitch devices. Changes take effect immediately.
+learn_off_msg->Off. Normal diagnostics remain available. Existing learning data is retained.
+learn_guide->About learning
+learn_unavailable->Setting unavailable. Finish any active test or backup and try again.
+dialog_pick->Select
+dialog_backup_pick->Select backup
+dialog_filter->Search list
+dialog_empty->No matches
+dialog_extract_pick->Select device
+dialog_extract_group->Devices in
+dialog_title->Confirmation required
+dialog_confirm->Confirm
+dialog_cancel->Cancel
+dialog_notice->Notice
+dialog_ok->Close
+dialog_error->Error
+dialog_diag_single->Start Level 8
+dialog_diag_all->Start Level 8 batch test
+dialog_start->Start test
+dialog_update->Install module update
+dialog_recovery->Check update status
+dialog_delete->Delete
+dialog_apply->Apply
+dialog_continue->Continue
+dialog_safemode->Reset safe mode
+reg_presets->Test scope
+reg_groups->Test groups
+reg_singles->Individual tests
+reg_cleanup->The temporary devices are removed after the test. The last report remains available.
+diag_reset_confirm->Delete all individual, batch and regression test reports, findings and markers? Learning data, rules, logs and backups are preserved.
+cfg_full->Full backups
+cfg_device->Device backups
 diag_finish->Finish and create report
 diag_external->External calls are enabled. Run one command in a second FHEMWEB tab. Append ID and a number, e.g. ID 417, to target a branch. Without an ID several branches may run. Actions are real. Configuration stays locked.
-diag_confirm->Start level 8 with configuration locked and automation and FHEMWEB actions enabled?
+diag_confirm->Check the device and then observe it for the selected time? Configuration remains locked during observation.
 help_topic_diaglevel->Level 8 help
 diag_fix->Review correction
 diag_apply->Save this change? Only the missing parenthesis will be added.
@@ -19,6 +52,13 @@ ext_off->Not loaded
 ext_active->Loaded · active
 ext_idle->Loaded · idle
 diag_start->Start level 8
+diag_pick->Select correction
+diag_review->Review · Confidence score
+diag_reject->Reject
+diag_timer_review->Remove duplicate fixed time. Check times and IDs before rebuilding timers.
+diag_scan_only->Check configuration only
+diag_runtime->Observation
+diag_scan_confirm->Check this device once without runtime observation?
 diag_report->Download report
 help_topic_logdiagnose->Log and diagnostics
 section_configured->Configured
@@ -92,6 +132,16 @@ trigger_or_self->or MSwitch_Self
 toggle_cmd->toggle %DEVICE% and execute cmd1/cmd2
 reset_warning->Confirming "Reset" will reset the device including readings and attributes and delete all data!
 js_help_missing->This help text is not available
+js_save_version->Check JavaScript and Perl versions, reload with Ctrl+F5
+js_save_auth->Check session, permissions or CSRF. Check current values before saving again and reload if needed.
+js_save_size->Request too large
+js_save_invalid->Invalid trigger data
+js_save_diff->Different saved fields
+js_save_net->Connection interrupted or timed out
+js_save_reply->Unexpected response
+js_save_recovered->Confirmed by readback
+js_save_check->Check values before retrying
+js_save_copy->Copy details
 js_events_live->Incoming events:
 js_var_1->Only on weekends / weekdays
 js_var_2->Day / not day
@@ -576,10 +626,692 @@ modernImportConversionError->The HEX data could not be read as UTF-8 text. The i
 modernImportSwitchNotice->Switching import type discards unsaved entries.
 modernImportApplyNotice->Importing replaces the current MSwitch configuration.
 
+[config]
+c2->Load status
+c3->Safe mode and legacy entries
+c4->Log output
+c5->Copyable support report
+c6->Replace device
+c7->Enter previous name
+c8->Replace device
+c9->Automatic backup
+c10->Create backup
+c11->Start backup
+c12->Back up and delete devices
+c13->Restore backup
+c14->Start restore
+c15->Download file
+c16->Extract device
+c17->Local backup file
+c18->Restore file
+c19->Upload file
+c20->Delete backup files
+c22->Delete selected files
+c23->Help settings
+c24->Load settings
+c25->Load defaults
+c26->Settings
+c27->Settings list
+c28->Target devices
+c29->Select all
+c30->Clear selection
+c31->Apply settings
+c32->Operation log
+c33->Close window
+c34->Extracted device code
+c37->Restore device
+c38->Installed module version
+c39->Stable update channel
+c40->Install stable version
+c41->Beta update channel
+c42->Install beta version
+c43->Check both versions
+c44->e.g. T800, Safe Mode, Delay
+c45->Your browser does not support embedded frames.
+c48->General settings
+c49->System corrections
+c50->Module version
+c52->Level 8 &middot; All MSwitch devices
+c53->Check configuration only ends the test after the configuration scan. Otherwise the selected observation time starts after the scan.The scan triggers no actions. MSwitch controls are locked during the scan. Only configuration stays locked during observation. Runtime errors show the trigger and message.
+c56->Level 8 learning
+c59->Observation time
+c60->seconds (60 to 86400, up to 24 hours)
+c61->Start test
+c62->Stop test
+c63->Delete all test reports
+c64->Clear window
+c65->Ready
+c66->Back to Config overview
+c67->Shared causes
+c68->Resources and performance
+c69->Snapshot taken on opening. Memory figures cover the entire FHEM process.
+c70->Refresh
+c71->Manage log files
+c72->Regression test · Module functions
+c73->Loading tests …
+c74->Show support report
+c75->Update history, version and file information and relevant log entries. Review before sharing. Nothing is sent automatically.
+c76->Get diagnostics
+c77->Copy report
+c78->Dismiss after resolving
+c79->New Config template available
+c80->Update template
+c81->Replace references to the previous device in MSwitch devices.
+c82->Previous device
+c83->New device
+c84->Please note:
+c85->This operation may take time and use considerable resources.
+c86->Automatic backup
+c87->Time
+c88->Days of the week
+c89->Full backup of MSwitch devices.
+c90->Full backup
+c91->Back up and delete devices
+c92->Removes the MSwitch devices after backup.
+c93->Select an existing backup.
+c94->Backup file
+c95->Extract a single device
+c96->Restore a file from this computer or upload it to the server.
+c97->Choose file
+c98->Select backups to delete.
+c99->Available backups
+c100->I confirm permanent deletion of the selected backup files.
+c101->Room view and assistance
+c104->Room view comments
+c106->MSwitch device defaults
+c107->Apply to new devices
+c108->Import settings from device
+c109->Defaults
+c110->General settings can also apply to new devices. Select device-specific values explicitly. Selected empty values remove the attribute.
+c111->Setting
+c112->Value
+c113->Selection
+c114->Select devices to receive the marked settings.
+c115->MSwitch devices
+c116->Multiple selection available (Ctrl or Shift on desktop).
+c117->Selected settings
+c118->Apply operating mode or self-trigger changes to one device at a time.
+c119->I confirm changes to sensitive or device-specific attributes and removal of selected empty values.
+c120->Extract device from backup
+c121->Config service ·
+c126->Current on GitHub ·
+c128->Version to install
+c129->Loading versions …
+c130->Before updating, back up the module files and MSwitch devices and save the FHEM configuration.
+c131->Help window
+c132->For developers.
+c133->The test generates real FHEM events and switches dummy devices in 00_Testlauf. Other automations may respond. FreeCmd tests Perl and intentional errors. Timing deviations cause one automatic retry and may produce extra events.
+c134->Find test
+c135->Scope
+c136->Cancel
+c137->Only errors, timing warnings and skipped tests
+c138->Stop running tests first.
+c139->Delete all individual, batch and regression test reports, findings and markers? Learning data, rules, logs and backups are preserved.
+c140->Deletion failed.
+c141->Reports deleted. Learning data unchanged.
+c142->Deletion could not be confirmed.
+c143->Stop all tests
+c144->Status unavailable
+c145->stop? Results so far will be kept.
+c146->Stop running tests?
+c147->Stop not confirmed. Check status.
+c148->Legacy safe mode entry
+c149->Safe mode 1 · locked
+c150->Safe mode 2 · cooldown
+c152->Open device
+c153->Clean up
+c154->Reset
+c155->: Remove only old safe mode entries? Disabled devices stay disabled.
+c156->release again? Fix the cause of the lock first.
+c157->Status changed or reset failed.
+c158->Check status
+c159->Another diagnostic is active.
+c161->Completed
+c162->Remaining
+c164->Checking
+c165->Runtime monitoring
+c166->Unknown status
+c167->devices ·
+c168->with errors
+c169->with warnings
+c170->with notes
+c171->with safe mode triggered
+c172->Shared causes ·
+c173->missing devices referenced multiple times
+c174->is missing in
+c175->devices:
+c176->Disabled
+c177->Triggered during test · Safe mode ·
+c178->Stage 1 – locked
+c179->Stage 2 – cooldown
+c180->Stages 1 and 2
+c181->Waiting for check
+c182->No obvious error so far
+c183->No obvious error
+c184->Warning
+c185->Error detected
+c186->Check incomplete
+c188->Note
+c189->Notes
+c190->Checking
+c191->First runtime error after
+c192->No event identified
+c193->messages
+c194->Showing the first and nine most recent messages.
+c196->Command:
+c197->Message:
+c199->unknown
+c200->Causes and solutions · automatic fixes:
+c201->Cause:
+c202->Expression:
+c203->Suggestion:
+c204->Additional findings in individual test:
+c205->Automatic fix:
+c206->Review and confirm separately after testing.
+c700->Auto-correct
+c701->Applied corrections
+c702->Checking current configuration …
+c703->Close
+c704->Learned rule
+c705->Before
+c706->Check both commands and their arguments. Choose a replacement device or remove this branch only.
+c707->Select replacement device
+c708->Delete this command branch
+c709->After
+c710->I have reviewed and confirm this change.
+c711->Back up and apply change
+c712->Change saved
+c713->Preview unavailable or change unconfirmed. Check the current state and reopen the preview.
+c714->Learning statistics
+c715->Counts include test runs with observed activity under the same configuration. A run can include several calls. These figures do not prove that every branch was tested.
+c716->Observed tests:
+c717->Runs with runtime errors:
+c718->Check configuration only
+c719->Check all devices once without runtime observation?
+c720->Configuration checked · No runtime observation
+c721->Open event list
+c722->Open permanent event storage in a new tab
+c723->Open in new tab
+c724->Open timer settings
+c725->On and CMD1 schedule
+c726->Off and CMD2 schedule
+c727->CMD1 schedule
+c728->CMD2 schedule
+c729->CMD1 and CMD2 schedule
+c730->Open history limit
+c731->Open log size limit
+c732->Select correction
+c733->Confidence score
+c734->Ranking only, no guarantee
+c735->Remove duplicate fixed time and rebuild timers. Review times and IDs first.
+c736->Reject suggestion
+c737->Rejection saved. Configuration unchanged.
+c738->Learning and correction rules
+c739->New patterns show R_, field, score (pct), matching command calls (OK) and runs with errors (ERR). The score determines availability. The standard export only includes base rules and ratings.
+c740->Enabled learned rules
+c741->Applied
+c742->Rejected
+c743->Seen again
+c744->No known recurrence
+c745->Export rules
+c746->Import rules
+c747->Replace rules and feedback with the selected file? Export the current state first.
+c748->Disabled
+c749->More evidence needed
+c750->Active
+c751->Verified examples
+c752->Pending devices
+c753->Enable
+c754->Disable
+c755->Delete learning data
+c756->Delete evidence and feedback for this rule? Built-in checks remain available.
+c757->Learning controls unavailable. Check running tests, file and current state. Reopen to refresh.
+c758->A single equals sign in this comparison is ambiguous.
+c759->Check eq for strings and == for numbers.
+c760->Learned correction patterns
+c761->Base rules and data transfer
+c762->No verified examples yet. Run the learning lab to follow an example with test devices.
+c763->Refresh
+c764->Start learning lab
+c765->Create three temporary MSwitch devices and a dummy in 00_Testlauf, test them and remove them? Live learning data stays unchanged.
+c766->Cross-device learning lab
+c767->First example
+c768->Second example
+c769->Proposal for the third device
+c770->Generated regression test passed
+c771->Test devices removed. The test rule appears only in this result.
+c772->Before
+c773->After
+c774->Confidence score
+c775->Verified examples
+c776->Applied
+c777->Rejected
+c778->Reverted
+c779->Matching command calls without errors
+c780->Runs with device errors
+c781->Show Perl code
+c782->Source for review only. MSwitch does not execute it.
+c783->Enable
+c784->Disable
+c785->Delete rule
+c786->Permanently delete this rule and its examples?
+c787->Origin unavailable
+c788->A name is already in use. Existing devices were left unchanged.
+c789->Check cleanup
+c790->Request failed. Check active tests and refresh.
+c791->Show result
+c792->Observing
+c793->Hint
+c794->Correction available
+c795->High score
+c796->Disabled
+c797->Parent category disabled
+c798->Local pattern
+c799->Running learning lab …
+c207->Check trigger and affected command in the individual test.
+c208->No details available. Run the test again.
+c209->open in new tab
+c211->Configuration notes
+c212->Causes and suggested solutions
+c213->FHEM memory (RSS)
+c214->MSwitch devices
+c215->· stored events
+c216->· scheduled timers
+c217->Loads since FHEM start or counter initialization
+c218->Diagnostics
+c219->Devices to review
+c220->Largest event lists
+c222->bytes · recording
+c223->· check event list
+c224->· extra timers
+c225->· history limit reached
+c226->events stored
+c227->Timers / scheduling
+c228->Unable to retrieve resources.
+c229->Default for all devices
+c230->Unlimited
+c231->One backup per device. Device settings take precedence.
+c232->Action failed. Check files and permissions.
+c233->Apply
+c234->Change default to
+c235->? The next rotation replaces the previous backup.
+c236->Changed. Save the FHEM configuration to keep this setting.
+c237->No debug files for existing MSwitch devices.
+c238->Check rotation ·
+c239->Backup
+c240->Current
+c243->Over 50 MB. Retrieve directly from the FHEM log directory.
+c245->bytes
+c246->Sent to browser.
+c247->Delete
+c248->Clear
+c249->Permanently delete backup?
+c250->Clear current log file including new entries?
+c251->Unable to load log files. Check access.
+c252->Not loaded
+c253->Loaded · active
+c254->Loaded · unloading in
+c255->Status unavailable
+c256->Ready for batch test
+c257->Configuration check
+c258->Waiting for activity
+c259->Activity detected · evaluation at test end
+c260->Individual test active
+c263->Saved ·
+c265->devices
+c266->active rules
+c267->Not created yet
+c268->Unreadable or invalid
+c269->Status unavailable. Retrying in 3 seconds.
+c270->Check all devices and then observe them? Observation time
+c271->seconds. Controls are available again after the scan.
+c276->Custom input
+c278->Timed out. Check device state before trying again.
+c279->Apply automatically
+c280->Do not apply automatically
+c282->Switching to Dummy clears trigger data and delays. Apply to one device only.
+c283->Changes module view controls.
+c284->Enables expert view.
+c285->Selective events apply when MSwitch_generate_Events = 0.
+c286->Requires event history.
+c287->Used with event history.
+c288->Applies when exporting history to a reading.
+c289->Enables the global MSwitchcmd attribute.
+c290->Includes MSwitch commands.
+c291->Used with MSwitch_Sequenz.
+c292->Used with MSwitch_ExtraktfromHTTP.
+c293->Limits HTTP extraction.
+c294->Resets the CMD1 counter immediately.
+c295->Resets the CMD2 counter immediately.
+c296->Controls system extensions and widgets.
+c297->Device-specific state mapping.
+c298->Sets device configuration storage.
+c299->Non-negative integer.
+c300->Requires MSwitch_Activate_MSwitchcmds.
+c301->Device-specific set commands.
+c302->Device-specific reading definitions.
+c303->Dynamic device-specific set commands.
+c304->Attribute list unavailable
+c305->Internal attributes
+c306->General defaults
+c307->Device-specific and advanced attributes
+c308->Help:
+c310->Dummy with self-trigger
+c311->Dummy without self-trigger
+c312->(old value)
+c313->Value:
+c314->Value saved. New devices use the selected policy.
+c315->apply
+c316->Attributes
+c317->Loading attributes …
+c318->Select a source device first.
+c319->Applying settings …
+c320->applied ·
+c321->unchanged ·
+c322->skipped ·
+c323->Errors
+c324->Use Save config to save permanently.
+c325->No help available for this field
+c326->Sending file in
+c327->blocks to FHEM:\n
+c328->This may take several minutes.\n
+c329->- transferring block
+c331->\nTransfer complete!
+c332->\nStarting data processing:
+c334->\n- transferring block
+c336->\nFinished. You can close the window.
+c337->Reading and converting backup.\nThis may take a moment.\n\n
+c338->Creating backup.\nThis may take a moment.\n\n
+c344->no timestamp
+c347->Reading backup
+c348->Reading backup ... Please wait.
+c349->No reliable response. Reload this view.
+c350->Reload view
+c351->No backups available &#160
+c352->Select backup
+c356->Checking
+c357->devices. This may take a while.\n\n
+c358->Old name \"
+c359->New name \"
+c360->Processing device \"
+c361->Updating Config template …
+c362->No response. Check status again.
+c363->Update failed.
+c364->Invalid version
+c365->Changes in
+c366->No release notes published.
+c367->Checking beta versions …
+c368->No versions available
+c369->GitHub unavailable or no beta verified.
+c370->Cached versions, freshness unknown.
+c371->List may be incomplete.
+c372->Installation overwrites local module changes even for the same version. Older betas may remove this selector.
+c373->Newer version
+c375->Open change log
+c377->$1[CREDENTIALS REMOVED]@
+c378->\n[Output truncated after
+c379->characters]
+c380->No response from FHEM diagnostic command
+c381->Invalid diagnostic response
+c382->Diagnostic command unavailable
+c383->Diagnostic request failed
+c385->unconfirmed
+c386->not recorded
+c387->No stored error
+c388->Older update attempt without phase logs
+c389->Older update attempt without an initial snapshot
+c390->not retrieved
+c391->No data yet. Retrieve diagnostics.
+c392->Checksums and source reflect retrieval time. Update-period logs, reload warnings and older or unrelated entries are separate. Timing alone does not establish cause. The report excludes full configuration and full logs. Review for private information before sharing.
+c393->Current diagnostics available. Review before sharing.
+c394->Update history available. Retrieve diagnostics for current file information.
+c395->Retrieving FHEM and file information …
+c396->Server diagnostics incomplete.
+c397->Diagnostic report copied.
+c398->Automatic copy unavailable. Select and copy manually.
+c399->MSwitch update interrupted
+c400->MSwitch update unconfirmed
+c401->Files transferred but module reload unconfirmed. Verify and repair module files before retrying or restarting FHEM.
+c402->Module reload returned no error but Config service refresh was not confirmed.
+c403->File update incomplete or unconfirmed. Files may have changed. Check the FHEM log and installed versions first.
+c404->If the module loaded successfully, check the FHEM log and refresh only the Config template. A full update is unnecessary.
+c405->Restore the last working module and related files from backup or install a verified fixed version from your selected channel using the FHEM command line. Check each step. An MSwitch device backup alone cannot restore module files.
+c406->Only if a corrected version is available:\nupdate force
+c408->Have you checked the update state and resolved the issue?
+c409->Checking versions …
+c410->No response. Try again.
+c411->Check started. Version indicators update automatically.
+c412->Previous update unconfirmed. Have you checked the FHEM log and module files and verified that it is safe to retry?
+c413->install?
+c414->Local changes will be overwritten. Older beta versions may remove version selection.
+c415->Back up module files and MSwitch devices and save the FHEM configuration first.
+c417->Request sent
+c418->Timeout
+c419->No response. Check update status in the FHEM log.
+c420->Response received
+c421->Request failed
+c422->Request failed:
+c423->Recording initial state for support …
+c424->Updating. Please wait ...
+c425->Update success unconfirmed:
+c426->No completion message
+c427->Update completed. Reloading MSwitch …
+c430->Updating Config service ...
+c431->Config update:
+c432->Update completed. Reloading page …
+c438->Duplicate HTML IDs in this view ·
+c439->Passed
+c440->Timing warning
+c441->Skipped
+c442->No matching test.
+c443->All most recently failed cases for this device
+c444->cases · approx.
+c445->s plus system overhead
+c447->Test scope
+c448->All tests (
+c449->All tests except FreeCmd (
+c450->FreeCmd only (
+c451->Failed tests only
+c452->Test groups
+c453->Individual tests
+c455->Running ·
+c456->passed ·
+c457->errors ·
+c458->timing warnings ·
+c459->skipped
+c460->FHEM returned HTTP
+c462->No status data available.
+c464->and five temporary dummy devices will be removed after the test. Now
+c465->Failed FreeCmd cases can execute Perl code and intentional errors.
+c466->FreeCmd includes Perl code and intentional errors.
+c467->start? Test events can trigger other automations.
+c468->Show the last run for this device
+c500->disabled
+c501->· disabled
+c502->unlimited
+c503->dynamic
+c504->internal
+c505->Unable to load tests.
+c506->Invalid response. Is the current 98_MSwitch.pm loaded?
+c507->Dummy mode uses a short attribute list at 0 and an extended list at 1 or 2. Change from 0 to 1 before selecting 2.
+c508->1 disables the device and clears active timers and delays. 0 enables it.
+c509->HH:MM:SS-HH:MM:SS; start before end.
+c510->Level 8 batch test
+c511->Level 8 individual test
+c512->Regression test
+c513->Monday
+c514->Tuesday
+c515->Wednesday
+c516->Wednesday
+c517->Thursday
+c518->Friday
+c519->Saturday
+c520->Sunday
+c521->Updated
+c522->Older version available
+c523->Same version number, installation possible
+c524->Checking
+c525->Test devices are created only after confirmation.
+c526->stopped
+c527->passed
+c528->failed
+c529->with timing warnings
+c530->incomplete (SKIP)
+c531->Resource help
+c532->Regression test help
+c533->Close
+c534->Start test?
+c535->Test
+c536->Help
+c537->Device backup
+c538->· Device backup
+c539->For developers only
+c540->Current version
+c541->Waiting
+c542->Cancel
+c543->install
+c544->Cancel
+c545->Error
+c546->Device
+c547->Causes and solutions
+c548->No data yet
+c549->Check
+c550->Test stopped. Results incomplete.
+c650->· Time left
+c651->Use Save config to keep changes. 1 MB = 1,048,576 bytes.
+c652->GitHub revision
+c653->File update
+c654->Module reload
+c655->Config update
+c656->Full backups
+c657->Device backups
+c658->Devices in
+c659->Select backup
+c660->Select device
+c661->Try again
+c662->Backup failed
+c663->Status changed or test already finished.
+c664->Test ended, changed or access denied.
+c665->Unable to delete regression test report.
+c666->Regression test help
+c667->Resource help
+c668->Open the embedded page using the link below:
+c669->Config template
+c670->Custom input
+c671->Close
+c672->Test running
+c673->Access denied
+c674->Check device state
+c675->Checking
+c676->Unavailable
+c677->Check complete
+c678->Result
+c679->All
+c680->Completed
+c600->Invalid or oversized value
+c601->Value not supported for this mode
+c602->Use HH:MM:SS-HH:MM:SS
+c603->Use a nonnegative integer
+c604->Invalid source MSwitch device
+c605->Unsupported attribute
+c606->Unsupported attribute value
+c607->Select target devices and attributes
+c608->Invalid attribute request
+c609->Unknown or read-only attribute
+c610->Explicit confirmation required for sensitive changes or deletion
+c611->Invalid or duplicate target
+c612->Change mode or self-trigger on only one device at a time
+c613->Mode and disable require an explicit value
+c614->Only available on MSwitch_Config
+c615->Invalid configuration request
+c616->Earlier mode change failed; remaining changes skipped
+c617->Attribute unavailable in target mode
+c618->Set self-trigger to 1 before switching a Dummy from 0 to 2
+c619->Attribute value not confirmed by FHEM
+c800->Checks a dummy command argument against a fixed list of choices. For example, auto → Auto if the spelling is unambiguous. Free text is not guessed.
+c801->Checks the command name against a dummy’s setList. A unique match can correct capitalization. Arguments are checked separately.
+c802->Checks simple conditions, including parentheses. A missing or extra closing parenthesis may be corrected. Review the examples for learned comparisons.
+c803->Checks delays. For example, 00:01:75 can be expressed as 00:02:15 without changing the duration. Decimal seconds such as 0.2 are valid.
+c804->Changes a decimal comma to a point in seconds, for example 0,2 → 0.2. Duration stays unchanged.
+c805->Adds a leading zero to single-digit hours, for example 1:02:03 → 01:02:03.
+c806->Pads single-digit minutes with a zero, for example 01:2:03 → 01:02:03.
+c807->Pads single-digit seconds with a zero, for example 01:02:3 → 01:02:03.
+c808->Converts three-digit hours into seconds, for example 100:00:00 → 360000.
+c809->Converts a time with single-digit hours into seconds, for example 1:02:03 → 3723. Padding the hour is another option.
+c810->Removes leading or trailing spaces from an otherwise valid time.
+c811->Checks the reading name on an existing device. A unique match can suggest temperature instead of Temperature.
+c812->Checks the device name in a condition such as [Lamp:state]. A replacement must have the required reading. Direct command targets are checked separately.
+c813->Checks persistent event recording when the event list is large. Stopping recording keeps existing events and triggers.
+c814->Checks whether the direct target of a command branch exists. Verify device, command and values before replacing it. The individual branch can also be removed.
+c815->Detects identical fixed TIME entries including an optional ID. Duplicate removal requires an unambiguous schedule. Random and dynamic timers are excluded.
+c816->Explain rule
+c817->How does the Perl preview work?
+c818->The standard Perl preview is read-only. Optional Perl learning mode tests your patterns outside FHEM and lets you approve them for suggestions.
+c819->After two distinct verified examples, the next regression run includes an enabled new pattern as a separate test. Level 8 offers a correction from 75 points if the finding matches and the check succeeds. Changes require confirmation. The lab tests its rule separately and then removes it.
+c820->This pattern was learned from changes. Compare the examples below. The score is not a probability of success.
+c821->Optional Perl learning mode
+c822->On. New patterns are tested outside FHEM. Only individually approved Perl functions can propose changes.
+c823->Off. Regular learning remains active. The Perl preview only shows source code.
+c824->Enable Perl learning mode? Your learned patterns will require additional approval. Tests run in an isolated process on this computer.
+c825->Turn off Perl learning mode? Regular patterns will be checked without Perl again. Existing approvals are retained for the next activation.
+c826->Source tested in isolation
+c827->Approved
+c828->Approval required
+c829->More examples or a higher score required
+c830->Checks passed
+c831->Revoke approval
+c832->Revoke this function’s approval? Saved device changes are kept.
+c833->Show source and test in isolation
+c834->Test failed
+c835->Approval unavailable. Check isolation and examples. There is no unprotected execution.
+c836->Negative test
+c837->Check the examples and code. Approval allows suggestions for matching devices and does not change settings.
+c838->Approve for suggestions
+c839->Approve this tested function for use in isolation on matching findings?
+c840->The lab simulates approval and revocation only on a temporary copy. No approval is retained.
+c841->Waiting for worker
+c842->Checking in the background
+c843->Cancel check
+c844->Cancellation requested
+c845->Check cancelled
+c846->Check timed out
+c847->Result expired or changed. Refresh and retry.
+c848->Check passed
+c849->Check failed
+c850->Developer tools
+c851->Select a file or drop it here~Invalid MSwitch log (UTF-8, max. 16 MiB)~Errors~Warnings~Notes~All~Device~Run~Branch~IDs (Ctrl for multiple)~CMD~Call~Follow chain~Source~Event~Message~Condition (+ met, − unmet)~Type~Delay / timer~Repeat~Errors and warnings~From~Until~Search~Include general messages from related calls~Reset filters~Download matches~Remove file~Original log~Hide selected IDs~Report truncated or aborted~Paste log or test report here~Read text~Clear text~Test group~Test number~Skipped~Passed~Browser checks~Regression tests~Unknown~Legacy report – groups inferred from test plan 8.0.26 and may differ.~No matches~Download browser matches~Download regression matches
+c852->Download test report
+[configref]
+Command reference
+Close
+Help
+Backup and restore
+Schedule automatic backups by weekday and time. A full MSwitch backup covers MSwitch devices. Back up the entire FHEM installation separately.
+Backing up and deleting devices removes them after the backup. Check your selection first. Choose a full or device backup by timestamp. Extract a device to inspect its code. Download, restore locally or upload files. Deleting selected backups after confirmation is permanent.
+General settings
+Set defaults for new devices or import values from an existing device. Select attributes and targets and review the operation log. Selecting an empty value removes the attribute. Apply operating mode and self-trigger to one device at a time. Open MSwitch_Config → Debug and clear Level 8 learning. This applies immediately to all devices. Learning and optional Perl learning are off by default. Saved settings are retained. Wait for any test or backup to finish first.
+System corrections
+Device replacement updates MSwitch references from the previous device to the new one. Back up first and check affected branches and readings afterwards.
+Help settings
+Inforoom and comments control the room view. Rename assists with name changes. Undo reverses supported edits. This reference follows MSwitch_Language on MSwitch_Config or the global language.
+Module version
+Compare installed and available Normal and Beta versions. Checking and installing are separate steps. Back up before switching or reinstalling. The Config template can be updated separately. Review the support report before sharing. It is not sent automatically.
+Debug · Level 8
+Check configuration only ends the test after the configuration scan. Otherwise the selected observation time starts after the scan.Observation lasts 60 to 86,400 seconds for all devices together. The default is 100 seconds. MSwitch controls are locked during the initial scan. Only configuration stays locked during observation. Commands and automations have real effects. The scan triggers no actions. Stopping retains partial results. The central controls also stop individual tests. Choose any proposed branch. Each change needs confirmation and a fresh check. A star marks a previously confirmed target. Reject records feedback, close discards the preview. Learning controls in Debug let you disable, delete, export and import rules and feedback. Single and batch scans compare examples. Two distinct verified examples enable a supported format rule. Ranking does not guarantee success. Timer corrections rebuild the schedule.
+Open a device with errors or warnings. A finding temporarily enables Debug 3 logging and log level 7 while preserving simulation. Repeat Level 8 as needed. Select a linked finding to reach the field. Review suggestions before confirming. Runtime reports include time and trigger when known. Unused branches may remain untested. After the batch test, select Auto-correct next to the device link for a fresh preview without another test. The count includes separate branches with the same missing target. Choose a replacement yourself and verify commands and values. Delete this command branch removes only the displayed branch. Compare Before and After and confirm each change separately. MSwitch backs up the device before writing and updates findings and counts. See Applied corrections and the device log for details. Changes are locked during tests. Expand Learning statistics to see devices observed during the batch test and their run counts under the same configuration. Counts do not change device status. Blue notes flag specific findings such as an event reading missing in multiple tests. Clear window also hides the statistics. Stored learning data is retained.
+Reports and learning
+What does learning do? » Diagnostics find problems. Learning also remembers how you corrected them. Examples stay on your FHEM computer. No AI account or programming knowledge is required. ¶ How do I turn it off? » Open MSwitch_Config → Debug and clear Level 8 learning. This applies immediately to all devices. Learning and optional Perl learning are off by default. Saved settings are retained. Wait for any test or backup to finish first. ¶ What happens when it is off? » Learning statistics, rule management, the lab and learning file indicators disappear. MSwitch stops collecting examples and ratings and stops offering learned rules. Standard checks, fixed corrections and saved reports remain available. Select the same checkbox to resume using your saved rules. ¶ How can I try it safely? » Open Debug → Learning and correction rules → Start learning lab. Confirm to create three temporary switches and a helper in 00_Testlauf. A and B provide examples. C should receive a suggestion. The generated test runs immediately. The devices and test rule are removed afterwards. No real device is switched. ¶ Why is the count zero? » Learned correction patterns (0) means you have no saved patterns yet. This is normal. Lab examples are excluded. Refresh only reads saved results. ¶ How do I teach MSwitch? » Run Level 8 on one device or all devices. A configuration scan is sufficient. Note the branch, wait until the test ends, change one flagged field, save and scan again. The finding must disappear without introducing another one. Not every change can become a rule. ¶ Example » Change [Lamp:state] = "on" to [Lamp:state] eq "on" for a text comparison. Another similar correction with a different value can confirm the pattern. Repeating the same scan does not count. ¶ Reading a card » Before is the original value and After is the correction. Device, branch and CMD identify its origin. CMD1 and CMD2 are the two command sides. Older or imported evidence may lack origin details. R_ identifies a newly learned pattern. ¶ How reliable is a rule? » Scores are ratings, not guarantees. New patterns need two distinct verified examples. Below 50 MSwitch observes, from 50 it gives a hint, from 75 it may offer a correction and from 95 it is highly rated. Built-in time format rules need two matching examples. ¶ Understanding counters » Applied counts confirmed changes. Rejected counts explicit rejections. Reverted or detected again means the original value returned. OK counts matching calls without errors. It cannot confirm that a physical lamp actually lit up. ERR counts runs with device errors, which may have other causes. A dash means no measurement. ¶ Learning statistics » These count observed batch runs and errors with unchanged configuration. A scan without observation provides no runtime rating. A device that received no event has not demonstrated success. ¶ How do I apply a correction? » Open Auto-correct on the device or in the batch results. Check the device, branch and values. Confirm only if the result is right for you. MSwitch backs up the device first. If unsure, close the preview. Reject also lowers the rating. ¶ What are base rules? » Under Base rules and data transfer, select ⓘ for an explanation. For example, command checks the command name and argument checks its value. Disable pauses suggestions. Enable resumes them. A disabled parent category may still block a rule. ¶ Pause or delete? » Delete rule removes the learned pattern and its evidence. Deleting learning data for a base rule resets that rule’s evidence and rating. The built-in check remains. Disable first if you are unsure. Deletion cannot be undone. ¶ Export and import » Export saves base rules and ratings as a JSON file. R_ patterns, origin details and learning statistics are excluded. Import replaces the corresponding base data. Export your current data first. This is not a full backup. ¶ What is the Perl preview? » Select Show Perl code on an eligible rule or in the lab result. This is a technical preview. You do not need to paste anything. FHEM does not execute this code. An enabled new pattern with two examples automatically adds a case to the next regression run. It tests the rule. ¶ How can I clear reports? » Clear window only hides the display. Clear log also removes the individual report. Deleting all reports clears results, markers and temporary debugging permissions after confirmation. Learning data and backups remain. ¶ Advanced users » ID is the R_ identifier up to the first slash. To see details or preview the source in FHEMWEB, use · set MSwitch_Config diag8Learning inspect ID · set MSwitch_Config diag8Learning perl ID preview ¶ What is optional Perl learning mode? » It is off by default. You can continue using regular learning. Enable this option to review each generated function before use. It cannot generate arbitrary FHEM actions. ¶ How do I enable it? » Open MSwitch_Config → Debug → Learning and correction rules. Select Optional Perl learning mode and confirm. If the panel is missing, enable learning in the Debug tab first. Wait for any running test to finish. ¶ How can I try it? » Start the learning lab. Two test devices provide examples. The third receives a proposal only after simulated approval. Approval is then revoked. T4300 is the extra Perl test in the isolated lab. No rule is retained for real devices. ¶ Where does the code come from? » For your own R_ patterns with at least two verified examples and a score of at least 75, MSwitch builds a limited Perl function. For example, it may replace a comparison operator. Its output must match the regular rule. Built-in checks and standard time formats remain independent. Old patterns without sufficient examples are ineligible. ¶ What is tested? » Every example is checked against its expected result. Three negative tests cover corrected, empty and unrelated inputs. All must pass before approval. This does not guarantee suitability for your device. Full regression adds one case per eligible pattern. ¶ How do I approve? » Expand the pattern. Select Show source and test in isolation. Compare the examples. If unsure, close the card. Otherwise choose Approve for suggestions and confirm. Tests run again before approval. New examples or changed code require fresh approval. ¶ When does a device change? » Approval only permits suggestions. Code runs outside FHEM on parsed values without device access. Review and confirm each individual correction. There is no need to paste code. ¶ How do I undo approval? » Revoke approval stops use of the function. Saved device changes remain. Disable also blocks the regular pattern. Switching off Perl mode alone restores regular patterns without Perl. Previous approvals are kept. Use the main switch in the Debug tab to stop all learning.What happens during a check? » You can keep using FHEM. Perl checks run one at a time in the background. “Waiting for worker” means another job runs first. Keep the page open to see the result. “Cancel check” discards the job. Closing the window alone does not cancel it. If the check times out or the rule changes, refresh and retry. Only successful checks allow approval. For diagnostics and regression tests use their own stop buttons.<br>
+Resources and regression tests
+Memory figures cover all of FHEM. Manage current and rotated logs. Diagnostic and test code loads on demand and unloads after an idle period. Choose a suite, group or individual test. Test events can trigger automations. FreeCmd can run Perl. The six temporary devices are removed after completion or cancellation. The last report remains available. For large event lists, Open event list opens the device in a new tab and highlights permanent event storage under Triggers. No settings are changed and no events are deleted. Duplicate timer links open the relevant schedule field or the timer section for internal timers. History and log size links select MSwitch_HistoryLimit or MSwitch_LogMaxMB in a new tab. Values only change when saved. Also check file permissions for rotation errors. The Umgebung group checks Perl, modules, JavaScript files and trigger data. The local browser check runs on opening and refresh. It tests APIs, storage and a read-only POST. WARN may affect optional features. SKIP means untested. Browser data is not included in server reports. Check saved values before retrying and copy diagnostic details if needed. Debug → Developer tools opens Level 8 reports and device logs locally (UTF-8 up to 16 MiB). Select or drop a file. Combine branch, IDs, CMD, event, time and text filters. Call isolates one call, Follow chain includes explicitly linked calls. General messages add context outside filters. Arrows navigate errors. Download matches saves the selection. Original log shows all lines. Remove file clears the view. Missing or truncated entries cannot be recovered. No command execution or upload. Umgebung (T5001–T5022) checks Perl, modules, worker files, JavaScript builds, AJAX, CPU and RAM. Java is optional. SKIP means untested. Starting the group in a browser also shows local browser results counted separately. Download test report saves every regression result, including hidden rows, and browser checks in one TXT file. Without a start snapshot the current browser and check time are identified. Review details before sharing. In Developer tools open the file or paste and select Read text. Branch filters apply to device and Level 8 logs. Developer tools separates browser checks from regression results. Combine a group and exact number (T5001 or 5001) with one or more statuses. No selection shows all statuses. Groups inferred for older reports may differ. Filter browser checks and regression results separately by failed, warning, skipped or passed. Select multiple statuses or leave all unchecked to show everything. Each TXT download includes matches from all pages. MSwitch follows the current FHEMWEB CSRF settings. After HTTP 400 or 403 it requests the current token for subsequent calls. Check saved values before retrying and sign in again or reload if required. Writes are never replayed automatically. Umgebung checks integration and browser GET and POST. Without a token the active protection check is skipped.
+FHEM commands
 [help]
 <- diaglevel-
+What is optional Perl learning mode? » It is off by default. You can continue using regular learning. Enable this option to review each generated function before use. It cannot generate arbitrary FHEM actions.<br>How do I enable it? » Open MSwitch_Config → Debug → Learning and correction rules. Select Optional Perl learning mode and confirm. If the panel is missing, enable learning in the Debug tab first. Wait for any running test to finish.<br>How can I try it? » Start the learning lab. Two test devices provide examples. The third receives a proposal only after simulated approval. Approval is then revoked. T4300 is the extra Perl test in the isolated lab. No rule is retained for real devices.<br>Where does the code come from? » For your own R_ patterns with at least two verified examples and a score of at least 75, MSwitch builds a limited Perl function. For example, it may replace a comparison operator. Its output must match the regular rule. Built-in checks and standard time formats remain independent. Old patterns without sufficient examples are ineligible.<br>What is tested? » Every example is checked against its expected result. Three negative tests cover corrected, empty and unrelated inputs. All must pass before approval. This does not guarantee suitability for your device. Full regression adds one case per eligible pattern.<br>How do I approve? » Expand the pattern. Select Show source and test in isolation. Compare the examples. If unsure, close the card. Otherwise choose Approve for suggestions and confirm. Tests run again before approval. New examples or changed code require fresh approval.<br>When does a device change? » Approval only permits suggestions. Code runs outside FHEM on parsed values without device access. Review and confirm each individual correction. There is no need to paste code.<br>How do I undo approval? » Revoke approval stops use of the function. Saved device changes remain. Disable also blocks the regular pattern. Switching off Perl mode alone restores regular patterns without Perl. Previous approvals are kept. Use the main switch in the Debug tab to stop all learning.<br>
+In Debug → Learning and correction rules, expand a learned pattern or time format rule for examples, origin, branch and score. Older or imported evidence may lack origin details. Applications and matching error-free calls are counted separately. A device error does not establish that the correction failed. A dash means no measurement is available. You can disable, enable or permanently delete individual rules after confirmation. A Perl preview is available for eligible rules. In the learning lab two devices provide examples, a third receives a proposal. The generated regression test runs immediately. The temporary devices and isolated test rule are then removed.<br>
+Learning from manual changes<br>Single and batch scans compare successive configurations. Edit one flagged field and scan again. The finding must disappear without introducing another one. Two distinct examples are required. The learner can combine or transfer comparison operators, outer parentheses, references, time components and simple dummy commands or choices with matching setList. Arbitrary Perl expressions are excluded.<br>Scores are not probabilities. Below 50 a pattern is observed, from 50 it provides a hint, from 75 a proposal and from 95 it is highly rated. Review each preview. Applying requires confirmation and a device backup. OK counts matching unambiguous static set calls without an error response, not confirmation of the physical state. ERR counts runs with errors on the affected device. No matching call means no positive runtime evidence. Reversals and rejections lower the score.<br>New patterns remain local and may contain device and reading names and simple field values. Storage is limited to 128 KiB, 48 patterns and 128 pending or monitored fields. Old samples expire after 30 days during learning. Each enabled pattern with two examples adds a regression test. Disable or delete rules in Debug.<br>For details enter set MSwitch_Config diag8Learning inspect ID in FHEMWEB. Use the R_ identifier up to the first slash. For an optional Perl source preview enter set MSwitch_Config diag8Learning perl ID preview. This transforms pre-parsed tokens for external review only. MSwitch never loads or runs the generated code. Target, context and validity checks remain part of the diagnostic engine.<br>
+Choose any proposed branch. Each change needs confirmation and a fresh check. A star marks a previously confirmed target. Reject records feedback, close discards the preview. Learning controls in Debug let you disable, delete, export and import rules and feedback. Single and batch scans compare examples. Two distinct verified examples enable a supported format rule. Ranking does not guarantee success. Timer corrections rebuild the schedule.<br>
 <strong>Level 8 help</strong><br>
-Choose 60 to 86400 seconds (1 minute to 24 hours). MSwitch controls are locked during the initial scan. Normal set commands work during observation while MSwitch configuration stays locked. Other FHEM devices remain accessible.<br>The configuration is checked first. Device activity is then recorded for the displayed duration. Trigger events yourself if needed. Finish early or wait and download the report. Pending delays continue.<br>External calls are enabled. Run one command in a second FHEMWEB tab. Append ID and a number, e.g. ID 417, to target a branch. Without an ID several branches may run. Actions are real. Configuration stays locked.<br>Review the proposed missing outer parenthesis before confirming. Mixed AND and OR require manual review.
+Check configuration only ends the test after the configuration scan. Otherwise the selected observation time starts after the scan. Choose 60 to 86400 seconds (1 minute to 24 hours). MSwitch controls are locked during the initial scan. Normal set commands work during observation while MSwitch configuration stays locked. Other FHEM devices remain accessible.<br>The configuration is checked first. If observation is enabled, device activity is then recorded for the selected duration. Trigger events yourself if needed. Finish early or wait and download the report. Pending delays continue.<br>External calls are enabled. Run one command in a second FHEMWEB tab. Append ID and a number, e.g. ID 417, to target a branch. Without an ID several branches may run. Actions are real. Configuration stays locked.<br>Review the proposed missing outer parenthesis before confirming. Mixed AND and OR require manual review.
 ->
 <- logdiagnose-
 <strong>Log and diagnostics</strong><br>

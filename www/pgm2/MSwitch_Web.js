@@ -91,12 +91,11 @@ function MSwitch_Help_Request(kind,key) {
     var url = new URL(location.pathname,location.href);
     url.searchParams.set('cmd','get '+devicename+' uiHelp '+kind+(key ? ' '+key : ''));
     url.searchParams.set('XHR','1');
-    if (typeof CSRF !== 'undefined' && CSRF) url.searchParams.set('fwcsrf',CSRF);
     var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var timeout = controller ? setTimeout(function () {controller.abort();},15000) : null;
     var options = {credentials:'same-origin',cache:'no-store'};
     if (controller) options.signal = controller.signal;
-    var promise = fetch(url.href,options).then(function (response) {
+    var promise = window.MSwitchTransport.request(url.href,options).then(function (response) {
         if (!response.ok) throw new Error('HTTP '+response.status);
         return response.json();
     }).then(function (result) {
@@ -511,9 +510,8 @@ function MSwitch_LiveEventSchedule() {
         var url = new URL(location.pathname,location.href);
         url.searchParams.set('cmd','get '+devicename+' liveEventChoices');
         url.searchParams.set('XHR','1');
-        if (typeof CSRF !== 'undefined' && CSRF) url.searchParams.set('fwcsrf',CSRF);
         mswLiveEventInFlight = true;
-        fetch(url.href,{credentials:'same-origin',cache:'no-store'}).then(function(response) {
+        window.MSwitchTransport.request(url.href,{credentials:'same-origin',cache:'no-store'}).then(function(response) {
             if (!response.ok) throw new Error('HTTP '+response.status);
             return response.json();
         }).then(function(payload) {
@@ -1148,8 +1146,11 @@ function fullhelp() {
     return;
 }
 
-function aktivatehelp() {
-    FW_cmd(FW_root + '?cmd=attr ' + devicename + ' MSwitch_Help 1&XHR=1');
+async function aktivatehelp() {
+    const url=new URL(location.pathname,location.href);
+    url.searchParams.set('cmd','attr '+devicename+' MSwitch_Help 1');
+    url.searchParams.set('XHR','1');
+    try{await MSwitch_SaveRequest(url,'help')}catch(e){return}
 
     var text = "<br><br>" + MSwitch_UI_Text("js_help_enabled") + " <input type='button' value='" + MSwitch_UI_TextAttr("js_reload_page") +
         "' onclick='javascript: reload()'><br><br><br><br>&nbsp;";
@@ -1802,7 +1803,7 @@ function testcmd(field, cmdname, opt, eventfield) {
         comand = comand.replace(/ /g, '#[sp]');
         comand = comand + " " + eventfield;
         cmd = 'get ' + devicename + ' extcmd ' + cmdname + ' ' + encodeURIComponent(comand);
-        FW_cmd(FW_root + '?cmd=' + cmd + '&XHR=1', function (resp) {
+        window.MSwitchTransport.command(FW_root + '?cmd=' + cmd + '&XHR=1', function (resp) {
             FW_okDialog(resp);
         });
     } else {
@@ -1811,7 +1812,7 @@ function testcmd(field, cmdname, opt, eventfield) {
         comand = comand.replace(/\n/g, '#[nl]')
         comand = comand + " " + eventfield;
         cmd = 'get ' + devicename + ' extcmd ' + cmdname + ' ' + encodeURIComponent(comand);
-        FW_cmd(FW_root + '?cmd=' + cmd + '&XHR=1', function (resp) {
+        window.MSwitchTransport.command(FW_root + '?cmd=' + cmd + '&XHR=1', function (resp) {
             FW_okDialog(resp);
         });
     }
@@ -1860,7 +1861,7 @@ function newname() {
 
     cmd = comand;
 
-    window.location.href = "/fhem?cmd=rename " + devicename + " " + newname + "&detail=" + newname + "" + CSRF;
+    window.location.href = window.MSwitchTransport.append(location.pathname+'?cmd='+encodeURIComponent('rename '+devicename+' '+newname)+'&detail='+encodeURIComponent(newname));
     return;
 }
 
@@ -1880,7 +1881,7 @@ function rename(device) {
     conf = device + " " + newname;
     var nm = $(t).attr("nm");
     var def = nm + " change_renamed " + encodeURIComponent(conf);
-    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + window.MSwitchTransport.append(def);
 
     return;
 }
@@ -1928,7 +1929,7 @@ function saveconfig(conf) {
     conf = conf.replace(/ /g, '#c[sp]');
     var nm = $(t).attr("nm");
     var def = nm + " saveconfig " + encodeURIComponent(conf);
-    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + window.MSwitchTransport.append(def);
 }
 
 // Fordert die Aktualisierung der MSwitch-Datenstruktur an.
@@ -1939,7 +1940,7 @@ function vupdate() {
     conf = '';
     var nm = $(t).attr("nm");
     var def = nm + " VUpdate " + encodeURIComponent(conf);
-    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + window.MSwitchTransport.append(def);
 }
 
 // >>> MSW_MODERN_BIGWINDOW BEGIN: optische Anpassung des nativen FHEM-Dialogs.
@@ -2143,7 +2144,7 @@ function bigwindowformat(targetid, fromsc) {
 // Eine Gerätegruppe anzeigen.
 function showgroup(group) {
     cmd = 'set ' + devicename + ' showgroup ' + group;
-    FW_cmd(FW_root + '?cmd=' + encodeURIComponent(cmd) + '&XHR=1');
+    window.MSwitchTransport.command(FW_root + '?cmd=' + encodeURIComponent(cmd) + '&XHR=1');
     return;
 }
 
@@ -2163,7 +2164,7 @@ function deletelog() {
     conf = arg;
     var nm = $(t).attr("nm");
     var def = nm + " deletesinglelog " + encodeURIComponent(conf);
-    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + window.MSwitchTransport.append(def);
     return;
 }
 
@@ -2196,7 +2197,7 @@ function reset(option) {
     } else {
         var def = nm + " reset_device checked";
     }
-    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + window.MSwitchTransport.append(def);
     return;
 }
 
@@ -2412,12 +2413,8 @@ function changesort(select) {
     var url = new URL(location.pathname,location.href);
     url.searchParams.set('cmd','set '+devicename+' sort_device '+mode+' ajax');
     url.searchParams.set('XHR','1');
-    if (typeof CSRF !== 'undefined' && CSRF) url.searchParams.set('fwcsrf',CSRF);
     var confirmed = false;
-    return fetch(url.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
-        if (!response.ok) throw new Error('HTTP '+response.status);
-        return response.text();
-    }).then(function (response) {
+    return MSwitch_SaveRequest(url,'sort').then(function (response) {
         MSwitch_Diag_CheckBlocked(response);
         var result = JSON.parse(response);
         if (!result || result.device !== devicename || result.mode !== mode || typeof result.order !== 'string')
@@ -2449,7 +2446,7 @@ function addevice(device) {
     };
     var nm = $(t).attr("nm");
     var def = nm + " add_device " + device;
-    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + window.MSwitchTransport.append(def);
 }
 
 // Gerät aus MSwitch entfernen.
@@ -2459,7 +2456,7 @@ function deletedevice(device) {
     };
     var nm = $(t).attr("nm");
     var def = nm + " del_device " + device;
-    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + window.MSwitchTransport.append(def);
 }
 
 // Ausgewählten Befehlswert in das Zielfeld übernehmen.
@@ -2479,7 +2476,7 @@ function writeattr() {
     conf = '';
     var nm = $(t).attr("nm");
     var def = nm + " Writesequenz " + encodeURIComponent(conf);
-    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + window.MSwitchTransport.append(def);
 }
 
 // Loganzeige und gespeichertes Log leeren.
@@ -2489,7 +2486,7 @@ function clearlog() {
     };
 
     clearlogwindow()
-    FW_cmd(FW_root + '?cmd=set ' + devicename + ' clearlog &XHR=1');
+    window.MSwitchTransport.command(FW_root + '?cmd=set ' + devicename + ' clearlog &XHR=1');
     return;
 }
 
@@ -2530,7 +2527,7 @@ function savesys(conf) {
 
     var def = nm + " savesys " + conf;
 
-    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + window.MSwitchTransport.append(def);
 }
 
 // Widget-Wert in die zugehörigen Eingabefelder übernehmen.
@@ -2565,7 +2562,7 @@ function checkevent(event) {
     };
     event = event.replace(/ /g, '~');
     cmd = 'get ' + devicename + ' checkevent ' + event;
-    FW_cmd(FW_root + '?cmd=' + encodeURIComponent(cmd) + '&XHR=1');
+    window.MSwitchTransport.command(FW_root + '?cmd=' + encodeURIComponent(cmd) + '&XHR=1');
 }
 
 // Übergibt eine Bedingung zur Prüfung an MSwitch.
@@ -2594,7 +2591,7 @@ function checkcondition(condition, event) {
 
     cmd = 'get ' + devicename + ' checkcondition ' + transfer;
 
-    FW_cmd(FW_root + '?cmd=' + cmd + '&XHR=1', function (resp) {
+    window.MSwitchTransport.command(FW_root + '?cmd=' + cmd + '&XHR=1', function (resp) {
         FW_okDialog(resp);
     });
 }
@@ -2633,7 +2630,11 @@ $(document).on('change', '#eventmonitor', function () {
 $("#activelog").click(function () {
     var checka = $("[name=activelogging]").prop("checked") ? "1" : "0";
     var arg = "set eventtest logging";
-    FW_cmd(FW_root + '?cmd=set ' + devicename + ' logging ' + checka + '&XHR=1');
+    const url=new URL(location.pathname,location.href);
+    url.searchParams.set('cmd','set '+devicename+' logging '+checka);
+    url.searchParams.set('XHR','1');
+    this.disabled=true;
+    MSwitch_SaveRequest(url,'logging').catch(()=>{this.checked=checka!=='1'}).finally(()=>{this.disabled=false});
     return;
 });
 
@@ -2759,16 +2760,12 @@ function MSwitch_EventSave_Change(wanted) {
     var url = new URL(location.pathname,location.href);
     url.searchParams.set('cmd','setreading '+devicename+' .Trigger_log '+wanted);
     url.searchParams.set('XHR','1');
-    if (typeof CSRF !== 'undefined' && CSRF) url.searchParams.set('fwcsrf',CSRF);
-    return fetch(url.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
-        if (!response.ok) throw new Error('HTTP '+response.status);
-        return response.text();
-    }).then(function (response) {
+    return MSwitch_SaveRequest(url,'storage',doc=>doc.getElementById('MSwitchWebTR')?.getAttribute('nm')===devicename&&MSwitch_EventSave_State(doc)===wanted).then(function (response) {
         MSwitch_Diag_CheckBlocked(response);
         if (response.trim() !== '') throw new Error('Unexpected command response');
         var detailURL = new URL(location.pathname,location.href);
         detailURL.searchParams.set('detail',devicename);
-        return fetch(detailURL.href,{credentials:'same-origin',cache:'no-store'});
+        return window.MSwitchTransport.request(detailURL.href,{credentials:'same-origin',cache:'no-store'});
     }).then(function (response) {
         if (!response.ok) throw new Error('HTTP '+response.status);
         return response.text();
@@ -2837,18 +2834,14 @@ $(document).on('click', '#aw_md20', async function (event) {
     var url = new URL(location.pathname,location.href);
     url.searchParams.set('cmd','set '+devicename+' del_trigger ajax');
     url.searchParams.set('XHR','1');
-    if (typeof CSRF !== 'undefined' && CSRF) url.searchParams.set('fwcsrf',CSRF);
-    fetch(url.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
-        if (!response.ok) throw new Error('HTTP '+response.status);
-        return response.text();
-    }).then(function (response) {
+    MSwitch_SaveRequest(url,'clear').then(function (response) {
         MSwitch_Diag_CheckBlocked(response);
         if (response.trim() !== 'MSW_EVENT_CLEAR_OK') throw new Error('Missing confirmation');
         // Nur gespeicherte Event-Auswahloptionen und Undo-Anzeige nachladen.
         // Keine Ersetzung von Panels oder Monitor-DOM; nicht gespeicherte Auswahl beibehalten.
         var detailURL = new URL(location.pathname,location.href);
         detailURL.searchParams.set('detail',devicename);
-        return fetch(detailURL.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
+        return window.MSwitchTransport.request(detailURL.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
             if (!response.ok) throw new Error('HTTP '+response.status);
             return response.text();
         }).then(function (html) {
@@ -2894,7 +2887,7 @@ $("#del_savecmd").click(function () {
     };
     var nm = $(t).attr("nm");
     var def = nm + " delcmds ";
-    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + window.MSwitchTransport.append(def);
 });
 
 // Beide Geraeteauswahlen ueber dieselbe asynchrone Speicherfunktion ausfuehren.
@@ -3040,7 +3033,7 @@ $(document).on('click', '#aw_addevent', function (click) {
     function refresh() {
         var url = new URL(location.pathname,location.href);
         url.searchParams.set('detail',devicename);
-        return fetch(url.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
+        return window.MSwitchTransport.request(url.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
             if (!response.ok) throw new Error('HTTP '+response.status);
             return response.text();
         }).then(function (html) {
@@ -3053,7 +3046,7 @@ $(document).on('click', '#aw_addevent', function (click) {
                 if (window.MSwitch_Modern_DirtySaved) window.MSwitch_Modern_DirtySaved(['trigger-1']);
             }
             MSwitch_EventAdd_Status('js_eventadd_success','Event added. Event choices updated.','success');
-        }).catch(function () {
+        }).catch(function (error) { MSwitch_SaveNotice('refresh',error,false);
             MSwitch_EventAdd_Status('js_eventadd_refresh_failed','Event command accepted, but event choices could not be refreshed. Click Add event again to retry only the refresh.','warning');
         });
     }
@@ -3064,11 +3057,7 @@ $(document).on('click', '#aw_addevent', function (click) {
         var url = new URL(location.pathname,location.href);
         url.searchParams.set('cmd','set '+devicename+' addevent '+encoded);
         url.searchParams.set('XHR','1');
-        if (typeof CSRF !== 'undefined' && CSRF) url.searchParams.set('fwcsrf',CSRF);
-        operation = fetch(url.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
-            if (!response.ok) throw new Error('HTTP '+response.status);
-            return response.text();
-        }).then(function (response) {
+        operation = MSwitch_SaveRequest(url,'event',doc=>{MSwitch_EventAdd_RefreshChoices(doc,expected);return true;}).then(function (response) {
             MSwitch_Diag_CheckBlocked(response);
             if (response.trim() !== '') throw new Error('Unexpected command response');
             mswEventAddPendingRefresh = {entered:entered,expected:expected};
@@ -3193,7 +3182,7 @@ function MSwitch_Section_Save(kind, command, expected) {
         feedback('js_section_refreshing','Saved — refreshing dependent data…','pending',0);
         var url = new URL(location.pathname,location.href);
         url.searchParams.set('detail',devicename);
-        return fetch(url.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
+        return window.MSwitchTransport.request(url.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
             if (!response.ok) throw new Error('HTTP '+response.status);
             return response.text();
         }).then(function (html) {
@@ -3204,7 +3193,7 @@ function MSwitch_Section_Save(kind, command, expected) {
             mswSectionPending = null;
             setLocked(false);
             feedback('js_section_success','Saved. Dependent data updated.','success',3500);
-        }).catch(function () {
+        }).catch(function (error) { MSwitch_SaveNotice('refresh',error,false);
             // Der Set-Befehl wird NICHT erneut gesendet. Abhaengige Karten bleiben
             // solange gesperrt, bis der Serverstand geladen und initialisiert ist.
             feedback('js_section_refresh_failed','Save command accepted, but refresh failed. Retry refresh only.','warning',0);
@@ -3225,11 +3214,7 @@ function MSwitch_Section_Save(kind, command, expected) {
     var url = new URL(location.pathname,location.href);
     url.searchParams.set('cmd','set '+devicename+' '+command.replace(/;/g,';;'));
     url.searchParams.set('XHR','1');
-    if (typeof CSRF !== 'undefined' && CSRF) url.searchParams.set('fwcsrf',CSRF);
-    return fetch(url.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
-        if (!response.ok) throw new Error('HTTP '+response.status);
-        return response.text();
-    }).then(function (response) {
+    return MSwitch_SaveRequest(url,'section',doc=>{var root=doc.getElementById('msw-modern-root');return root?.getAttribute('data-msw-device')===devicename&&MSwitch_Section_Verify(root,kind,expected);}).then(function (response) {
         MSwitch_Diag_CheckBlocked(response);
         if (response.trim() !== '') throw new Error('Unexpected command response');
         mswSectionPending = kind;
@@ -3245,6 +3230,95 @@ function MSwitch_Section_Save(kind, command, expected) {
 // MSW_TRIGGER_AJAX: Trigger-Konfiguration ohne sichtbaren Seitenneuaufbau.
 var mswTriggerDependencyBaseline, mswTriggerSavedSource, mswTriggerBusy = false;
 var mswTriggerPendingRefresh = null;
+// MSwitch AJAX v2. Exactly one write, then read-only reconciliation.
+window.MSwitch_SaveClient=2;
+window.MSwitch_ClientBuild='20261227b';
+function MSwitch_SaveNotice(op,err,verified){
+    if(MSwitch_Diag_BlockText(err)) return;
+    var box=document.getElementById('msw-save-diagnostic')||document.createElement('div');
+    box.id='msw-save-diagnostic';
+    box.style.cssText='position:fixed;bottom:1em;left:3%;max-width:90%;max-height:45vh;overflow:auto;background:#fff;color:#222;border:2px solid #ad5900;padding:12px;z-index:99999;overflow-wrap:anywhere';
+    box.setAttribute('role','alert');
+    var tr=MSwitch_Trigger_Text;
+    var msg=window.MSwitchTransport.scrub(err.message||err).replace(/<[^>]*>/g,' ').replace(/(fwcsrf|token|password)[=:]\s*[^&\s]+/ig,'$1=***').replace(/\s+/g,' ').trim().slice(0,240);
+    if(/^(?:set |get |Unknown argument .*choose one of)/i.test(msg))msg=msg.split(' ').slice(0,3).join(' ').slice(0,50);
+    var why=/version|Unknown argument|Unknown command/i.test(msg)?tr('js_save_version','Check JS/Perl versions. Ctrl+F5'):
+        /HTTP 4(00|01|03)|csrf/i.test(msg)?tr('js_save_auth','Check session, permissions and CSRF'):
+        /HTTP 41[34]/.test(msg)?tr('js_save_size','Request too large'):
+        /MSW_TRIGGER_INVALID/.test(msg)?tr('js_save_invalid','Invalid trigger data'):
+        /MISMATCH/.test(msg)?tr('js_save_diff','Different saved fields'):
+        /fetch|network|abort|timeout/i.test(msg)?tr('js_save_net','Connection interrupted'):
+        tr('js_save_reply','Unexpected response');
+    box.textContent=verified?tr('js_save_recovered','Confirmed by readback'):tr('js_save_check','Check saved values before retrying');
+    var details=document.createElement('details'),title=document.createElement('summary'),area=document.createElement('textarea');
+    title.textContent=op+' · '+why;
+    area.readOnly=true;area.rows=4;area.style.width='100%';
+    area.value=new Date().toISOString()+' MSwitch AJAX v2 '+op+' '+why+' | '+(msg||'empty response');
+    details.append(title,area);
+    var copy=document.createElement('button');copy.type='button';copy.textContent=tr('js_save_copy','Copy details');
+    copy.onclick=function(){area.select();if(navigator.clipboard)navigator.clipboard.writeText(area.value).catch(()=>area.select());else document.execCommand('copy');};
+    details.append(copy);
+    var close=document.createElement('button');close.type='button';close.textContent='×';close.onclick=()=>box.remove();
+    box.append(' ',close,details);document.body.append(box);
+}
+async function MSwitch_SaveRequest(url,op,verify){
+    var cmd=url.searchParams.get('cmd'),name=cmd.split(' ')[1],id=Date.now().toString(36)+Math.random().toString(36).slice(2);
+    async function post(command,write){
+        var body=new URLSearchParams(url.searchParams);
+        body.set('cmd',command);
+        if(write)body.set('mswRequest',id);
+        var ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),20000);
+        try{
+            var r=await window.MSwitchTransport.request(url.pathname,{method:'POST',body,signal:ctrl.signal,credentials:'same-origin',cache:'no-store'});
+            if(!r.ok)throw Error('HTTP '+r.status);
+            var text=(await r.text()).trim();
+            if(/^\s*</.test(text))throw Error('HTML response');
+            MSwitch_Diag_CheckBlocked(text);
+            return text;
+        }finally{clearTimeout(timer);}
+    }
+    function valid(t){
+        if(op==='sort'){try{var o=JSON.parse(t);return o.device===name&&o.mode===cmd.split(' ')[3]&&typeof o.order==='string';}catch(e){return false;}}
+        if(op==='config')return /^MSW_CONFIG_OK:[^\s<>]+$/.test(t);
+        return t===({help:'MSW_WRITE_OK',logging:'MSW_WRITE_OK',branch:'MSW_SAVE_OK',trigger:'MSW_TRIGGER_OK',clear:'MSW_EVENT_CLEAR_OK'}[op]||'');
+    }
+    try{
+        if(window.MSwitch_SaveProtocol!==2||window.MSwitch_ClientBuild!==window.MSwitch_ServerBuild)throw Error('JS/Perl version');
+        var reply=await post(cmd,true);
+        if(op==='help'&&!reply)reply=await post('get '+name+' uiSaveCheck help',false);
+        if(!valid(reply))throw Error(reply||'empty response');
+        return reply;
+    }catch(error){
+        if(MSwitch_Diag_BlockText(error)){if(op==='branch')MSwitch_Diag_ShowBlocked(error,'msw-branch-save-status');throw error;}
+        if(!/^(JS\/Perl version|HTTP 4|MSW_.*(?:INVALID|ERROR))/.test(error.message)){
+            try{
+                if(verify){
+                    var u=new URL(location.pathname,location.href);u.searchParams.set('detail',name);
+                    var abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),20000);
+                    try{
+                    var res=await window.MSwitchTransport.request(u,{cache:'no-store',credentials:'same-origin',signal:abort.signal});
+                    if(!res.ok||!verify(new DOMParser().parseFromString(await res.text(),'text/html')))throw Error('MISMATCH '+op);
+                    }finally{clearTimeout(timeout)}
+                    reply='';
+                }else{
+                    reply=await post('get '+name+' uiSaveCheck '+(op==='trigger'?'trigger '+cmd.split(' ')[3]:op==='help'?'help':op==='logging'?'logging '+cmd.split(' ')[3]:id),false);
+                    if(op==='help'&&!reply)reply=await post('get '+name+' uiSaveCheck help',false);
+        if(!valid(reply))throw Error(reply||'empty response');
+                }
+                MSwitch_SaveNotice(op,error,true);
+                return reply;
+            }catch(check){error=Error(error.message+' / '+check.message);}
+        }
+        MSwitch_SaveNotice(op,error,false);throw error;
+    }
+}
+function MSwitch_SaveBranch(name,command){
+    var url=new URL(location.pathname,location.href);
+    url.searchParams.set('cmd','set '+name+' '+command);url.searchParams.set('XHR','1');
+    return MSwitch_SaveRequest(url,'branch');
+}
+
+
 function MSwitch_Trigger_Text(key, fallback) {
     var value = MSwitch_UI_Text(key);
     return value === '[' + key + ']' || !value ? fallback : value;
@@ -3330,7 +3404,7 @@ async function MSwitch_Trigger_Save(transfer, selectedSource) {
         status.textContent = MSwitch_Trigger_Text('trigger_refreshing','Updating dependent sections…');
         var detailURL = new URL(location.pathname,location.href);
         detailURL.searchParams.set('detail',devicename);
-        return fetch(detailURL.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
+        return window.MSwitchTransport.request(detailURL.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
             if (!response.ok) throw new Error('HTTP '+response.status);
             return response.text();
         }).then(function (html) {
@@ -3362,7 +3436,7 @@ async function MSwitch_Trigger_Save(transfer, selectedSource) {
             setBusy(false,false);
             status.textContent = '✓ ' + MSwitch_Trigger_Text('trigger_saved','Device and time control saved');
             if (MSwitch_EventSave_State(document) === 'on') MSwitch_LiveEventSchedule();
-        }).catch(function () {
+        }).catch(function (error) { MSwitch_SaveNotice('refresh',error,false);
             // Der Set-Befehl war erfolgreich. Nicht nochmals speichern, sondern nur die Ansicht nachladen.
             mswTriggerPendingRefresh = refresh;
             setBusy(false,true);
@@ -3381,11 +3455,7 @@ async function MSwitch_Trigger_Save(transfer, selectedSource) {
     var url = new URL(location.pathname,location.href);
     url.searchParams.set('cmd','set '+devicename+' set_trigger_ajax '+transfer);
     url.searchParams.set('XHR','1');
-    if (typeof CSRF !== 'undefined' && CSRF) url.searchParams.set('fwcsrf',CSRF);
-    fetch(url.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
-        if (!response.ok) throw new Error('HTTP '+response.status);
-        return response.text();
-    }).then(function (response) {
+    MSwitch_SaveRequest(url,'trigger').then(function (response) {
         MSwitch_Diag_CheckBlocked(response);
         if (response.trim() !== 'MSW_TRIGGER_OK') throw new Error(response);
         if (window.MSwitch_Modern_DirtySaved) window.MSwitch_Modern_DirtySaved(['trigger-0']);
@@ -3477,10 +3547,13 @@ $("#aw_trig").click(function () {
     transfer = str2hex(transfer);
 
     if (document.getElementById('msw-modern-root') && typeof window.MSwitch_Modern_RefreshTriggerPanels === 'function') {
-        MSwitch_Trigger_Save(transfer,trigdev);
+        const bytes=new TextEncoder();
+        const fields=[trigdev,timeon,timeoff,timeononly,timeoffonly,timeonoffonly,trigdevcond,trigwhite||''];
+        const wire=fields.map(v=>Array.from(bytes.encode(String(v).replace(/\r\n?|\n|\u2424/g,'[NEXTTIMER]')),n=>n.toString(16).padStart(2,'0')).join(''));
+        MSwitch_Trigger_Save('v2.'+wire.join('.'),trigdev);
     } else {
         var def = nm + " set_trigger  " + transfer;
-        location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+        location = location.pathname + "?detail=" + devicename + "&cmd=set " + window.MSwitchTransport.append(def);
     }
 });
 
@@ -3521,7 +3594,7 @@ function raw() {
         return;
     }
 
-    FW_cmd(FW_root + '?cmd=set ' + devicename + ' getraw &XHR=1', function (data) {
+    window.MSwitchTransport.command(FW_root + '?cmd=set ' + devicename + ' getraw &XHR=1', function (data) {
         raw1(data)
     });
     return;
@@ -3666,11 +3739,7 @@ function instconf(button) {
     var url = new URL(location.pathname,location.href);
     url.searchParams.set('cmd','set '+devicename+' createconf ajax');
     url.searchParams.set('XHR','1');
-    if (typeof CSRF !== 'undefined' && CSRF) url.searchParams.set('fwcsrf',CSRF);
-    return fetch(url.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
-        if (!response.ok) throw new Error('HTTP '+response.status);
-        return response.text();
-    }).then(function (response) {
+    return MSwitch_SaveRequest(url,'config').then(function (response) {
         MSwitch_Diag_CheckBlocked(response);
         var match = response.trim().match(/^MSW_CONFIG_OK:([^\s<>]+)$/);
         if (!match) throw new Error('Installation not confirmed');
@@ -3706,7 +3775,7 @@ function undo(button) {
     var nm = root ? root.getAttribute('data-msw-device') : devicename;
     if (!nm) return;
     var def = nm + " undo ";
-    location = location.pathname + "?detail=" + devicename + "&cmd=set " + addcsrf(def);
+    location = location.pathname + "?detail=" + devicename + "&cmd=set " + window.MSwitchTransport.append(def);
     return;
 }
 
@@ -4065,7 +4134,7 @@ function closeall() {
 // Fordert die Support-Informationen für das FHEM-Forum an.
 function forum() {
     cmd = 'get ' + devicename + ' support_info ';
-    FW_cmd(FW_root + '?cmd=' + encodeURIComponent(cmd) + '&XHR=1');
+    window.MSwitchTransport.command(FW_root + '?cmd=' + encodeURIComponent(cmd) + '&XHR=1');
     return;
 }
 
@@ -4142,3 +4211,112 @@ function hext2str(arg) {
     ].join('\n');
     if (!document.getElementById(style.id)) document.head.appendChild(style);
 })();
+
+
+;(()=>{
+ const panel=document.querySelector('#msw-all-debug [data-rule-admin]');
+ if(!panel&&!document.querySelector('[data-msw-learn]'))return;
+ if(document.getElementById('msw-learning-style'))return;
+ const t=window.MSwitch_UI_Texts||{};
+ const style=document.createElement('style');style.id='msw-learning-style';
+ style.textContent=[
+ '#msw-all-debug [data-rule-admin]','#msw-all-debug [data-learning-stats]',
+ '#msw-all-debug .msw-load>div:has([data-load="mode"])',
+ '#msw-all-debug .msw-load>div:has([data-load="Learning"])',
+ '#msw-all-debug .msw-load>div:has([data-load="Rules"])',
+ 'dt:has(+dd[data-msw-learn])','dd[data-msw-learn]'
+ ].map(x=>'html:not(.msw-learning-enabled) '+x).join(',')+'{display:none!important}';
+ document.head.append(style);
+ let pending=false,box,notice;
+ const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('msw-learning-'+location.pathname):null;
+ async function ask(cmd){
+   const u=new URL(location.pathname,location.href);
+   u.searchParams.set('XHR','1');u.searchParams.set('cmd',cmd);
+   const res=await window.MSwitchTransport.request(u,{cache:'no-store',credentials:'same-origin'});
+   if(!res.ok)throw Error();
+   return res.json();
+ }
+ function display(on){
+   document.documentElement.classList.toggle('msw-learning-enabled',on);
+   if(panel&&!on){
+     panel.open=false;
+     const stats=document.querySelector('#msw-all-debug [data-learning-stats]');
+     if(stats)stats.open=false;
+   }
+   if(box){box.checked=on;box.disabled=false;notice.textContent=on?t.learn_on_msg:t.learn_off_msg}
+ }
+ async function refresh(){
+   if(pending)return;
+   pending=true;
+   try{
+     const data=await ask('jsonlist2 MSwitch_Config MSwitch_Learning');
+     const row=data.Results?.find(x=>x.Name==='MSwitch_Config');
+     if(!row)throw Error();
+     display(row.Readings?.MSwitch_Learning?.Value==='on');
+   }catch(e){if(notice)notice.textContent=t.learn_unavailable}
+   finally{pending=false}
+ }
+ if(channel)channel.onmessage=()=>refresh();
+ window.addEventListener('pageshow',e=>{if(e.persisted)refresh()});
+ if(panel){
+   const debug=panel.closest('#msw-all-debug');
+   const row=document.createElement('div');
+   row.style.cssText='padding:12px;margin:10px 0;border:1px solid var(--msw-border,#aaa);border-radius:8px;display:flex;align-items:center;gap:12px;flex-wrap:wrap';
+   const label=document.createElement('label');
+   label.style.cssText='display:flex;align-items:center;gap:10px;font-weight:bold;cursor:pointer';
+   box=document.createElement('input');box.type='checkbox';box.disabled=true;
+   box.style.cssText='width:21px;height:21px;accent-color:var(--msw-accent,#22673b)';
+   label.append(box,' '+t.learn_title);
+   const help=document.createElement('button');help.type='button';help.textContent='ⓘ';help.title=t.learn_guide;
+   help.setAttribute('aria-label',help.title);help.style.cssText='min-height:32px;min-width:32px;cursor:pointer;font-size:21px';
+   notice=document.createElement('span');notice.setAttribute('role','status');notice.style.cssText='flex:1 1 270px;line-height:1.45';
+   row.append(label,help,notice);
+   row.id='msw-learning-switch';
+   debug.insertBefore(row,debug.querySelector('[data-safe-current]') || panel);
+   box.onchange=async()=>{
+      const on=box.checked;
+      if(pending){box.checked=!on;return}
+      pending=true;box.disabled=true;
+      try{
+        const mode=on?'on':'off';
+        const r=await window.MSwitch_AjaxWrite('set MSwitch_Config diag8Learning switch '+mode,'learning');
+        if(+r.ok!==1||r.mode!==mode)throw Error();
+        display(on);channel?.postMessage('refresh');
+      }catch(e){pending=false;await refresh();notice.textContent=t.learn_unavailable+' '+e.message}
+      finally{pending=false}
+   };
+   const format=host=>{
+     const doc=host.shadowRoot?.querySelector('#MSwitch_Config');
+     if(!doc||doc.dataset.learnGuide)return;
+     doc.dataset.learnGuide='1';
+     for(const p of doc.querySelectorAll('p')){
+       if(!p.textContent.includes(' ¶ '))continue;
+       const block=document.createElement('section');block.id='msw-learning-guide';
+       for(const entry of p.textContent.split(' ¶ ')){
+         const bits=entry.split(' » ');
+         const line=document.createElement('p');
+         if(bits.length>1){
+            const strong=document.createElement('strong');strong.textContent=bits.shift();
+            line.append(strong,document.createElement('br'));
+         }
+         line.append(bits.join(' » '));line.style.lineHeight='1.55';block.append(line);
+       }
+       p.replaceWith(block);
+     }
+   };
+   new MutationObserver(records=>{for(const r of records)for(const host of r.addedNodes)if(host.shadowRoot)format(host)})
+    .observe(document.body,{childList:true});
+   help.onclick=()=>{
+     window.MSwitch_Config_OpenCommandref();
+     const host=document.body.lastElementChild;format(host);
+     host.shadowRoot?.getElementById('msw-learning-guide')?.scrollIntoView({block:'start'});
+   };
+   const open=()=>{
+     if(!panel.open||panel.learningReady||!document.documentElement.classList.contains('msw-learning-enabled'))return;
+     import(FW_root+'/pgm2/MSwitch_Learning.js?v=6').then(m=>m.attach(panel)).catch(e=>{panel.querySelector('summary').title=String(e)});
+   };
+   panel.addEventListener('toggle',open);
+ }
+ refresh();
+})();
+

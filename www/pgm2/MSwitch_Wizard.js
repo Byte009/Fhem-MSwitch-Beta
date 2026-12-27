@@ -1,3 +1,4 @@
+// MSwitch_AssetBuild='20261227b'
 // MSwitch_Wizard.js
 // Autor:Byte09
 // #########################
@@ -201,7 +202,7 @@
 
 function eventmonitorstop(){
 	if (observer){
-		FW_cmd(FW_root+'?cmd=set '+devicename+' notifyset no_trigger &XHR=1', function(data){})
+		MSwitch_WizardWrite('notifyset',"no_trigger");
 		observer.disconnect();
 	}	
 	return;
@@ -210,7 +211,7 @@ function eventmonitorstop(){
 function eventmonitorstart(){
 	//alert("monitor start");
 	inhalt1= document.getElementById('bank1').value;
-	FW_cmd(FW_root+'?cmd=set '+devicename+' notifyset '+inhalt1+' &XHR=1', function(data){})
+	MSwitch_WizardWrite('notifyset',inhalt1);
 	var newselect = $('<option value="Event wählen">Event wählen:</option>');
 	$(newselect).appendTo('#6step');
 	observer.observe(target, config);
@@ -331,7 +332,7 @@ var targ = document.getElementById('templatefile');
 function reset() {
 	var nm = devicename;
 	var  def = nm+' reset_device checked';
-	location = location.pathname+'detail='+devicename+'&cmd=set '+addcsrf(def);
+	location = location.pathname+'?detail='+devicename+'&cmd=set '+window.MSwitchTransport.append(def);
 	return;
 	}
 	
@@ -466,7 +467,7 @@ function saveconfig(name,mode){
 	conf = document.getElementById(name).value;
 	var nm = devicename;
 	var def = nm+' saveconfig '+encodeURIComponent(conf);
-	location = location.pathname+'?detail='+devicename+'&cmd=set '+addcsrf(def);
+	location = location.pathname+'?detail='+devicename+'&cmd=set '+window.MSwitchTransport.append(def);
 	return;
 }
 
@@ -681,7 +682,7 @@ function setat(name){
 		document.getElementById('sat').style.backgroundColor='#ff0000';
 		return;
 	}
-	FW_cmd(FW_root+'?cmd=set '+devicename+' loadat '+name+' &XHR=1', function(data){setat1(data)})
+	window.MSwitchTransport.command(FW_root+'?cmd=set '+devicename+' loadat '+name+' &XHR=1', function(data){setat1(data)})
 }
 
 	
@@ -829,7 +830,7 @@ function setnotify(name){
 	if (name == "empty"){
 		return;
 		}
-		FW_cmd(FW_root+'?cmd=set '+devicename+' loadnotify '+name+' &XHR=1', function(data){setnotify1(data)})
+		window.MSwitchTransport.command(FW_root+'?cmd=set '+devicename+' loadnotify '+name+' &XHR=1', function(data){setnotify1(data)})
 }
 	
 	
@@ -1010,7 +1011,7 @@ function toggletemplate(){
 //templatesteuerung
 // #################
 
-function savetemplate (){
+async function savetemplate (){
 	var tosave = document.getElementById('emptyarea').value;
 	var templatename = document.getElementById('templatename').value;
 	tosave = tosave.replace(/\n/g,'[EOL]'); // !!!
@@ -1021,7 +1022,12 @@ function savetemplate (){
 	tosave = tosave.replace(/"/g,'[AN]');
 	tosave = tosave.replace(/&/g,'[AND]');
 	templatename = templatename.replace(/local\//g,'');
-	var newname = "local / "+templatename;
+	if(!window.MSwitch_AjaxWrite){alert('MSwitch JS/Perl - Ctrl+F5');return;}
+    if(savetemplate.busy)return;
+    savetemplate.busy=true;
+    try{await window.MSwitch_AjaxWrite('set '+devicename+' savetemplate '+templatename+' '+tosave,'template');}
+    catch(e){return;}finally{savetemplate.busy=false;}
+    var newname = "local / "+templatename;
 	var newinhalt = "local/"+templatename;
 	var targ = document.getElementById('templatefile');
 	var found = "notfound";
@@ -1043,7 +1049,7 @@ function savetemplate (){
 	targ.options[number].selected = true;
 	}
 
-	FW_cmd(FW_root+'?cmd=set '+devicename+' savetemplate '+templatename+' '+tosave+'&XHR=1');
+
 	return ;
 }
 
@@ -1101,7 +1107,7 @@ function loadtemplate(){
 	document.getElementById('empty').style.display='none';
 	document.getElementById('showtemplate').style.display='block';
 	file+=".txt";
-	FW_cmd(FW_root+'?cmd=set '+devicename+' template '+file+'&XHR=1', function(data){filltemplate(data)})
+	window.MSwitchTransport.command(FW_root+'?cmd=set '+devicename+' template '+file+'&XHR=1', function(data){filltemplate(data)})
 	return;
 }
 
@@ -1151,7 +1157,7 @@ function saveempty(){
 	conf = changevar(conf);
 	var nm = devicename;
 	var def = nm+' saveconfig '+encodeURIComponent(conf);
-	location = location.pathname+'?detail='+devicename+'&cmd=set '+addcsrf(def);
+	location = location.pathname+'?detail='+devicename+'&cmd=set '+window.MSwitchTransport.append(def);
 	return;
 }
 
@@ -1305,7 +1311,7 @@ function starttemplate(template){
 		//alert("save");
 		//return;
 		
-		location = location.pathname+'?detail='+devicename+'&cmd=set '+addcsrf(def);
+		location = location.pathname+'?detail='+devicename+'&cmd=set '+window.MSwitchTransport.append(def);
 		}
 	}
 	return;	
@@ -1455,7 +1461,7 @@ if (cmdsatz[0] == "PREASSIGMENT"){
 		inhalt1 = changevar(cmdsatz[1]);
 		var newcmd  = "ATTR>>SET>>MSwitch_Device_Groups>>"+inhalt1;
 		inhalt1 = inhalt1.replace(/#\[nl\]/g,'[nl]');
-		FW_cmd(FW_root+'?cmd=set '+devicename+' groupreload '+inhalt1+' &XHR=1', function(data){renewdevices(data,newtemplate,newcmd)})
+		window.MSwitchTransport.command(FW_root+'?cmd=set '+devicename+' groupreload '+inhalt1+' &XHR=1', function(data){renewdevices(data,newtemplate,newcmd)})
 	return "stop";
 	}
 
@@ -1507,7 +1513,7 @@ if (cmdsatz[0] == "VARREADING"){
 		document.getElementById('bank4').value=toset;	
 		document.getElementById('bank7').value=text;			
 		document.getElementById('bank8').value=newtemplate;		
-		FW_cmd(FW_root+'?cmd=set '+devicename+' loadreadings '+inhalt1+' &XHR=1', function(data){VARREADINGS(data)})
+		window.MSwitchTransport.command(FW_root+'?cmd=set '+devicename+' loadreadings '+inhalt1+' &XHR=1', function(data){VARREADINGS(data)})
 		return "stop";
 	}
 	else
@@ -1858,7 +1864,7 @@ function eventinput(text,toset,newtemplate,typ){
 monitorid ="eventcontrol1";
 logging="on";
 inhalt1= document.getElementById('bank1').value;
-FW_cmd(FW_root+'?cmd=set '+devicename+' notifyset '+inhalt1+' &XHR=1', function(data){})
+MSwitch_WizardWrite('notifyset',inhalt1);
 observer.observe(target, config);
 var out ="";
 out+=text;
@@ -1882,7 +1888,7 @@ function eventinputvar(text,toset,newtemplate,typ){
 monitorid ="eventcontrol1";
 logging="on";
 inhalt1= document.getElementById('bank1').value;
-FW_cmd(FW_root+'?cmd=set '+devicename+' notifyset '+inhalt1+' &XHR=1', function(data){})
+MSwitch_WizardWrite('notifyset',inhalt1);
 
 
 observer.observe(target, config);
@@ -2170,7 +2176,7 @@ if (typa == "A" ){
 
 	if (befehl == "Trigger_Whitelist"){
 	var newinhalt= 	changevar(inhalt)
-	FW_cmd(FW_root+'?cmd=set '+devicename+' whitelist '+newinhalt+' &XHR=1')
+	MSwitch_WizardWrite('whitelist',newinhalt);
 	configuration[conflenght] = "#S .Trigger_Whitelist -> "+newinhalt;
 	}
 	
@@ -2716,4 +2722,10 @@ function MSwitch_templateHelpInit(){
         editor.replaceChildren(header,decodePanel,codeLabel,textarea,footer);
         editor.classList.add('msw-template-editor');
     }
+}
+
+function MSwitch_WizardWrite(op,value){
+    if(window.MSwitch_KeepNotify && op==='notifyset' && value==='no_trigger')return;
+    if(!window.MSwitch_AjaxWrite){alert('MSwitch JS/Perl - Ctrl+F5');return;}
+    window.MSwitch_AjaxWrite('set '+devicename+' '+op+' '+String(value||'').replace(/;/g,';;'),op).catch(()=>{});
 }

@@ -1,9 +1,9 @@
-# MSwitch für FHEM · 8.0.26 Beta
+# MSwitch für FHEM · 8.0.27 Beta
 
 Mit MSwitch verknüpfst du Geräteereignisse, Zeitpläne und Bedingungen mit Schaltbefehlen in FHEM. Ein MSwitch kann etwa auf einen Taster reagieren, nach Sonnenuntergang eine Lampe einschalten und sie mit Verzögerung wieder ausschalten.
 
-> **Stand der Dokumentation vom 26.12.2026**  
-> [Beta 8.0.26 vom 26.12.2026](CHANGED) verwendet die Datenstruktur V6.3. **Beim Umstieg von einer Version vor 8.0.24** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
+> **Stand der Dokumentation vom 27.12.2026**  
+> [Beta 8.0.27 vom 27.12.2026](CHANGED) verwendet die Datenstruktur V6.3. **Beim Umstieg von einer Version vor 8.0.24** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
 
 | Was möchtest du tun? | Einstieg |
 |---|---|
@@ -47,6 +47,14 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 - **Ausführung.** Verzögerte FreeCmd-Aufrufe und Wiederholungen behalten den benötigten Perl- und Eventkontext. Die Protokolle zeigen zusammengehörige Aufrufe, Bedingungswerte und Entscheidungen. Interne Benachrichtigungen werden für den Schleifenschutz von tatsächlichen Auslösern unterschieden.
 - **Einrichtung und Wartung.** Der Wizard bietet eine durchsuchbare Vorlagenhilfe, kopierbare Beispiele und den Dummy-Modus. Der frühere PRECONF-Import entfällt im Wizard, der separate Get-Befehl bleibt verfügbar. Der Config-Service prüft Updates und bietet bei Problemen einen kopierbaren Supportbericht. Die Versionshistorie steht in [CHANGED](CHANGED).
 
+### Neu in 8.0.27
+
+- Unter MSwitch_Config → Debug → Entwicklerfunktion lassen sich Level-8-Protokolle und Regressionstestberichte per Datei oder Zwischenablage lokal auswerten. Browserprüfung und Regression haben getrennte Filter und Downloads.
+- Die Gruppe Umgebung prüft unter anderem Perl, JavaScript, AJAX und CSRF. Der Testbericht enthält auch die Ergebnisse der Browserprüfung.
+- MSwitch berücksichtigt den CSRF-Schutz der jeweiligen FHEMWEB-Instanz. Bei unklarer Speicherbestätigung erst die aktuellen Werte prüfen. Schreibbefehle werden nicht automatisch wiederholt.
+- Die Lernfunktion und der optionale Perl-Lernmodus sind standardmäßig aus. Gespeicherte Einstellungen bleiben erhalten. Perl-Prüfungen im Lernmodus laufen asynchron. Neue Regeln erfordern eine Bestätigung.
+- Verzögerungen akzeptieren Dezimalsekunden mit Punkt. Nach dem Update die Browserseite mit Strg + F5 neu laden.
+
 ### Neu in 8.0.26
 
 - Die Diagnose öffnet betroffene Geräte aus dem Gesamttest direkt im Diagnose-Reiter mit Level-7-Ansicht. Ein bestätigter einmaliger Level-8-Start ist auch ohne dauerhaftes Debug-Attribut möglich.
@@ -72,7 +80,7 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 
 **Automatisierung, Schaltung und Verarbeitung von Ereignissen in FHEM**
 
-MSwitch 8.0.26 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
+MSwitch 8.0.27 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
 
 Dieses Handbuch richtet sich an Anwender von MSwitch – vom ersten Schaltvorgang bis zur umfangreichen Automatisierung. Es beschreibt die Bedienung und die verfügbaren Funktionen, einschließlich der nur über Attribute zugänglichen Möglichkeiten. Programmierkenntnisse sind für den Einstieg nicht erforderlich.
 
@@ -1273,7 +1281,7 @@ Bei `delay1` ist zum Beispiel beim Planen eine Bedingung wahr, bei Fälligkeit f
 #### Auswahl und Start in der Oberfläche
 
 1. Öffne **MSwitch_Config → Debug → Regressionstest · Modulfunktionen**.
-2. **Umfang** zeigt alle 886 Fälle, die 834 Fälle ohne FreeCmd, die 52 FreeCmd-Fälle sowie Gruppen und einzelne Testnummern bereits vor der Installation an. Das Öffnen und der Wechsel der Auswahl legen keine Geräte an.
+2. **Umfang** zeigt alle Fälle, die Fälle ohne FreeCmd, die FreeCmd-Fälle sowie Gruppen und einzelne Testnummern bereits vor der Installation an. Das Öffnen und der Wechsel der Auswahl legen keine Geräte an.
 3. Wähle **Alle Tests**, eine Gruppe oder einen einzelnen Fall. Über **Test suchen** findest du einzelne Fälle nach Nummer, Gruppe, Attribut oder Bezeichnung. Leere die Suche für einen Gruppenlauf. Bei einem vorhandenen Testgerät steht auch **Nur fehlgeschlagene Tests** zur Verfügung.
 4. Wähle **Test starten** und prüfe die Rückfrage. Beim ersten bestätigten Start legt MSwitch das gemeinsame Testgerät und die fünf zugehörigen Dummys mit den Endungen `_In`, `_Gate`, `_A`, `_B` und `_Other` an. Abbrechen im Bestätigungsdialog lässt die Installation unverändert.
 5. Beobachte den aktuellen Fall und die Zähler. **Abbrechen** beendet den aktiven Lauf. Das Zuklappen des Bereichs beendet nur die laufende Anzeigeaktualisierung. Öffne den Bereich erneut, um den Stand abzurufen.
@@ -1304,34 +1312,11 @@ Die Grenzen erlauben 100, 500, 1000, 2000, 5000 oder 10000. Neue Events werden a
 
 Bei einer großen Liste mit aktiver Aufzeichnung kann der Einzeltest nach Bestätigung die permanente Eventspeicherung ausschalten. Die gespeicherten Einträge und Trigger bleiben erhalten. Wenn sich die geprüfte Liste vor der Bestätigung ändert, ist eine neue Prüfung erforderlich. Der Gesamttest zeigt ausschließlich Vorschläge. Vor einer manuellen Bereinigung die Konfiguration sichern und die Trigger prüfen.
 
-#### Testumfang in 8.0.26
+#### Testumfang in 8.0.27
 
-| Gruppe | Fälle | Beispiele |
-|---|---:|---|
-| Basis | 37 | CMD1 und CMD2, Zustände, Toggle, Readingersetzung, erwartete Fehler |
-| Logik | 68 | Vergleichsgrenzen, Klammerung und Kombinationen aus AND und OR |
-| Zweige | 20 | Prioritäten, Gegenbedingungen, Abbruch und Reihenfolge |
-| Events | 31 | Sender, Regex, Whitelist, Event-Verteiler, Eventvariablen und Historie |
-| Delay | 34 | Bedingung bei Planung und Fälligkeit, parallele Aktionen und Löschen |
-| Repeat | 14 | Anzahl, geplante Termine, tatsächliche Abstände, erneute Prüfung und Abbruch |
-| Timer | 20 | Tatsächliche Fälligkeit, Kalenderfilter, ungültige Werte und Zeitkonflikte |
-| Schutz | 4 | Simulation und deaktivierte Geräte mit mehreren Zielen |
-| Attribute und Vorgaben | 108 | Feste Sollwerte für die Attributlisten und Eingabewerte in drei Modi, Vererbung und Übertragungsrisiken |
-| Konfiguration, Befehle, Bedienung und Setlisten | 77 | Zustandsbildung, dynamische Auswahllisten, Selbsttrigger und Reset-Befehle |
-| Ereignisse, Quellen und Historie | 73 | Ereigniszuordnung, Abonnements, Wartezeiten, Zeitstempel und Verlauf |
-| Messwerte, Zähler und Zufall | 37 | Mittelwert, Differenz, Trend, Zähler und Wertebereiche |
-| Safemode, Diagnose und Sperren | 117 | Sperrbelege, veraltete Einträge, manuelle Deaktivierung, Logstufen und statische Fehlerbilder |
-| Laufzeit, Kalender und Zeitwerte | 43 | Nächste Aktion, Wartungstimer, Wochentage und Zeitformatierung |
-| Generator und Priorität | 54 | Namen, Auslöser, Zeitfenster und Sortierung mit und ohne Expertenmodus |
-| Daten, SetMagic, Web, Sicherung und HTTP | 74 | Platzhalter, Zeichencodierung, HTML, Export, Restore-Puffer und lokale Antwortdaten |
-| Ressourcen | 23 | Freigabe der Diagnose, Timerkennungen mit ARG, Duplikaterkennung, Eventlisten, Wachstum, Historiengrenzen und Korrekturvorschläge |
-| **Alle Tests ohne FreeCmd** | **834** | Gemeinsamer Testplan |
-| FreeCmd zusätzlich | 52 | Block- und Zeilenverarbeitung, Perl, Events, Verzögerungen, Wiederholungen und Fehlerpfade |
-| **Alle Tests** | **886** | Die 834 Standardfälle plus 52 zusätzliche Fälle |
+Die aktuelle Fallzahl steht unter **Umfang**. Je nach lokalen Lernbeispielen kann sie variieren. **Alle Tests** umfasst auch FreeCmd. Für die Systemprüfung die Gruppe **Umgebung** auswählen. Sie prüft unter anderem die Perl-Laufzeit, die Moduldateien und die CSRF-Anbindung. Fehlendes optionales Java ergibt SKIP.
 
-Wer nur die 52 zusätzlichen Prüfungen ausführen möchte, wählt unter **Umfang** die Option **Nur FreeCmd**. Die Gruppe **Schutz** prüft Simulation und Deaktivierung. Sie ist kein vollständiger Belastungstest des Schleifenschutzes.
-
-**Was die Tests belegen.** Die Tabelle fasst verwandte Gruppen zusammen. Im Auswahlfeld stehen 35 Gruppen einschließlich **Nur FreeCmd**. T800 bis T807 prüfen die Kombination aus Verzögerung und Wiederholung inklusive Abbruch, Simulation und FreeCmd. Ab T900 prüfen lokale Testdaten einzelne Funktionen. T962 kontrolliert die Trennung von `useSetExtensions` und `event-aggregator`. T963 weist auf noch fehlende Sollvorgaben für neue MSwitch-Attribute hin.
+Über **Testbericht herunterladen** erhältst du eine TXT-Datei mit den Testergebnissen und der Browserprüfung. Prüfe den Inhalt vor der Weitergabe. Im **Entwickler-Viewer** kannst du die Datei öffnen oder den Text einfügen. Testgruppe und Testnummer lassen sich mit mehreren Ergebnisfiltern kombinieren. Die Browserprüfung hat eigene Filter. Bei älteren Berichten sind Testgruppen aus dem damaligen Testplan abgeleitet und können abweichen. Zum erneuten Einlesen den vollständigen Bericht aufbewahren.
 
 Die Prüfung eines Attributs in der Auswahlliste belegt seine Verfügbarkeit und die geprüften Eingaberegeln. Die tatsächliche Wirkung wird für ausgewählte Funktionen gesondert geprüft. Der Test simuliert Sperren, verarbeitet lokale HTTP-Antworten und prüft beim Wiederherstellen die erzeugten Befehle. Er spielt keine Komplettsicherung ein. Eine vollständige Prüfung aller Kombinationen, externer Systeme, Browser und realer Schaltvorgänge bleibt offen.
 
@@ -1378,6 +1363,11 @@ Für die Fehlersuche am Test selbst stehen die Readings `test_status`, `test_cur
 | `FHEM/98_MSwitch.pm` | Hauptmodul für Konfiguration, Ereignisse, Zeitsteuerung und Befehlsausführung. Enthält die Schnittstellen zu den Erweiterungen. |
 | `FHEM/MSwitch/MSwitch_Diag8.pm` | Konfigurationsprüfung, Laufzeitanalyse, Berichte und Korrekturvorschläge. Wird bei Bedarf für Level 8 geladen. Enthält Lernstatistik und Regelprüfung. |
 | `FHEM/MSwitch/MSwitch_Test.pm` | Installation des Testgeräts und der Dummys, Testplan und Soll-Ist-Vergleich. Lädt bei einer Testanforderung, auch beim Abrufen eines Plans. Eine gewöhnliche Level-8-Diagnose benötigt diese Datei nicht. |
+| `FHEM/MSwitch/MSwitch_PerlAsync.pm` | Asynchrone Perl-Prüfungen. |
+| `FHEM/MSwitch/MSwitch_PerlLearning.pm` | Optionaler Perl-Lernmodus. |
+| `FHEM/MSwitch/MSwitch_PerlWorker.pl` | Separater Prüfprozess. |
+| `www/pgm2/MSwitch_Learning.js` | Oberfläche der Lernfunktion. |
+| `www/pgm2/MSwitch_Viewer.js` | Lokaler Viewer für Protokolle und Testberichte. |
 | `www/pgm2/MSwitch_Regression.js` | Bedienelemente und Ergebnisanzeige des Regressionstests. Der Browser lädt die Datei beim Aufklappen. |
 | `www/pgm2/MSwitch_Web.js` | Bedienung der Detailansicht in FHEMWEB. |
 | `www/pgm2/MSwitch_Wizard.js` | Assistent für Einrichtung, Vorlagen und Import. |

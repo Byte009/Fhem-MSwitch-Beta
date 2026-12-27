@@ -1,4 +1,4 @@
 Version
-8.0.26
-Direkter Diagnosesprung, Prüfung fehlender Zielgeräte mit bestätigter Korrektur, zeitgestempelte Einzelbackups und fünf zusätzliche Regressionstests (886 insgesamt).
+8.0.27
+Entwickler-Viewer, gemeinsamer Testbericht, CSRF-Unterstützung, asynchrone Perl-Prüfungen und erweiterte Regressionstests. Beide Lernmodi sind standardmäßig aus. Browser nach dem Update neu laden.
 Bei Umstieg von vor 8.0.24 die Hinweise zu Wiederholungen in CHANGED beachten.

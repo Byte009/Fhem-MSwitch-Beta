@@ -1,3 +1,10 @@
+MSwitch 8.0.27 Beta - 27.12.2026
+- Unter MSwitch_Config → Debug → Entwicklerfunktion lassen sich Level-8-Protokolle und Regressionstestberichte per Datei oder Zwischenablage lokal auswerten. Browserprüfung und Regression haben getrennte Filter und Downloads.
+- Die Gruppe Umgebung prüft unter anderem Perl, JavaScript, AJAX und CSRF. Der Testbericht enthält auch die Ergebnisse der Browserprüfung.
+- MSwitch berücksichtigt den CSRF-Schutz der jeweiligen FHEMWEB-Instanz. Bei unklarer Speicherbestätigung erst die aktuellen Werte prüfen. Schreibbefehle werden nicht automatisch wiederholt.
+- Die Lernfunktion und der optionale Perl-Lernmodus sind standardmäßig aus. Gespeicherte Einstellungen bleiben erhalten. Perl-Prüfungen im Lernmodus laufen asynchron. Neue Regeln erfordern eine Bestätigung.
+- Verzögerungen akzeptieren Dezimalsekunden mit Punkt. Nach dem Update die Browserseite mit Strg + F5 neu laden.
+
 MSwitch 8.0.26 Beta - 26.12.2026
 - Die Diagnose öffnet betroffene Geräte aus dem Gesamttest direkt im Diagnose-Reiter mit Level-7-Ansicht. Ein bestätigter einmaliger Level-8-Start ist auch ohne dauerhaftes Debug-Attribut möglich.
 - Fehlende Auslöser und direkte Befehlsziele werden in der Kopfzeile angezeigt. Die Hinweise springen zur betroffenen Stelle. „Ziel prüfen“ und die Level-8-Einzelkorrektur bieten eine durchsuchbare Auswahl kompatibler Ersatzgeräte; Änderungen oder das Löschen eines Zweigs erfolgen erst nach Bestätigung.

@@ -15,9 +15,21 @@
 # Technical values and device commands are not translated.
 
 [ui]
+learn_on_msg->Aktiv für alle MSwitch-Geräte. Änderungen werden sofort übernommen.
+learn_off_msg->Aus. Die normale Diagnose bleibt verfügbar. Bisherige Lerndaten bleiben gespeichert.
+learn_guide->Lernfunktion erklären
+learn_unavailable->Einstellung nicht verfügbar. Laufenden Test oder Sicherung beenden und erneut versuchen.
+cfg_full->Fullbackups
+cfg_device->Devicebackups
+dialog_extract_pick->Gerät auswählen
+dialog_extract_group->Geräte in
+reg_presets->Testumfang
+reg_groups->Testgruppen
+reg_singles->Einzeltests
+reg_cleanup->Die sechs Testgeräte werden nach Ende oder Abbruch entfernt. Der letzte Bericht bleibt verfügbar.
 diag_finish->Beenden und Bericht erstellen
 diag_external->Externe Aufrufe sind möglich. Öffne FHEMWEB in einem zweiten Tab und gib einen der folgenden Befehle ein. Für einen einzelnen Zweig hänge ID und die Nummer an, z. B. ID 417. Ohne ID können mehrere Zweige schalten. Die Befehle wirken real. Die Konfiguration bleibt gesperrt.
-diag_confirm->Level 8 starten? Die Konfiguration bleibt gesperrt. Automatisierungen und gezielte FHEMWEB-Aufrufe bleiben möglich.
+diag_confirm->Gerät prüfen und anschließend für die eingestellte Laufzeit beobachten? Während der Beobachtung bleibt die Konfiguration gesperrt.
 help_topic_diaglevel->Hilfe zur Level-8-Diagnose
 diag_fix->Autokorrektur prüfen
 diag_apply->Diese Änderung speichern? Nur die fehlende Klammer wird ergänzt.
@@ -37,6 +49,14 @@ diag_repair_after->Nachher
 diag_repair_note->Es wird ausschließlich die fehlende Klammer ergänzt. Alle anderen Bestandteile bleiben unverändert.
 diag_repair_cancel->Abbrechen
 diag_repair_apply->Korrektur übernehmen
+dialog_pick->Auswahl
+dialog_backup_pick->Backup auswählen
+dialog_filter->Liste durchsuchen
+dialog_empty->Keine Treffer
+diag_reset_confirm->Alle Einzel-, Gesamt- und Regressionstestberichte samt Befunden und Markierungen löschen? Lernstatistik, Regeln, Logdateien und Backups bleiben erhalten.
+diag_known->Diagnosebefund
+diag_known_note->Bekannter Fehler oder Warnung. Debug 3 und Log-Level 7 sind vorübergehend aktiv. Level 8 kann erneut gestartet werden.
+diag_jump_field->Zum betroffenen Feld springen
 dialog_title->Bestätigung erforderlich
 dialog_confirm->Bestätigen
 dialog_cancel->Abbrechen
@@ -66,6 +86,13 @@ ext_off->Nicht geladen
 ext_active->Geladen · aktiv
 ext_idle->Geladen · Nachlauf
 diag_start->Level 8 starten
+diag_pick->Korrektur auswählen
+diag_review->Prüfen · Vertrauenswert
+diag_reject->Ablehnen
+diag_timer_review->Doppelte feste Zeit entfernen. Zeiten und IDs vor der Neuberechnung prüfen.
+diag_scan_only->Nur Geräteprüfung
+diag_runtime->Laufzeit
+diag_scan_confirm->Dieses Gerät einmalig prüfen und ohne Laufzeitbeobachtung abschließen?
 diag_report->Bericht anzeigen
 report_open->Bericht anzeigen
 report_close->Schließen
@@ -166,7 +193,7 @@ trace_empty->Noch keine Zweig-IDs
 trace_hint->Aufruf-ID anklicken, um dem Ablauf einschließlich Verzögerungen und Wiederholungen zu folgen.
 debug2->Debug 2
 debug3->Debug 3
-log_delete->Gespeicherten Log loeschen
+log_delete->Log und Einzelbericht dieses Geräts löschen. Befund und Debug-Freigabe bleiben erhalten.
 log_clear->Nur die Loganzeige leeren
 expert->Expertenmodus
 normal->Normalmodus
@@ -231,6 +258,16 @@ js_help_loading->Hilfe wird geladen …
 js_help_failed->Hilfetext konnte nicht geladen werden. Bitte erneut versuchen.
 js_help_retry->Erneut versuchen
 js_help_missing->dieser Hilfetext ist nicht vorhanden
+js_save_version->JavaScript und Perl prüfen, Seite mit Strg+F5 neu laden
+js_save_auth->Sitzung, Rechte oder CSRF prüfen. Vor erneutem Speichern aktuelle Werte prüfen und ggf. Seite neu laden.
+js_save_size->Anfrage zu groß
+js_save_invalid->Ungültige Triggerdaten
+js_save_diff->Abweichende gespeicherte Felder
+js_save_net->Verbindung unterbrochen oder Zeitlimit erreicht
+js_save_reply->Unerwartete Antwort
+js_save_recovered->Nachträglich bestätigt
+js_save_check->Vor erneutem Speichern Werte prüfen
+js_save_copy->Details kopieren
 js_events_live->eingehende events:
 js_eventmonitor_pause->Eventmonitor anhalten
 js_eventmonitor_resume->Eventmonitor fortsetzen
@@ -387,8 +424,8 @@ LOOPTEXT->ACHTUNG: Der Safemodus hat eine Endlosschleife erkannt, welche zum Fhe
 ATERROR->AT-Kommandos koennen nicht ausgefuehrt werden !
 PROTOKOLL2->Das Device befindet sich im Debug 2 Mode. Es werden keine Befehle ausgefuehrt, sondern nur protokolliert.
 PROTOKOLL3->Das Device befindet sich im Debug 3 Mode. Alle Aktionen werden protokolliert.
-CLEARLOG->loesche Log
-CLEARWINDOW->loesche Fenster
+CLEARLOG->Lösche Log
+CLEARWINDOW->Lösche Fenster
 STOPLOG->Liveansicht
 WRONGSPEC1->Format HH:MM<br>HH muss kleiner 24 sein<br>MM muss < 60 sein<br>Timer werden nicht ausgefuehrt
 WRONGSPEC2->Format HH:MM<br>HH muss < 24 sein<br>MM muss < 60 sein<br>Bedingung gilt immer als FALSCH
@@ -590,7 +627,7 @@ action1->Aktion 1
 action2->Aktion 2
 action3->Aktion 3
 actionOptions->Verzögerung, Bedingungen und weitere Optionen
-delayHint->0 Sekunden = sofort. Eine Bedingung muss für die Aktion erfüllt sein.
+delayHint->0 Sekunden = sofort, 0.2 = 200 Millisekunden (Dezimalpunkt). Eine Bedingung muss für die Aktion erfüllt sein.
 delaySeconds->Verzögerung in Sekunden
 checkCondition->Bedingung bei Verzögerung prüfen
 checkBefore->Beim Trigger
@@ -662,7 +699,7 @@ errChooseArgument->Bitte ein verfügbares Argument auswählen.
 errNumericArgument->Ungültiger Zahlenwert als Argument.
 errSliderStep->Der Wert entspricht nicht der Schrittweite des Reglers.
 errEnterArgument->Bitte ein Befehlsargument eingeben.
-errDelay->Die Verzögerung muss zwischen 0 und 86400 Sekunden liegen.
+errDelay->Die Verzögerung muss zwischen 0 und 86400 Sekunden liegen; Dezimalpunkt, bis zu sechs Nachkommastellen.
 errDelayCheck->Ungültige Auswahl für die Bedingungsprüfung bei Verzögerung.
 errRepeatCount->Die Anzahl der Wiederholungen muss zwischen 0 und 5 liegen.
 errRepeatInterval->Der Wiederholungsabstand muss zwischen 10 und 3600 Sekunden liegen.
@@ -765,14 +802,697 @@ modernImportConversionError->Die HEX-Daten konnten nicht als UTF-8-Text gelesen 
 modernImportSwitchNotice->Beim Wechsel der Importart werden nicht gespeicherte Eingaben verworfen.
 modernImportApplyNotice->Der Import ersetzt die aktuelle MSwitch-Konfiguration.
 
+[config]
+c2->Ladestatus
+c3->Safe Mode und ältere Einträge
+c4->Logausgabe
+c5->Kopierbarer Supportbericht
+c6->Devicetausch
+c7->Bisherigen Namen eingeben
+c8->Device austauschen
+c9->Automatische Sicherung
+c10->Backup erstellen
+c11->Backup starten
+c12->Backup starten und Devices löschen
+c13->Backup wiederherstellen
+c14->Restore starten
+c15->Datei herunterladen
+c16->Device extrahieren
+c17->Lokale Backupdatei
+c18->Datei wiederherstellen
+c19->Datei hochladen
+c20->Backupdateien löschen
+c22->Ausgewählte Dateien löschen
+c23->Hilfseinstellungen
+c24->Einstellungen laden
+c25->Grundeinstellungen laden
+c26->Einstellungen
+c27->Liste der Einstellungen
+c28->Zielgeräte
+c29->Alle markieren
+c30->Auswahl aufheben
+c31->Einstellungen übertragen
+c32->Vorgangsprotokoll
+c33->Fenster schließen
+c34->Extrahierter Device-Code
+c37->Device wiederherstellen
+c38->Installierte Modulversion
+c39->Normaler Update-Zweig
+c40->Normal installieren
+c41->Beta-Update-Zweig
+c42->Beta installieren
+c43->Beide Versionen prüfen
+c44->z. B. T800, Safe Mode, Delay
+c45->Ihr Browser kann leider keine eingebetteten Frames anzeigen:
+  Sie können die eingebettete Seite über den folgenden Verweis aufrufen:
+c48->allgemeine Einstellungen
+c49->Systemkorrekturen
+c50->Modulversion
+c52->Level 8 &middot; Alle MSwitch-Devices
+c53->„Nur Geräteprüfung“ beendet den Test nach der Konfigurationsprüfung. Ohne Häkchen beginnt die eingestellte Laufzeit erst danach. Die Prüfung löst keine Aktionen aus. Während der Prüfung ist die MSwitch-Bedienung gesperrt. In der Laufzeitbeobachtung bleibt nur die Konfiguration gesperrt. Laufzeitfehler zeigen Auslöser und Meldung.
+c56->Lernfunktion Level 8
+c59->Laufzeitbeobachtung
+c60->Sekunden (60 bis 86400, max. 24 Stunden)
+c61->Test starten
+c62->Test abbrechen
+c63->Alle Testberichte löschen
+c64->Fenster leeren
+c65->Bereit
+c66->Zur Config-Übersicht
+c67->Gemeinsame Ursachen
+c68->Ressourcen und Performance
+c69->Momentaufnahme beim Öffnen. Der Speicherwert gilt für den gesamten FHEM-Prozess.
+c70->Aktualisieren
+c71->Logdateiverwaltung
+c72->Regressionstest · Modulfunktionen
+c73->Testansicht wird geladen …
+c74->Supportbericht anzeigen
+c75->Updateverlauf, Versions- und Dateidaten, relevante Logzeilen. Vor dem Versenden bitte prüfen. Keine automatische Übertragung.
+c76->Diagnosedaten abrufen
+c77->Bericht kopieren
+c78->Hinweis nach Klärung entfernen
+c79->Neue Config-Vorlage verfügbar
+c80->Vorlage aktualisieren
+c81->Ersetzt Referenzen auf ein bisheriges Device durch ein anderes Device in den MSwitch-Geräten.
+c82->Bisheriges Device
+c83->Neues Device
+c84->Bitte beachten:
+c85->Diese systemlastige Funktion kann einige Zeit in Anspruch nehmen.
+c86->Autobackup
+c87->Uhrzeit
+c88->Wochentage
+c89->Vollständige Sicherung der MSwitch-Devices.
+c90->Vollständige Sicherung
+c91->Sichern und Devices löschen
+c92->Entfernt anschließend die MSwitch-Devices.
+c93->Wähle ein vorhandenes Backup aus.
+c94->Backupdatei
+c95->Einzelnes Device extrahieren
+c96->Eine Datei vom eigenen Rechner wiederherstellen oder auf den Server laden.
+c97->Datei auswählen
+c98->Markiere die Sicherungen, die gelöscht werden sollen.
+c99->Vorhandene Backups
+c100->Ich bestätige, dass die ausgewählten Backupdateien unwiderruflich gelöscht werden sollen.
+c101->Raumansicht und Unterstützung
+c104->Kommentare zur Raumansicht
+c106->Grundeinstellungen MSwitch Devices
+c107->Für neue Devices anwenden
+c108->Einstellungen aus Device übernehmen
+c109->Standardwerte
+c110->Allgemeine Werte gelten optional auch für neue Devices. Gerätespezifische Werte werden nur gezielt übertragen. Leere markierte Werte entfernen das Attribut.
+c111->Einstellung
+c112->Wert
+c113->Auswahl
+c114->Devices wählen, auf die die markierten Einstellungen angewendet werden.
+c115->MSwitch Devices
+c116->Mehrfachauswahl möglich (PC: Strg oder Umschalt).
+c117->Markierte Einstellungen
+c118->Änderungen an Betriebsart oder Selftrigger bitte nur auf ein Gerät übertragen.
+c119->Ich bestätige die Änderung gerätespezifischer oder sensibler Attribute bzw. das Entfernen leerer Werte.
+c120->Device aus Backup extrahieren
+c121->Config-Service ·
+c126->Aktuell auf GitHub ·
+c128->Version zur Installation
+c129->Versionen werden geladen …
+c130->Vor einem Update Moduldateien sichern, MSwitch-Backup erstellen und FHEM speichern. Auch eine ältere oder gleiche Version kann installiert werden. Bei einem Fehler bleiben die Fehleranzeige und der passende Wiederherstellungsweg sichtbar; der nächste Schritt wird nicht automatisch ausgeführt.
+c131->Hifsfenster
+c132->Für Entwickler.
+c133->Der Test erzeugt echte FHEM-Events und schaltet Test-Dummys in 00_Testlauf. Andere Automationen können darauf reagieren. FreeCmd prüft zusätzlich Perl und absichtliche Fehler. Bei Zeitabweichungen wird der betroffene Test einmal automatisch wiederholt. Dadurch können zusätzliche Events entstehen.
+c134->Test suchen
+c135->Umfang
+c136->Abbrechen
+c137->Nur Fehler, Zeitwarnungen und übersprungene Tests
+c138->Bitte laufende Tests zuerst beenden.
+c139->Alle Einzel-, Gesamt- und Regressionstestberichte samt Befunden und Markierungen löschen? Lernstatistik, Regeln, Logdateien und Backups bleiben erhalten.
+c140->Löschen fehlgeschlagen.
+c141->Testberichte gelöscht. Lernfunktion unverändert.
+c142->Löschen konnte nicht bestätigt werden.
+c143->Alle Tests abbrechen
+c144->Status derzeit nicht erreichbar
+c145->abbrechen? Die bisherigen Ergebnisse bleiben unvollständig.
+c146->Laufende Tests abbrechen?
+c147->Abbruch nicht bestätigt. Bitte Status prüfen.
+c148->Veralteter Safe-Mode-Eintrag
+c149->Safe Mode 1 · gesperrt
+c150->Safe Mode 2 · Schutzpause
+c152->Zum Device
+c153->Bereinigen
+c154->Zurücksetzen
+c155->: Nur alte Safe-Mode-Einträge entfernen? Eine Deaktivierung bleibt bestehen.
+c156->wieder freigeben? Bitte zuerst die Ursache der Sperre beheben.
+c157->Status geändert oder Rücksetzung fehlgeschlagen. Bitte erneut prüfen.
+c158->Status prüfen
+c159->Eine andere Diagnose ist aktiv.
+c161->Abgeschlossen
+c162->Noch
+c164->Prüfe
+c165->Laufzeitbeobachtung
+c166->Status unbekannt
+c167->Devices ·
+c168->mit Fehlern
+c169->mit Warnungen
+c170->mit Hinweisen
+c171->mit ausgelöstem Safe Mode
+c172->Gemeinsame Ursachen ·
+c173->mehrfach referenzierte fehlende Devices
+c174->fehlt in
+c175->Devices:
+c176->Deaktiviert
+c177->Im Test ausgelöst · Safe Mode ·
+c178->Stufe 1 – Sperre
+c179->Stufe 2 – Schutzpause
+c180->Stufen 1 und 2
+c181->Wartet auf Prüfung
+c182->Bisher kein offensichtlicher Fehler
+c183->Kein offensichtlicher Fehler
+c184->Warnung
+c185->Fehler erkannt
+c186->Prüfung unvollständig
+c188->Hinweis
+c189->Hinweise
+c190->Prüfung läuft
+c191->Erster Laufzeitfehler nach
+c192->Kein Event zugeordnet
+c193->Meldungen
+c194->Angezeigt werden die erste und die neun neuesten Meldungen.
+c196->Befehl:
+c197->Meldung:
+c199->nicht ermittelt
+c200->Ursachen und Lösungen · Autokorrekturen:
+c201->Ursache:
+c202->Ausdruck:
+c203->Vorschlag:
+c204->Weitere Befunde im Einzeltest:
+c205->Autokorrektur:
+c206->Nach Testende einzeln prüfen und bestätigen.
+c700->Autokorrektur
+c701->Durchgeführte Korrekturen
+c702->Prüfe aktuelle Konfiguration …
+c703->Schließen
+c704->Erlernte Regel
+c705->Vorher
+c706->Prüfe beide Befehle und ihre Argumente. Wähle das Ersatzgerät selbst oder entferne gezielt diesen Zweig.
+c707->Ersatzgerät auswählen
+c708->Diesen Befehlszweig löschen
+c709->Nachher
+c710->Ich habe die Änderung geprüft und bestätige sie.
+c711->Sichern und Änderung übernehmen
+c712->Änderung gespeichert
+c713->Vorschau nicht verfügbar oder Änderung nicht bestätigt. Prüfe den aktuellen Stand und öffne die Vorschau erneut.
+c714->Lernstatistik
+c715->Gezählt werden Testläufe mit beobachteter Aktivität bei gleicher Konfiguration. Ein Lauf kann mehrere Aufrufe enthalten. Die Zahlen belegen keine vollständige Prüfung aller Zweige.
+c716->Beobachtete Tests:
+c717->Davon mit Laufzeitfehlern:
+c718->Nur Geräteprüfung
+c719->Alle Geräte einmalig prüfen und ohne Laufzeitbeobachtung abschließen?
+c720->Geräteprüfung abgeschlossen · Keine Laufzeitbeobachtung
+c721->Zur Eventliste
+c722->Dauerhafte Event-Speicherung in neuem Tab öffnen
+c723->In neuem Tab öffnen
+c724->Zur Zeitsteuerung
+c725->Zeit für Ein und CMD1
+c726->Zeit für Aus und CMD2
+c727->Zeit für CMD1
+c728->Zeit für CMD2
+c729->Zeit für CMD1 und CMD2
+c730->Zur Historiengrenze
+c731->Zur Loggrößengrenze
+c732->Korrektur auswählen
+c733->Vertrauenswert
+c734->Rang, keine Garantie
+c735->Doppelte feste Zeit entfernen und Timer neu berechnen. Zeiten und IDs vorher prüfen.
+c736->Vorschlag ablehnen
+c737->Ablehnung gespeichert. Konfiguration unverändert.
+c738->Lernfunktion und Korrekturregeln
+c739->Neue Muster tragen die Kennung R_ mit Feld, Punktzahl (pct), passenden Befehlsaufrufen (OK) und Fehlerläufen (ERR). Die Punktzahl entscheidet über das Angebot. Der Standardexport enthält nur Basisregeln und Bewertungen.
+c740->Freigegebene Lernregeln
+c741->Übernommen
+c742->Abgelehnt
+c743->Erneut erkannt
+c744->Ohne bekannte Wiederkehr
+c745->Regeln exportieren
+c746->Regeln importieren
+c747->Regeln und Bewertungen durch die ausgewählte Datei ersetzen? Vorher den aktuellen Stand exportieren.
+c748->Deaktiviert
+c749->Belege fehlen
+c750->Aktiv
+c751->Bestätigte Beispiele
+c752->Offene Geräte
+c753->Aktivieren
+c754->Deaktivieren
+c755->Lerndaten löschen
+c756->Belege und Bewertungen dieser Regel löschen? Fest programmierte Prüfungen bleiben erhalten.
+c757->Lernverwaltung nicht verfügbar. Laufende Tests, Datei und aktuellen Stand prüfen. Bereich zum Aktualisieren erneut öffnen.
+c758->Ein einzelnes Gleichheitszeichen im Vergleich ist mehrdeutig.
+c759->Für Text eq und für Zahlen == prüfen.
+c760->Erlernte Korrekturmuster
+c761->Basisregeln und Datentransfer
+c762->Noch keine bestätigten Beispiele. Im Lernlabor kannst du den Ablauf mit Testgeräten nachvollziehen.
+c763->Aktualisieren
+c764->Lernlabor starten
+c765->Drei temporäre MSwitch-Geräte und ein Dummy in 00_Testlauf anlegen, prüfen und wieder entfernen? Die produktiven Lerndaten bleiben unverändert.
+c766->Geräteübergreifendes Lernlabor
+c767->Erstes Beispiel
+c768->Zweites Beispiel
+c769->Vorschlag für das dritte Gerät
+c770->Automatisch erzeugter Regressionstest bestanden
+c771->Testgeräte entfernt. Die Testregel ist nur in diesem Ergebnis sichtbar.
+c772->Vorher
+c773->Nachher
+c774->Vertrauenswert
+c775->Bestätigte Beispiele
+c776->Übernommen
+c777->Abgelehnt
+c778->Zurückgenommen
+c779->Passende Befehlsaufrufe ohne Fehler
+c780->Läufe mit Gerätefehler
+c781->Perl-Code anzeigen
+c782->Quelltext zur Prüfung. Keine Ausführung durch MSwitch.
+c783->Aktivieren
+c784->Deaktivieren
+c785->Regel löschen
+c786->Regel und ihre Belege unwiderruflich löschen?
+c787->Herkunft nicht mehr verfügbar
+c788->Ein Name ist bereits belegt. Keine vorhandenen Geräte wurden verändert.
+c789->Bereinigung prüfen
+c790->Vorgang fehlgeschlagen. Teststatus prüfen und aktualisieren.
+c791->Ergebnis anzeigen
+c792->Beobachtung
+c793->Hinweis
+c794->Korrektur verfügbar
+c795->Hohe Bewertung
+c796->Deaktiviert
+c797->Übergeordnete Kategorie deaktiviert
+c798->Muster aus dem lokalen Speicher
+c799->Lernlabor läuft …
+c207->Auslöser und betroffenen Befehl im Einzeltest prüfen.
+c208->Keine Detaildaten. Bitte Test erneut starten.
+c209->in neuem Tab öffnen
+c211->Hinweise zur Konfiguration
+c212->Ursachen und Lösungsvorschläge
+c213->FHEM-Speicher (RSS)
+c214->MSwitch-Geräte
+c215->· gespeicherte Events
+c216->· davon Zeitsteuerung
+c217->Ladevorgänge seit FHEM-Start oder Zählerinitialisierung
+c218->Diagnose
+c219->Auffällige Geräte
+c220->Größte Eventlisten
+c222->Byte · Aufzeichnung
+c223->· Eventliste prüfen
+c224->· zusätzliche Timer
+c225->· Historiengrenze erreicht
+c226->Events gespeichert
+c227->Timer / Zeitsteuerung
+c228->Ressourcen konnten nicht abgerufen werden.
+c229->Standard für alle Geräte
+c230->Unbegrenzt
+c231->Eine Sicherung je Gerät. Gerätewerte haben Vorrang.
+c232->Aktion fehlgeschlagen. Dateistand und Berechtigungen prüfen.
+c233->Übernehmen
+c234->Standard ändern auf
+c235->? Beim nächsten Wechsel wird die bisherige Sicherung ersetzt.
+c236->Geändert. Für dauerhafte Übernahme FHEM-Konfiguration speichern.
+c237->Keine Debugdateien für vorhandene MSwitch-Geräte.
+c238->Rotation prüfen ·
+c239->Sicherung
+c240->Aktuell
+c243->Über 50 MB. Bitte direkt aus dem FHEM-Logverzeichnis sichern.
+c245->Byte
+c246->An Browser übergeben.
+c247->Löschen
+c248->Leeren
+c249->Sicherung unwiderruflich löschen?
+c250->Aktuelle Logdatei einschließlich neuer Einträge leeren?
+c251->Logdateien konnten nicht abgerufen werden. Zum Wiederholen erneut öffnen.
+c252->Nicht geladen
+c253->Geladen · aktiv
+c254->Geladen · Entladen in
+c255->Status nicht verfügbar
+c256->Bereit für Gesamttest
+c257->Konfigurationsprüfung
+c258->Wartet auf Aktivität
+c259->Aktivität erkannt · Auswertung bei Testende
+c260->Einzeltest aktiv
+c263->Gespeichert ·
+c265->Geräte
+c266->aktive Regeln
+c267->Noch nicht angelegt
+c268->Nicht lesbar oder ungültig
+c269->Status nicht erreichbar. Erneuter Versuch in 3 s.
+c270->Alle Geräte prüfen und anschließend beobachten? Laufzeit
+c271->Sekunden. Nach der Prüfung ist die Bedienung wieder frei.
+c276->freie Eingabe
+c278->Zeitüberschreitung. Gerätezustand prüfen, bevor du den Vorgang wiederholst.
+c279->Automatisch anwenden
+c280->Nicht automatisch anwenden
+c282->Ein Wechsel auf Dummy löscht unter anderem Triggerdaten und Verzögerungen. Nur einzeln übertragen.
+c283->Beeinflusst die Bedienelemente der Modulansicht.
+c284->Schaltet die Expertenansicht ein.
+c285->Selektive Events wirken bei MSwitch_generate_Events = 0.
+c286->Benötigt eine aktivierte Eventhistorie.
+c287->In Verbindung mit der Eventhistorie.
+c288->Wirkt bei Ausgabe der Historie in ein Reading.
+c289->Aktiviert das globale Attribut MSwitchcmd.
+c290->Bezieht MSwitch-spezifische Befehle mit ein.
+c291->Wirkt in Verbindung mit MSwitch_Sequenz.
+c292->Wirkt in Verbindung mit MSwitch_ExtraktfromHTTP.
+c293->Begrenzt die HTTP-Extraktion.
+c294->Setzt den CMD1-Zähler sofort zurück.
+c295->Setzt den CMD2-Zähler sofort zurück.
+c296->Steuert die Systemerweiterung und Widgets des Zielgeräts.
+c297->Gerätespezifische Zustandszuordnung.
+c298->Legt die Art der Speicherung der Gerätekonfiguration fest.
+c299->Nichtnegative Ganzzahl.
+c300->Nur übertragbar, wenn MSwitch_Activate_MSwitchcmds das Attribut aktiviert hat.
+c301->Gerätespezifische Set-Befehle.
+c302->Gerätespezifische Reading-Definitionen.
+c303->Gerätespezifische dynamische Set-Befehle.
+c304->Attributliste nicht verfügbar
+c305->Interne Attribute
+c306->Allgemeine Grundeinstellungen
+c307->Gerätespezifische und erweiterte Attribute
+c308->Hilfe:
+c310->Dummy mit Selftrigger
+c311->Dummy ohne Selftrigger
+c312->(alter Wert)
+c313->Wert:
+c314->Wert gespeichert. Für neue Devices gilt die Einstellung „Automatisch anwenden“.
+c315->übertragen
+c316->Attribute
+c317->Attributliste wird geladen …
+c318->Bitte zuerst ein Quellgerät auswählen.
+c319->Übertragung läuft …
+c320->übernommen ·
+c321->unverändert ·
+c322->übersprungen ·
+c323->Fehler
+c324->Zum dauerhaften Speichern bitte Save config ausführen.
+c325->dieser Hilfetext ist nicht vorhanden
+c326->Datei wird in
+c327->Blöcken an Fhem übertragen:\n
+c328->Dieser Vorgang kann einige Minuten dauern !\n
+c329->- übertragung Block
+c331->\nÜbertragung abgeschlossen !
+c332->\nStarte Datenverarbeitung :
+c334->\n- übertragung Block
+c336->\nVorgang beendet, Fenster kann geschlossen werden.
+c337->Backupdatei wird eingelesen und umformatiert.\nDieser Vorgang kann einen Moment dauern.\n\n
+c338->Backupdatei wird erstellt.\nDieser Vorgang kann einen Moment dauern.\n\n
+c344->ohne Zeitstempel
+c347->Backup wird eingelesen
+c348->Backup wird eingelesen ... Bitte warten.
+c349->Keine sichere Antwort erhalten. Bitte Ansicht neu laden.
+c350->Ansicht neu laden
+c351->keine Backups vorhanden &#160
+c352->Backup Wählen
+c356->Es werden
+c357->Devices überprüft, der Vorgang kann einige Zeit in Anspruch nehmen.\n\n
+c358->Oldname \"
+c359->Newname \"
+c360->bearbeite Device \"
+c361->Config-Vorlage wird aktualisiert …
+c362->Keine Rückmeldung. Bitte den Stand erneut prüfen.
+c363->Aktualisierung fehlgeschlagen.
+c364->Ungültiger Versionsstand
+c365->Änderungen in
+c366->Keine Änderungsbeschreibung veröffentlicht.
+c367->Beta-Versionen werden geprüft …
+c368->Keine Version verfügbar
+c369->GitHub nicht erreichbar oder keine Beta geprüft. „Beide Versionen prüfen“ erneut aufrufen.
+c370->Gespeicherte Versionsliste, Aktualität unbekannt.
+c371->Liste eventuell unvollständig.
+c372->Eine Installation überschreibt lokale Moduländerungen, auch bei gleicher Versionsnummer. Ältere Betas können diese Auswahl entfernen.
+c373->Neuere Version
+c375->Änderungsprotokoll öffnen
+c377->$1[ZUGANGSDATEN ENTFERNT]@
+c378->\n[Ausgabe nach
+c379->Zeichen gekürzt]
+c380->Keine Rückmeldung vom FHEM-Diagnosebefehl
+c381->Keine gültige Diagnoseantwort
+c382->Diagnosebefehl nicht verfügbar
+c383->Diagnoseanfrage fehlgeschlagen
+c385->nicht bestätigt
+c386->nicht erfasst
+c387->Keine Fehlermeldung gespeichert
+c388->Älterer Updateversuch: keine Phasenprotokolle vorhanden
+c389->Älterer Updateversuch: kein Vorher-Snapshot vorhanden
+c390->nicht abgerufen
+c391->Noch nicht abgerufen. Bitte Diagnosedaten abrufen.
+c392->Aktuelle Dateiprüfsummen und Quellcode beziehen sich auf den Abrufzeitpunkt. Logmeldungen aus dem Updatezeitfenster, Reload-Warnungen und ältere/nicht zuordenbare Meldungen sind getrennt. Das Zeitfenster ist nur eine zeitliche Zuordnung, kein Ursachennachweis. Keine vollständige FHEM-Konfiguration oder komplette Logs enthalten. Bitte vor Weitergabe auf private Angaben prüfen.
+c393->Aktuelle Diagnosedaten vorhanden. Bericht vor dem Versenden prüfen.
+c394->Updateverlauf vorhanden. Für aktuellen Dateistand und Log bitte Diagnosedaten abrufen.
+c395->Aktueller FHEM- und Dateistand wird abgerufen …
+c396->Server-Diagnose nicht vollständig verfügbar. Der Bericht enthält die Fehlermeldung.
+c397->Diagnosebericht kopiert.
+c398->Automatisches Kopieren nicht möglich. Markierten Bericht manuell kopieren.
+c399->MSwitch-Update unterbrochen
+c400->MSwitch-Update nicht bestätigt
+c401->Die Updatedateien wurden übertragen, aber das Modul wurde nicht nachweislich neu geladen. Nicht blind erneut starten und FHEM vor der Reparatur der Moduldatei nicht neu starten.
+c402->Der Modul-Reload meldete keinen Fehler. Die Aktualisierung des Config-Service konnte aber nicht bestätigt werden.
+c403->Das Datei-Update wurde nicht eindeutig abgeschlossen. Es können bereits Dateien geändert worden sein. Vor weiteren Schritten den FHEM-Log und den installierten Stand prüfen.
+c404->Wenn das Modul nachweislich geladen ist: FHEM-Log prüfen und nur die Config-Vorlage erneut aktualisieren. Kein erneutes vollständiges Update erforderlich.
+c405->Letzten funktionierenden Modulstand einschließlich zugehöriger Updatedateien aus der Datei-Sicherung wiederherstellen oder eine nachweislich korrigierte Version des gewählten Zweigs über die normale FHEM-Befehlszeile installieren. Jeden Schritt auf Erfolg prüfen. Ein MSwitch-Device-Backup allein ersetzt keine Moduldatei.
+c406->Nur wenn eine korrigierte Version verfügbar ist:\nupdate force
+c408->Ist der Update-Stand geprüft und der Fehler behoben?
+c409->Versionsabfrage läuft …
+c410->Keine Rückmeldung. Bitte erneut prüfen.
+c411->Abfrage gestartet. Die Versionsanzeigen aktualisieren sich automatisch.
+c412->Der vorige Update-Versuch ist nicht bestätigt. Hast du den FHEM-Log und die Moduldateien geprüft und ist ein neuer Versuch sicher?
+c413->installieren?
+c414->Lokale Änderungen werden überschrieben. Ältere Betas können die Versionsauswahl entfernen.
+c415->Backup der Moduldateien, MSwitch-Backup und FHEM-Speicherung vorher durchführen.
+c417->Anfrage gesendet
+c418->Zeitüberschreitung
+c419->Keine Rueckmeldung. Update-Stand im FHEM-Log pruefen, nicht erneut starten.
+c420->Antwort erhalten
+c421->Anfrage fehlgeschlagen
+c422->Anfrage fehlgeschlagen:
+c423->Ausgangszustand wird für den Support erfasst …
+c424->Update laeuft - bitte warten ...
+c425->Update nicht eindeutig erfolgreich:
+c426->Keine Abschlussmeldung
+c427->Update abgeschlossen. MSwitch wird neu geladen ...
+c430->Config-Service wird aktualisiert ...
+c431->Config-Aktualisierung:
+c432->Update abgeschlossen. Seite wird neu geladen ...
+c438->Doppelte HTML-IDs in dieser Ansicht ·
+c439->Bestanden
+c440->Zeitwarnung
+c441->Übersprungen
+c442->Kein passender Test gefunden.
+c443->Alle zuletzt fehlgeschlagenen Fälle dieses Geräts
+c444->Fälle · ca.
+c445->s zzgl. Systemlaufzeit
+c447->Testumfang
+c448->Alle Tests (
+c449->Alle Tests ohne FreeCmd (
+c450->Nur FreeCmd (
+c451->Nur fehlgeschlagene Tests
+c452->Testgruppen
+c453->Einzeltests
+c455->Läuft ·
+c456->bestanden ·
+c457->Fehler ·
+c458->Zeitwarnungen ·
+c459->übersprungen
+c460->FHEM meldet HTTP
+c462->Keine Statusdaten verfügbar.
+c464->und fünf Dummys temporär anlegen und nach Testende entfernen. Jetzt
+c465->Fehlgeschlagene FreeCmd-Fälle können Perl-Code und absichtliche Fehler ausführen.
+c466->FreeCmd enthält Perl-Code und absichtliche Fehler.
+c467->starten? Testevents können andere Automationen auslösen.
+c468->Letzten Lauf auf diesem Gerät anzeigen
+c500->deaktiviert
+c501->· deaktiviert
+c502->unbegrenzt
+c503->dynamisch
+c504->intern
+c505->Testansicht konnte nicht geladen werden.
+c506->Keine gültige Antwort vom Modul. Ist die aktuelle 98_MSwitch.pm geladen?
+c507->Dummy: 0 = kleiner Attributumfang; 1 oder 2 = erweitert. Wechsel von 0 auf 2 zunächst über 1.
+c508->1 deaktiviert das Gerät und löscht laufende Timer/Verzögerungen; 0 aktiviert es.
+c509->HH:MM:SS-HH:MM:SS; Beginn vor Ende.
+c510->Level 8 Gesamttest
+c511->Level 8 Einzeltest
+c512->Regressionstest
+c513->Montag
+c514->Dienstag
+c515->Mitwoch
+c516->Mittwoch
+c517->Donnerstag
+c518->Freitag
+c519->Samstag
+c520->Sonntag
+c521->Aktualisiert
+c522->Aeltere Version - Wechsel moeglich
+c523->Gleiche Versionsnummer - Installation moeglich
+c524->Pruefung laeuft
+c525->Erst nach Bestätigung wird das Testgerät angelegt.
+c526->abgebrochen
+c527->bestanden
+c528->fehlgeschlagen
+c529->mit Zeitwarnung
+c530->unvollstaendig (SKIP)
+c531->Hilfe zu Ressourcen
+c532->Hilfe zum Regressionstest
+c533->Schließen
+c534->Test starten?
+c535->Test
+c536->Hilfe
+c537->Einzelbackup
+c538->· Einzelbackup
+c539->Nur für Entwickler
+c540->Aktuelle Version
+c541->Warten
+c542->Abbruch
+c543->installieren
+c544->Abbrechen
+c545->Fehler
+c546->Gerät
+c547->Ursachen und Lösungen
+c548->Noch keine Daten
+c549->Prüfung
+c550->Test abgebrochen. Ergebnisse unvollständig.
+c650->· Restzeit
+c651->Änderungen mit „Save config“ dauerhaft speichern. 1 MB = 1.048.576 Byte.
+c652->GitHub-Stand
+c653->Datei-Update
+c654->Modul-Reload
+c655->Config-Aktualisierung
+c656->Fullbackups
+c657->Devicebackups
+c658->Geräte in
+c659->Backup auswählen
+c660->Device auswählen
+c661->Erneut versuchen
+c662->Sicherung fehlgeschlagen
+c663->Status geändert oder Test bereits beendet.
+c664->Test beendet, gewechselt oder Zugriff gesperrt.
+c665->Regressionstestbericht konnte nicht gelöscht werden.
+c666->Hilfe zum Regressionstest
+c667->Hilfe zu Ressourcen
+c668->Sie können die eingebettete Seite über den folgenden Verweis aufrufen:
+c669->Config-Vorlage
+c670->freie Eingabe
+c671->Schliessen
+c672->Test läuft
+c673->Zugriff verweigert
+c674->Gerätezustand prüfen
+c675->Prüfung läuft
+c676->Nicht verfügbar
+c677->Prüfung abgeschlossen
+c678->Ergebnis
+c679->Alle
+c680->Abgeschlossen
+c600->Ungültiger oder zu großer Wert
+c601->Wert für diese Betriebsart nicht unterstützt
+c602->Format HH:MM:SS-HH:MM:SS verwenden
+c603->Nichtnegative Ganzzahl verwenden
+c604->Ungültiges MSwitch-Quellgerät
+c605->Attribut nicht unterstützt
+c606->Attributwert nicht unterstützt
+c607->Zielgeräte und Attribute auswählen
+c608->Ungültige Attributanfrage
+c609->Unbekanntes oder schreibgeschütztes Attribut
+c610->Sensible Änderungen und Löschungen bitte bestätigen
+c611->Ungültiges oder doppeltes Ziel
+c612->Betriebsart oder Selbsttrigger nur auf einem Gerät ändern
+c613->Betriebsart und disable benötigen einen Wert
+c614->Nur für MSwitch_Config verfügbar
+c615->Ungültige Konfigurationsanfrage
+c616->Betriebsartwechsel fehlgeschlagen. Weitere Änderungen übersprungen.
+c617->Attribut in dieser Betriebsart nicht verfügbar
+c618->Beim Dummy zuerst Selbsttrigger auf 1 setzen, bevor von 0 auf 2 gewechselt wird
+c619->FHEM hat den Attributwert nicht bestätigt
+c800->Prüft den Parameter eines Dummy-Befehls mit fester Auswahlliste. Beispiel für eine eindeutige Schreibweise ist auto → Auto. Freie Texte werden nicht geraten.
+c801->Prüft den Befehlsnamen gegen die setList eines Dummys. Ein eindeutiger Treffer kann die Groß- und Kleinschreibung korrigieren. Der Parameter wird separat geprüft.
+c802->Prüft bei einfachen Bedingungen unter anderem die Klammerung. Eine fehlende oder überzählige Schlussklammer kann zur Korrektur angeboten werden. Bei erlernten Vergleichen die konkreten Beispiele prüfen.
+c803->Prüft Verzögerungen. Bei 00:01:75 kann die gleiche Dauer als 00:02:15 dargestellt werden. Dezimalsekunden wie 0.2 sind zulässig.
+c804->Ersetzt bei Sekunden das Dezimalkomma durch einen Punkt, etwa 0,2 → 0.2. Die Dauer bleibt gleich.
+c805->Ergänzt bei einer einstelligen Stunde die führende Null, etwa 1:02:03 → 01:02:03.
+c806->Ergänzt eine fehlende Null bei den Minuten, etwa 01:2:03 → 01:02:03.
+c807->Ergänzt eine fehlende Null bei den Sekunden, etwa 01:02:3 → 01:02:03.
+c808->Rechnet eine dreistellige Stundenangabe in Sekunden um, etwa 100:00:00 → 360000.
+c809->Rechnet Zeiten mit einstelliger Stunde in Sekunden um, etwa 1:02:03 → 3723. Alternativ kann die Stunde mit Null ergänzt werden.
+c810->Entfernt Leerzeichen am Anfang oder Ende einer ansonsten gültigen Zeitangabe.
+c811->Prüft den Readingnamen einer Referenz auf einem vorhandenen Gerät. Bei eindeutigem Treffer kann etwa temperature statt Temperature angeboten werden.
+c812->Prüft den Gerätenamen in einer Bedingung wie [Lampe:state]. Ein Ersatz muss das benötigte Reading besitzen. Das direkte Befehlsziel ist eine eigene Regel.
+c813->Prüft die dauerhafte Eventaufzeichnung bei großer Eventliste. Angeboten wird das Ausschalten der Aufzeichnung. Bestehende Events und Auslöser bleiben erhalten.
+c814->Prüft, ob das direkte Ziel eines Befehlszweigs existiert. Prüfe bei einem Ersatz Gerät, Befehl und Werte. Alternativ kann der einzelne Zweig entfernt werden.
+c815->Erkennt identische feste TIME-Einträge einschließlich einer optionalen ID. Nur bei eindeutigem Zeitplan wird das Entfernen von Duplikaten angeboten. Zufallszeiten und dynamische Timer sind ausgeschlossen.
+c816->Regel erklären
+c817->Wie funktioniert die Perl-Vorschau?
+c818->Die normale Perl-Vorschau ist eine Leseansicht. Mit dem optionalen Perl-Lernmodus kannst du eigene Muster außerhalb von FHEM testen und für Vorschläge freigeben.
+c819->Nach zwei unterschiedlichen verifizierten Beispielen nimmt der nächste Regressionstest ein aktives neues Muster als eigenen Testfall auf. Level 8 bietet die Korrektur ab 75 Punkten bei passendem Befund und erfolgreicher Gegenprüfung an. Änderungen erfordern deine Bestätigung. Das Lernlabor prüft seine Regel separat und entfernt sie anschließend.
+c820->Dieses Muster wurde aus Änderungen gelernt. Vergleiche die folgenden Vorher- und Nachher-Werte. Die Bewertung ist keine Erfolgswahrscheinlichkeit.
+c821->Optionaler Perl-Lernmodus
+c822->Aktiv. Neue Muster werden außerhalb von FHEM getestet. Nur einzeln freigegebene Perl-Funktionen dürfen Vorschläge liefern.
+c823->Aus. Die normale Lernfunktion bleibt aktiv. Die Perl-Vorschau zeigt nur Quelltext.
+c824->Perl-Lernmodus einschalten? Für eigene Muster ist dann eine zusätzliche Freigabe erforderlich. Tests laufen in einem abgeschotteten Prozess auf diesem Rechner.
+c825->Perl-Lernmodus ausschalten? Normale Muster werden wieder ohne Perl geprüft. Vorhandene Freigaben bleiben für das nächste Einschalten gespeichert.
+c826->Isoliert geprüfter Quelltext
+c827->Freigegeben
+c828->Freigabe erforderlich
+c829->Weitere Beispiele oder eine höhere Bewertung erforderlich
+c830->Bestandene Prüfungen
+c831->Freigabe widerrufen
+c832->Freigabe für diese Funktion widerrufen? Bereits gespeicherte Geräteänderungen bleiben erhalten.
+c833->Quelltext anzeigen und isoliert testen
+c834->Prüfung fehlgeschlagen
+c835->Keine Freigabe möglich. Prüfe die Isolationsumgebung und die Beispiele. Es gibt keine ungeschützte Ausführung.
+c836->Gegenprobe
+c837->Prüfe die Beispiele und den Quelltext. Die Freigabe erlaubt Vorschläge für passende Geräte. Sie ändert keine Geräteeinstellungen.
+c838->Für Vorschläge freigeben
+c839->Geprüfte Funktion freigeben und bei passenden Befunden in der isolierten Umgebung verwenden?
+c840->Das Lernlabor simuliert Freigabe und Widerruf nur an der Testkopie. Es bleibt keine Freigabe zurück.
+c841->Wartet auf freien Prüfplatz
+c842->Prüfung läuft im Hintergrund
+c843->Prüfung abbrechen
+c844->Abbruch angefordert
+c845->Prüfung abgebrochen
+c846->Zeitlimit überschritten
+c847->Ergebnis veraltet. Bitte aktualisieren und erneut prüfen.
+c848->Prüfung bestanden
+c849->Prüfung fehlgeschlagen
+c850->Entwicklerfunktion
+c851->Datei auswählen oder hier ablegen~Kein lesbares MSwitch-Protokoll (UTF-8, max. 16 MiB)~Fehler~Warnungen~Hinweise~Alle~Device~Testlauf~Zweig~IDs (Strg für mehrere)~CMD~Aufruf~Ablauf verfolgen~Auslöser~Event~Meldung~Bedingung (+ erfüllt, − nicht erfüllt)~Typ~Verzögerung / Timer~Wiederholung~Fehler und Warnungen~Von~Bis~Freitext~Allgemeine Meldungen der Aufrufe ergänzen~Filter zurücksetzen~Treffer herunterladen~Datei entfernen~Originalprotokoll~Gewählte IDs ausblenden~Bericht gekürzt oder abgebrochen~Protokoll oder Testbericht hier einfügen~Text einlesen~Textfeld leeren~Testgruppe~Testnummer~Übersprungen~Bestanden~Browserprüfung~Regressionstests~Unbekannt~Älterer Bericht – Gruppen aus Testplan 8.0.26 abgeleitet, Abweichungen möglich.~Keine Treffer~Browser-Treffer herunterladen~Regressionstreffer herunterladen
+c852->Testbericht herunterladen
+[configref]
+Commandref
+Schließen
+Hilfe
+Backup/Restore
+Autobackup sichert MSwitch an den gewählten Wochentagen zur eingestellten Uhrzeit. Ein Fullbackup enthält die MSwitch-Geräte. Für eine vollständige FHEM-Sicherung brauchst du ein separates Backup.
+„Sichern und Devices löschen“ entfernt die Geräte nach der Sicherung. Prüfe vorher die Auswahl. Wähle zum Wiederherstellen ein Fullbackup oder Devicebackup nach Zeitstempel. „Device extrahieren“ zeigt den Code eines einzelnen Geräts. Du kannst Dateien herunterladen, lokal wiederherstellen oder auf den Server laden. Das bestätigte Löschen markierter Sicherungen ist endgültig.
+Allgemeine Einstellungen
+Lege Vorgaben für neue Geräte fest oder lade Werte aus einem vorhandenen Gerät. Markiere Attribute und Ziele und prüfe das Vorgangsprotokoll. Ein ausgewähltes leeres Feld entfernt das Attribut. Übertrage Betriebsart und Selftrigger jeweils nur auf ein Gerät. Öffne MSwitch_Config → Debug. Entferne den Haken bei „Lernfunktion Level 8“. Er gilt sofort für alle Geräte. Die Lernfunktion und der optionale Perl-Lernmodus sind standardmäßig ausgeschaltet. Gespeicherte Einstellungen bleiben erhalten. Während eines Tests oder einer Sicherung warte bitte bis zum Ende.
+Systemkorrekturen
+Der Devicetausch ersetzt Verweise vom bisherigen auf das neue Gerät in MSwitch. Sichere vorher die Konfiguration und prüfe anschließend die betroffenen Zweige und Readings.
+Hilfseinstellungen
+Inforoom und Kommentare steuern die Raumansicht. Rename unterstützt Umbenennungen. Undo ermöglicht das Zurücknehmen unterstützter Änderungen. Die Sprache dieser Hilfe folgt dem Attribut MSwitch_Language von MSwitch_Config, sonst der globalen Sprache.
+Modulversion
+Vergleiche installierte und verfügbare Versionen für Normal und Beta. Prüfen und Installieren sind getrennte Schritte. Sichere vor Wechsel oder Neuinstallation den aktuellen Stand. Die Config-Vorlage kann separat aktualisiert werden. Prüfe den Supportbericht vor der Weitergabe. Er wird nicht automatisch versendet.
+Debug · Level 8
+„Nur Geräteprüfung“ beendet den Test nach der Konfigurationsprüfung. Ohne Häkchen beginnt die eingestellte Laufzeit erst danach. Die Beobachtung dauert 60 bis 86 400 Sekunden für alle Geräte zusammen. Vorgabe 100 Sekunden. Zunächst ist die MSwitch-Bedienung gesperrt. Danach bleibt nur die Konfiguration gesperrt. Schaltbefehle und Automatisierungen wirken real. Die Diagnose selbst löst keine Aktionen aus. „Test abbrechen“ erhält Teilergebnisse. Über die zentrale Teststeuerung kannst du auch einen laufenden Einzeltest beenden. Wähle bei mehreren Vorschlägen den Zweig direkt aus. Jeder Schritt erfordert eine Bestätigung und eine neue Prüfung. Ein Stern kennzeichnet ein früher bestätigtes Ersatzziel. Ablehnen bewertet den Vorschlag, Schließen verwirft die Vorschau. Die Lernverwaltung unter Debug erlaubt das Sperren, Löschen, Exportieren und Importieren von Regeln und Bewertungen. Einzel- und Gesamttest vergleichen Korrekturbeispiele. Zwei verschiedene nachgeprüfte Beispiele schalten eine unterstützte Formatregel frei. Die Rangfolge ist keine Funktionsgarantie. Timerkorrekturen berechnen die Zeitplanung neu.
+Öffne bei Fehlern und Warnungen das Gerät. Der Diagnosebefund aktiviert vorübergehend Debug 3 für die Protokollierung und Log-Level 7. Die Simulation bleibt geschützt. Level 8 lässt sich wiederholen. Klicke auf zuordenbare Meldungen, um zum Feld zu springen. Prüfe Lösungsvorschläge vor dem Bestätigen. Laufzeitmeldungen enthalten Zeitpunkt und Auslöser, soweit bekannt. Unbenutzte Zweige können ungeprüft bleiben. Nach dem Gesamttest öffnet „Autokorrektur“ neben „Zum Device“ die aktuelle Vorschau ohne neuen Testlauf. Die Zahl zählt Vorschläge, auch mehrere Zweige mit demselben fehlenden Ziel. Wähle das Ersatzgerät selbst und prüfe Befehle und Werte. „Diesen Befehlszweig löschen“ entfernt nur den angezeigten Zweig. Vergleiche Vorher und Nachher und bestätige jede Änderung einzeln. MSwitch sichert das Gerät vor dem Schreiben und aktualisiert Befund und Zähler. Das Protokoll steht unter „Durchgeführte Korrekturen“ und im Gerätelog. Während eines Tests sind Änderungen gesperrt. Unter „Lernstatistik“ siehst du die im Gesamttest beobachteten Geräte und ihre bisherigen Testläufe bei gleicher Konfiguration. Die Zähler ändern den Gerätestatus nicht. Blaue Hinweise kennzeichnen konkrete Befunde, etwa ein in mehreren Tests fehlendes Event-Reading. „Fenster leeren“ blendet auch die Statistik aus. Die Lerndaten bleiben erhalten.
+Berichte und Lernen
+Was macht MSwitch hier? » Die Diagnose sucht nach Fehlern. Die Lernfunktion merkt sich zusätzlich, wie du einen Fehler behoben hast. Sie benötigt kein KI-Konto. Die Beispiele bleiben auf deinem FHEM-Rechner. Du musst nichts programmieren. ¶ Wie schalte ich das Lernen aus? » Öffne MSwitch_Config → Debug. Entferne den Haken bei „Lernfunktion Level 8“. Er gilt sofort für alle Geräte. Die Lernfunktion und der optionale Perl-Lernmodus sind standardmäßig ausgeschaltet. Gespeicherte Einstellungen bleiben erhalten. Während eines Tests oder einer Sicherung warte bitte bis zum Ende. ¶ Was ändert sich bei „Aus“? » Unter Debug verschwinden Lernstatistik, Regelverwaltung, Lernlabor und die Anzeigen der Lerndateien. MSwitch sammelt keine neuen Beispiele oder Bewertungen und bietet keine erlernten Regeln an. Normale Prüfungen, feste Korrekturen und vorhandene Berichte bleiben erhalten. Zum Einschalten setze denselben Haken erneut. Gespeicherte Regeln sind dann wieder verfügbar. ¶ Wie probiere ich es gefahrlos aus? » Öffne Debug → Lernfunktion und Korrekturregeln → Lernlabor starten. Bestätige die Rückfrage. MSwitch legt in 00_Testlauf drei Testgeräte und ein Hilfsgerät an. A und B liefern Beispiele. Bei C soll ein Vorschlag erscheinen. Der zugehörige Test wird ausgeführt. Danach entfernt MSwitch die Geräte und die Testregel. Deine echten Geräte werden nicht geschaltet. ¶ Warum steht dort eine Null? » „Erlernte Korrekturmuster (0)“ bedeutet, dass es noch keine eigenen Muster gibt. Das ist normal. Die Beispiele aus dem Lernlabor zählen nicht mit. „Aktualisieren“ liest die vorhandenen Daten neu und startet keinen Test. ¶ Wie lernt MSwitch an meinen Geräten? » Starte Level 8 im Gerät oder im Gesamttest. Die reine Geräteprüfung reicht. Notiere den beanstandeten Zweig und korrigiere nach Testende genau ein Feld. Speichere und prüfe erneut. Nur wenn der passende Befund verschwindet und kein neuer entsteht, kann MSwitch ein Beispiel übernehmen. Nicht jede Änderung ist als Regel geeignet. ¶ Ein Beispiel » Bei einem Textvergleich steht [Lampe:state] = "on". Du korrigierst ihn zu [Lampe:state] eq "on". Das ist ein Beispiel. Eine weitere passende Korrektur mit einem anderen Wert kann das Muster bestätigen. Denselben Fehler mehrfach zu prüfen reicht nicht. ¶ Was bedeuten die Karten? » Öffne eine Karte. „Vorher“ ist der beanstandete Inhalt, „Nachher“ die Korrektur. Gerät, Zweig und CMD zeigen, woher sie stammt. CMD1 und CMD2 stehen für die beiden Befehlsseiten. Bei älteren oder importierten Beispielen kann die Herkunft fehlen. R_ bezeichnet ein selbst erlerntes Muster. ¶ Wie lese ich die Punkte? » Die Prozentzahl ist eine Bewertung, keine Erfolgsgarantie. Neue Muster brauchen mindestens zwei verschiedene bestätigte Beispiele. Unter 50 Punkten beobachtet MSwitch weiter. Ab 50 gibt es einen Hinweis, ab 75 kann eine Korrektur angeboten werden, ab 95 ist die Bewertung besonders hoch. Vorgegebene Zeitformatregeln werden nach zwei passenden Beispielen freigegeben. ¶ Was bedeuten die Zähler? » „Übernommen“ zählt bestätigte Änderungen. „Abgelehnt“ zählt ausdrücklich zurückgewiesene Vorschläge. „Erneut erkannt“ bzw. „Zurückgenommen“ heißt, dass der frühere Wert wieder auftauchte. OK zählt passende Befehlsaufrufe ohne Fehlerrückgabe. Das beweist nicht, dass die Lampe tatsächlich leuchtet. ERR zählt Läufe mit Gerätefehlern. Die Regel muss daran nicht schuld sein. Ein Strich bedeutet, dass kein Messwert vorliegt. ¶ Was ist die Lernstatistik? » Sie zählt im Gesamttest beobachtete Läufe und Fehler bei gleich gebliebener Konfiguration. Ohne Laufzeitbeobachtung gibt es keine neue Laufzeitbewertung. Ein Gerät ohne Ereignis hat seine Funktion noch nicht nachgewiesen. ¶ Wie übernehme ich einen Vorschlag? » Wähle die Autokorrektur beim betroffenen Gerät oder im Ergebnis des Gesamttests. Prüfe Gerät, Zweig und Werte. Bestätige nur, wenn der neue Inhalt fachlich richtig ist. MSwitch sichert das Gerät vor der Änderung. Im Zweifel schließe die Vorschau. „Ablehnen“ wertet den Vorschlag zusätzlich ab. ¶ Was sind Basisregeln? » Unter „Basisregeln und Datentransfer“ erklärt ⓘ jede Prüfung. Zum Beispiel prüft command den Befehlsnamen und argument den Wert dahinter. „Deaktivieren“ pausiert Vorschläge der Regel. „Aktivieren“ lässt sie wieder zu. Eine gesperrte Oberkategorie kann eine einzelne Regel weiterhin blockieren. ¶ Pausieren oder löschen? » „Regel löschen“ entfernt ein gelerntes Muster samt Belegen. „Lerndaten löschen“ entfernt die Bewertung und Belege der jeweiligen Basisregel. Die fest programmierte Prüfung bleibt. Zum Ausprobieren besser deaktivieren. Löschen ist nicht rückgängig zu machen. ¶ Was sichern Export und Import? » „Regeln exportieren“ sichert Basisregeln und Bewertungen als JSON-Datei. Eigene R_-Muster, Herkunft und Lernstatistik sind nicht enthalten. Ein Import ersetzt die entsprechenden Basisdaten. Exportiere vorher den aktuellen Stand. Die Datei ist keine vollständige Sicherung. ¶ Wozu dient die Perl-Vorschau? » Klicke bei einem freigegebenen Muster oder im Ergebnis des Lernlabors auf „Perl-Code anzeigen“. Das ist eine Leseansicht für technisch Interessierte. Du musst den Text nirgends einfügen. FHEM führt ihn nicht aus. Ein aktives neues Muster mit zwei Belegen erhält automatisch einen eigenen Fall im nächsten Regressionstest. Geprüft wird die Regel. ¶ Wie lösche ich Berichte? » „Fenster leeren“ blendet nur die Ausgabe aus. „Lösche Log“ entfernt im Gerät auch dessen Einzelbericht. „Alle Testberichte löschen“ entfernt nach Bestätigung Berichte, Markierungen und vorübergehende Debug-Freigaben. Lerndaten und Sicherungen bleiben erhalten. ¶ Für Fortgeschrittene » Die ID ist die Kennung R_ bis zum ersten Schrägstrich. Details und Quelltext in der FHEMWEB-Befehlszeile · set MSwitch_Config diag8Learning inspect ID · set MSwitch_Config diag8Learning perl ID preview ¶ Was ist der optionale Perl-Lernmodus? » Normalerweise ist er aus. Du kannst weiterhin wie gewohnt lernen und Vorschläge nutzen. Der Zusatzmodus ist für Nutzer gedacht, die eine automatisch erstellte Funktion vor der Verwendung einzeln prüfen wollen. Er programmiert keine beliebigen FHEM-Aktionen. ¶ Wo schalte ich ihn ein? » Öffne MSwitch_Config → Debug → Lernfunktion und Korrekturregeln. Setze den Haken bei „Optionaler Perl-Lernmodus“ und bestätige. Fehlt der Bereich, aktiviere im Debug-Reiter zuerst die Lernfunktion. Während eines laufenden Tests warte bis zum Ende. ¶ Wie probiere ich das aus? » Starte das Lernlabor. Zwei Testgeräte liefern Muster. Das dritte bekommt einen Vorschlag erst nach einer simulierten Freigabe. Die Testkopie wird wieder gesperrt. T4300 bezeichnet den zusätzlichen Perl-Test im leeren Testlabor. Es bleibt keine Regel für echte Geräte zurück. ¶ Woher kommt der Code? » Aus zwei oder mehr bestätigten Beispielen eines eigenen R_-Musters und mindestens 75 Punkten erzeugt MSwitch eine eng begrenzte Perl-Funktion. Sie kann etwa den Operator eines Textvergleichs ändern. Das Ergebnis muss zur bisherigen Regel passen. Fest eingebaute Prüfungen und die vorgegebenen Zeitformate bleiben unabhängig. Für alte Regeln ohne genügend Beispiele ist keine Perl-Freigabe möglich. ¶ Was bedeuten die Tests? » Der Test vergleicht jedes Beispiel mit dem erwarteten Ergebnis. Drei Gegenproben prüfen bereits korrigierte, leere und unpassende Eingaben. Nur wenn alle stimmen, ist die Freigabe möglich. Die Tests beweisen nicht, dass die Änderung fachlich zu deinem Gerät passt. Die vollständige Regression erhält zusätzlich einen Fall je geeignetem Muster. ¶ Wie gebe ich die Funktion frei? » Öffne das Muster. Wähle „Quelltext anzeigen und isoliert testen“. Vergleiche Vorher und Nachher. Wenn du unsicher bist, schließe die Karte. Sonst wähle „Für Vorschläge freigeben“ und bestätige. Vor der Freigabe wird erneut getestet. Neue Beispiele oder anderer Quelltext erfordern eine neue Freigabe. ¶ Wann wird etwas geändert? » Die Freigabe erlaubt nur Vorschläge. Der Code läuft ausschließlich außerhalb des FHEM-Prozesses. Er erhält die zerlegten Werte, jedoch keinen Zugriff auf die Geräte. Du musst jede Gerätekorrektur weiterhin prüfen und bestätigen. Kein Code muss eingefügt werden. ¶ Wie nehme ich die Freigabe zurück? » Wähle „Freigabe widerrufen“. Das stoppt die Verwendung dieser Funktion. Bereits vorgenommene Geräteänderungen bleiben bestehen. „Deaktivieren“ sperrt auch das normale Muster. Schaltest du nur den Perl-Modus aus, gelten wieder die normalen Muster ohne Perl. Frühere Freigaben bleiben gespeichert. Zum vollständigen Abschalten nutze den Hauptschalter im Debug-Reiter.Was passiert während der Prüfung? » Du kannst FHEM weiter bedienen. MSwitch arbeitet die Perl-Prüfungen einzeln im Hintergrund ab. „Wartet auf freien Prüfplatz“ bedeutet, dass zuerst ein anderer Auftrag läuft. Lass die Seite für das Ergebnis geöffnet. „Prüfung abbrechen“ verwirft den laufenden Auftrag. Das Schließen des Fensters allein bricht ihn nicht ab. Bei Zeitüberschreitung oder geänderter Regel aktualisiere die Ansicht und prüfe erneut. Nur bestandene Prüfungen erlauben eine Freigabe. Für die Diagnose und die Regression verwendest du deren eigenen Abbruchknopf.<br>
+Ressourcen und Regressionstest
+Die Speicherangabe gilt für ganz FHEM. Die Logdateiverwaltung zeigt aktuelle und rotierte Logs. Diagnose- und Testcode werden bei Bedarf geladen und nach einer Nachlaufzeit entladen. Der Regressionstest prüft Modulfunktionen. Wähle Umfang, Gruppe oder Einzeltest. Testevents können Automatisierungen auslösen. FreeCmd kann Perl ausführen. Nach Ende oder Abbruch werden die sechs temporären Testgeräte entfernt. Der letzte Bericht bleibt verfügbar. Bei großen Eventlisten öffnet „Zur Eventliste“ das Gerät in einem neuen Tab unter „Auslöser“ und markiert die dauerhafte Event-Speicherung. Der Sprung verändert keine Einstellungen und löscht keine Events. Bei doppelten Timern öffnet der Link das zugehörige Zeitfeld oder bei internen Timern die Zeitsteuerung. Für Historie und Loggröße wird im neuen Tab MSwitch_HistoryLimit bzw. MSwitch_LogMaxMB ausgewählt. Erst das Speichern ändert das Attribut. Bei Rotationsfehlern auch die Dateirechte prüfen. Die Gruppe Umgebung prüft Perl, Module, JavaScript-Dateien und das Speichern von Triggerdaten. Die Browserprüfung läuft lokal beim Öffnen und Aktualisieren. Sie prüft Funktionen, Speicherzugriff und eine lesende POST-Anfrage. WARN kann optionale Funktionen betreffen. SKIP bedeutet nicht geprüft. Browserdaten sind nicht im Serverbericht enthalten. Bei unklarer Speicherbestätigung zuerst die Werte prüfen und bei Bedarf die Details kopieren. Debug → Entwicklerfunktion öffnet Level-8-Berichte und Device-Logs lokal im Browser (UTF-8 bis 16 MiB). Datei auswählen oder ablegen. Zweig, IDs, CMD, Event, Zeit und Freitext kombinieren. Aufruf zeigt eine ID, Ablauf verfolgen verbindet explizit verknüpfte Folgeaufrufe. Allgemeine Meldungen ergänzen den Kontext auch außerhalb der Filter. Pfeile springen zwischen Fehlern. Treffer herunterladen speichert den Ausschnitt. Originalprotokoll zeigt alle Zeilen. Datei entfernen leert die Ansicht. Fehlende oder gekürzte Einträge sind nicht rekonstruierbar. Keine Befehlsausführung, kein Upload. Umgebung (T5001–T5022) prüft Perl, Module, Worker-Dateien, JavaScript-Versionen, AJAX, CPU und RAM. Java ist optional. SKIP bedeutet ungeprüft. Beim Gruppenstart im Browser erscheinen zusätzlich lokale Browserergebnisse mit eigenen Zählern. Im Regressionstest speichert „Testbericht herunterladen“ alle Ergebnisse einschließlich ausgeblendeter Zeilen und Browserprüfung als eine TXT-Datei. Nach erneutem Öffnen ohne Startdaten wird der aktuelle Browser mit Prüfzeit ausgewiesen. Vor dem Weitergeben Details prüfen. Unter Entwicklerfunktion die Datei öffnen oder den Text einfügen und „Text einlesen“ wählen. Zweigfilter gelten für Device- und Level-8-Logs. Unter Entwicklerfunktion stehen Browserprüfung und Regression getrennt. Testgruppe und genaue Nummer (z. B. T5001 oder 5001) lassen sich mit mehreren Statusfiltern kombinieren. Ohne Häkchen gelten alle Status. Bei alten Berichten sind Gruppen aus dem Testplan abgeleitet und können abweichen. Browserprüfung und Regression lassen sich getrennt nach Fehlern, Warnungen, übersprungenen und bestandenen Tests filtern. Mehrere Häkchen kombinieren, keines zeigt alle. Der jeweilige TXT-Download enthält die Treffer aller Seiten. MSwitch übernimmt den CSRF-Schutz der jeweiligen FHEMWEB-Instanz. Bei HTTP 400 oder 403 fragt MSwitch den aktuellen Token für künftige Aufrufe ab. Bei einer Fehlermeldung zuerst den gespeicherten Zustand prüfen, ggf. neu anmelden oder Seite aktualisieren. Schreibbefehle werden nicht automatisch wiederholt. Umgebung prüft die Anbindung und im Browser GET und POST. Ohne Token ist die Prüfung des aktiven Schutzes übersprungen.
+FHEM-Befehle
 [help]
 <- diaglevel-
+Was ist der optionale Perl-Lernmodus? » Normalerweise ist er aus. Du kannst weiterhin wie gewohnt lernen und Vorschläge nutzen. Der Zusatzmodus ist für Nutzer gedacht, die eine automatisch erstellte Funktion vor der Verwendung einzeln prüfen wollen. Er programmiert keine beliebigen FHEM-Aktionen.<br>Wo schalte ich ihn ein? » Öffne MSwitch_Config → Debug → Lernfunktion und Korrekturregeln. Setze den Haken bei „Optionaler Perl-Lernmodus“ und bestätige. Fehlt der Bereich, aktiviere im Debug-Reiter zuerst die Lernfunktion. Während eines laufenden Tests warte bis zum Ende.<br>Wie probiere ich das aus? » Starte das Lernlabor. Zwei Testgeräte liefern Muster. Das dritte bekommt einen Vorschlag erst nach einer simulierten Freigabe. Die Testkopie wird wieder gesperrt. T4300 bezeichnet den zusätzlichen Perl-Test im leeren Testlabor. Es bleibt keine Regel für echte Geräte zurück.<br>Woher kommt der Code? » Aus zwei oder mehr bestätigten Beispielen eines eigenen R_-Musters und mindestens 75 Punkten erzeugt MSwitch eine eng begrenzte Perl-Funktion. Sie kann etwa den Operator eines Textvergleichs ändern. Das Ergebnis muss zur bisherigen Regel passen. Fest eingebaute Prüfungen und die vorgegebenen Zeitformate bleiben unabhängig. Für alte Regeln ohne genügend Beispiele ist keine Perl-Freigabe möglich.<br>Was bedeuten die Tests? » Der Test vergleicht jedes Beispiel mit dem erwarteten Ergebnis. Drei Gegenproben prüfen bereits korrigierte, leere und unpassende Eingaben. Nur wenn alle stimmen, ist die Freigabe möglich. Die Tests beweisen nicht, dass die Änderung fachlich zu deinem Gerät passt. Die vollständige Regression erhält zusätzlich einen Fall je geeignetem Muster.<br>Wie gebe ich die Funktion frei? » Öffne das Muster. Wähle „Quelltext anzeigen und isoliert testen“. Vergleiche Vorher und Nachher. Wenn du unsicher bist, schließe die Karte. Sonst wähle „Für Vorschläge freigeben“ und bestätige. Vor der Freigabe wird erneut getestet. Neue Beispiele oder anderer Quelltext erfordern eine neue Freigabe.<br>Wann wird etwas geändert? » Die Freigabe erlaubt nur Vorschläge. Der Code läuft ausschließlich außerhalb des FHEM-Prozesses. Er erhält die zerlegten Werte, jedoch keinen Zugriff auf die Geräte. Du musst jede Gerätekorrektur weiterhin prüfen und bestätigen. Kein Code muss eingefügt werden.<br>Wie nehme ich die Freigabe zurück? » Wähle „Freigabe widerrufen“. Das stoppt die Verwendung dieser Funktion. Bereits vorgenommene Geräteänderungen bleiben bestehen. „Deaktivieren“ sperrt auch das normale Muster. Schaltest du nur den Perl-Modus aus, gelten wieder die normalen Muster ohne Perl. Frühere Freigaben bleiben gespeichert. Zum vollständigen Abschalten nutze den Hauptschalter im Debug-Reiter.<br>
+Unter Debug → Lernfunktion und Korrekturregeln siehst du vor Ort erlernte Muster und Zeitformatregeln. Öffne eine Regel für Beispiele, Quellgerät, Zweig und Bewertung. Ältere Belege oder Importe können ohne Herkunft vorliegen. Übernahmen und fehlerfreie Befehlsaufrufe werden getrennt gezählt. Fehlerläufe betreffen das Gerät und beweisen keine falsche Korrektur. Ein Strich bedeutet, dass keine Messung vorliegt. Jede Regel lässt sich einzeln sperren, aktivieren oder nach Bestätigung löschen. Die Perl-Vorschau ist für freigegebene Regeln verfügbar. Im Lernlabor liefern zwei Geräte Beispiele, ein drittes erhält einen Vorschlag. Der erzeugte Regressionstest wird sofort ausgeführt. Die Testgeräte und die lokale Testregel werden anschließend entfernt.<br>
+Lernen aus manuellen Änderungen<br>Einzel- und Gesamttest vergleichen aufeinanderfolgende Geräteprüfungen. Ändere genau ein beanstandetes Feld und prüfe das Gerät erneut. Nur wenn der Befund entfällt und kein neuer entsteht, zählt das Beispiel. Zwei verschiedene Belege sind erforderlich. Vergleichsoperatoren, äußere Klammern, Referenzen, Zeitbestandteile und einfache Befehle oder Auswahlwerte von Dummys mit passender setList können kombiniert bzw. übertragen werden. Beliebige Perl-Ausdrücke bleiben ausgeschlossen.<br>Die Bewertung ist keine Wahrscheinlichkeit. Unter 50 Punkten wird beobachtet, ab 50 gibt es einen Hinweis, ab 75 einen Vorschlag, ab 95 ist die Bewertung besonders hoch. Prüfe jede Vorschau. Die Übernahme erfordert Bestätigung und Gerätesicherung. OK zählt eindeutig zugeordnete statische set-Aufrufe ohne Fehlerrückgabe, keine Bestätigung des physischen Zustands. ERR zählt Fehlerläufe am betroffenen Gerät. Ohne passenden Aufruf kein positiver Laufzeitbeleg. Rücknahmen und Ablehnungen senken die Bewertung.<br>Neue Muster bleiben lokal. Sie können Geräte- und Readingnamen sowie einfache Feldwerte enthalten. Der Regelspeicher ist auf 128 KiB, 48 Muster und 128 offene oder beobachtete Felder begrenzt. Alte Proben verfallen nach 30 Tagen beim Lernen. Aktive Muster mit zwei Beispielen liefern automatisch einen zusätzlichen Regressionstest. Unter Debug lassen sich Regeln sperren und löschen.<br>Für Details in FHEMWEB set MSwitch_Config diag8Learning inspect ID verwenden. ID ist die Kennung R_ bis zum ersten Schrägstrich. Mit set MSwitch_Config diag8Learning perl ID preview erhältst du optional Perl-Quelltext für die Bearbeitung bereits zerlegter Werte. Nur zur externen Durchsicht. MSwitch lädt und startet diesen Code nie. Die Prüfung von Zielgerät, Kontext und Zulässigkeit bleibt Aufgabe der Diagnose.<br>
+Wähle bei mehreren Vorschlägen den Zweig direkt aus. Jeder Schritt erfordert eine Bestätigung und eine neue Prüfung. Ein Stern kennzeichnet ein früher bestätigtes Ersatzziel. Ablehnen bewertet den Vorschlag, Schließen verwirft die Vorschau. Die Lernverwaltung unter Debug erlaubt das Sperren, Löschen, Exportieren und Importieren von Regeln und Bewertungen. Einzel- und Gesamttest vergleichen Korrekturbeispiele. Zwei verschiedene nachgeprüfte Beispiele schalten eine unterstützte Formatregel frei. Die Rangfolge ist keine Funktionsgarantie. Timerkorrekturen berechnen die Zeitplanung neu.<br>
 Fehlende Zielgeräte im Befehlszweig lassen sich nach der Einzelprüfung ersetzen. Wähle ein Gerät, das die benötigten Befehle anbietet, oder lösche nur den angezeigten Zweig. Prüfe Ziel, Werte und Bedingungen. Weitere Verweise bleiben unverändert. Jede Änderung erfordert eine Bestätigung.<br>
 <strong>Hilfe zur Level-8-Diagnose</strong><br>Ressourcen und Performance<br>
 Logdateiverwaltung: Debugdateien wechseln vor dem Überschreiten von 5 MB (5 × 1.048.576 Byte). Eine Sicherung .log.1 bleibt erhalten. MSwitch_LogMaxMB am Gerät hat Vorrang vor MSwitch_Config. 0 bedeutet unbegrenzt. Nach Änderung mit Save config speichern. Erst nach Bestätigung gezielt leeren oder die Sicherung löschen. Beim Abschalten von Debug bleibt die Sicherung separat erhalten. Die Logausgabe zeigt Debugmodus und aktuellen Log-Level.<br>
 Unter MSwitch_Config → Debug zeigt die Momentaufnahme beim Öffnen oder Aktualisieren den gesamten FHEM-Speicher (RSS), MSwitch-Timer, Eventlisten und Ladevorgänge. Keine periodische Abfrage. Level 8 vergleicht Eventlisten beim Start und zum Abschluss. Ab 1000 Einträgen, dem Gerätelimit oder 128 KiB erscheint eine Warnung. Auch mindestens 100 zusätzliche Einträge im Testfenster werden gemeldet. Die Messung erfasst keine zwischenzeitlich entfernten Einträge. CPU-Zeit und RSS betreffen FHEM insgesamt. Bei großen Listen mit aktiver Aufzeichnung bietet der Einzeltest nach Bestätigung das Abschalten der dauerhaften Sammlung an. Gespeicherte Einträge und Trigger bleiben erhalten. Bei ausgeschalteter Aufzeichnung erst die Konfiguration sichern und die Liste bei Bedarf manuell bereinigen. Der Gesamttest verändert keine Einstellungen. Doppelte Ausführungstimer und ausgelassene Historienreihen werden gemeldet.<br>
 MSwitch_EventLimit begrenzt die automatische Sammlung je Gerät (Standard 2000). Vorhandene Einträge bleiben erhalten. MSwitch_EventCollect speichert mit value verschiedene Werte, mit reading nur das erste Beispiel je Quelle und Reading. Die Triggerauswertung bleibt unverändert. MSwitch_HistoryLimit begrenzt die Zahl der Messreihen (Standard 1000). Bestehende Reihen laufen weiter.<br>
-Wähle vor dem Start 60 bis 86400 Sekunden (1 Minute bis 24 Stunden). Während der Konfigurationsprüfung ist die MSwitch-Bedienung gesperrt. In der Laufzeitbeobachtung sind normale Set-Befehle wieder möglich. Die MSwitch-Konfiguration bleibt geschützt. Andere FHEM-Geräte bleiben bedienbar.<br>Beim Start prüft MSwitch die gespeicherte Konfiguration. Anschließend zeichnet es Aufrufe dieses Geräts für die angezeigte Dauer auf. Es erzeugt keine Testereignisse. Löse bei Bedarf einen passenden Trigger aus. Beende die Diagnose manuell oder warte das Ende ab. Lade dann den Bericht und prüfe ID, CMD und Ausdruck. Bereits gestartete Verzögerungen laufen weiter.<br>Externe Aufrufe sind möglich. Öffne FHEMWEB in einem zweiten Tab und gib einen der folgenden Befehle ein. Für einen einzelnen Zweig hänge ID und die Nummer an, z. B. ID 417. Ohne ID können mehrere Zweige schalten. Die Befehle wirken real. Die Konfiguration bleibt gesperrt.<br>Bei einer eindeutig fehlenden äußeren Klammer erscheint nach dem Lauf die Autokorrektur. Die Vorschau zeigt Gerät, Zweig, ID und CMD sowie die Ausdrücke vorher und nachher. Geänderte Zeichen sind farblich hervorgehoben. Vergleiche beide Ausdrücke und bestätige jede Korrektur einzeln mit Korrektur übernehmen; Abbrechen speichert nichts. Bei gemischtem AND und OR bleibt die Korrektur manuell. Sicherheitsabfragen erscheinen in einem eigenen, responsiven MSwitch-Dialog. Beim Schließen oder Neuladen einer Browserseite kann der Browser bei ungespeicherten Änderungen weiterhin seinen eigenen Warnhinweis anzeigen.
+„Nur Geräteprüfung“ beendet den Test nach der Konfigurationsprüfung. Ohne Häkchen beginnt die eingestellte Laufzeit erst danach. Wähle vor dem Start 60 bis 86400 Sekunden (1 Minute bis 24 Stunden). Während der Konfigurationsprüfung ist die MSwitch-Bedienung gesperrt. In der Laufzeitbeobachtung sind normale Set-Befehle wieder möglich. Die MSwitch-Konfiguration bleibt geschützt. Andere FHEM-Geräte bleiben bedienbar.<br>Beim Start prüft MSwitch die gespeicherte Konfiguration. Bei aktivierter Beobachtung zeichnet es Aufrufe dieses Geräts für die angezeigte Dauer auf. Es erzeugt keine Testereignisse. Löse bei Bedarf einen passenden Trigger aus. Beende die Diagnose manuell oder warte das Ende ab. Lade dann den Bericht und prüfe ID, CMD und Ausdruck. Bereits gestartete Verzögerungen laufen weiter.<br>Externe Aufrufe sind möglich. Öffne FHEMWEB in einem zweiten Tab und gib einen der folgenden Befehle ein. Für einen einzelnen Zweig hänge ID und die Nummer an, z. B. ID 417. Ohne ID können mehrere Zweige schalten. Die Befehle wirken real. Die Konfiguration bleibt gesperrt.<br>Bei einer eindeutig fehlenden äußeren Klammer erscheint nach dem Lauf die Autokorrektur. Die Vorschau zeigt Gerät, Zweig, ID und CMD sowie die Ausdrücke vorher und nachher. Geänderte Zeichen sind farblich hervorgehoben. Vergleiche beide Ausdrücke und bestätige jede Korrektur einzeln mit Korrektur übernehmen; Abbrechen speichert nichts. Bei gemischtem AND und OR bleibt die Korrektur manuell. Sicherheitsabfragen erscheinen in einem eigenen, responsiven MSwitch-Dialog. Beim Schließen oder Neuladen einer Browserseite kann der Browser bei ungespeicherten Änderungen weiterhin seinen eigenen Warnhinweis anzeigen.
 ->
 <- betahistory-
 <strong>Beta-Version auswählen</strong><br>
@@ -2322,3 +3042,11 @@ Option 2 - Ansicht in der Raumansicht und der Detailansicht
 
 <hr>
 ->
+
+
+
+
+
+
+
+
