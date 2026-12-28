@@ -1,5 +1,5 @@
 Version
-8.0.28
-ACHTUNG: Testversion – möglicherweise instabil. Vor dem Update sichern. Bei hoher Ereignislast können längere Antwortzeiten auftreten.
-Ablauf-Viewer, Live-Baum, HTML-Berichte, Importsicherheit und optionale Laufzeitmessung. Browser nach dem Update vollständig neu laden.
+8.0.29
+ACHTUNG: Hochexperimentelle Testversion – möglicherweise instabil. Vor dem Update sichern.
+Entwicklermodus mit Hardwarefreigabe; Live-Viewer mit Auslöserauswahl und zwei Ansichten, optionale intelligente Perl-Regeln und Testregel-Simulation. Allgemeine Freigabe erst nach gewährleisteter Sicherheit. Normale Diagnose bleibt verfügbar. Browser nach dem Update vollständig neu laden.
 Bei Umstieg von vor 8.0.24 die Hinweise zu Wiederholungen in CHANGED beachten.

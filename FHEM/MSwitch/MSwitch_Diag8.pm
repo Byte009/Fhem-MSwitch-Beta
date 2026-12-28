@@ -461,7 +461,7 @@ $api->{Apply}=sub {
             eval {MSwitch_Timer_Create($h)} if $timer && !IsDisabled($n);
             return MSwitch_UI_JSON({device=>$n,status=>'failed'});
         }
-        my $learnOK=($guidedEdit||$group)?1:$feedback->($plan,$n,'accepted',$choice);
+        my $learnOK=($guidedEdit||$group)&&!$plan->{testLabel}?1:$feedback->($plan,$n,'accepted',$choice);
         delete $data{MSwitch}{$n}{Device_Affected_Details};
         delete $data{MSwitch}{$n}{TCond};
         delete $h->{helper}{mswConfigDiag};
@@ -508,9 +508,10 @@ $api->{Apply}=sub {
         my $shownAfter=($plan->{code}//'') eq 'GRUPPE_UNGENUTZT' ? 'Gruppe entfernt' : $plan->{after};
         my $entry="$stamp [8] AUTOKORREKTUR $step | $n | $last->{runId} | $where | gespeichert".
             "\n  Vorher: $shownBefore\n  Nachher: $shownAfter\n  Weitere Korrekturvorschläge: ".($next ? $next->{preview}{remaining} : 0);
-        $entry.="\n  Erlernte Regel: $plan->{rule} | verifizierte Beispiele: ".($plan->{evidence}//0) if ($plan->{source}//'') eq 'learned';
+        $entry.="\n  Testregel aus simulierten Belegen: $plan->{testLabel}" if $plan->{testLabel};
+        $entry.="\n  Erlernte Regel: $plan->{rule} | verifizierte Beispiele: ".($plan->{evidence}//0) if ($plan->{source}//'') eq 'learned' && !$plan->{testLabel};
         if ($next && ($next->{preview}{source}//'') eq 'learned') {
-            $entry.="\n  Naechster Vorschlag: erlernte Regel $next->{preview}{rule} | Bestaetigung erforderlich.";
+            $entry.="\n  Naechster Vorschlag: ".($next->{preview}{testLabel}||$next->{preview}{rule})." | Bestaetigung erforderlich.";
         }
         $entry.="\n  Rücksetzpunkt: $pending->{backup}\n  Nachprüfung: $scan" if $target || $guidedEdit;
         $entry.="\n  Rücksetzpunkt: $pending->{backup}" if !$target && !$guidedEdit;
@@ -622,6 +623,12 @@ my $unquote=sub {
 my $parse=sub {
     my ($kind,$x)=@_;
     return if !defined($x)||ref($x)||length($x)>180;
+    if($kind eq 'testliteral'){
+        $x=$unquote->($x);
+        return ['1 == 1'] if $x=~/\A[ \t]*1[ \t]*={1,2}[ \t]*1[ \t]*\z/;
+        return ['"eins" eq "eins"'] if $x eq '"eins" eq "eins"';
+        return;
+    }
     if($kind eq 'condition'){$x=$unquote->($x)}
     if($kind eq 'condition' && $x=~/\A(\(?) *\[($atom):($atom)(:d)?\] *(=|==|!=|eq|ne|>=|<=|<|>) *("[\w.-]{1,40}"|-?\d{1,8}(?:\.\d{1,6})?) *(\)?)\z/a){
         my @p=($1,$2,$3,$4//'',$5,$6,$7);
@@ -640,6 +647,10 @@ my $render=sub {
 my $ops=sub {
     my ($k,$p,$q)=@_;
     return unless $p && $q && @$p==@$q;
+    if($k eq 'testliteral'){
+        return unless @$p==1 && $p->[0] eq '1 == 1' && $q->[0] eq '"eins" eq "eins"';
+        return [[0,$p->[0],$q->[0]]];
+    }
     my @steps;
     for my $i(0..$#$p){
         next if $p->[$i] eq $q->[$i];
@@ -677,6 +688,47 @@ my $rank=sub {
 my $aKey=sub {substr($diagHash->(join "\0",@_),0,24)};
 my $json=sub {JSON::PP->new->canonical->ascii->encode($_[0])};
 my $aid=sub {my $e=shift;return 'R_'.$aKey->($e->{field},$e->{scope},$json->($e->{steps}),$e->{code})};
+# Markierte Testregeln haben feste, getrennte Identitaeten.
+my $literalScope=$aKey->('TESTREGEL_BEDINGUNG_1');
+my $perlDemoScope=substr($diagHash->('TESTREGEL_DEMO_PERL'),0,24);
+# Development permission is fail-closed and independent of saved readings.
+my ($devGate,$devEngine,$devControl);
+our ($mswDevForcedDeny,$mswDevForcedMissing); # Regression can only deny, never grant.
+my $devPath=sub {
+    require File::Spec;
+    my $p=File::Spec->rel2abs(__FILE__);$p=~s/MSwitch_Diag8[.]pm\z/$_[0]/ or die 'path';
+    return $p;
+};
+my $devStatus=sub {
+    return {hardware=>0,perl=>0,demo=>0,reason=>'hardware'} if $mswDevForcedDeny;
+    return {hardware=>0,perl=>0,demo=>0,reason=>'missing'} if $mswDevForcedMissing;
+    my $gate=$devPath->('MSwitch_DevHardware.pm');
+    return {hardware=>0,perl=>0,demo=>0,reason=>'missing'} unless -f $gate && !-l $gate;
+    $devGate=eval {do $gate} unless $devGate;
+    my $ok=ref($devGate) eq 'HASH' && ref($devGate->{check}) eq 'CODE' && eval {$devGate->{check}->()};
+    return {hardware=>0,perl=>0,demo=>0,reason=>'hardware'} unless $ok;
+    my $perl=!(grep {!-f $devPath->($_) || -l $devPath->($_)} qw(MSwitch_PerlLearning.pm MSwitch_PerlWorker.pl MSwitch_PerlAsync.pm MSwitch_PerlIntelligence.pm MSwitch_IntelligenceControl.pm));
+    my $demo=-f $devPath->('MSwitch_Diag8_Demo.pm') && !-l $devPath->('MSwitch_Diag8_Demo.pm');
+    return {hardware=>1,perl=>$perl?1:0,demo=>$demo?1:0,reason=>$perl?'allowed':'missing'};
+};
+# The report and live viewers are developer-mode features, independent of both learning switches.
+my $viewerAccess=sub {
+    my $d=$devStatus->();
+    my $allowed=$d->{hardware} && !(grep {!-f File::Spec->catfile(AttrVal('global','modpath','.'),'www','pgm2',$_)} qw(MSwitch_Viewer.js MSwitch_Ablauf.js MSwitch_Baum.js));
+    my $live=$allowed && -f File::Spec->catfile(AttrVal('global','modpath','.'),'www','pgm2','MSwitch_DiagnoseUI.js');
+    return {ok=>1,experimental=>1,allowed=>$allowed?1:0,liveAllowed=>$live?1:0};
+};
+$api->{ViewerAccess}=sub {return MSwitch_UI_JSON($viewerAccess->())};
+my $literalEntry=sub {
+    my $db=shift;
+    return unless $devStatus->()->{demo};
+    return if ($db->{memory}{condition}||{})->{disabled};
+    for my $id(keys %{$db->{patterns}||{}}){
+        my $e=$db->{patterns}{$id};
+        return ($id,$e) if ($e->{testLabel}//'') eq 'TESTREGEL_BEDINGUNG_1' && $e->{field} eq 'testliteral' && $e->{scope} eq $literalScope && !$e->{disabled};
+    }
+    return;
+};
 my $checkAdaptive=sub {
     my ($db)=@_;
     my $all=$db->{patterns}||={};
@@ -685,6 +737,9 @@ my $checkAdaptive=sub {
         my $e=$all->{$id};
         die 'id' unless $id eq $aid->($e) && $e->{scope}=~/\A[a-f0-9]{24}\z/ && $e->{code}=~/\A[A-Z_]{3,32}\z/;
         my $k=$e->{field};
+        if($k eq 'testliteral'){
+            die 'test rule' unless ($e->{testLabel}//'') eq 'TESTREGEL_BEDINGUNG_1' && $e->{scope} eq $literalScope && $e->{code} eq 'TESTREGEL_BEDINGUNG';
+        }
         my ($p,$q)=map {scalar $parse->($k,$_)} @$e{qw(input output)};
         my $steps=$ops->($k,$p,$q);
         die 'steps' unless $steps && $json->($steps) eq $json->($e->{steps}) && ($rewrite->($k,$p,$steps)//'') eq $e->{output};
@@ -717,7 +772,7 @@ my $classify=sub {
     return ((grep {$_ eq $p->[0]} @ok)?'':(grep {lc($_) eq lc($p->[0])} @ok)?$prefix.'_CASE':$prefix.'_UNKNOWN',$aKey->($k,$type,$spec,$k eq 'argument'?$cmd:''));
 };
 my $fields=sub {
-    my ($h,$r,$fn)=@_;
+    my ($h,$r,$fn,$testConditions)=@_;
     my $hex=$r->{'.Device_Affected_Details_new'}//'';
     return unless length($hex)<=524288 && $hex=~/\A(?:[a-f0-9]{2})+\z/;
     my @rows=split /#\[ND\]/,pack('H*',$hex),-1;
@@ -727,11 +782,12 @@ my $fields=sub {
         my @f=split /#\[NF\]/,$rows[$i],-1;
         next unless @f>=19 && @f<=23 && $f[0]=~/\A($atom)-AbsCmd\d+\z/ && $f[14]=~/^\d+$/ && ($listed{$f[0]}//0)==1 && $count{$f[0]}==1;
         my ($dev)=$f[0]=~/^(.+)-AbsCmd/;
-        next if $dev eq 'FreeCmd';
+        next if $dev eq 'FreeCmd' && !$testConditions;
         for my $c(1,2){
             next if !$f[$c] || $f[$c] eq 'no_action';
             for my $pair(['condition',8],['command',0],['argument',2],['delay',6]){
                 my ($k,$off)=@$pair;my $j=$off+$c;
+                next if $dev eq 'FreeCmd' && $k ne 'condition';
                 next if $k eq 'delay' && $f[4+$c]!~/^delay[012]$/;
                 my $p=$parse->($k,$f[$j]) or next;
                 my ($code,$scope)=$classify->($k,$p,$dev,$f[$c]);
@@ -844,19 +900,24 @@ my $perlEngine;
 my $modulePath=__FILE__;
 $modulePath=~s/MSwitch_Diag8\.pm\z/MSwitch_PerlLearning.pm/ or die 'path';
 my $perlMode=sub {
-    return 0 if !$learningOn->() || $mswIsolatedLearningTest;
+    return 0 if !$learningOn->() || $mswIsolatedLearningTest || !$devStatus->()->{perl};
     return ReadingsVal('MSwitch_Config','MSwitch_PerlLearning','off') eq 'on';
+};
+my $getPerlEngine=sub {
+    die 'developer locked' unless $devStatus->()->{perl};
+    unless($perlEngine){
+        require File::Spec;
+        my $lib=do File::Spec->rel2abs($modulePath);
+        die 'engine' unless ref($lib) eq 'HASH' && ref($lib->{build}) eq 'CODE' && ref($lib->{verify}) eq 'CODE';
+        $perlEngine=$lib;
+    }
+    return $perlEngine;
 };
 my $compileRule=sub {
     my ($id,$e)=@_;
-    return unless $perlMode->() && $e && !$e->{disabled} && $rank->($e)>=75 && @{$e->{history}||[]}>=2;
+    return unless $perlMode->() && $e && $e->{field} ne 'testliteral' && !$e->{disabled} && $rank->($e)>=75 && @{$e->{history}||[]}>=2;
     my $job=eval {
-        unless($perlEngine){
-            require File::Spec;
-            my $lib=do File::Spec->rel2abs($modulePath);
-            die 'engine' unless ref($lib) eq 'HASH' && ref($lib->{build}) eq 'CODE' && ref($lib->{verify}) eq 'CODE';
-            $perlEngine=$lib;
-        }
+        $getPerlEngine->();
         $perlEngine->{build}->($id,$e,$parse,$ops,$json,$diagHash);
     };
     return $job;
@@ -906,12 +967,10 @@ my $testNewRule=sub {
     });
     push @{$MSwitch_Diag_OnceRun->{perlAuto}},$auto if $MSwitch_Diag_OnceRun;
 };
-my $externalValue=sub {
-    my ($id,$e,$p,$wanted,$device)=@_;
-    my $state=$e->{perlCheck}||{};
-    return unless $state->{active} && $state->{ok};
-    my $job=$compileRule->($id,$e) or return;
-    return unless $job->{digest} eq ($state->{digest}//'');
+my $proofValue=sub {
+    my ($job,$field,$p,$wanted,$device)=@_;
+    return unless $perlMode->();
+    $getPerlEngine->();
     # Retain only bounded fingerprints, never raw values or executable code.
     my $test;
     if($inChild){$test=$perlEngine->{verify}->($job,$json,$p)}
@@ -928,19 +987,91 @@ my $externalValue=sub {
             $r->{perlTasks}{$key}='';
             return unless $MSwitch_Diag_OnceRun && $MSwitch_Diag_OnceRun==$r && !$r->{finishing};
             return unless $res && $res->{ok} && ref($res->{actual}) eq 'ARRAY' && @{$res->{actual}}==@$p;
-            return unless $render->($e->{field},$res->{actual}) eq $wanted;
+            return unless $render->($field,$res->{actual}) eq $wanted;
             delete $cache->{(keys %$cache)[0]} if keys(%$cache)>=512;
             $cache->{$key}=1;
         });
         return;
     }
     return unless $test->{ok} && ref($test->{actual}) eq 'ARRAY' && @{$test->{actual}}==@$p;
-    my $value=$render->($e->{field},$test->{actual});
+    my $value=$render->($field,$test->{actual});
     return unless $wanted eq $value;
     return $value;
 };
+my $externalValue=sub {
+    my ($id,$e,$p,$wanted,$device)=@_;
+    my $state=$e->{perlCheck}||{};
+    return unless $state->{active} && $state->{ok};
+    my $job=$compileRule->($id,$e) or return;
+    return unless $job->{digest} eq ($state->{digest}//'');
+    return $proofValue->($job,$e->{field},$p,$wanted,$device);
+};
 
 
+
+# Separate optional synthesis and data registry. Only invoked by diagnosis/management.
+my $getIntel=sub {
+    die 'developer locked' unless $devStatus->()->{perl};
+    unless($devEngine){
+        my $p=$devPath->('MSwitch_PerlIntelligence.pm');$devEngine=do $p;
+        die ($@||'intelligence') unless ref($devEngine) eq 'HASH';
+    }
+    return $devEngine;
+};
+my $intelPath=sub {
+    return "$mswLearningLabPath.intelligence".($_[0]?'.demo':'').'.json' if $mswLearningLabPath;
+    return File::Spec->catfile(AttrVal('global','modpath','.'),'log','MSwitch_PerlIntelligence'.($_[0]?'_Demo':'').'.json');
+};
+my $intelContext=sub {
+    my ($device,$reading)=@_;
+    return unless $defs{$device} && exists(($defs{$device}{READINGS}||{})->{$reading});
+    return $defs{$device}{TYPE};
+};
+my $intelManage=sub {
+    my ($demo,$action,$token)=@_;
+    my $permit=sub {my $isDemo=shift;return $isDemo?($devStatus->()->{demo} && $devStatus->()->{perl} && $learningOn->()):$perlMode->()};
+    die 'developer locked' unless $permit->($demo);
+    my $engine=$getIntel->();
+    unless($devControl){
+        my $factory=do $devPath->('MSwitch_IntelligenceControl.pm');
+        die ($@||'controller') unless ref($factory) eq 'CODE';
+        $devControl=$factory->($engine,sub {$getPerlEngine->()->{verify}->($_[0],$json)},$submit,$parse,$intelContext,$ruleRead,$rulePath,$intelPath,$permit,$json,
+            sub {MSwitch_Diag_OnceLocked() || MSwitch_Ext_Active('test') || ($data{MSwitch}{runningbackup}//'') eq 'ja'});
+    }
+    return $devControl->($demo,$action,$token);
+};
+my $intelPlans=sub {
+    my ($db,$h,$r,$list)=@_;
+    return unless $perlMode->();
+    my $engine=eval {$getIntel->()} or return;
+    my $d=eval {$engine->{read}->($intelPath->(0))} or return;
+    my @rules;
+    for my $e(values %{$d->{rules}}){
+        next unless $e->{stage} eq 'approved' && ($e->{test}||{})->{ok} && $engine->{eligible}->($db,$e);
+        next if $e->{testLabel} && !$devStatus->()->{demo};
+        my $job=eval {$engine->{build}->($e,$parse)} or next;
+        next unless $job->{digest} eq ($e->{test}{digest}//'');
+        push @rules,[$e,$job];
+    }
+    return unless @rules;
+    $fields->($h,$r,sub {
+        my ($k,$p,$code,$scope,$dev,$f,$i,$j,$c)=@_;
+        return unless ($k eq 'condition' && $code eq 'VERGLEICH_FORMAT') || ($k eq 'delay' && $code eq 'DELAY_FORMAT');
+        for my $pair(@rules){
+            my ($e,$job)=@$pair;
+            next unless $e->{spec}{family} eq ($k eq 'condition'?'comparison':'duration');
+            my $ctx=$k eq 'condition'?$intelContext->($p->[1],$p->[2]):undef;
+            next if $k eq 'condition' && !defined $ctx;
+            my $q=$engine->{predict}->($e,$p,$parse,$ctx) or next;
+            next if ($classify->($k,$q,$dev,$f->[$c]))[0];
+            my $out=$render->($k,$q);
+            next if grep {($_->{branch}//'') eq $f->[0] && ($_->{col}//-1)==$j && ($_->{after}//'') eq $out} @$list;
+            next unless defined $proofValue->($job,$k,$p,$out,$h->{NAME});
+            push @$list,{field=>$k,code=>$code,branch=>$f->[0],id=>$f->[14],cmd=>$c,before=>$unquote->($f->[$j]),after=>$out,row=>$i,col=>$j,
+                rule=>$e->{id},source=>'learned',perlProof=>$job->{digest},confidence=>85,evidence=>scalar @{$e->{examples}},testLabel=>$e->{testLabel}//''};
+        }
+    },1);
+};
 my $record=sub {
     my ($db,$h,$r,$attrs)=@_;
     my $who=$aKey->($h->{NAME},$h->{FUUID}//'');
@@ -1026,13 +1157,20 @@ my $patternsFor=sub {
     my %index;
     for my $id(sort keys %{$db->{patterns}}){
         my $e=$db->{patterns}{$id};
-        next if $e->{disabled} || ($db->{memory}{$e->{field}}||{})->{disabled} || $rank->($e)<50;
+        next if $e->{field} eq 'testliteral' || $e->{disabled} || ($db->{memory}{$e->{field}}||{})->{disabled} || $rank->($e)<50;
+        next if $e->{testLabel} && !$devStatus->()->{demo};
+        next if ($e->{testLabel}//'') eq 'TESTREGEL_PERL_1' && !$perlMode->();
         push @{$index{$e->{scope}}},$id;
     }
     $fields->($h,$r,sub {
         my ($k,$p,$code,$scope,$dev,$f,$i,$j,$c)=@_;
-        return unless $code && $index{$scope};
-        for my $id(@{$index{$scope}}){
+        return unless $code;
+        my @hits=$dev eq 'FreeCmd'?():@{$index{$scope}||[]};
+        # The demonstration Perl rule only covers a simple dummy state text comparison.
+        if($k eq 'condition' && $code eq 'VERGLEICH_FORMAT' && $p->[2] eq 'state' && !$p->[3] && !$p->[0] && !$p->[6] && $p->[5]=~/^"/ && ($defs{$p->[1]}{TYPE}//'') eq 'dummy'){
+            push @hits,@{$index{$perlDemoScope}||[]};
+        }
+        for my $id(@hits){
             my $e=$db->{patterns}{$id};
             next unless $e->{field} eq $k && $e->{code} eq $code;
             my $out=$rewrite->($k,$p,$e->{steps});next unless defined $out;
@@ -1040,18 +1178,17 @@ my $patternsFor=sub {
             next if ($classify->($k,$q,$dev,$f->[$c]))[0];
             next if $e->{destination} && (!$defs{$q->[1]} || $aKey->($defs{$q->[1]}{FUUID}//'') ne $e->{destination});
             my $score=$rank->($e);
-            if($perlMode->()){
-                next unless ($e->{perlCheck}||{})->{active};
+            if($perlMode->() && ($e->{perlCheck}||{})->{active}){
                 next if $notes;
                 $out=$externalValue->($id,$e,$p,$out,$h->{NAME});
                 next unless defined $out;
-            }
+            }elsif($e->{testLabel}){next}
             if($notes){push @$notes,"LERNREGEL | $id | $f->[0] CMD$c | $score% | $out" if @$notes<12;next}
             next if $score<75;
             next if grep {($_->{branch}//'') eq $f->[0] && ($_->{col}//-1)==$j && ($_->{after}//'') eq $out} @$list;
-            push @$list,{field=>$k,code=>$code,branch=>$f->[0],id=>$f->[14],cmd=>$c,before=>$unquote->($f->[$j]),after=>$out,row=>$i,col=>$j,rule=>$id,source=>'learned',perlProof=>($perlMode->()?$e->{perlCheck}{digest}:''),confidence=>$score,evidence=>scalar keys %{$e->{proof}}};
+            push @$list,{field=>$k,code=>$code,branch=>$f->[0],id=>$f->[14],cmd=>$c,before=>$unquote->($f->[$j]),after=>$out,row=>$i,col=>$j,rule=>$id,source=>'learned',perlProof=>($perlMode->() && ($e->{perlCheck}||{})->{active}?$e->{perlCheck}{digest}:''),confidence=>$score,evidence=>scalar keys %{$e->{proof}},testLabel=>$e->{testLabel}//''};
         }
-    });
+    },$index{$perlDemoScope}?1:0);
 };
 my $finishPatterns=sub {
     return unless $learningOn->();
@@ -1096,12 +1233,17 @@ my $perlSource=sub {
 my $remember=sub {
     my ($v,$n,$answer,$choice)=@_;
     my $kind=$v->{rule}||$v->{field};
+    if($kind=~/^I_/){
+        return unless $perlMode->();
+        $getIntel->()->{feedback}->($intelPath->(0),$kind,$answer,$v->{before},$parse);
+        return;
+    }
     if($kind=~/^R_/){
         my $file=$rulePath->();my $db=$ruleRead->($file);
         my $e=$db->{patterns}{$kind} or return;
         return if $e->{disabled};
         ++$e->{$answer};
-        if($answer eq 'accepted' && $defs{$n}){
+        if($answer eq 'accepted' && $defs{$n} && !$e->{testLabel}){
             my ($cr,$ca)=MSwitch_Diag_ConfigSnapshot($defs{$n});
             $record->($db,$defs{$n},$cr,$ca);
         }
@@ -1246,6 +1388,51 @@ my $labRun=sub {
 };
 
 
+# Explicit transfer of only the two immutable teaching rules into the regular registry.
+my $promoteDemo=sub {
+    my ($k,$e,$stillCurrent)=@_;
+    die 'developer locked' unless $devStatus->()->{demo};
+    die 'learning off' unless $learningOn->();
+    die 'busy' if MSwitch_Diag_OnceLocked() || MSwitch_Ext_Active('test') || ($data{MSwitch}{runningbackup}//'') eq 'ja';
+    my $isLiteral=$k eq 'literal';
+    die 'demo type' unless $isLiteral || $k eq 'perl';
+    if($isLiteral){
+        my ($x,$y)=('1 == 1','"eins" eq "eins"');
+        $e={field=>'testliteral',scope=>$literalScope,code=>'TESTREGEL_BEDINGUNG',input=>$x,output=>$y,
+            steps=>$ops->('testliteral',$parse->('testliteral',$x),$parse->('testliteral',$y)),
+            proof=>{map {$aKey->('TESTREGEL_BEDINGUNG_1',$_)=>$_} qw(TESTREGEL_A TESTREGEL_B)},
+            history=>[map {{device=>$_,branch=>'Testzweig',cmd=>1,at=>time,input=>$x,output=>$y}} qw(TESTREGEL_A TESTREGEL_B)],
+            map {$_=>0} qw(disabled accepted rejected returned errors checked)};
+    }else{
+        die 'demo scope' unless $e->{scope} eq $perlDemoScope;
+        $_->{at}=time for @{$e->{history}};
+    }
+    $e->{testLabel}=$isLiteral?'TESTREGEL_BEDINGUNG_1':'TESTREGEL_PERL_1';
+    my $id=$aid->($e);
+    my $file=$rulePath->();
+    my $db=$ruleRead->($file);
+    die 'already in registry' if exists $db->{patterns}{$id};
+    my $stamp=$json->($db);
+    my $install=sub {
+        die 'demo changed' unless $devStatus->()->{demo} && $stillCurrent->() && $learningOn->() && !MSwitch_Diag_OnceLocked() && !MSwitch_Ext_Active('test') && ($data{MSwitch}{runningbackup}//'') ne 'ja';
+        my $fresh=$ruleRead->($file);$fresh->{patterns}||={};
+        die 'registry changed' unless $json->($fresh) eq $stamp && !exists $fresh->{patterns}{$id};
+        $fresh->{patterns}{$id}=$e;
+        $ruleWrite->($file,$fresh);
+        return MSwitch_UI_JSON({ok=>1,id=>$id,testLabel=>$e->{testLabel}});
+    };
+    return $install->() if $isLiteral;
+    my $job=$compileRule->($id,$e) or die 'enable Perl learning';
+    return $submit->(sub {$perlEngine->{verify}->($job,$json)},sub {
+        my ($result,$err)=@_;
+        return if $err;
+        return MSwitch_UI_JSON({ok=>0,reason=>'test failed',test=>$result}) unless $result && $result->{ok} && $perlMode->();
+        $reviewRule->($id,$e,$job,$result);
+        $e->{perlCheck}{reviewed}=1;
+        $e->{perlCheck}{active}=1;
+        return $install->();
+    },1);
+};
 my $upload;
 $api->{Manage}=sub {
     my ($op,$id,$arg)=@_;
@@ -1253,7 +1440,7 @@ $api->{Manage}=sub {
         die 'id' unless defined($id) && $id=~/^[0-9a-f-]{3,48}$/;
         return $queue->()->{poll}->($id,$op eq 'perlcancel');
     }
-    $id=~s{/(?:condition|command|argument|delay)/[0-9]+pct/OK\d+/ERR\d+\z}{} if defined $id;
+    $id=~s{/(?:condition|command|argument|delay|testliteral)/[0-9]+pct/OK\d+/ERR\d+\z}{} if defined $id;
     die 'busy' if MSwitch_Diag_OnceLocked() || MSwitch_Ext_Active('test') || ($data{MSwitch}{runningbackup}//'') eq 'ja';
     if($op eq 'switch'){
         die 'value' unless @_==2 && defined($id) && $id=~/\A(?:on|off)\z/;
@@ -1268,6 +1455,17 @@ $api->{Manage}=sub {
         }
         return MSwitch_UI_JSON({ok=>1,mode=>$id});
     }
+    # BEGIN TEMPORARY TESTREGEL_DEMO – nur getrennte Simulationsdatei.
+    if($op eq 'intelligence' || $op eq 'inteldemo'){return $intelManage->($op eq 'inteldemo'?1:0,$id,$arg)}
+    if($op eq 'testdemo'){
+        die 'developer locked' unless $devStatus->()->{demo};
+        die 'Perl unavailable' if !$devStatus->()->{perl} && ($arg//'')=~/^perl[.]/;
+        my $path=File::Spec->rel2abs(__FILE__);$path=~s/MSwitch_Diag8[.]pm$/MSwitch_Diag8_Demo.pm/ or die 'demo path';
+        my $demo=do $path;
+        die ($@||'demo unavailable') unless ref($demo) eq 'CODE';
+        return $demo->($id,$arg,$parse,$render,$ops,$json,$diagHash,$aid,$modulePath,$submit,$promoteDemo);
+    }
+    # END TEMPORARY TESTREGEL_DEMO
     die 'learning off' unless $learningOn->();
     my $file=$rulePath->();
     my $db=$ruleRead->($file);
@@ -1280,6 +1478,7 @@ $api->{Manage}=sub {
     my $rev=$revision->();
     if($op eq 'perlmode'){
         die 'value' unless @_==2 && $id=~/\A(?:on|off)\z/;
+        die 'developer locked' if $id eq 'on' && !$devStatus->()->{perl};
         readingsSingleUpdate($defs{MSwitch_Config},'MSwitch_PerlLearning',$id,0);
         die 'state' unless ReadingsVal('MSwitch_Config','MSwitch_PerlLearning','off') eq $id;
         return MSwitch_UI_JSON({ok=>1,mode=>$id});
@@ -1335,19 +1534,20 @@ $api->{Manage}=sub {
         my @cards;
         for my $key(sort keys %{$db->{patterns}||{}}){
             my $e=$db->{patterns}{$key};
-            my $parent=($db->{memory}{$e->{field}}||{})->{disabled}||0;
+            next if $e->{testLabel} && !$devStatus->()->{demo};
+            my $parent=($db->{memory}{$e->{field} eq 'testliteral'?'condition':$e->{field}}||{})->{disabled}||0;
             my $score=$rank->($e);
             my $hist=$e->{history}||[];
             my $count=scalar keys %{$e->{proof}};
             my $source=$e->{disabled}||$parent||$score<75?0:1;
             my $pm=$perlMode->();
             my $state=$e->{perlCheck}||{};
-            my $eligible=$source && @{$e->{history}||[]}>=2;
+            my $eligible=$source && $e->{field} ne 'testliteral' && @{$e->{history}||[]}>=2;
             my $job=$pm && $eligible ? $compileRule->($key,$e) : undef;
             my $matches=$job && ($state->{digest}//'') eq $job->{digest};
             push @cards,{id=>$key,perlEligible=>$eligible?1:0,perlActive=>($matches && $state->{active}?1:0),perlStored=>($state->{active}?1:0),
                 perlPassed=>($matches?$state->{passed}:''),perlTotal=>($matches?$state->{total}:''),score=>$score,parent=>$parent,preview=>$source,count=>$count,
-                history=>$hist,input=>$e->{input},output=>$e->{output},field=>$e->{field},code=>$e->{code},
+                history=>$hist,input=>$e->{input},output=>$e->{output},field=>$e->{field},code=>$e->{code},testLabel=>$e->{testLabel}//'',testLiteral=>($e->{field} eq 'testliteral'?1:0),
                 map {$_=>$e->{$_}//0} qw(disabled accepted rejected returned errors checked)};
         }
         for my $key(sort keys %{$db->{rules}||{}}){
@@ -1360,7 +1560,9 @@ $api->{Manage}=sub {
                 history=>$history,base=>1,preview=>($count>=2&&!$e->{disabled})?1:0,
                 map {$_=>$e->{$_}//0} qw(disabled accepted rejected returned)};
         }
-        return MSwitch_UI_JSON({ok=>1,perlMode=>$perlMode->()?1:0,perlLabels=>[map {MSwitch_Config_String("c".$_)} 821..849],cards=>\@cards,revision=>$rev,labels=>[map {MSwitch_Config_String('c'.$_)} 760..820],helpKeys=>[qw(argument command condition delay delay_comma delay_pad_hour delay_pad_minute delay_pad_second delay_seconds_long_hour delay_seconds_short_hour delay_trim reading reference storage target timer)]});
+        my $dev=$devStatus->();
+        return MSwitch_UI_JSON({ok=>1,devHardware=>$dev->{hardware},devPerlAvailable=>$dev->{perl},devDemoAvailable=>$dev->{demo},devReason=>$dev->{reason},
+            devLabels=>[map {MSwitch_Config_String('c'.$_)} 960..969],perlMode=>$perlMode->()?1:0,perlLabels=>[map {MSwitch_Config_String("c".$_)} 821..849],cards=>\@cards,revision=>$rev,labels=>[map {MSwitch_Config_String('c'.$_)} 760..820],helpKeys=>[qw(argument command condition delay delay_comma delay_pad_hour delay_pad_minute delay_pad_second delay_seconds_long_hour delay_seconds_short_hour delay_trim reading reference storage target timer)]});
     }
     if($op eq 'source' && $arg eq $rev){
         my $e=$db->{patterns}{$id};
@@ -1421,6 +1623,7 @@ $api->{Manage}=sub {
                 delete $db->{samples}{$slot} if ($db->{samples}{$slot}{watch}//'') eq $id || (!$db->{samples}{$slot}{watch} && ($db->{samples}{$slot}{scope}//'') eq $scope);
             }
         }elsif($op eq 'disable'||$op eq 'enable'){
+            die 'developer locked' if $op eq 'enable' && $db->{patterns}{$id}{testLabel} && !$devStatus->()->{demo};
             $db->{patterns}{$id}{disabled}=0+($op eq 'disable');
         }else{die 'op'}
         $ruleWrite->($file,$db);
@@ -1578,6 +1781,10 @@ my $ruleObserve=sub {
         $store->{pending}{$key}={at=>time,items=>[map {+{rule=>$_->{rule},after=>$_->{after},example=>$_->{example},findings=>$_->{findings},info=>{input=>$_->{preview}{before},output=>$_->{preview}{after},branch=>$_->{preview}{branch},cmd=>$_->{preview}{cmd}}}} @$possible]};
     }
     $ruleWrite->($file,$store) if @$possible || @again || exists($current->{pending}{$key}) || $json->($store) ne $json->($current);
+    if($MSwitch_Diag_OnceRun && $perlMode->() && !$mswLearningLabPath
+        && ($json->($store->{patterns}||{}) ne $json->($current->{patterns}||{}) || $json->($store->{rules}||{}) ne $json->($current->{rules}||{}))){
+        $MSwitch_Diag_OnceRun->{intelEvidenceChanged}=1;
+    }
     return \@messages;
 };
 
@@ -1849,8 +2056,30 @@ my $discover=sub {
     my (%listed,%found);
     ++$listed{$_} for split /,/,($r->{'.Device_Affected'}//'');
     for(@rows){my ($k)=split /#\[NF\]/; ++$found{$k} if defined $k}
+    my ($testId,$testEntry)=$literalEntry->($db);
+    my $offerLiteral=sub {
+        my ($raw,$key,$label,$row,$col)=@_;
+        return unless $testId && defined $raw;
+        my $p=$parse->('testliteral',$raw) or return;
+        my $out=$rewrite->('testliteral',$p,$testEntry->{steps}) or return;
+        my ($new,$stored)=($out,$out);
+        $stored=~s/ /#[sp]/g if $raw=~/#\[sp\]/;
+        if($key eq '.Trigger_condition'){$new=MSwitch_Hex($stored)}
+        else{
+            my @copy=@rows;my @f=split /#\[NF\]/,$copy[$row],-1;
+            $f[$col]=$stored;$copy[$row]=join('#[NF]',@f);
+            $new=MSwitch_Hex(join('#[ND]',@copy));
+        }
+        push @list,{field=>'guided',code=>'TESTREGEL_BEDINGUNG',branch=>$label,before=>$unquote->($raw),after=>$out,
+            editKey=>$key,changeHash=>$diagHash->($new),_value=>$new,rule=>$testId,source=>'learned',testLabel=>$testEntry->{testLabel},confidence=>$rank->($testEntry),evidence=>0};
+    };
+    my $trig=$r->{'.Trigger_condition'}//'';
+    $offerLiteral->(MSwitch_Asc($trig),'.Trigger_condition','Triggerbedingung') if $testId && $trig=~/\A(?:[a-fA-F0-9]{2})+\z/;
     for my $i (0..$#rows){
         my @f=split /#\[NF\]/,$rows[$i],-1;
+        if($testId && @f>=19 && @f<=23 && $f[0]=~/\A[\w.-]+\z/ && $f[0] ne 'no_device' && $f[14]=~/\A\d+\z/ && ($listed{$f[0]}//0)==1 && $found{$f[0]}==1){
+            for my $cmd(1,2){$offerLiteral->($f[8+$cmd],$key,"$f[0] · ID $f[14] CMD$cmd",$i,8+$cmd)}
+        }
         next unless @f==23 && $f[0]=~/\A([\w.-]+)-AbsCmd\d+\z/ && $f[14]=~/\A\d+\z/;
         my ($dev)=$f[0]=~/\A(.+)-AbsCmd/;
         next unless ($listed{$f[0]}//0)==1 && $found{$f[0]}==1;
@@ -1915,6 +2144,7 @@ my $discover=sub {
         my $v=$resources->($h);
         push @list,{field=>'storage',before=>'on',after=>'off',events=>$v->{events},bytes=>$v->{bytes}} if $canStop->($v);
     }
+    $intelPlans->($db,$h,$r,\@list);
     $patternsFor->($db,$h,$r,\@list,undef);
     $groupPlans->($h,$r,$a,\@rows,\@list);
     $guided->($h,$r,$a,\@rows,\@list);
@@ -1943,13 +2173,14 @@ $study=$discover;
 $selectPlan=sub {
     my ($h,$r,$a,$sig,$pick,$menu)=@_;
     my $db=$storeNow->();
+    local $mswRepairStore=$db;
     my ($list,$rows)=$discover->($h,$r,$a,$sig,$db);
     return unless @$list;
     if($menu){
         my %seen;
         for my $v(@$list){
             next if $seen{$v->{pick}}++;
-            push @$menu,{map {$_=>$v->{$_}//''} qw(pick field branch cmd id code before after rule previous rejected confidence member)};
+            push @$menu,{map {$_=>$v->{$_}//''} qw(pick field branch cmd id code before after rule previous rejected confidence member testLabel)};
         }
     }
     for my $v(@$list){
@@ -1991,7 +2222,7 @@ $selectPlan=sub {
                 my @f=split /#\[NF\]/,$new[$v->{row}],-1;
                 my $old=$f[$v->{col}];
                 my $out=$v->{after};
-                if(($v->{rule}//'')=~/^R_/ && $v->{field} eq 'condition'){
+                if(($v->{rule}//'')=~/^(?:R_|I_)/ && $v->{field} eq 'condition'){
                     $out=~s/ /#[sp]/g if $old=~/#\[sp\]/;
                     $out=~s/:/#[dp]/g if $old=~/#\[dp\]/;
                     if($old=~/#\[EK[12]\]/){$out=~s/\(/#[EK1]/g;$out=~s/\)/#[EK2]/g}
@@ -2008,7 +2239,7 @@ $selectPlan=sub {
             for(@$other){--$delta{$_}}
             my @changed=grep {$delta{$_}} keys %delta;
             next unless @changed && (grep {index($_," | $v->{code} | ")>=0} @changed);
-            next if grep {$delta{$_}<0 || (index($_," | $v->{code} | ")<0 && !(($v->{rule}//'')=~/^R_/ && / \| (?:VERGLEICH_FORMAT|BEDINGUNG_KLAMMERN|READING_FEHLT|DEVICE_FEHLT) \| /))} @changed;
+            next if grep {$delta{$_}<0 || (index($_," | $v->{code} | ")<0 && !(($v->{rule}//'')=~/^(?:R_|I_)/ && / \| (?:VERGLEICH_FORMAT|BEDINGUNG_KLAMMERN|READING_FEHLT|DEVICE_FEHLT) \| /))} @changed;
             $plan={kind=>$timer?'timer':'branch',sig=>$sig,hex=>$next{$key},preview=>$v};
         }
         $plan->{preview}{remaining}=scalar @$list;
@@ -2019,11 +2250,43 @@ $selectPlan=sub {
 $api->{RepairPlan}=sub {return $selectPlan->(@_)};
 $api->{Audit}=sub {
     my ($op,@args)=@_;
+    if($op eq 'devPolicy'){return $devStatus->()}
+    if($op eq 'viewerGate'){
+        my $before=$viewerAccess->();
+        return 0 unless $before->{ok} && $before->{experimental} && $before->{allowed}<=1;
+        local $mswDevForcedDeny=1;
+        return 0 if $viewerAccess->()->{allowed};
+        local $mswDevForcedDeny=0;
+        local $mswDevForcedMissing=1;
+        return $viewerAccess->()->{allowed}?0:1;
+    }
+    if($op eq 'liveViewerGate'){
+        my $before=$viewerAccess->();
+        return 0 unless $before->{ok} && $before->{experimental} && defined($before->{liveAllowed}) && $before->{liveAllowed}<=$before->{allowed};
+        local $mswDevForcedDeny=1;
+        return 0 if $viewerAccess->()->{liveAllowed};
+        local $mswDevForcedDeny=0;
+        local $mswDevForcedMissing=1;
+        return $viewerAccess->()->{liveAllowed}?0:1;
+    }
+    if($op eq 'devDenied' || $op eq 'devMissing'){
+        local $mswDevForcedDeny=$op eq 'devDenied';
+        local $mswDevForcedMissing=$op eq 'devMissing';
+        my $d=$devStatus->();
+        return !$d->{hardware} && !$d->{perl} && !$d->{demo} && !$perlMode->() && !eval {$intelManage->(1,'panel');1} && !eval {$api->{Manage}->('testdemo','panel');1} && !eval {$api->{Manage}->('perlmode','on');1}?1:0;
+    }
+    if($op eq 'intelProbe'){
+        return 1 unless $devStatus->()->{perl};
+        my $e=$getIntel->();my $p=$e->{derive}->($e->{demoData}->(),sub{'dummy'},$parse,1);
+        return 0 unless @$p==2;
+        for my $r(@$p){my $j=$e->{build}->($r,$parse);return 0 unless @{$j->{inputs}}>=7 && @{$j->{inputs}}==@{$j->{expected}}}
+        return 1;
+    }
     if($op eq 'fixtures'){
         return [] unless $learningOn->();
         my $db=$ruleRead->($rulePath->());
-        return [map {my $e=$db->{patterns}{$_}; +{id=>$_,perl=>($perlMode->() && !($db->{memory}{$e->{field}}||{})->{disabled} && $rank->($e)>=75 && @{$e->{history}||[]}>=2 ? 1:0),map {my $key=$_; $key=>$e->{$key}} qw(input output field steps)}}
-           grep {my $e=$db->{patterns}{$_};!$e->{disabled} && keys(%{$e->{proof}})>=2} sort keys %{$db->{patterns}||{}}];
+        return [map {my $e=$db->{patterns}{$_}; +{id=>$_,perl=>($perlMode->() && $e->{field} ne 'testliteral' && !($db->{memory}{$e->{field}}||{})->{disabled} && $rank->($e)>=75 && @{$e->{history}||[]}>=2 ? 1:0),map {my $key=$_; $key=>$e->{$key}} qw(input output field steps)}}
+           grep {my $e=$db->{patterns}{$_};!$e->{disabled} && (!$e->{testLabel} || $devStatus->()->{demo}) && keys(%{$e->{proof}})>=2} sort keys %{$db->{patterns}||{}}];
     }
     if($op eq 'perlCancel'){return $dispatcher && $dispatcher->{cancel}->($args[0])}
     if($op eq 'perlReplay'){
@@ -2673,6 +2936,7 @@ $api->{OnceFinish}=sub {
         $main::MSwitch_Diag_BatchLast={scanOnly=>$r->{scanOnly},learning=>$r->{learning}||{},runId=>$r->{id},runtimeWarnings=>{map {$_=>1} keys %{$r->{missingEvent}||{}}},process=>$processText->($r),status=>$r->{abort}?'aborted':'done',rows=>$r->{batch},safeHits=>$r->{safeHits}||{},analysis=>$r->{analysis},firstRuntimeError=>$r->{firstRuntimeError}};
         $MSwitch_Diag_OnceRun=undef;
         MSwitch_Ext_Touch('diag');
+        eval {$intelManage->(0,'auto');1} if $r->{intelEvidenceChanged} && !$r->{abort} && !$r->{manual} && $perlMode->();
         eval { InternalTimer(gettimeofday()+1,'MSwitch_RefreshConfig','postdiagnose',0) } if $r->{refreshPending};
         MSwitch_Diag_OncePush();
         return;
@@ -2756,6 +3020,7 @@ $api->{OnceFinish}=sub {
     # Always release the module-wide lock before serving the report.
     $MSwitch_Diag_OnceRun=undef;
     MSwitch_Ext_Touch('diag');
+    eval {$intelManage->(0,'auto');1} if $r->{intelEvidenceChanged} && !$r->{abort} && !$r->{manual} && $perlMode->();
     eval { InternalTimer(gettimeofday()+1,'MSwitch_RefreshConfig','postdiagnose',0); } if $r->{refreshPending};
     my $viewerVersion=$data{MSwitch}{version}//'?';
     my $report="# MSwitch $viewerVersion | Level 8 | Device $name | $r->{id} | $elapsed s\n".join("\n",@{$r->{lines}})."\n";
@@ -2897,6 +3162,7 @@ $api->{ConfigScan}=sub {
     # Vorher: MSwitch_Diag_ConfigScan
     my ($h,$r,$a,$tips,$meta)=@_;
     my (%missing,%needs,%cmds,%context,%settings,@notes);
+    my ($literalChecked,$literalTestId,$literalTest);
     my $refs=$referenceText->($r,$a);
     my $disabled=($a->{disable}//0) eq '1' || (defined(&IsDisabled) && IsDisabled($h->{NAME}));
     for my $item (split /\s+/,($a->{setList}//'')) {
@@ -3034,6 +3300,13 @@ $api->{ConfigScan}=sub {
                 $add->('HINWEIS','PERL_LAUFZEIT',$where,'Perl/FreeCmd nicht ausgefuehrt oder kompiliert; Ergebnis und Fehler nur beim nativen Aufruf pruefbar');
             }
         } elsif ($condition) {
+            my $testToken=$parse->('testliteral',$text);
+            if($testToken && $testToken->[0] eq '1 == 1'){
+                if(!$literalChecked++) {($literalTestId,$literalTest)=$literalEntry->($storeNow->())}
+                if($literalTestId && defined($rewrite->('testliteral',$testToken,$literalTest->{steps}))){
+                    $add->('WARNUNG','TESTREGEL_BEDINGUNG',$where,'TESTREGEL_BEDINGUNG_1: optionale Umformung des Testmusters',$text,'Nur nach eigener Bestaetigung in "eins" eq "eins" umformen.');
+                }
+            }
             my $token=$parse->('condition',$text);
             if($token && $token->[4] eq '='){
                 $add->('WARNUNG','VERGLEICH_FORMAT',$where,MSwitch_Config_String('c758')||'Vergleich prüfen',$text,MSwitch_Config_String('c759')||'eq oder == prüfen');
@@ -3537,7 +3810,7 @@ $api->{ConfigMaybe}=sub {
                 $run->{footer}.=" Weitere Kandidaten werden nach dem naechsten Schritt geprueft (Arbeitslimit)." if $run->{candidate}{preview}{limited};
                 if (($run->{candidate}{preview}{source}//'') eq 'learned') {
                     my $p=$run->{candidate}{preview};
-                    $run->{footer}.="\nErlernte Regel: $p->{rule} | $p->{evidence} verifizierte Beispiele. Vorschau und Bestaetigung erforderlich.";
+                    $run->{footer}.=$p->{testLabel}?"\nTestregel (simulierte Belege): $p->{testLabel} | Vorschau und Bestaetigung erforderlich.":"\nErlernte Regel: $p->{rule} | $p->{evidence} verifizierte Beispiele. Vorschau und Bestaetigung erforderlich.";
                 }
             }
         }

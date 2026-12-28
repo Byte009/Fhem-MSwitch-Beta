@@ -1,3 +1,16 @@
+MSwitch 8.0.29 Beta – Hochexperimentelle Testversion – möglicherweise instabil
+28.12.2026
+
+Vor dem Einsatz auf einem produktiven System ein vollständiges Backup erstellen. Allgemeine Freigabe der Entwicklerfunktionen erst zu gegebener Zeit und nach gewährleisteter Funktions- und Betriebssicherheit.
+
+- Der Entwicklermodus umfasst den optionalen Perl-Lernmodus, die Testregel-Simulation, den Entwickler-Viewer und die beiden Live-Baumansichten. Ohne passende Hardwarefreigabe bleiben diese Funktionen gesperrt; die reguläre Diagnose, normale Logausgabe und Bericht-Downloads bleiben verfügbar.
+- Die öffentliche Hardware-Freigabeliste in MSwitch_DevHardware.pm ist leer. Die lokale Administratorfreigabe ist keine Lizenzprüfung und wird nicht veröffentlicht. Bei einem Update kann diese lokale Datei ersetzt werden.
+- Im Live-Viewer sind eingegangene Auslöser als Einstiegspunkt auswählbar. Der Live-Baum-Button blendet den Viewer ein und aus. Die Umschaltung zwischen klassischer und neuer Diagnoseansicht erfolgt innerhalb des Viewers; die normale Logansicht bleibt separat verfügbar.
+- Der optionale intelligente Perl-Lernmodus erkennt begrenzte, belegte Korrekturmuster. Prüfungen erfolgen im isolierten asynchronen Worker. Neue Regeln und konkrete Gerätekorrekturen bleiben bestätigungspflichtig. Das Grundmodul ist unabhängig vom optionalen Code.
+- Klar gekennzeichnete Testregeln simulieren Erkennung, Prüfung, Freigabe und Übernahme. Simulierte Belege sind keine tatsächlich erlernten Regeln. Testregeln können wieder gelöscht werden.
+- Erweiterte Regressionstests T4401–T4406 (Entwicklerfunktionen). Deutsch/Englisch und Diagnose-Dokumentation aktualisiert.
+- Nach dem Update den Browser vollständig neu laden.
+
 MSwitch 8.0.28 Beta – Testversion – möglicherweise instabil
 27.12.2026
 

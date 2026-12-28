@@ -113,7 +113,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'on';                                 # off/on
-my $version      = '8.0.28';                               # version
+my $version      = '8.0.29';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $importnotify = 'on';                                 # on/off   - not in use
 my $importat     = 'on';                                 # on/off   - not in use
@@ -2289,8 +2289,10 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
 <div aria-live="polite" style="white-space:pre-line;margin-top:8px"></div>
 <details data-logfiles style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">@@c71@@</summary><section></section></details>
 </details>
-<details data-msw-viewer style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px;overflow-wrap:anywhere" ontoggle="if(this.open)import(FW_root+'/pgm2/MSwitch_Viewer.js?v=12').then(m=>m.openPanel(this)).catch(()=>this.lastElementChild.textContent='@@c505@@')">
-<summary style="cursor:pointer;font-weight:600">@@c850@@</summary>
+<details data-msw-viewer style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px;overflow-wrap:anywhere" ontoggle="if(this.open&&this.dataset.viewerAllowed!=='1')this.open=false">
+<summary aria-disabled="true" style="cursor:not-allowed;font-weight:600;opacity:.65" onclick="if(this.getAttribute('aria-disabled')==='true')event.preventDefault()" onkeydown="if(this.getAttribute('aria-disabled')==='true'&&(event.key===' '||event.key==='Enter'))event.preventDefault()"><span>@@c850@@</span> · <span style="color:#987023">@@c970@@</span> · <span data-viewer-state>@@c971@@</span><span data-viewer-warning style="display:block;font-weight:400;font-size:.88em;color:#987023">@@c974@@</span></summary>
+<span hidden data-viewer-allowed>@@c972@@</span>
+<span hidden data-viewer-locked>@@c971@@</span>
 <span hidden data-labels style="display:none">@@c851@@</span>
 <span hidden data-flow-labels style="display:none">@@c927@@</span>
 <div></div>
@@ -2302,6 +2304,8 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
 </details>
 <script>
 (function(){
+ const viewerPanel=document.querySelector('#msw-all-debug [data-msw-viewer]');
+ if(viewerPanel)import(FW_root+'/pgm2/MSwitch_Viewer.js?v=15').then(m=>m.bindAccess(viewerPanel)).catch(()=>{});
  const box=document.getElementById('msw-all-debug'), btn=box.querySelector('button'),
  stop=box.querySelector('[data-batch-abort]'), duration=box.querySelector('input[type=number]'), scanOnly=box.querySelector('[data-scan-only]'), info=box.querySelector('[role=status]'), log=box.querySelector('.results');
  let timer,busy=false,last='',runId=null,queued=null;
@@ -2315,7 +2319,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
    const state=resultForExport;if(!state)return;
    exportReport.disabled=true;
    try{
-    const ui=await import(FW_root+'/pgm2/MSwitch_DiagnoseUI.js?v=2');
+    const ui=await import(FW_root+'/pgm2/MSwitch_DiagnoseUI.js?v=4');
     if(state===resultForExport)ui.download(state,exportWords);
    }catch(e){exportReport.textContent=exportWords[15]}
    finally{exportReport.disabled=false}
@@ -3309,6 +3313,11 @@ sub MSwitch_Get($$@) {
     }
     return MSwitch_Log_FileAction($name,'read',@args) if ($opt//'') eq 'mswLogPart' && @args==3;
     return MSwitch_ResourceStatus() if ($opt//'') eq 'resourceStatus' && $name eq 'MSwitch_Config' && ReadingsVal($name,'.msconfig',0) eq '1';
+    if (($opt//'') eq 'developerAccess' && !@args && $name eq 'MSwitch_Config' && ReadingsVal($name,'.msconfig',0) eq '1') {
+        my $api=MSwitch_Diag_Load();
+        my $res=eval {$api->{ViewerAccess}->()} if $api;
+        return $res || MSwitch_UI_JSON({ok=>1,experimental=>1,allowed=>0,liveAllowed=>0});
+    }
     if (($opt//'') eq 'regressionPlan' && $name eq 'MSwitch_Config' && ReadingsVal($name,'.msconfig',0) eq '1') {
         return MSwitch_Test_Load() // MSwitch_Test_Set_Impl($hash,'regressionPlan',@args);
     }
@@ -16957,13 +16966,13 @@ sub MSwitch_Modern_Debug_Log {
             <div class='msw-debug-actions'>
                 <input type="button" id="" value="$clearlog" data-msw-clear-local onClick="clearlog();" title="$logtitle">
                 <input type="button" id="" value="$clearwindow" onClick="clearlogwindow();" title="$windowtitle">
-                $buttons
             </div>
             <div class='msw-debug-options'>
                 <label class='msw-debug-toggle'><input id="autoscroll" name="autoscroll" type="checkbox" checked> <span>$scroll</span></label>
                 <label class='msw-debug-toggle'><input id="activelog" name="activelogging" type="checkbox" $active> <span>$live</span></label>
             </div>
         </div>
+        <div class="msw-debug-actions msw-diag-actions">$buttons</div>
         $result
         <textarea name="log" id="log" data-msw-level="$tracelevel" data-msw-tree-eligible="$treeEligible" data-msw-tail="$tail" rows="5" cols="160" STYLE="font-family:Arial;font-size:9pt;" aria-label="$heading">$lines</textarea>
     </details>
@@ -17510,7 +17519,21 @@ dialog.msw-report-reader [role=status]:empty {display:none}
  #msw-modern-root .msw-repair-head h3 {font-size:18px}
 }
 #msw-modern-root [data-msw-diag8-status]:not(:empty) {padding:6px 0 10px;font-size:.95em;overflow-wrap:anywhere}
-#msw-modern-root .msw-debug-actions input[type="button"] {min-height:34px;padding:6px 10px;max-width:100%;white-space:normal}
+#msw-modern-root .msw-debug-actions button.msw-live-tree {display:inline-flex;align-items:center;justify-content:center;gap:5px;font-weight:400;vertical-align:middle}
+#msw-modern-root .msw-debug-actions button.msw-live-tree svg {color:var(--msw-accent);flex:0 0 14px!important;width:14px!important;height:14px!important;min-width:14px!important;min-height:14px!important;max-width:14px!important;max-height:14px!important;margin:0!important;padding:0!important}
+#msw-modern-root .msw-modern-debug-panel .msw-debug-actions :is(input[type="button"]:not(.msw-context-help),button.msw-live-tree) {box-sizing:border-box!important;height:34px!important;min-height:34px!important;max-height:34px!important;margin:0!important}
+#msw-modern-root .msw-modern-debug-panel .msw-diag-actions {border-top:1px solid var(--msw-border);padding-top:10px;margin-bottom:8px}
+#msw-modern-root .msw-modern-debug-panel .msw-diag-actions:empty,#msw-modern-root:not([data-msw-diag-view]) .msw-diag-actions {display:none!important}
+#msw-modern-root [data-msw-diag8-status][data-complete]:not(:empty) {color:var(--msw-accent)}
+#msw-modern-root [data-msw-diag8-status][data-complete]:not(:empty)::before {content:"✓ "}
+@media(max-width:720px){
+ #msw-modern-root .msw-modern-debug-panel .msw-debug-actions :is(input[type="button"]:not(.msw-context-help),button.msw-live-tree) {height:44px!important;min-height:44px!important;max-height:none!important}
+}
+#msw-modern-root .msw-debug-actions button.msw-live-tree:disabled {opacity:.55;cursor:not-allowed}
+#msw-modern-root .msw-live-tree-warning{display:block;color:#987023;font-size:.88em;line-height:1.35;margin:5px 0;overflow-wrap:anywhere}
+#msw-modern-root .msw-debug-actions button.msw-live-tree[aria-expanded="true"] {background:var(--msw-soft);background:color-mix(in srgb,var(--msw-card) 84%,var(--msw-accent));border-color:var(--msw-accent)}
+#msw-modern-root .msw-live-tree:focus-visible {outline:2px solid var(--msw-accent);outline-offset:2px}
+#msw-modern-root .msw-debug-actions :is(input[type="button"],button.msw-live-tree) {min-height:34px;padding:6px 10px;max-width:100%;white-space:normal}
 #msw-modern-root .msw-debug-toggle {display:flex;align-items:center;gap:7px;min-height:34px;padding:5px 9px;border:1px solid var(--msw-border);border-radius:6px;background:var(--msw-bg);color:var(--msw-ink);font-size:13px;cursor:pointer;min-width:0}
 #msw-modern-root .msw-debug-toggle input[type="checkbox"] {accent-color:var(--msw-accent);width:17px;height:17px;flex:0 0 auto;margin:0}
 #msw-modern-root .msw-debug-toggle:has(input:checked) {background:var(--msw-soft)}
@@ -17522,7 +17545,7 @@ dialog.msw-report-reader [role=status]:empty {display:none}
 #msw-modern-root .msw-modern-debug-details :is(input,textarea):focus-visible {outline:2px solid var(--msw-accent);outline-offset:1px}
 @container (max-width:600px) {
  #msw-modern-root .msw-debug-actions,#msw-modern-root .msw-debug-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
- #msw-modern-root .msw-debug-actions input[type="button"],#msw-modern-root .msw-debug-toggle {width:100%;min-height:44px;font-size:14px}
+ #msw-modern-root .msw-debug-actions :is(input[type="button"],button.msw-live-tree),#msw-modern-root .msw-debug-toggle {width:100%;min-height:44px;font-size:14px}
  #msw-modern-root .msw-debug-toggle {padding:5px 6px;overflow-wrap:anywhere}
  #msw-modern-root .msw-debug-toggle input[type="checkbox"] {width:22px;height:22px}
  #msw-modern-root .msw-modern-debug-details > summary,#msw-modern-root .msw-modern-statistics-details > summary {min-height:44px;padding:12px 0}
@@ -17531,7 +17554,7 @@ dialog.msw-report-reader [role=status]:empty {display:none}
 }
 @media(max-width:720px) {
  #msw-modern-root .msw-debug-actions,#msw-modern-root .msw-debug-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
- #msw-modern-root .msw-debug-actions input[type="button"],#msw-modern-root .msw-debug-toggle {width:100%;min-height:44px;font-size:14px}
+ #msw-modern-root .msw-debug-actions :is(input[type="button"],button.msw-live-tree),#msw-modern-root .msw-debug-toggle {width:100%;min-height:44px;font-size:14px}
  #msw-modern-root .msw-debug-toggle {padding:5px 6px;overflow-wrap:anywhere}
  #msw-modern-root .msw-debug-toggle input[type="checkbox"] {width:22px;height:22px}
  #msw-modern-root .msw-modern-debug-details > summary,#msw-modern-root .msw-modern-statistics-details > summary {min-height:44px;padding:12px 0}
@@ -17541,7 +17564,7 @@ dialog.msw-report-reader [role=status]:empty {display:none}
 /* Handy-Hochformat: Logaktionen normaler Devices umbrechen statt stauchen. */
 @media (max-width:720px) and (orientation:portrait) {
  #msw-modern-root:not([data-msw-device="MSwitch_Config"]) .msw-modern-debug-panel .msw-debug-actions {display:flex;flex-wrap:wrap;align-items:center;width:100%;gap:6px;min-width:0}
- #msw-modern-root:not([data-msw-device="MSwitch_Config"]) .msw-modern-debug-panel .msw-debug-actions > input[type="button"] {flex:1 1 auto;width:auto!important;max-width:100%;min-height:44px;white-space:nowrap}
+ #msw-modern-root:not([data-msw-device="MSwitch_Config"]) .msw-modern-debug-panel .msw-debug-actions > :is(input[type="button"],button.msw-live-tree) {flex:1 1 auto;width:auto!important;max-width:100%;min-height:44px;white-space:nowrap}
  #msw-modern-root:not([data-msw-device="MSwitch_Config"]) .msw-modern-debug-panel .msw-diag-pair {flex:1 0 100%;width:100%;max-width:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
  /* Testdauer als kompaktes, editierbares Feld im Stil der Diagnosebuttons. */
  #msw-modern-root:not([data-msw-device="MSwitch_Config"]) .msw-modern-debug-panel .msw-diag-pair > label {display:inline-grid;flex:0 0 auto;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr;align-items:center;gap:1px 3px;width:6.3em;min-height:44px;padding:3px 8px;border:1px solid var(--msw-border);border-radius:5px;background:var(--msw-card);color:var(--msw-ink);font-size:14px;line-height:1.15;white-space:nowrap;cursor:text}
@@ -18724,7 +18747,7 @@ MSW_MODERN_CSS
     $html .= "<script type='text/javascript'>(function () {\n";
     $html .= "var texts = window.MSwitch_UI_Texts;\n";
     if (-f 'www/pgm2/MSwitch_Viewer.js' && -f 'www/pgm2/MSwitch_Ablauf.js') {
-        $html .= 'var mswReportStrings=' . MSwitch_UI_Text_JSON({flow=>MSwitch_Config_String('c927',$language),log=>MSwitch_Config_String('c851',$language)}) . ';';
+        $html .= 'var mswReportStrings=' . MSwitch_UI_Text_JSON({flow=>MSwitch_Config_String('c927',$language),log=>MSwitch_Config_String('c851',$language),experimental=>MSwitch_Config_String('c970',$language),locked=>MSwitch_Config_String('c971',$language),allowed=>MSwitch_Config_String('c972',$language),mode=>MSwitch_Config_String('c973',$language),warning=>MSwitch_Config_String('c974',$language),risk=>MSwitch_Config_String('c975',$language)}) . ';';
     }
     $html .= <<'MSW_MODERN_JS';
     var root = document.getElementById('msw-modern-root');
@@ -18871,29 +18894,19 @@ MSW_MODERN_CSS
         if(logArea&&device!=='MSwitch_Config'&&typeof mswReportStrings!=='undefined'){
             const toolbar=logArea.closest('details')?.querySelector('.msw-debug-actions');
             if(toolbar){
-                const liveTree=document.createElement('button'),host=document.createElement('div');
-                const words=mswReportStrings.flow.split('~');
-                liveTree.type='button';liveTree.textContent=words[137];liveTree.setAttribute('aria-expanded','false');
-                let disposeTree;
-                const allowed=()=>logArea.dataset.mswLevel==='7'&&logArea.dataset.mswTreeEligible==='1';
-                const closeTree=()=>{disposeTree?.();disposeTree=null;host.remove();liveTree.setAttribute('aria-expanded','false')};
+                // Only load the optional UI when Log-Level 7 permits the entry.
+                let syncLive=null,loadingLive=false,liveLoadFailed=false;
                 logArea.mswSyncTree=()=>{
-                    if(!allowed()){if(host.isConnected)closeTree();liveTree.remove()}
-                    else if(!liveTree.isConnected)toolbar.append(liveTree);
+                    if(syncLive){syncLive();return}
+                    if(loadingLive||liveLoadFailed||logArea.dataset.mswLevel!=='7'||logArea.dataset.mswTreeEligible!=='1')return;
+                    loadingLive=true;
+                    import(FW_root+'/pgm2/MSwitch_DiagnoseUI.js?v=4').then(ui=>{
+                        if(!logArea.isConnected)return;
+                        syncLive=ui.bindLive(toolbar,logArea,liveBox,mswReportStrings);
+                        syncLive();
+                    }).catch(()=>{liveLoadFailed=true}).finally(()=>{loadingLive=false});
                 };
                 logArea.mswSyncTree();
-                liveTree.onclick=async()=>{
-                    if(!allowed()||host.isConnected){closeTree();return}
-                    liveTree.disabled=true;logArea.before(host);
-                    try{
-                        const ui=await import(FW_root+'/pgm2/MSwitch_DiagnoseUI.js?v=2');
-                        if(!allowed()||!host.isConnected)return;
-                        disposeTree=await ui.live(host,logArea,liveBox,mswReportStrings);
-                        if(!allowed()||!host.isConnected){closeTree();return}
-                        liveTree.setAttribute('aria-expanded','true');
-                    }catch(e){host.remove();liveTree.textContent=words[137]+' · '+words[79]}
-                    finally{liveTree.disabled=false}
-                };
             }
         }
         // Befundziele bleiben nur im geoeffneten Device. Keine schreibenden Befehle.
@@ -19121,7 +19134,7 @@ MSW_MODERN_CSS
             if(duration)duration.disabled=true;
             if(onlyScan)onlyScan.disabled=true;
             if(observing){
-                if(status){status.textContent=message;if(runId && stop.parentNode!==status.parentNode)status.after(stop);}
+                if(status){status.removeAttribute('data-complete');status.textContent=message;if(runId && stop.parentNode!==status.parentNode)status.after(stop);}
                 if(start)start.disabled=true;
                 if(modal.open)modal.close();
                 return;
@@ -19168,7 +19181,7 @@ MSW_MODERN_CSS
                     t('Diagnose abgeschlossen. Bericht verfügbar.','Diagnostic complete. Report available.') :
                     t('Diagnose abgebrochen. Teilbericht verfügbar.','Diagnostic aborted. Partial report available.');
             }
-            if(status) status.textContent=reportNotice;
+            if(status){status.textContent=reportNotice;status.toggleAttribute('data-complete',!!reportNotice && data.status==='done');}
         }
         let resetSeq=0,seenReset='';
         function clearLocal(data){
@@ -19187,7 +19200,7 @@ MSW_MODERN_CSS
                 const result=await request('set '+device+' clearlog ui');
                 if(!result.stamp || result.device!==device)throw Error();
                 clearLocal(result);
-            }catch(e){if(status)status.textContent='Löschen nicht bestätigt. Laufende Tests und Dateizugriff prüfen.';}
+            }catch(e){if(status)status.removeAttribute('data-complete');if(status)status.textContent='Löschen nicht bestätigt. Laufende Tests und Dateizugriff prüfen.';}
             finally{localClear.disabled=false}
         };
         mswListen(window,'mswReportsReset',function(e){
@@ -19595,16 +19608,32 @@ MSW_MODERN_CSS
             });
             if(typeof mswReportStrings!=='undefined' && field.value.trim()){
                 const flowText=mswReportStrings.flow.split('~');
-                const openViewer=button(flowText[0],async function(){
+                let viewerAllowed=false;
+                const openViewer=button(flowText[0]+' · '+mswReportStrings.experimental,async function(){
+                    if(!viewerAllowed)return;
                     openViewer.disabled=true;
                     note.textContent='';
                     try{
-                        const viewer=await import(FW_root+'/pgm2/MSwitch_Viewer.js?v=12');
+                        const viewer=await import(FW_root+'/pgm2/MSwitch_Viewer.js?v=15');
                         await viewer.openReport(field.value,mswReportStrings,()=>panel.open);
-                    }catch(e){note.textContent=flowText[79];}
-                    finally{openViewer.disabled=false;}
+                    }catch(e){
+                        if(e.message==='developer-access'){setViewerAccess(false);note.textContent=mswReportStrings.locked;}
+                        else note.textContent=flowText[79];
+                    }
+                    finally{openViewer.disabled=!viewerAllowed;}
                 });
-                openViewer.style.cssText='background:#196240;color:white;border-color:#196240;font-weight:600';
+                function setViewerAccess(allowed){
+                    viewerAllowed=!!allowed;
+                    openViewer.disabled=!viewerAllowed;
+                    openViewer.title=mswReportStrings.experimental+' · '+(viewerAllowed?mswReportStrings.allowed:mswReportStrings.locked)+' · '+mswReportStrings.warning;
+                    openViewer.style.cssText=viewerAllowed?'background:#196240;color:white;border-color:#196240;font-weight:600':'opacity:.6;cursor:not-allowed;font-weight:600';
+                }
+                const viewerWarning=document.createElement('small');
+                viewerWarning.textContent=mswReportStrings.warning;
+                viewerWarning.style.cssText='display:block;color:#987023;margin:5px 0 8px;line-height:1.35';
+                openViewer.after(viewerWarning);
+                setViewerAccess(false);
+                import(FW_root+'/pgm2/MSwitch_Viewer.js?v=15').then(m=>m.viewerAccess()).then(setViewerAccess).catch(()=>setViewerAccess(false));
             }
             if(window.isSecureContext)button(labels.report_file||t('Als Datei speichern','Save file'),function(){
                 var url=URL.createObjectURL(new Blob([field.value],{type:'text/plain;charset=utf-8'}));

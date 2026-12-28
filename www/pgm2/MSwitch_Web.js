@@ -1487,7 +1487,7 @@ function MSwitch_Help_LoadVariables(details) {
         delete details.dataset.mswHelp;
         target.textContent = MSwitch_Help_Text('js_help_failed','Help could not be loaded. Please try again.');
         var retry = document.createElement('button');
-        retry.type = 'button';
+        retry.type = 'button';retry.classList.add('msw-modern-control');
         retry.textContent = MSwitch_Help_Text('js_help_retry','Retry');
         retry.addEventListener('click',function () {MSwitch_Help_LoadVariables(details);});
         target.appendChild(retry);
@@ -3202,7 +3202,7 @@ function MSwitch_Section_Save(kind, command, expected) {
             var toast = document.getElementById('msw-section-status');
             if (toast) {
                 var retry = document.createElement('button');
-                retry.type = 'button';
+                retry.type = 'button';retry.classList.add('msw-modern-control');
                 retry.textContent = MSwitch_Trigger_Text('trigger_refresh_retry','Retry refresh');
                 retry.style.cssText = 'display:block;margin-top:8px;pointer-events:auto';
                 retry.addEventListener('click',function () { if (!mswSectionBusy && mswSectionPending) refresh(); });
@@ -3261,6 +3261,7 @@ function MSwitch_SaveNotice(op,err,verified){
     copy.onclick=function(){area.select();if(navigator.clipboard)navigator.clipboard.writeText(area.value).catch(()=>area.select());else document.execCommand('copy');};
     details.append(copy);
     var close=document.createElement('button');close.type='button';close.textContent='×';close.onclick=()=>box.remove();
+    [copy,close].forEach(function(btn){btn.style.cssText='font:inherit;font-weight:400;line-height:1.3;min-height:34px;padding:6px 10px;border:1px solid #aeb8a9;border-radius:5px;color:inherit;background:#f4f6ed;cursor:pointer';});
     box.append(' ',close,details);document.body.append(box);
 }
 async function MSwitch_SaveRequest(url,op,verify){
@@ -3444,7 +3445,7 @@ async function MSwitch_Trigger_Save(transfer, selectedSource) {
             setBusy(false,true);
             status.textContent = MSwitch_Trigger_Text('trigger_refresh_failed','Saved, but dependent sections could not be refreshed.');
             var retry = document.createElement('button');
-            retry.type = 'button';
+            retry.type = 'button';retry.classList.add('msw-modern-control');
             retry.textContent = MSwitch_Trigger_Text('trigger_refresh_retry','Retry refresh');
             retry.addEventListener('click',function () { if (!mswTriggerBusy) refresh(); });
             status.appendChild(document.createTextNode(' '));
@@ -4315,7 +4316,7 @@ function hext2str(arg) {
    };
    const open=()=>{
      if(!panel.open||panel.learningReady||!document.documentElement.classList.contains('msw-learning-enabled'))return;
-     import(FW_root+'/pgm2/MSwitch_Learning.js?v=6').then(m=>m.attach(panel)).catch(e=>{panel.querySelector('summary').title=String(e)});
+     import(FW_root+'/pgm2/MSwitch_Learning.js?v=9').then(m=>m.attach(panel)).catch(e=>{panel.querySelector('summary').title=String(e)});
    };
    panel.addEventListener('toggle',open);
  }
@@ -4447,7 +4448,7 @@ window.MSwitch_CompactFix=async function(device,menu,load,batch){
   if(data.refs?.length)el('p',t[14]+' · '+data.refs.join(', '));
   if(data.commands)el('p',t[38]+' · '+[0,1].map(i=>'CMD'+(i+1)+' '+data.commands[i]+' '+(data.commands[i+2]||'')).join(' · '));
   if(p.field==='storage')el('p',lang.diag_storage_effect);
-  const extra=[p.code,p.rule&&t[39]+' '+p.rule,p.confidence!=null&&p.field!=='guided'?t[40]+' '+p.confidence+'/100':'',p.events&&p.events+' Events · '+p.bytes+' B'].filter(Boolean);
+  const extra=[p.testLabel,p.code,p.rule&&t[39]+' '+p.rule,p.confidence!=null&&p.field!=='guided'?t[40]+' '+p.confidence+'/100':'',p.events&&p.events+' Events · '+p.bytes+' B'].filter(Boolean);
   if(extra.length){const d=details(t[46],extra.join('\n'));if(!group&&p.field!=='guided'&&(batch||!target&&p.field!=='storage'))btn(d,t[31],()=>exit({data,reject:true}))}
   el('small',g[13],dlg,'display:block;margin-top:12px');
   nav(choose,g[9],()=>{

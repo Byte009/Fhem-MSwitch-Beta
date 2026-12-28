@@ -34,13 +34,105 @@ export function download({data,names,rows,analysis,first,hits,summary,states},t)
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
 
-export async function live(host,area,liveBox,strings){
- const [{parse},{groupCalls},{mount}]=await Promise.all([import('./MSwitch_Viewer.js?v=12'),import('./MSwitch_Ablauf.js?v=6'),import('./MSwitch_Baum.js?v=3')])
+// Only UI entry points are gated; the ordinary log and report download stay independent.
+async function liveAccess(){
+ try{return await (await import('./MSwitch_Viewer.js?v=15')).viewerAccess('live')}
+ catch{return false}
+}
+export function bindLive(toolbar,area,liveBox,strings){
+ const words=strings.flow.split('~'),button=document.createElement('button'),host=document.createElement('div')
+ const warning=document.createElement('small')
+ warning.className='msw-live-tree-warning'
+ warning.textContent=strings.warning
+ button.type='button';button.className='msw-modern-control msw-live-tree'
+ button.innerHTML='<svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M7 2h4v4H7zM9 6v3M4 12V9h10v3M2 12h4v4H2zM12 12h4v4h-4z"/></svg>'
+ const label=document.createElement('span')
+ label.textContent=words[137]+' · '+strings.risk
+ button.append(label);button.setAttribute('aria-expanded','false')
+ let active=false,permission=null,pending=false,epoch=0,opening=false,mountEpoch=0,disposeTree
+ const eligible=()=>area.isConnected&&area.dataset.mswLevel==='7'&&area.dataset.mswTreeEligible==='1'
+ const paint=()=>{
+  button.disabled=permission!==true||opening
+  button.setAttribute('aria-disabled',button.disabled?'true':'false')
+  button.title=strings.experimental+' · '+(permission===true?strings.allowed:strings.locked)+' · '+strings.warning
+ }
+ const closeTree=()=>{
+  mountEpoch++;opening=false
+  const stop=disposeTree;disposeTree=null
+  try{stop?.()}finally{host.remove();button.setAttribute('aria-expanded','false');paint()}
+ }
+ const revoke=()=>{permission=false;closeTree()}
+ async function check(){
+  const stamp=epoch;pending=true;paint()
+  const ok=await liveAccess()
+  if(stamp!==epoch||!eligible())return
+  pending=false;permission=ok
+  if(!ok)closeTree()
+  paint()
+ }
+ function sync(){
+  if(!eligible()){
+   if(active){active=false;epoch++;permission=null;pending=false;closeTree()}
+   button.remove();warning.remove();return
+  }
+  if(!active){active=true;permission=null}
+  if(!button.isConnected)toolbar.append(button)
+  if(!warning.isConnected)toolbar.after(warning)
+  paint()
+  if(permission===null&&!pending)check()
+ }
+ button.onclick=async()=>{
+  if(!eligible()||permission!==true||opening)return
+  if(host.isConnected){closeTree();return}
+  const ticket=++mountEpoch;opening=true;paint();area.before(host)
+  try{
+   const stop=await live(host,area,liveBox,strings,revoke)
+   if(ticket!==mountEpoch||!eligible()||permission!==true||!host.isConnected){stop();return}
+   disposeTree=stop;button.setAttribute('aria-expanded','true')
+  }catch(e){
+   if(ticket!==mountEpoch)return
+   if(e.message==='developer-access')revoke()
+   else{host.remove();button.setAttribute('aria-expanded','false')}
+  }finally{if(ticket===mountEpoch){opening=false;paint()}}
+ }
+ paint()
+ return sync
+}
+export async function live(host,area,liveBox,strings,onRevoked){
+ if(!await liveAccess())throw Error('developer-access')
+ if(!host.isConnected||area.dataset.mswLevel!=='7'||area.dataset.mswTreeEligible!=='1')throw Error('viewer-closed')
+ const [{parse},{groupCalls},{mount}]=await Promise.all([import('./MSwitch_Viewer.js?v=15'),import('./MSwitch_Ablauf.js?v=7'),import('./MSwitch_Baum.js?v=4')])
+ if(!host.isConnected||area.dataset.mswLevel!=='7'||area.dataset.mswTreeEligible!=='1')throw Error('viewer-closed')
  const t=strings.flow.split('~'),u=t.slice(128)
  const root=host.shadowRoot||host.attachShadow({mode:'open'});root.replaceChildren()
  const el=(p,k,v,cls='')=>{const x=document.createElement(k);x.className=cls;x.textContent=v??'';p.append(x);return x}
  el(root,'style',':host{display:block;color:#203a30;background:#fffffa;padding:12px;border:1px solid #bccbb1;border-radius:8px;margin:10px 0;font:14px/1.5 system-ui}*{box-sizing:border-box}button,select{cursor:pointer;color:inherit;background:#fffffa;border:1px solid #adc1a6;border-radius:6px;padding:7px}button:hover{background:#edf6e3}.main{background:#22663c;color:white}label{margin-right:15px;display:inline-block}small{color:#526751}input{accent-color:#21683d}summary{cursor:pointer}')
  const check=(name,on)=>{const label=el(root,'label','');const x=el(label,'input','');x.type='checkbox';x.checked=on;label.append(name);return x}
+ const trigger=area.closest('details')?.querySelector('.msw-live-tree')
+ const notice=el(root,'p',strings.warning);notice.style.cssText='color:#987023;margin:0 0 8px;font-weight:600'
+ const toolbar=el(root,'div','')
+ toolbar.style.cssText='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px'
+ let modern=false,expert=false,big=false,refresh
+ const control=(name,fn)=>{const b=el(toolbar,'button',name);b.type='button';b.onclick=fn;return b}
+ const mode=control('',()=>switchMode())
+ const standard=control('Standard',()=>{expert=false;update()})
+ const advanced=control('Experte',()=>{expert=true;update()})
+ const zoom=control('A+',()=>{big=!big;update()})
+ const full=control(t[3],async()=>{try{if(document.fullscreenElement===host)await document.exitFullscreen();else await host.requestFullscreen()}catch{full.textContent='Vollbild nicht verfügbar'}})
+ full.hidden=!host.requestFullscreen
+ host.onfullscreenchange=()=>{full.textContent=document.fullscreenElement===host?t[4]:t[3]}
+ const close=control(t[4],()=>trigger.click())
+ close.style.marginLeft='auto'
+ el(root,'style',':host(:fullscreen){overflow:auto;margin:0}button[aria-pressed=true]{background:#24653c;color:white}')
+ function update(){
+  mode.textContent=modern?'⇄ Klassisch anzeigen':'⇄ Diagnose anzeigen'
+  standard.hidden=advanced.hidden=zoom.hidden=!modern
+  standard.setAttribute('aria-pressed',!expert);advanced.setAttribute('aria-pressed',expert)
+  zoom.textContent=big?'A−':'A+'
+  refresh?.()
+ }
+ function switchMode(){modern=!modern;update()}
+ update()
  const follow=check(u[11],true),pause=check(u[12],false),note=el(root,'small',''),body=el(root,'div','')
  const both=check(t[150],false)
  const style=document.createElement('style')
@@ -83,7 +175,7 @@ export async function live(host,area,liveBox,strings){
  let last=null,dispose,key='',stamp=''
  const draw=()=>{
   if(!host.isConnected){stop();return}
-  if(document.hidden||pause.checked||!host.getClientRects().length)return
+  if(root.activeElement?.classList.contains("source")||document.hidden||pause.checked||!host.getClientRects().length)return
   const entries=area.mswBuffer?.entries
   const txt=entries?entries.length:area.value
   const active=liveBox?.checked||area.dataset.mswDiagnostic==='1'
@@ -95,13 +187,31 @@ export async function live(host,area,liveBox,strings){
   dispose?.();dispose=null;body.replaceChildren()
   const latest=calls.at(-1),selected=follow.checked?latest:calls.find(c=>c.id===key)||latest
   note.textContent=[!active?u[13]:'',selected?u[14]+' '+new Date().toLocaleTimeString():u[10],u[19]].filter(Boolean).join(' · ')
-  if(!selected)return
+  refresh=null;if(!selected)return
   key=selected.id
-  dispose=mount(body,calls,selected,t,el,c=>{key=c.id;follow.checked=false},previous)
+  refresh=(state=dispose?.state?.())=>{
+   dispose?.();body.replaceChildren()
+   dispose=mount(body,calls,calls.find(c=>c.id===key)||selected,t,el,c=>{key=c.id;follow.checked=false;if(modern)pause.checked=true},state,{modern,expert,big})
+  }
+  refresh(previous)
  }
- follow.onchange=pause.onchange=()=>{last=null;draw()}
+ follow.onchange=()=>{if(follow.checked)pause.checked=false;last=null;draw()};pause.onchange=()=>{last=null;draw()}
  body.addEventListener('click',e=>{if(e.target.closest('.main')||e.target.closest('.bt .pane details'))pause.checked=true},true)
  const timer=setInterval(draw,450)
- function stop(){clearInterval(timer);dispose?.();root.replaceChildren();both.checked=true;monitor();style.remove()}
- draw();return stop
+ // Revalidate only while this optional viewer is mounted: one request per 30 s,
+ // no extra permission polling for normal logging or disabled devices.
+ let stopped=false,checking=false
+ const permitTimer=setInterval(async()=>{
+  if(stopped||checking)return
+  if(!host.isConnected){stop();return}
+  checking=true
+  try{if(!await liveAccess()&&!stopped){stop();onRevoked?.()}}finally{checking=false}
+ },30000)
+ function stop(){
+  if(stopped)return
+  stopped=true;host.onfullscreenchange=null;clearInterval(timer);clearInterval(permitTimer)
+  try{dispose?.();root.replaceChildren()}finally{both.checked=true;monitor();style.remove()}
+ }
+ try{draw()}catch(e){stop();throw e}
+ return stop
 }

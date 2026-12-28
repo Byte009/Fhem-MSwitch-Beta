@@ -47,10 +47,49 @@ export function parse(text){
  }
  return rows
 }
-export function openPanel(panel){
- if(panel.dataset.ready)return
+// Access is checked on the actual FHEM host, not on the browser or a saved setting.
+export async function viewerAccess(feature="report"){
+ try{
+  const u=new URL(location.pathname,location.href)
+  u.searchParams.set('XHR','1')
+  u.searchParams.set('cmd','get MSwitch_Config developerAccess')
+  const res=await window.MSwitchTransport.request(u,{cache:'no-store',credentials:'same-origin'})
+  if(!res.ok)return false
+  const d=await res.json()
+  return +d.ok===1&&+d.experimental===1&&+(feature==="live"?d.liveAllowed:d.allowed)===1
+ }catch{return false}
+}
+function setAccess(panel,allowed){
+ const summary=panel.querySelector('summary'),state=panel.querySelector('[data-viewer-state]')
+ panel.dataset.viewerAllowed=allowed?'1':'0'
+ summary.setAttribute('aria-disabled',allowed?'false':'true')
+ summary.style.cursor=allowed?'pointer':'not-allowed'
+ summary.style.opacity=allowed?'1':'.65'
+ state.textContent=panel.querySelector(allowed?'[data-viewer-allowed]':'[data-viewer-locked]').textContent
+ if(!allowed){
+  panel.open=false
+  delete panel.dataset.ready
+  panel.lastElementChild.replaceChildren()
+ }
+}
+export async function bindAccess(panel){
+ if(panel.dataset.viewerBound)return
+ panel.dataset.viewerBound='1'
+ setAccess(panel,false)
+ panel.addEventListener('toggle',async()=>{
+  if(!panel.open)return
+  if(panel.dataset.viewerAllowed!=='1'){panel.open=false;return}
+  try{await openPanel(panel)}catch{setAccess(panel,false)}
+ })
+ setAccess(panel,await viewerAccess())
+}
+export async function openPanel(panel){
+ if(!await viewerAccess()){setAccess(panel,false);return}
+ if(!panel.open||panel.dataset.ready)return
+ setAccess(panel,true)
  const labels=panel.querySelector('[data-labels]').textContent.split('~')
  const flowLabels=panel.querySelector('[data-flow-labels]')?.textContent.split('~')||[]
+ const developerWarning=panel.querySelector('[data-viewer-warning]')?.textContent||''
  const host=panel.lastElementChild
  host.replaceChildren()
  const style=el(host,'style')
@@ -81,6 +120,8 @@ export function openPanel(panel){
   if(!f)return
   const token=++generation;file.value=""
   try{
+   if(!await viewerAccess()){setAccess(panel,false);return}
+   if(token!==generation||!host.isConnected)return
    if(f.size>16*1024*1024)throw Error()
    let text=(await f.text()).replace(/^\uFEFF/,'')
    if(token!==generation)return
@@ -209,7 +250,7 @@ export function openPanel(panel){
     if(launch.disabled)return
     launch.disabled=true
     try{
-     await displayReport(rows,text,labels,flowLabels,()=>launch.isConnected)
+     await displayReport(rows,text,labels,flowLabels,()=>launch.isConnected,developerWarning)
     }catch(e){hint.textContent=flowLabels[79]||labels[1]}
     finally{launch.disabled=false}
   }
@@ -254,14 +295,16 @@ const logStyle=`
  @container(max-width:560px){[data-msw-viewer] .mv-ui :is(.mv-grid,.mv-chips){grid-template-columns:minmax(0,1fr)}[data-msw-viewer] .mv-ui .mv-grid label{grid-column:auto!important}}
  `
 
-export function openReport(text,strings,ready){
+export async function openReport(text,strings,ready){
+ if(!await viewerAccess())throw Error('developer-access')
  const rows=parse(text)
  if(!rows.some(r=>r.time))throw Error()
- return displayReport(rows,text,strings.log.split('~'),strings.flow.split('~'),ready)
+ return displayReport(rows,text,strings.log.split('~'),strings.flow.split('~'),ready,strings.warning)
 }
-async function displayReport(rows,text,labels,flowLabels,ready){
- const m=await import('./MSwitch_Ablauf.js?v=6')
- if(ready())m.openFlow(rows,flowLabels,null,mountLog,labels,text)
+async function displayReport(rows,text,labels,flowLabels,ready,warning){
+ if(!await viewerAccess())throw Error('developer-access')
+ const m=await import('./MSwitch_Ablauf.js?v=7')
+ if(ready())m.openFlow(rows,flowLabels,null,mountLog,labels,text,warning)
   function mountLog(wrapper,openFlow){
   wrapper.dataset.mswViewer=''
   el(wrapper,'style',logStyle)

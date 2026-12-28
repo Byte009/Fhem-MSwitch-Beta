@@ -1,12 +1,12 @@
-# MSwitch für FHEM · 8.0.28 Beta
+# MSwitch für FHEM · 8.0.29 Beta
 
 > [!WARNING]
-> **Testversion – möglicherweise instabil.** Vor dem Update sichern. Unter hoher Ereignislast wurden längere FHEM-Antwortzeiten beobachtet. Die Ursache ist noch nicht abschließend geklärt.
+> **Hochexperimentelle Testversion – möglicherweise instabil.** Vor dem Update sichern. Unter hoher Ereignislast wurden längere FHEM-Antwortzeiten beobachtet. Die Ursache ist noch nicht abschließend geklärt.
 
 Mit MSwitch verknüpfst du Geräteereignisse, Zeitpläne und Bedingungen mit Schaltbefehlen in FHEM. Ein MSwitch kann etwa auf einen Taster reagieren, nach Sonnenuntergang eine Lampe einschalten und sie mit Verzögerung wieder ausschalten.
 
-> **Stand der Dokumentation vom 27.12.2026**  
-> [Testversion 8.0.28 vom 27.12.2026](CHANGED) verwendet die Datenstruktur V6.3. **Beim Umstieg von einer Version vor 8.0.24** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
+> **Stand der Dokumentation vom 28.12.2026**  
+> [Testversion 8.0.29 vom 28.12.2026](CHANGED) verwendet die Datenstruktur V6.3. **Beim Umstieg von einer Version vor 8.0.24** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
 
 | Was möchtest du tun? | Einstieg |
 |---|---|
@@ -50,10 +50,20 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 - **Ausführung.** Verzögerte FreeCmd-Aufrufe und Wiederholungen behalten den benötigten Perl- und Eventkontext. Die Protokolle zeigen zusammengehörige Aufrufe, Bedingungswerte und Entscheidungen. Interne Benachrichtigungen werden für den Schleifenschutz von tatsächlichen Auslösern unterschieden.
 - **Einrichtung und Wartung.** Der Wizard bietet eine durchsuchbare Vorlagenhilfe, kopierbare Beispiele und den Dummy-Modus. Der frühere PRECONF-Import entfällt im Wizard, der separate Get-Befehl bleibt verfügbar. Der Config-Service prüft Updates und bietet bei Problemen einen kopierbaren Supportbericht. Die Versionshistorie steht in [CHANGED](CHANGED).
 
-### Neu in 8.0.28
+### Neu in 8.0.29
+
+- Der Entwicklermodus umfasst den optionalen Perl-Lernmodus, die Testregel-Simulation, den Entwickler-Viewer und die beiden Live-Baumansichten. Ohne passende Hardwarefreigabe bleiben diese Funktionen gesperrt; die reguläre Diagnose, normale Logausgabe und Bericht-Downloads bleiben verfügbar.
+- Die öffentliche Hardware-Freigabeliste in MSwitch_DevHardware.pm ist leer. Die lokale Administratorfreigabe ist keine Lizenzprüfung und wird nicht veröffentlicht. Bei einem Update kann diese lokale Datei ersetzt werden.
+- Im Live-Viewer sind eingegangene Auslöser als Einstiegspunkt auswählbar. Der Live-Baum-Button blendet den Viewer ein und aus. Die Umschaltung zwischen klassischer und neuer Diagnoseansicht erfolgt innerhalb des Viewers; die normale Logansicht bleibt separat verfügbar.
+- Der optionale intelligente Perl-Lernmodus erkennt begrenzte, belegte Korrekturmuster. Prüfungen erfolgen im isolierten asynchronen Worker. Neue Regeln und konkrete Gerätekorrekturen bleiben bestätigungspflichtig. Das Grundmodul ist unabhängig vom optionalen Code.
+- Klar gekennzeichnete Testregeln simulieren Erkennung, Prüfung, Freigabe und Übernahme. Simulierte Belege sind keine tatsächlich erlernten Regeln. Testregeln können wieder gelöscht werden.
+- Erweiterte Regressionstests T4401–T4406 (Entwicklerfunktionen). Deutsch/Englisch und Diagnose-Dokumentation aktualisiert.
+- Nach dem Update den Browser vollständig neu laden.
+
+### Neu in 8.0.28 (historischer Stand)
 
 - Der Ablauf-Viewer vereint Konfigurationsprüfung, Aufrufe, Baumansicht, Filter und Gesamtprotokoll. Zweige, Verzögerungen, Wiederholungen und protokollierte Abbruchgründe lassen sich einzeln verfolgen.
-- Bei eingestelltem Log-Level 7 ist der Live-Baum in der Gerätediagnose verfügbar. Der Live-Monitor pausiert dabei standardmäßig. Die gemeinsame Anzeige ist optional.
+- Bei eingestelltem Log-Level 7 ist der Live-Baum in der Gerätediagnose verfügbar (ab 8.0.29 nur bei freigegebener Hardware). Der Live-Monitor pausiert dabei standardmäßig. Die gemeinsame Anzeige ist optional.
 - Der Level-8-Gesamttest bietet einen druckbaren HTML-Bericht. Abgebrochene Durchläufe sind als unvollständig markiert. Berichte vor dem Weitergeben auf private Daten prüfen.
 - Protokolleinträge werden gebündelt. Die optionale Laufzeitmessung startet mit `set <Device> mswTiming start`. `get <Device> mswTiming` liefert die Werte. Mit `stop` bzw. `clear` lässt sie sich beenden bzw. löschen. Die Messung endet nach spätestens zehn Minuten.
 - Überarbeitete Diagnoseergebnisse, Korrekturvorschauen und Prüfungen zur Importsicherheit. Eine gemeinsam verwendete Zweig-ID allein löst keine Aufteilung mehr aus.
@@ -61,7 +71,7 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 
 ### Neu in 8.0.27
 
-- Unter MSwitch_Config → Debug → Entwicklerfunktion lassen sich Level-8-Protokolle und Regressionstestberichte per Datei oder Zwischenablage lokal auswerten. Browserprüfung und Regression haben getrennte Filter und Downloads.
+- Unter MSwitch_Config → Debug → Entwicklerfunktion (ab 8.0.29 nur bei freigegebener Hardware) lassen sich Level-8-Protokolle und Regressionstestberichte per Datei oder Zwischenablage lokal auswerten. Browserprüfung und Regression haben getrennte Filter und Downloads.
 - Die Gruppe Umgebung prüft unter anderem Perl, JavaScript, AJAX und CSRF. Der Testbericht enthält auch die Ergebnisse der Browserprüfung.
 - MSwitch berücksichtigt den CSRF-Schutz der jeweiligen FHEMWEB-Instanz. Bei unklarer Speicherbestätigung erst die aktuellen Werte prüfen. Schreibbefehle werden nicht automatisch wiederholt.
 - Die Lernfunktion und der optionale Perl-Lernmodus sind standardmäßig aus. Gespeicherte Einstellungen bleiben erhalten. Perl-Prüfungen im Lernmodus laufen asynchron. Neue Regeln erfordern eine Bestätigung.
@@ -92,7 +102,7 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 
 **Automatisierung, Schaltung und Verarbeitung von Ereignissen in FHEM**
 
-MSwitch 8.0.28 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
+MSwitch 8.0.29 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
 
 Dieses Handbuch richtet sich an Anwender von MSwitch – vom ersten Schaltvorgang bis zur umfangreichen Automatisierung. Es beschreibt die Bedienung und die verfügbaren Funktionen, einschließlich der nur über Attribute zugänglichen Möglichkeiten. Programmierkenntnisse sind für den Einstieg nicht erforderlich.
 
@@ -1328,7 +1338,7 @@ Bei einer großen Liste mit aktiver Aufzeichnung kann der Einzeltest nach Bestä
 
 Die aktuelle Fallzahl steht unter **Umfang**. Je nach lokalen Lernbeispielen kann sie variieren. **Alle Tests** umfasst auch FreeCmd. Für die Systemprüfung die Gruppe **Umgebung** auswählen. Sie prüft unter anderem die Perl-Laufzeit, die Moduldateien und die CSRF-Anbindung. Fehlendes optionales Java ergibt SKIP.
 
-Über **Testbericht herunterladen** erhältst du eine TXT-Datei mit den Testergebnissen und der Browserprüfung. Prüfe den Inhalt vor der Weitergabe. Im **Entwickler-Viewer** kannst du die Datei öffnen oder den Text einfügen. Testgruppe und Testnummer lassen sich mit mehreren Ergebnisfiltern kombinieren. Die Browserprüfung hat eigene Filter. Bei älteren Berichten sind Testgruppen aus dem damaligen Testplan abgeleitet und können abweichen. Zum erneuten Einlesen den vollständigen Bericht aufbewahren.
+Über **Testbericht herunterladen** erhältst du eine TXT-Datei mit den Testergebnissen und der Browserprüfung. Prüfe den Inhalt vor der Weitergabe. Im **Entwickler-Viewer** (ab 8.0.29 nur bei freigegebener Hardware) kannst du die Datei öffnen oder den Text einfügen. Testgruppe und Testnummer lassen sich mit mehreren Ergebnisfiltern kombinieren. Die Browserprüfung hat eigene Filter. Bei älteren Berichten sind Testgruppen aus dem damaligen Testplan abgeleitet und können abweichen. Zum erneuten Einlesen den vollständigen Bericht aufbewahren.
 
 Die Prüfung eines Attributs in der Auswahlliste belegt seine Verfügbarkeit und die geprüften Eingaberegeln. Die tatsächliche Wirkung wird für ausgewählte Funktionen gesondert geprüft. Der Test simuliert Sperren, verarbeitet lokale HTTP-Antworten und prüft beim Wiederherstellen die erzeugten Befehle. Er spielt keine Komplettsicherung ein. Eine vollständige Prüfung aller Kombinationen, externer Systeme, Browser und realer Schaltvorgänge bleibt offen.
 
@@ -1377,6 +1387,10 @@ Für die Fehlersuche am Test selbst stehen die Readings `test_status`, `test_cur
 | `FHEM/MSwitch/MSwitch_Test.pm` | Installation des Testgeräts und der Dummys, Testplan und Soll-Ist-Vergleich. Lädt bei einer Testanforderung, auch beim Abrufen eines Plans. Eine gewöhnliche Level-8-Diagnose benötigt diese Datei nicht. |
 | `FHEM/MSwitch/MSwitch_PerlAsync.pm` | Asynchrone Perl-Prüfungen. |
 | `FHEM/MSwitch/MSwitch_PerlLearning.pm` | Optionaler Perl-Lernmodus. |
+| `FHEM/MSwitch/MSwitch_DevHardware.pm` | Lokale Hardware-Freigabeliste; öffentlich leer. |
+| `FHEM/MSwitch/MSwitch_PerlIntelligence.pm` | Experimentelle Erkennung begrenzter Korrekturmuster. |
+| `FHEM/MSwitch/MSwitch_IntelligenceControl.pm` | Experimentelle Regelverwaltung und Prüfsteuerung. |
+| `FHEM/MSwitch/MSwitch_Diag8_Demo.pm` | Markierte Testregel-Simulation. |
 | `FHEM/MSwitch/MSwitch_PerlWorker.pl` | Separater Prüfprozess. |
 | `www/pgm2/MSwitch_Learning.js` | Oberfläche der Lernfunktion. |
 | `www/pgm2/MSwitch_Ablauf.js` | Aufrufe, Folgeaufrufe und Diagnoseansichten. |

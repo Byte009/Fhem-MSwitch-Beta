@@ -1,7 +1,20 @@
 // Read-only rendering of recorded calls. Log strings are always text.
-export function mount(host,calls,current,t,el,select,prior){
- const box=el(host,'section','','bt')
+export function mount(host,calls,current,t,el,select,prior,view={}){
+ const {modern,expert,big}=view
+ const box=el(host,'section','',modern?'bt readable':'bt')
  el(box,'style',`
+.readable{--size:${big?18:14}px}
+.bt.readable :is(button,p,small,time,select,.bar span){font-size:var(--size);line-height:1.45}
+.bt.readable .line{background:#fff;border-left-width:5px;padding:7px}
+.bt.readable .line.on{background:#ecf6ed}
+.bt.readable .line small{color:inherit}
+.bt.readable .line.bad{color:#932615}
+.bt.readable .line.skip{color:#765000}
+.bt.readable .controlled,.bt.readable .line.controlled{background:#fff1cf;color:#684500;border-color:#cc9315}
+.bt.readable .source{width:100%;font-weight:600;max-width:100%;padding:10px;background:#edf6eb}
+.bt.readable .rail{display:grid;grid-template-columns:max-content 1fr;align-items:center;gap:6px;max-height:32vh}
+.bt.readable .rail button{max-width:none;min-width:0}
+.bt.readable .track{display:flex;gap:5px;flex-wrap:wrap;border-bottom:1px solid #dfe6dc;padding:4px}
 .bt{color:#243b2c;container-type:inline-size}
 .bt .bar,.bt .cards,.bt .rail,.bt .line{display:flex;gap:7px;align-items:center}
 .bt .bar{flex-wrap:wrap;margin:9px 0}
@@ -94,6 +107,17 @@ export function mount(host,calls,current,t,el,select,prior){
   halt();call=c;read(c)
   while(box.children.length>1)box.lastChild.remove()
   const top=bar(box)
+  if(modern){
+   el(top,'b','Eingegangene Auslöser · '+calls.length)
+   const source=el(top,'select','','source')
+   source.setAttribute('aria-label','Eingegangene Auslöser')
+   for(let i=calls.length-1;i>=0;i--){
+    const v=calls[i]
+    source.add(new Option([v.time,(v.events?.size?[...v.events].join(' · '):v.event)||'Kein Ereignis protokolliert',v.device,v.cmd,'#'+(i+1)].filter(Boolean).join(' · '),i,false,v===c))
+   }
+   source.onchange=()=>change(calls[source.value])
+   el(top,'small','Auswahl pausiert die Ansicht. Zum Fortsetzen „Neuestem Aufruf folgen“ aktivieren.')
+  }else{
   if(calls.length>6){
    const choices=el(top,'select','');choices.setAttribute('aria-label',u[21])
    calls.forEach((v,i)=>choices.add(new Option(v.time+' · '+v.device+' · '+v.event.slice(0,60),i,false,v===c)))
@@ -106,6 +130,7 @@ export function mount(host,calls,current,t,el,select,prior){
    el(b,'small',v.device+' · '+v.event.slice(0,80))
   }
   cards.scrollLeft=cards.querySelector('.on').offsetLeft-cards.firstChild.offsetLeft
+  }
   const tools=bar(box)
   el(tools,'b',t[6]);filter=el(tools,'select','');filter.setAttribute('aria-label',t[6])
   filter.add(new Option(t[21],''))
@@ -116,9 +141,13 @@ export function mount(host,calls,current,t,el,select,prior){
   issues.onchange=()=>{halt();filter.value='';fold.clear();focus=issues.checked?problem||root:root;draw()}
   filter.onchange=()=>isolate(filter.value)
   if(problem){
-   const banner=el(box,'div','', 'banner '+problem.type)
+   const banner=el(box,'div','', 'banner '+(modern&&problem.s.stop&&!problem.s.fail?'controlled':problem.type))
    el(banner,'b',caption(problem)+(problem.s.target?' · '+problem.s.target:''));el(banner,'div',problem.s.cause)
    btn(tools,problem.s.stop?'■ '+t[96]:t[92],()=>jump(problem),'bad')
+  }
+  if(modern){
+   const move=d=>{const list=sequence.filter(x=>x.type==='skip'||x.type==='bad'),i=list.indexOf(focus);if(list.length)jump(list[(i<0?(d>0?0:list.length-1):(i+d+list.length)%list.length)])}
+   if(problem){btn(tools,'‹ Auffälligkeit',()=>move(-1));btn(tools,'Auffälligkeit ›',()=>move(1))}
   }
   const grid=el(box,'div','','grid')
   pane=el(grid,'div','','pane');info=el(grid,'div','','pane')
@@ -160,7 +189,7 @@ export function mount(host,calls,current,t,el,select,prior){
   const old=reuse;reuse=new Map()
   function paint(p,n){
    const token=n===root?'root':groups.get(n.key)===n?'g'+n.key:n.s
-   const cl='line '+n.type+(focus===n?' on':'')
+   const cl='line '+(modern&&n.s.stop&&!n.s.fail?'controlled':n.type)+(focus===n?' on':'')
    const before=old.get(token)
    const line=before?.line||el(p,'div','',cl)
    if(before){p.append(line);line.className=cl}
@@ -201,14 +230,33 @@ export function mount(host,calls,current,t,el,select,prior){
   el(info,'small',t[26]+' · '+s.cid)
   const msg=n.type==='none'?t[93]:s.stop||s.fail||s.skip?s.cause:s.value
   const pair=msg.match(/^if \("([^"]*)" eq "([^"]*)"\)$/)
-  const note=el(info,'div','','banner '+n.type)
+  const note=el(info,'div','','banner '+(modern&&s.stop&&!s.fail?'controlled':n.type))
+  if(modern){
+   if(s.stop&&!s.fail)el(note,'p','Weitere Zweige wurden gestoppt. Bereits geplante Aktionen können noch folgen.')
+   if(pair&&s.skip)el(note,'p','Der gelesene Wert stimmt nicht mit der Bedingung überein. Dieser Schritt wurde übersprungen.')
+   if(n.command)el(info,'p',n.command)
+   if(filter.value)btn(info,'Alle IDs zeigen',()=>jump(n))
+  }
   el(note,'b',n.type==='none'?u[17]:s.title)
   el(note,'p',pair?t[95]+' „'+pair[2]+'“ · '+t[98]+' „'+pair[1]+'“':msg)
   if(n.type==='none'&&problem?.s.stop)btn(info,t[96],()=>jump(problem))
   if(n.key)btn(info,u[13]+' · '+n.key,()=>isolate(n.key))
   const tech=el(info,'details','');el(tech,'summary',u[12])
   tech.ontoggle=()=>{if(tech.open&&!tech.querySelector('pre'))el(tech,'pre',(n.log.length?n.log:[s]).map(x=>x.raw).join('\n'))}
+  if(modern&&expert)tech.open=true
   const a=events(),pos=a.indexOf(n)
+  if(modern){
+   const lanes=new Map()
+   for(const x of a.slice(Math.max(0,pos-40),Math.max(80,pos+41))){
+    if(!lanes.has(x.key)){
+     btn(rail,x.key?'ID '+x.key:'Start',()=>x.key?isolate(x.key):jump(root))
+     lanes.set(x.key,el(rail,'div','','track'))
+    }
+    const b=btn(lanes.get(x.key),x.s.time+' · '+x.title,()=>jump(x),(x.s.stop&&!x.s.fail?'controlled':x.type)+(x===n?' on':''))
+    b.title=x.command||x.s.cause||x.title
+   }
+   return
+  }
   let marked
   for(const x of a.slice(Math.max(0,pos-40),Math.max(80,pos+41))){
    const b=btn(rail,x.s.time+(x.key?' · ID '+x.key:''),()=>{halt();focus=x;fold.clear();draw(true)},x.type+(x===n?' on':''))
@@ -216,13 +264,13 @@ export function mount(host,calls,current,t,el,select,prior){
   }
   if(marked)rail.scrollLeft=marked.offsetLeft-rail.firstChild.offsetLeft-rail.clientWidth/3
  }
- const state=()=>({reuse,id:call.id,filter:filter.value,issues:issues.checked,collapsed:[...fold].map(n=>n.key),focus:focus.key,step:focus.s.raw,top:pane.scrollTop})
+ const state=()=>({reuse,id:call.id,filter:filter.value,issues:issues.checked,collapsed:[...fold].map(n=>n.key),focus:focus.key,leaf:groups.get(focus.key)!==focus,step:focus.s.raw,top:pane.scrollTop})
  start(current||calls[0])
  if(prior){
   if(prior.filter){if(!groups.has(prior.filter))filter.add(new Option("ID "+prior.filter,prior.filter));filter.value=prior.filter}
   issues.checked=prior.issues
   fold=new Set(prior.collapsed.map(k=>k?groups.get(k):root).filter(Boolean))
-  if(prior.id===call.id)focus=nodes.find(n=>n.key===prior.focus&&n.s.raw===prior.step)||groups.get(filter.value)||focus
+  if(prior.id===call.id)focus=nodes.find(n=>n.key===prior.focus&&(!prior.leaf||groups.get(n.key)!==n)&&n.s.raw===prior.step)||groups.get(filter.value)||focus
   else if(filter.value)focus=groups.get(filter.value)
   draw();if(prior.id===call.id)pane.scrollTop=prior.top
  }

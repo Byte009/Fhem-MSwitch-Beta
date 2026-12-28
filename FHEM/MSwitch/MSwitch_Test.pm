@@ -1485,6 +1485,17 @@ CATALOG
             $probe->('Level 8',"Perl $id",1,sub {MSwitch_Diag_Load()->{Audit}->('perlReplay',$id)});
         }
     }
+    # T4401 ff. Developer permission and optional synthesis; no real rule writes.
+    $next=4400;
+    $probe->('Entwicklerfunktionen','Hardware-Sperre: Direktaufrufe und gespeicherter Modus',1,sub {MSwitch_Diag_Load()->{Audit}->('devDenied')});
+    $probe->('Entwicklerfunktionen','Hardware-Sperre: normale Transformation bleibt nutzbar',1,sub {
+        local $main::mswDevForcedDeny=1;
+        return (MSwitch_Diag_Load()->{Audit}->('transform','condition','[Test:state] = "on"','[Test:state] eq "on"','[Test:state] = "off"')//'') eq '[Test:state] eq "off"'?1:0;
+    });
+    $probe->('Entwicklerfunktionen','Optionale Intelligenz: Beispielvarianten und Testplan (wenn freigegeben)',1,sub {MSwitch_Diag_Load()->{Audit}->('intelProbe')});
+    $probe->('Entwicklerfunktionen','Fehlende optionale Dateien: sichere Sperre',1,sub {MSwitch_Diag_Load()->{Audit}->('devMissing')});
+    $probe->('Entwicklerfunktionen','Entwickler-Viewer: Hardware-Sperre und fehlende Freigabe',1,sub {MSwitch_Diag_Load()->{Audit}->('viewerGate')});
+    $probe->('Entwicklerfunktionen','Live-Viewer: Hardware-Sperre und fehlende Freigabe',1,sub {MSwitch_Diag_Load()->{Audit}->('liveViewerGate')});
     # T5001 ff. Nur lokale Lese- und Funktionspruefungen ohne Shell oder Netz.
     $next=5000;
     $probe->('Umgebung',"Perl $^V · Sprachfunktionen",1,sub {
