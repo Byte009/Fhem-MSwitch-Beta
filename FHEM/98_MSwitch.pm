@@ -17319,7 +17319,10 @@ sub MSwitch_Modern_Debug_Log {
         my $scanLabel=MSwitch_Modern_Section_Text($texts,'diag_scan_only','Check configuration only');
         my $scanConfirm=MSwitch_Modern_Section_Text($texts,'diag_scan_confirm','Check configuration without observation?');
         my $runtimeLabel=MSwitch_Modern_Section_Text($texts,'diag_runtime','Observation');
-        $buttons = qq{<label class="msw-scan-toggle"><input data-msw-scan-only type="checkbox" data-ask="$scanConfirm"> $scanLabel</label><span class="msw-diag-pair"><label data-caption="$runtimeLabel"><input type="number" data-msw-duration min="60" max="86400" step="1" required value="$seconds" title="60 – 86400 s" aria-label="$runtimeLabel (s)" style="width:6em"> s</label><input type="button" data-msw-diag8-start value="$label"><input name='info' type='button' value='&#9432;' class='msw-context-help' aria-label='$tip' title='$tip' onclick="hilfe('diaglevel')"></span>} . qq{<input type="button" data-msw-diag8-download hidden disabled value="$download"><input type="button" data-msw-diag8-fix hidden value="$repair">};
+        my $supportTitle=MSwitch_Modern_Escape(MSwitch_Config_String('c1050'));
+        my $supportHint=MSwitch_Modern_Escape(MSwitch_Config_String('c1101'));
+        my $supportLocked=$name eq 'MSwitch_Config' ? '' : qq{<span data-msw-support-locked style="display:inline-flex;align-items:center;gap:4px 8px;flex-wrap:wrap;max-width:100%"><button type="button" disabled aria-disabled="true" title="$supportHint" style="opacity:.62;cursor:not-allowed;color:#555;background:#e6e6de;border:1px solid #999;border-radius:6px;padding:8px 12px">$supportTitle</button><small style="font-size:12px;color:#805500;overflow-wrap:anywhere">$supportHint</small></span>};
+        $buttons = qq{<label class="msw-scan-toggle"><input data-msw-scan-only type="checkbox" data-ask="$scanConfirm"> $scanLabel</label><span class="msw-diag-pair"><label data-caption="$runtimeLabel"><input type="number" data-msw-duration min="60" max="86400" step="1" required value="$seconds" title="60 – 86400 s" aria-label="$runtimeLabel (s)" style="width:6em"> s</label><input type="button" data-msw-diag8-start value="$label"><input name='info' type='button' value='&#9432;' class='msw-context-help' aria-label='$tip' title='$tip' onclick="hilfe('diaglevel')"></span>} . $supportLocked . qq{<input type="button" data-msw-diag8-download hidden disabled value="$download"><input type="button" data-msw-diag8-fix hidden value="$repair">};
         $result = qq{<div data-msw-diag8-status role="status" aria-live="polite"></div>};
     }
     if (AttrVal($name,'MSwitch_Help','0') eq '1') {
@@ -19696,6 +19699,7 @@ MSW_MODERN_CSS
                     catch(e){supportUI?.disconnected();schedule();return true}
                     finally{ready()}
                 }});
+                if(supportUI)root.querySelector('[data-msw-support-locked]')?.remove();
             }catch(e){console.warn('MSwitch support',e)}
             finally{supportInit=false}
         }
@@ -30717,6 +30721,7 @@ sub MSwitch_Test_Observe {
 # Die eigene Kachel Entwicklerfunktion erscheint nur mit Entwicklerfreigabe. Supportbericht in MSwitch_Config unter Entwicklerfunktion > Supportbericht als TXT laden oder einfügen. Der Level-8-Originalbericht öffnet sich direkt im Ablauf-Viewer. Vorschau und Original bleiben beim Umschalten bis zum Entfernen oder Verlassen der Seite erhalten. Installationsdaten prüfen, dann Testgeräte anlegen und bestätigen. Nur mit Entwicklerfreigabe. Keine vorhandenen Namen überschreiben. Nur vertrauenswürdige Berichte verwenden. Dummys und deaktivierte MSwitch-Kopie in 00_Usertest vor Aktivierung auf Fremdziele und Befehle prüfen. Ausgelassene Attribute werden angezeigt. Kein automatisches save.
 # Nach der Inhaltsprüfung kopiert „Text kopieren“ den vollständigen Supportbericht einschließlich Installationsblöcken und Level-8-Protokoll in die Zwischenablage. Alternativ steht der TXT-Download bereit.
 # „Schließen“ behält die Supportanfrage. „Anfrage verwerfen“ setzt nach Bestätigung den Dialog zurück und beendet bei Bedarf den zugehörigen Supporttest. Separate Level-8-Protokolle und Downloads bleiben erhalten.
+# Bei verfügbarer Einzelprüfung Level 8 bleibt „Supportanfrage“ ohne Entwicklerfreigabe sichtbar und ausgegraut. Die Kachel Entwicklerfunktion im Config-Gerät bleibt ohne Freigabe ausgeblendet.
 # Supportanfrage: Während der Beobachtung zeigt ein verschiebbares Fenster die Restzeit. Nach Abbruch können Sie das Teilprotokoll prüfen, die Angaben bearbeiten oder erneut starten. Der Entwurf bleibt bis zum Verlassen oder Neuladen der Geräteseite erhalten.
 # Supportanfrage (Entwicklermodus, experimentell): In der Logausgabe Problem und Auslöser eingeben, 101 Sekunden beobachten und Vorfall nachstellen. Erst nach vollständigem Abschluss lokal als TXT speichern. Der Bericht enthält den Level-8-Bericht und einzeln kopierbare CFG-Blöcke für die deaktivierte MSwitch-Testkopie und Dummys im Raum 00_Usertest. Vor Weitergabe auf private Inhalte prüfen. Nur in einer isolierten Testinstanz verwenden. Dynamische Referenzen und Hardwareverhalten sind nicht vollständig simulierbar.
 # get <Device> diag8Status [runId]   - Status und zuletzt abgeschlossener Bericht

@@ -325,3 +325,5 @@ Supportbericht in MSwitch_Config unter Entwicklerfunktion > Supportbericht als T
 Nach der Inhaltsprüfung kopiert „Text kopieren“ den vollständigen Supportbericht einschließlich Installationsblöcken und Level-8-Protokoll in die Zwischenablage. Alternativ steht der TXT-Download bereit.
 
 „Schließen“ behält die Supportanfrage. „Anfrage verwerfen“ setzt nach Bestätigung den Dialog zurück und beendet bei Bedarf den zugehörigen Supporttest. Separate Level-8-Protokolle und Downloads bleiben erhalten.
+
+Bei verfügbarer Einzelprüfung Level 8 bleibt „Supportanfrage“ ohne Entwicklerfreigabe sichtbar und ausgegraut. Die Kachel Entwicklerfunktion im Config-Gerät bleibt ohne Freigabe ausgeblendet.
