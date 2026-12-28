@@ -90,7 +90,6 @@ my $shutdowned    = 0;
 my $foundcfgs     = 0;
 my $err           = "";
 my $updateinfo    = "";  # wird mit info zu neuen versionen besetzt
-my $generalinfo   = "";  # wird mit aktuellen informationen besetzt
 my $updateinfolink =
 "https://raw.githubusercontent.com/Byte009/Fhem-MSwitch-Beta/master/updatenfo.txt";
 my $templatefile =
@@ -98,28 +97,23 @@ my $templatefile =
 my $widgetfile   = "www/MSwitch/MSwitch_widgets.txt";
 my $MSwitch_Language_Dir = "www/MSwitch";
 my (%MSwitch_ConfigRef,%MSwitch_ConfigText,%MSwitch_ConfigKey);
-my (%MSwitch_UI_TextCache, %MSwitch_UI_RowCache, %MSwitch_UI_HelpCache);
+my (%MSwitch_UI_TextCache, %MSwitch_UI_RowCache);
 my %MSwitch_UI_WizardCache;
 my @MSwitch_UI_Available;
-my $MSwitch_UI_Default = 'EN';
+my $MSwitch_UI_Default = 'DE';
 my $MSwitch_UI_AttrSpec = 'MSwitch_Language';
 my $conffile     = "www/MSwitch/MSwitch_Conf.txt";
  
-my $backupfile= "restoreDir/MSwitch/";
 my $restoredir   = "restoreDir/MSwitch/";
 my $cmdprocessing = "block";  #cmd standart block oder lineverarbeitung
-my $backupfilen= "restoreDir";
 my $restoredirn= "restoreDir"; 
 
 my $support      = "Support Mail: Byte009\@web.de";
-my $autoupdate   = 'on';                                 # off/on
-my $version      = '8.0.29';                               # version
+my $autoupdate   = 'off';                                 # off/on
+my $version      = '8.0.30';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
-my $importnotify = 'on';                                 # on/off   - not in use
-my $importat     = 'on';                                 # on/off   - not in use
 my $vupdate      = 'V6.3'
-  ; # versionsnummer der datenstruktur . änderung der nummer löst MSwitch_VersionUpdate aus .
-my $undotime      = 3000;    # Standarzeit in der ein Undo angeboten wird
+  ; # ausschließlich unterstützte Datenstruktur; keine automatische Migration.
 my $startsafemode = 1;
 my $savecount     = 60
   ; # anzahl der zugriff im zeitraum zur auslösung des safemodes. kann durch attribut überschrieben werden .
@@ -142,10 +136,10 @@ my $startmode               = "Notify";    # Startmodus des Devices nach Define
 my $wizardreset             = 3600;        #Timeout für Wizzard
 my $MSwitch_generate_Events = "1";
 my $statistic;
-my $debugging    = "0";
 my $configdevice = "";
 $data{MSwitch}{updateinfolink} = $updateinfolink;
 $data{MSwitch}{version}        = $version;
+$data{MSwitch}{assetBuild}     = '20261228u';
 $data{MSwitch}{Log}            = "all";
 
 if ( 1 == 1 ) {
@@ -195,7 +189,7 @@ if ( !$err && defined $uinfos[1] && $uinfos[1] =~ /\A[0-9]+(?:\.[0-9]+)*\z/ ) {
     $startmessage .= "     -> System: Beta version unavailable\n";
 }
 
-$startmessage .= "     -> setting undotime... " . $undotime . "sec\n";
+$startmessage .= "     -> persistent Undo (optional)\n";
 $startmessage .= "     -> setting rename... $rename\n";
 $startmessage .=
     "     -> setting wizard... "
@@ -211,7 +205,6 @@ delete $data{MSwitch}{Widget};
 
 # Widgets laden
 my $widgetname;
-my $verteiler = "";
 my $pfad      = "";
 if ( open( HELP, "<./$widgetfile" ) ) {
     while (<HELP>) {
@@ -271,7 +264,6 @@ $startmessage .= "     -> $support\n";
 $startmessage .= "     -> Mswitch initializing ready\n";
 Log3( "MSwitch", 5,
     "Messages collected while initializing MSwitch-System:\n$startmessage" );
-$data{MSwitch}{startmessage} = $startmessage;
 $startmessage = "";
 sub MSwitch_Condition_CheckTime($$);
 sub MSwitch_Condition_CheckState($$);
@@ -308,7 +300,6 @@ sub MSwitch_FreeCmd_Build($$);
 sub MSwitch_FreeCmd_BuildOnly($$);
 sub MSwitch_Log_Clear($);
 sub MSwitch_LOG($$$);
-sub MSwitch_Get_Support($);
 sub MSwitch_Config_Set($$);
 sub MSwitch_Command_ResolveSetMagic($$);
 sub MSwitch_Eventlog($$);
@@ -569,14 +560,6 @@ my %setsdummywithoutst = (
 	"wait"                 => "",
 );
 
-my %gets = (
-    "active_timer"         => "noArg",
-    "restore_MSwitch_Data" => "noArg",
-    "Eventlog"             => "sequenzformated,timeline,clear",
-    "deletesinglelog"      => "noArg",
-	"reload_Assoziations"      => "noArg",
-    "config"               => "noArg"
-);
 
 
 # ======================================================================
@@ -645,6 +628,7 @@ sub MSwitch_Initialize($) {
         for my $device (keys %defs) {
             next if ($defs{$device}{TYPE} // '') ne 'MSwitch';
             my $devicehash = $defs{$device};
+            MSwitch_Structure_NormalizeDevice($devicehash);
             if (($devicehash->{helper}{mode}//'') ne 'absorb'
                 && ReadingsVal($device,'.First_init','') eq 'done') {
                 my $trigger = ReadingsVal($device,'.Trigger_device','');
@@ -774,6 +758,7 @@ sub MSwitch_ServiceRevision {
     my ($hex) = @_;
     return 0 unless defined $hex && length($hex) <= 2097152 && $hex =~ /\A[0-9a-fA-F]+\z/ && length($hex)%2 == 0;
     my $src = pack('H*',$hex);
+    return 0 if MSwitch_Structure_RawError($src,0);
     return 0 unless $src =~ /^#N -> MSwitch_Config\r?$/m
         && $src =~ /^#S \.V_Check -> \Q$vupdate\E\r?$/m
         && $src =~ /^#S \.msconfig -> 1\r?$/m
@@ -895,6 +880,7 @@ sub MSwitch_RefreshConfig($) {
     my $ch = $defs{$name};
     return unless $ch && ($ch->{TYPE} // '') eq 'MSwitch'
         && ReadingsVal($name,'.msconfig',0) eq '1';
+    if (my $error=MSwitch_Structure_DeviceError($ch,1)) { return MSwitch_Structure_Block($ch,$error); }
     return if $ch->{helper}{mswRefreshBusy};
     local $ch->{helper}{mswRefreshBusy} = 1;
     my $branch = 'Beta';
@@ -921,6 +907,8 @@ sub MSwitch_RefreshConfig($) {
         $hex =~ s/\s+\z//;
         die "Unvollstaendige HEX-Vorlage" if length($hex) % 2;
         my $src = MSwitch_Asc($hex);
+        my $structureError=MSwitch_Structure_RawError($src,0); die $structureError if $structureError;
+        $src=MSwitch_Structure_CompleteRaw($src);
         my (%r,%a);
         for my $line (split /\r?\n/, $src) {
             next unless $line =~ /^#([SA]) (\S+) -> (.*)$/;
@@ -1273,6 +1261,7 @@ sub MSwitch_Init_CheckDevice($) {
     # Vorher: MSwitch_check_init
     my ($hash) = @_;
     my $Name = $hash->{NAME};
+    if (my $error=MSwitch_Structure_DeviceError($hash,0)) { return MSwitch_Structure_Block($hash,$error); }
     my $mswLogCall = MSwitch_Log_Enabled($Name) ? MSwitch_Log_CallBegin($Name,"check_init") : undef;
 
     if ( exists $data{MSwitch}{runningbackup}
@@ -1281,6 +1270,7 @@ sub MSwitch_Init_CheckDevice($) {
         return;
     }
 
+    MSwitch_Structure_NormalizeDevice($hash);
     # Der alte Fünf-Sekunden-Timer darf kein Abonnement aus einem Platzhalter
     # oder dem unaufgelösten Modus all_events herstellen. Wizard-Erfassung bleibt unangetastet.
     if (($hash->{helper}{mode}//'') ne 'absorb') {
@@ -1299,6 +1289,7 @@ sub MSwitch_LoadHelper($) {
     # Vorher: MSwitch_LoadHelper
     my ($hash) = @_;
     my $Name = $hash->{NAME};
+    if (my $error=MSwitch_Structure_DeviceError($hash,0)) { return MSwitch_Structure_Block($hash,$error); }
     my $mswLogCall = MSwitch_Log_Enabled($Name) ? MSwitch_Log_CallBegin($Name,"LoadHelper") : undef;
 
     if ( exists $data{MSwitch}{runningbackup}
@@ -1307,6 +1298,7 @@ sub MSwitch_LoadHelper($) {
         return;
     }
 
+    MSwitch_Structure_NormalizeDevice($hash);
     MSwitch_UI_RemoveRetiredAttrs($Name);
 
     my $oldtrigger = ReadingsVal( $Name, '.Trigger_device', 'undef' );
@@ -1393,11 +1385,6 @@ sub MSwitch_LoadHelper($) {
 
 # Erste Initialisierung eines Geräts
 
-    if ( ReadingsVal( $Name, '.V_Check', 'undef' ) ne $vupdate
-        && $autoupdate eq "on" )
-    {
-        MSwitch_VersionUpdate($hash);
-    }
 
     if ( ReadingsVal( $Name, '.Trigger_on', 'undef' ) eq 'undef' ) {
         readingsBeginUpdate($hash);
@@ -1432,7 +1419,6 @@ sub MSwitch_LoadHelper($) {
 	
 	delete $hash->{MSwitch_Configdevice}; # Remove legacy status internal.
     delete $hash->{MSwitch_Experimental_mode};
-    delete $hash->{MSwitch_Undo_mode};
     return;
 }
 
@@ -1558,7 +1544,8 @@ sub MSwitch_DefineHEX($$$) {
 
     my ( $hash, $arg, $name ) = @_;
     $data{MSwitch}{$name}{backupdatei} = $arg;
-    MSwitch_Backup_RestoreDevice( $hash, 'configfile' );
+    my $error=MSwitch_Backup_RestoreDevice( $hash, 'configfile' );
+    return $error if $error;
     #$hash->{DEF} = '# no_device';
     MSwitch_Init_CheckDevice($hash);
     readingsDelete( $hash, '.Trigger_log' );
@@ -1579,6 +1566,7 @@ sub MSwitch_Define($$) {
     my $loglevel   = 0;
     my @a          = split( "[ \t][ \t]*", $def );
     my $name       = $a[0];
+    if (($a[2]//'') eq 'HEX') { my $error=MSwitch_Structure_Error($a[3],0); return $error if $error; }
     if($hash->{CFGFN} && !$hash->{OLDDEF} && !$hash->{TEMPORARY}){
         if(!$init_done){$hash->{helper}{mswStartupInclude}=$hash->{CFGFN}}
         else {
@@ -1617,9 +1605,10 @@ sub MSwitch_Define($$) {
     $hash->{MODEL}                         = $startmode . " " . $version;
     $hash->{MSwitch_Init}                          = 'fhem.save';
 	
-    if ( $defstring =~ m/HEX.*/ ) {
+    if ( ($a[2]//'') eq 'HEX' ) {
         $hash->{MSwitch_Init} = 'fhem.cfg';
-        MSwitch_DefineHEX( $hash, $template, $name );
+        my $error=MSwitch_DefineHEX( $hash, $template, $name );
+        return $error if $error;
         $attr{$name}{MSwitch_INIT} = 'cfg';
         return;
     }
@@ -1681,30 +1670,175 @@ sub MSwitch_Define($$) {
 # ======================================================================
 # Undo und Konfigurationsverwaltung
 # ======================================================================
+# Undo ist nur bei Konfigurationsaenderungen aktiv, niemals im Eventpfad.
+our (%MSwitch_UndoGuard,%MSwitch_UndoDeferred);
 sub MSwitch_UndoEnabled {
-    # Vorher: MSwitch_UndoEnabled
-    my @found_devices = devspec2array("TYPE=MSwitch:FILTER=.msconfig=1");
-    return @found_devices && ReadingsVal($found_devices[0], 'MSwitch_Undo', 'off') eq 'on';
+    return exists($defs{MSwitch_Config}) && ReadingsVal('MSwitch_Config','MSwitch_Undo','off') eq 'on';
 }
-
-sub MSwitch_UndoAvailable {
-    # Vorher: MSwitch_UndoAvailable
-    my ($hash) = @_;
-    return exists $data{MSwitch}{$hash}{undo}
-        && defined $data{MSwitch}{$hash}{undotime}
-        && $data{MSwitch}{$hash}{undotime} > time - $undotime;
+sub MSwitch_UndoLimit {
+    my $v=ReadingsVal('MSwitch_Config','MSwitch_UndoLimit',5);
+    return $v=~/\A\d+\z/ && $v>=1 && $v<=50 ? 0+$v : 5;
 }
-
-sub MSwitch_Make_Undo($) {
-    # Vorher: MSwitch_Make_Undo
-    my ($hash) = @_;
-    return unless MSwitch_UndoEnabled();
-    my $lastversion = MSwitch_Backup_SaveDevice( $hash, 'undo' );
-    $data{MSwitch}{$hash}{undo}     = $lastversion;
-    $data{MSwitch}{$hash}{undotime} = time;
-    return;
+sub MSwitch_Undo_Eligible {
+    my ($h)=@_;
+    return $init_done && $h && ($h->{TYPE}//'') eq 'MSwitch' && ($h->{NAME}//'') ne 'MSwitch_Config'
+        && ($h->{NAME}//'') ne 'MSwitch_Test' && length($h->{FUUID}//'') && !$MSwitch_UndoGuard{$h->{FUUID}}
+        && ($data{MSwitch}{runningbackup}//'') ne 'ja' && !$h->{helper}{mswRefreshBusy}
+        && ReadingsVal($h->{NAME},'.First_init','') eq 'done' && MSwitch_UndoEnabled();
 }
-
+sub MSwitch_Undo_Blocked {
+    return MSwitch_Diag_OnceLocked() || MSwitch_Ext_Active('test') || ($data{MSwitch}{runningbackup}//'') eq 'ja';
+}
+sub MSwitch_Undo_Error {
+    my ($h,$err)=@_;$err//='Unbekannter Fehler';$err=~s/ at .*? line \d+.*//s;
+    delete $h->{helper}{mswReceipt} if $h;
+    return $err=~/^Undo:/ ? $err : 'Undo: '.$err;
+}
+sub MSwitch_Undo_Flush {
+    my ($uuid)=@_;
+    my $q=delete $MSwitch_UndoDeferred{$uuid} or return;
+    RemoveInternalTimer($q);
+    my $h=$q->{h};
+    return 'Undo: Gerät nicht mehr vorhanden' unless $defs{$h->{NAME}} && $defs{$h->{NAME}}==$h && ($h->{FUUID}//'') eq $uuid;
+    my $api=MSwitch_Undo_Load() or return 'Undo: Paket nicht verfügbar';
+    my $ok=eval {$api->{finish}->($h,$q->{journal},MSwitch_UndoLimit(),$q->{success},0);1};
+    return $ok?undef:MSwitch_Undo_Error($h,$@);
+}
+sub MSwitch_Undo_DeferredTimer {
+    my ($q)=@_;my $uuid=$q->{uuid};
+    return unless $MSwitch_UndoDeferred{$uuid} && $MSwitch_UndoDeferred{$uuid}==$q;
+    my $error=MSwitch_Undo_Flush($uuid);
+    Log3($q->{h}{NAME},1,$error) if $error;
+}
+sub MSwitch_Undo_Wrap {
+    my ($h,$label,$events,$callback,$success)=@_;
+    return $callback->() unless MSwitch_Undo_Eligible($h);
+    return 'Undo: Diagnose oder Regressionstest aktiv' if MSwitch_Undo_Blocked();
+    my $uuid=$h->{FUUID};
+    my $err=MSwitch_Undo_Flush($uuid);return $err if $err;
+    my $api=MSwitch_Undo_Load() or return 'Undo: Sicherungspaket nicht verfügbar';
+    my $j=eval {$api->{begin}->($h,MSwitch_UndoLimit(),$label,$events)};
+    return MSwitch_Undo_Error($h,$@) unless $j;
+    local $MSwitch_UndoGuard{$uuid}=1;
+    my $result;my $ran=eval {$result=$callback->();1};my $failure=$@;
+    my $good=$ran && $success->($result);
+    my $ok=eval {$api->{finish}->($h,$j,MSwitch_UndoLimit(),$good,$events);1};
+    return MSwitch_Undo_Error($h,$@) unless $ok;
+    die $failure unless $ran;
+    return $result;
+}
+sub MSwitch_Undo_ResultOK {
+    my ($v,$cmd)=@_;return 1 unless defined($v)&&length($v);
+    return 1 if $v=~/\AMSW_(?:WRITE|SAVE|TRIGGER|EVENT_CLEAR)_OK(?:\b|:)/;
+    return 1 if $cmd eq 'notifyset';
+    if ($v=~/\A\{/){my $j=eval {JSON::PP->new->decode($v)};return $j && (($j->{status}//'')=~/^(?:ok|applied)$/ || exists($j->{order}))?1:0}
+    return 0;
+}
+sub MSwitch_Undo_ApplyFields {
+    my ($h,$changes)=@_;my $n=$h->{NAME};my $uuid=$h->{FUUID};
+    local $MSwitch_UndoGuard{$uuid}=1;
+    die 'Ausstehende Verzögerung oder Wiederholung; bitte erst abwarten' if keys(%{$h->{helper}{delaydetails}//{}}) || keys(%{$h->{helper}{repeats}//{}});
+    die 'Datenstrukturwechsel nicht wiederherstellbar' if exists($changes->{'R:.V_Check'}) || exists($changes->{'R:.First_init'});
+    if (defined $changes->{'R:.Device_Affected_Details_new'}) {
+        my ($next,undef,$error)=MSwitch_Structure_StoredRows($changes->{'R:.Device_Affected_Details_new'},1);
+        die $error if $error;
+        $changes->{'R:.Device_Affected_Details_new'}=$next;
+    }
+    my $cl=$h->{CL};
+    if(grep {/^A:/} keys %$changes){
+        die 'Keine Attributberechtigung' if $cl && (!Authorized($cl,'cmd','attr') || !Authorized($cl,'cmd','deleteattr'));
+    }
+    # Native Attributbehandlung, ohne globale ATTR-Ereignisse. Keine Befehle
+    # an Aktionsziele. Laufzeitstatus wird nicht aus der Kopie übernommen.
+    my $state=$h->{STATE};my $stateReading=$h->{READINGS}{state}?{%{$h->{READINGS}{state}}}:undef;
+    {
+        local $init_done=0;
+        my %priority=('A:MSwitch_Mode'=>1,'A:MSwitch_Selftrigger_always'=>2,'A:disable'=>99);
+        for my $field (sort {($priority{$a}//50)<=>($priority{$b}//50)||$a cmp $b} grep {/^A:/} keys %$changes){
+            my $key=substr($field,2);my $value=$changes->{$field};
+            my $err=defined($value)?CommandAttr($cl,"$n $key $value"):CommandDeleteAttr($cl,"$n $key");
+            die "Attribut $key nicht wiederhergestellt" if defined($err)&&length($err);
+        }
+    }
+    if (defined $state){$h->{STATE}=$state} else {delete $h->{STATE}}
+    if($stateReading){$h->{READINGS}{state}=$stateReading}else{delete $h->{READINGS}{state}}
+    for my $field (grep {/^[RE]:/} keys %$changes) {
+        my $key=substr($field,2);my $value=$changes->{$field};
+        if(defined $value){readingsSingleUpdate($h,$key,$value,0)}else{delete $h->{READINGS}{$key}}
+    }
+    delete @{$data{MSwitch}{$n}}{qw(Device_Affected_Details TCond)};
+    delete @{$h->{helper}}{qw(config mswConfigDiag mswEventIndex eventtoid wrongtimespeccond)};
+    MSwitch_Notify_SetDevice($h);MSwitch_LoadDistributor($h,$n);
+    MSwitch_UpdateAssociations($h);MSwitch_Timer_Create($h);
+    $h->{MSwitch_Eventsave}='unsaved';
+    return 1;
+}
+sub MSwitch_Undo_Status {
+    my ($h)=@_;return {undo=>0,redo=>0,total=>0,cursor=>0,steps=>[],disabled=>1} unless MSwitch_Undo_Eligible($h);
+    my $err=MSwitch_Undo_Flush($h->{FUUID});return {error=>$err} if $err;
+    my $api=MSwitch_Undo_Load() or return {error=>'Undo-Paket nicht verfügbar'};
+    my $res=eval {$api->{status}->($h,MSwitch_UndoLimit())};
+    return $res||{error=>MSwitch_Undo_Error($h,$@)};
+}
+sub MSwitch_Undo_Command {
+    my ($h,$cmd,@args)=@_;
+    return 'Undo deaktiviert' unless MSwitch_Undo_Eligible($h);
+    return 'Undo: Diagnose oder Regressionstest aktiv' if MSwitch_Undo_Blocked();
+    my $target;
+    if($cmd eq 'undoGoto'){
+        return 'Undo: Zielstand und aktuelle Bestätigung erforderlich' unless @args==2 && $args[0]=~/\A(?:[0-9]|[1-4]\d|50)\z/ && $args[1]=~/\A[a-f0-9]{64}\z/;
+        $target=shift @args;
+    }else{return 'Undo: Bestätigung erforderlich' unless @args==1 && ($args[0] eq 'confirm' || $args[0]=~/\A[a-f0-9]{64}\z/)}
+    my $err=MSwitch_Undo_Flush($h->{FUUID});return $err if $err;
+    my $api=MSwitch_Undo_Load() or return 'Undo-Paket nicht verfügbar';
+    return 'Undo: ausstehende Aktionen zuerst beenden' if $cmd ne 'undoReset' && (keys(%{$h->{helper}{delaydetails}//{}})||keys(%{$h->{helper}{repeats}//{}}));
+    my $ok=eval {
+        if($cmd eq 'undoReset'){$api->{reset}->($h,MSwitch_UndoLimit(),$args[0])}
+        else{$api->{move}->($h,MSwitch_UndoLimit(),$cmd,$args[0],$target)}
+        1;
+    };
+    return $ok?MSwitch_UI_Receipt($h,'MSW_WRITE_OK'):MSwitch_Undo_Error($h,$@);
+}
+sub MSwitch_Undo_UI {
+    my ($h)=@_;return '' unless MSwitch_Undo_Eligible($h);
+    my $st=MSwitch_Undo_Status($h);
+    my $token=MSwitch_Modern_Escape($st->{token}//'');
+    my $html="<div class='msw-header-undo msw-undo-history' data-undo-token='$token' data-undo-cursor='".($st->{cursor}//0)."' data-undo-total='".($st->{total}//0)."'>";
+    if($st->{error}){return $html."<span role='alert'>".MSwitch_Modern_Escape($st->{error})."</span></div>"}
+    my ($u,$r)=@{$st}{qw(undo redo)};
+    my $clearDisabled=($st->{total}||$st->{conflict})?'':' disabled';
+    my $ud=$u?'':' disabled';my $rd=$r?'':' disabled';
+    $html.="<div class='msw-undo-buttons'><button type='button' onclick='MSwitch_UndoMove(this,&quot;undo&quot;)'$ud aria-label='Zurück ($u)' title='Letzte Änderung rückgängig machen'>&#8630; $u</button><button type='button' onclick='MSwitch_UndoMove(this,&quot;redo&quot;)'$rd aria-label='Vor ($r)' title='Änderung wiederherstellen'>&#8631; $r</button><button type='button' class='msw-undo-toggle' aria-expanded='false' onclick='MSwitch_UndoToggleHistory(this)'>Verlauf ".($st->{cursor}//0)."/".($st->{total}//0)." &#9662;</button><button type='button' class='msw-undo-clear' title='Verlauf löschen' aria-label='Verlauf dieses Geräts löschen' onclick='MSwitch_UndoMove(this,&quot;undoReset&quot;)'$clearDisabled><svg aria-hidden='true' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' style='vertical-align:middle'><path d='M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7'/></svg></button></div><div class='msw-undo-note' role='status' aria-live='polite' hidden></div>";
+    if($st->{conflict}){
+        $html.="<div role='alert'>Konfiguration und Historie stimmen nicht überein. Keine automatische Wiederherstellung.</div>";
+    }
+    $html.="<div class='msw-undo-list' hidden>";
+    if($st->{total}){
+        my $i=$st->{cursor};
+        $html.="<strong>Änderungshistorie</strong><ol>";
+        for my $j (reverse 0..$#{$st->{steps}}){
+            my $e=$st->{steps}[$j];my $when=POSIX::strftime('%d.%m. %H:%M:%S',localtime($e->{time}));
+            my $name=MSwitch_Modern_Escape($e->{label});my $stand=$j+1;my $current=$stand==$i;
+            my $mark=$current?' · aktuell':($stand>$i?' · vorwärts':'');
+            my $disabled=$current||$st->{conflict}?' disabled':'';
+            my $aria=$current?" aria-current='step'":'';
+            my $fields=join(', ',map {MSwitch_Modern_Escape(MSwitch_Undo_FieldLabel($_))} @{$e->{fields}});
+            $html.="<li><button type='button' class='msw-undo-entry' data-undo-target='$stand'$disabled$aria onclick='MSwitch_UndoMove(this,&quot;undoGoto&quot;)' title='Stand $stand wiederherstellen'><strong>Stand $stand · $when · $name$mark</strong></button><small>$fields</small>";
+            for my $c (@{$e->{changes}//[]}){$html.='<small>'.MSwitch_Modern_Escape($c->{before}).' &#8594; '.MSwitch_Modern_Escape($c->{after}).'</small>'}
+            $html.='</li>';
+        }
+        my $disabled=!$i||$st->{conflict}?' disabled':'';
+        my $aria=!$i?" aria-current='step'":'';
+        my $mark=!$i?' · aktuell':'';
+        $html.="<li><button type='button' class='msw-undo-entry' data-undo-target='0'$disabled$aria onclick='MSwitch_UndoMove(this,&quot;undoGoto&quot;)' title='Ältesten verfügbaren Stand wiederherstellen'><strong>Stand 0 · Ausgangsstand$mark</strong></button></li></ol>";
+    }else{$html.='<small>Keine Änderungen gespeichert</small>'}
+    return $html.'</div></div>';
+}
+sub MSwitch_Undo_FieldLabel {
+    my $f=shift;$f=~s/^[ARE]://;
+    my %label=('.Device_Affected_Details_new'=>'Befehle / Bedingungen / IDs / Zeiten','.Device_Affected'=>'Befehlszweige','.Distributor'=>'Event-Verteiler','.Trigger_device'=>'Auslöser','.Trigger_condition'=>'Triggerbedingung','.Device_Events'=>'Manuelle Eventliste','.Trigger_log'=>'Event-Aufzeichnung','.Trigger_Whitelist'=>'Whitelist','.sysconf'=>'Systemerweiterung','.sortby'=>'Sortierung');
+    return $label{$f}//($f=~/^\.Trigger_time_(\d)$/?"Zeitsteuerung $1":$f);
+}
 # ======================================================================
 # MSW_CONFIG_ATTR_CATALOG_V1: maßgebliche Definitionen und abgesicherte Übertragung.
 # Nur das spezielle Config-Device darf diese Schnittstellen aufrufen.
@@ -2203,6 +2337,19 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
   background:var(--msw-card,Canvas);color:var(--msw-ink,CanvasText);border:2px solid var(--msw-accent,currentColor);border-radius:5px;
 }
 
+#msw-config-ui #helps .msw-undo-settings {border-top:1px solid var(--msw-border,currentColor);padding-top:13px;margin-top:2px;box-sizing:border-box}
+#msw-config-ui #helps .msw-undo-settings h3 {margin:0 0 12px;color:var(--msw-accent,currentColor);font-size:15px;line-height:1.35}
+#msw-config-ui #helps .msw-undo-settings-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+#msw-config-ui #helps .msw-undo-setting {min-width:0}
+#msw-config-ui #helps .msw-undo-limit-row {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:stretch}
+#msw-config-ui #helps .msw-undo-settings small {display:block;margin-top:7px;line-height:1.4;font-size:12px;color:var(--msw-muted,inherit);overflow-wrap:anywhere}
+#msw-config-ui #helps .msw-undo-limit-row input[type="button"] {min-width:0;white-space:nowrap}
+@media (max-width:720px) {
+  #msw-config-ui #helps .msw-undo-settings-grid {grid-template-columns:minmax(0,1fr);gap:14px}
+  #msw-config-ui #helps .msw-undo-settings h3 {font-size:16px}
+  #msw-config-ui #helps .msw-undo-settings small {font-size:12px}
+}
+
 @media (max-width:720px) {
   /* Config only: compact phone layout with touch-sized controls. */
   #msw-config-ui,#msw-all-debug {box-sizing:border-box;width:100%;min-width:0;max-width:100%;font-size:14px;line-height:1.45}
@@ -2259,7 +2406,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
 <p>@@c53@@</p>
 <div class="msw-load" role="group" aria-label="@@c2@@">
 <div><b>MSwitch_Diag8.pm</b> <span data-load="diag">–</span></div>
-<div><b>MSwitch_Test.pm</b> <span data-load="test">–</span></div>
+<div><b>MSwitch_Regression.pm</b> <span data-load="test">–</span></div>
 <div><b>@@c56@@</b> <span data-load="mode">–</span></div>
 <div><b>MSwitch_Diag8_Learning.json</b> <span data-load="Learning">–</span></div>
 <div><b>MSwitch_Diag8_Rules.json</b> <span data-load="Rules">–</span></div>
@@ -2289,37 +2436,28 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
 <div aria-live="polite" style="white-space:pre-line;margin-top:8px"></div>
 <details data-logfiles style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">@@c71@@</summary><section></section></details>
 </details>
-<details data-msw-viewer style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px;overflow-wrap:anywhere" ontoggle="if(this.open&&this.dataset.viewerAllowed!=='1')this.open=false">
-<summary aria-disabled="true" style="cursor:not-allowed;font-weight:600;opacity:.65" onclick="if(this.getAttribute('aria-disabled')==='true')event.preventDefault()" onkeydown="if(this.getAttribute('aria-disabled')==='true'&&(event.key===' '||event.key==='Enter'))event.preventDefault()"><span>@@c850@@</span> · <span style="color:#987023">@@c970@@</span> · <span data-viewer-state>@@c971@@</span><span data-viewer-warning style="display:block;font-weight:400;font-size:.88em;color:#987023">@@c974@@</span></summary>
-<span hidden data-viewer-allowed>@@c972@@</span>
-<span hidden data-viewer-locked>@@c971@@</span>
-<span hidden data-labels style="display:none">@@c851@@</span>
-<span hidden data-flow-labels style="display:none">@@c927@@</span>
-<div></div>
-</details>
-<details class="msw-reg" style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px" ontoggle="if(this.open)import(FW_root+'/pgm2/MSwitch_Regression.js?v=16').then(m=>m.openPanel(this)).catch(()=>this.lastElementChild.textContent='@@c505@@')">
+<span hidden data-export-words>@@c927@@</span>
+<details class="msw-reg" style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px" ontoggle="if(this.open)import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228u').then(m=>m.openRegressionPanel(this)).catch(()=>this.lastElementChild.textContent='@@c505@@')">
 <summary style="cursor:pointer;font-weight:600">@@c72@@</summary>
 <noscript>JavaScript deaktiviert / JavaScript disabled</noscript>
 <div>Testansicht wird geladen …</div>
 </details>
 <script>
 (function(){
- const viewerPanel=document.querySelector('#msw-all-debug [data-msw-viewer]');
- if(viewerPanel)import(FW_root+'/pgm2/MSwitch_Viewer.js?v=15').then(m=>m.bindAccess(viewerPanel)).catch(()=>{});
  const box=document.getElementById('msw-all-debug'), btn=box.querySelector('button'),
  stop=box.querySelector('[data-batch-abort]'), duration=box.querySelector('input[type=number]'), scanOnly=box.querySelector('[data-scan-only]'), info=box.querySelector('[role=status]'), log=box.querySelector('.results');
  let timer,busy=false,last='',runId=null,queued=null;
  const clear=box.querySelector('[data-batch-clear]'),common=box.querySelector('.common');
  const exportReport=document.createElement('button');
  exportReport.type='button';exportReport.hidden=true;
- const exportWords=box.querySelector('[data-flow-labels]').textContent.split('~').slice(128);
+ const exportWords=box.querySelector('[data-export-words]').textContent.split('~').slice(128);
  exportReport.textContent=exportWords[0];clear.after(exportReport);
  let resultForExport=null;
  exportReport.onclick=async()=>{
    const state=resultForExport;if(!state)return;
    exportReport.disabled=true;
    try{
-    const ui=await import(FW_root+'/pgm2/MSwitch_DiagnoseUI.js?v=4');
+    const ui=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228u');
     if(state===resultForExport)ui.download(state,exportWords);
    }catch(e){exportReport.textContent=exportWords[15]}
    finally{exportReport.disabled=false}
@@ -2826,7 +2964,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
  const logs=box.querySelector('[data-logfiles]'),body=logs.querySelector('section');
  const elem=(p,tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;p.append(e);return e;};
  const manager=box.querySelector('[data-rule-admin]'),ruleArea=manager.querySelector('section');
- let ruleBusy=false;
+ let ruleBusy=false,allInfo=false;
  async function rules(op='list'){
    if(ruleBusy||!manager.open)return;
    ruleBusy=true;
@@ -2839,6 +2977,16 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
      if(typeof op==='function')await op(call);
      const state=await call('list');
      ruleArea.replaceChildren();
+     const labels=state.profileLabels;
+     const profile=elem(ruleArea,'label',labels[2]+' ');
+     const sel=elem(profile,'select');
+     for(const [key,label] of [['standard',labels[3]],['aggressive',labels[4]]])elem(sel,'option',label).value=key;
+     sel.value=state.profile||'standard';
+     sel.onchange=()=>rules(async send=>{
+       const x=await window.MSwitch_AjaxWrite('set MSwitch_Config diag8Learning profile '+sel.value,'learning');
+       if(+x.ok!==1||x.profile!==sel.value)throw Error();
+     });
+     elem(ruleArea,'p',labels[5]);
      const summary=elem(ruleArea,'p');
      const total=k=>state.rows.reduce((sum,r)=>sum+Number(r[k]),0);
      const accepted=total('accepted'),returned=total('returned');
@@ -2862,15 +3010,38 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
         for(let i=0;i<payload.length;i+=1600)await send('chunk '+id+' '+payload.slice(i,i+1600));
         await send('import '+id+' '+state.revision);
      });
+     const helpLine=elem(ruleArea,'div');helpLine.style.cssText='display:flex;justify-content:flex-end;margin:4px 0 0';
+     const bulk=elem(helpLine,'button');bulk.type='button';
+     bulk.style.cssText='display:inline-flex;align-items:center;font-size:13px;color:var(--msw-accent,#22673b)!important;border:0!important;background:transparent!important;box-shadow:none;padding:3px 4px;cursor:pointer;min-height:28px';
+     function syncHelp(){
+       const buttons=Array.from(grid.querySelectorAll('[data-rule-help]'));
+       bulk.hidden=!buttons.length;
+       if(!buttons.length)return;
+       allInfo=buttons.every(b=>b.getAttribute('aria-expanded')==='true');
+       bulk.textContent=(allInfo?'▴ ':'▾ ')+labels[allInfo?1:0];
+       bulk.setAttribute('aria-expanded',String(allInfo));
+     }
+     bulk.onclick=()=>{
+       const wanted=String(!allInfo);
+       for(const b of grid.querySelectorAll('[data-rule-help]'))if(b.getAttribute('aria-expanded')!==wanted)b.click();
+       syncHelp();
+     };
+     bulk.hidden=true;
      const grid=elem(ruleArea,'section');grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:8px;margin-top:12px';
      for(const r of state.rows){
-       const card=elem(grid,'article');card.style.cssText='border:1px solid var(--msw-border,#aaa);border-radius:8px;padding:10px;overflow-wrap:anywhere';
-       elem(card,'strong',r.id+' · '+(+r.disabled?'@@c748@@':+r.learnable&&+r.examples<2?'@@c749@@':'@@c750@@'));
+       const card=elem(grid,'article');card.dataset.ruleKey=r.id;card.dataset.ruleInfo=r.help||'';card.style.cssText='border:1px solid var(--msw-border,#aaa);border-radius:8px;padding:10px;overflow-wrap:anywhere';
+       elem(card,'strong',(r.label||r.id)+' · '+(+r.disabled?'@@c748@@':+r.learnable&&+r.examples<2?'@@c749@@':'@@c750@@'));
        if(+r.learnable)elem(card,'p','@@c751@@'+' '+r.examples+' / 2 · '+'@@c752@@'+' '+r.pending);
        elem(card,'p','@@c741@@'+' '+r.accepted+' · '+'@@c742@@'+' '+r.rejected+' · '+'@@c743@@'+' '+r.returned);
        action(card,+r.disabled?'@@c753@@':'@@c754@@',send=>send((+r.disabled?'enable ':'disable ')+r.id+' '+state.revision));
        action(card,'@@c755@@',async send=>{if(await MSwitch_Dialog.ask(r.id+' · '+'@@c756@@'))await send('delete '+r.id+' '+state.revision)});
      }
+     const observeInfo=new MutationObserver(()=>{
+       if(allInfo)for(const b of grid.querySelectorAll('[data-rule-help][aria-expanded=false]'))b.click();
+       syncHelp();
+     });
+     observeInfo.observe(grid,{childList:true,subtree:true});
+     new MutationObserver(syncHelp).observe(grid,{subtree:true,attributes:true,attributeFilter:['aria-expanded']});
    }catch(e){ruleArea.textContent='@@c757@@'}
    finally{ruleBusy=false}
  }
@@ -3028,20 +3199,71 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
 </script>
 </section>
 HTML
-    if (AttrVal('MSwitch_Config','MSwitch_Help','0') eq '1' && defined MSwitch_UI_HelpTopic(MSwitch_UI_Language('MSwitch_Config'),'resources')) {
+    if (AttrVal('MSwitch_Config','MSwitch_Help','0') eq '1' && -r "$MSwitch_Language_Dir/MSwitch_Language_DE.txt") {
         $panel =~ s{<p>Momentaufnahme beim}{<input type="button" class="msw-context-help" value="&#9432;" aria-label="Hilfe zu Ressourcen" onclick="hilfe('resources')"><p>Momentaufnahme beim};
     }
     if (AttrVal('MSwitch_Config','MSwitch_Help','0') eq '1'
-        && defined MSwitch_UI_HelpTopic(MSwitch_UI_Language('MSwitch_Config'),'regression')) {
+        && -r "$MSwitch_Language_Dir/MSwitch_Language_DE.txt") {
         $panel =~ s{<div>Testansicht wird geladen}{<input type="button" class="msw-context-help" value="&#9432;" aria-label="Hilfe zum Regressionstest" onclick="hilfe('regression')"><div>Testansicht wird geladen};
     }
     return $panel unless length $ui;
     return $ui if $ui =~ /data-msw-screen="msw-all-debug"/;
     my $original=$ui;
-    my $button=q{<button type="button" data-msw-screen="msw-all-debug" aria-pressed="false" onclick="screen('msw-all-debug')">Debug</button>};
+    my $button=q{<button type="button" data-msw-screen="msw-all-debug" aria-pressed="false" onclick="screen('msw-all-debug')">Debug</button><button type="button" data-msw-screen="msw-file-page" aria-pressed="false" onclick="screen('msw-file-page')">Dateistatus</button>};
+    my $filepage='<section id="msw-file-page" class="msw-service-page" style="display:none">'.MSwitch_UI_FileStatusHTML("MSwitch_Config").'</section>';
+    $panel.=$filepage;
+    my $access=eval {my $api=MSwitch_Diag_Load(); $api->{ViewerAllowed}->()};
+    if ($access) {
+        $button.=q{<button type="button" data-msw-screen="msw-developer" aria-pressed="false" onclick="screen('msw-developer')">@@c850@@</button>};
+        $panel.=<<'DEVHTML';
+<section id="msw-developer" class="msw-service-page" style="display:none;min-width:0">
+<details open data-msw-viewer style="padding:10px;overflow-wrap:anywhere">
+<summary style="list-style:none;font-weight:600" onclick="event.preventDefault()"><span>@@c850@@</span> · <span style="color:#987023">@@c970@@</span> · <span data-viewer-state>@@c972@@</span><span data-viewer-warning style="display:block;font-weight:400;font-size:.88em;color:#987023">@@c974@@</span></summary>
+<span hidden data-support-import>@@c1102@@</span><span hidden data-support-log>@@c1076@@</span>
+<span hidden data-viewer-allowed>@@c972@@</span>
+<span hidden data-viewer-locked>@@c971@@</span>
+<span hidden data-labels style="display:none">@@c851@@</span>
+<span hidden data-flow-labels style="display:none">@@c927@@</span>
+<div></div>
+</details>
+</section>
+DEVHTML
+    }
+    my $undo_on=MSwitch_UndoEnabled()?'on':'off';
+    my $undo_switch=q{<select id="msw-undo-switch" aria-label="Undo-Funktion" onchange="MSwitch_UndoToggle(this)" data-current="UNDO_STATE"><option value="on"UNDO_ON>An</option><option value="off"UNDO_OFF>Aus</option></select><small id="msw-undo-toggle-status" role="status">Beim Abschalten werden alle Undo- und Redo-Kopien aller Geräte gelöscht.</small>
+<script>window.MSwitch_UndoToggle=async function(sel){const old=sel.dataset.current,wanted=sel.value,note=document.getElementById('msw-undo-toggle-status');if(old===wanted||sel.disabled)return;sel.disabled=true;const msg='Undo wirklich abschalten? Alle gespeicherten Undo- und Redo-Kopien ALLER Geräte werden endgültig gelöscht. Normale Backups bleiben erhalten.';try{if(wanted==='off'){const yes=window.MSwitch_Dialog&&MSwitch_Dialog.ask?await MSwitch_Dialog.ask(msg,{titleKey:'dialog_undo',actionKey:'dialog_delete',tone:'danger'}):window.confirm(msg);if(!yes){sel.value=old;return;}}await window.MSwitch_AjaxWrite('set MSwitch_Config MSwitch_Undo '+wanted+(wanted==='off'?' confirm':''),'undo');sel.dataset.current=wanted;note.textContent=wanted==='off'?'Undo deaktiviert. Alle Undo-Kopien gelöscht. FHEM-Konfiguration speichern.':'Undo aktiviert. Neue Änderungen werden gespeichert.';}catch(e){sel.value=old;note.textContent='Änderung nicht bestätigt: '+String(e.message).slice(0,200);}finally{sel.disabled=false;}};</script>};
+    $undo_switch=~s/UNDO_STATE/$undo_on/g;
+    $undo_switch=~s/UNDO_ON/$undo_on eq 'on'?' selected':''/ge;
+    $undo_switch=~s/UNDO_OFF/$undo_on eq 'off'?' selected':''/ge;
+    my $limit=MSwitch_UndoLimit();
+    my $settings='<div class="msw-undo-setting"><label class="msw-service-label" for="msw-undo-limit">Undo-Schritte pro Gerät</label><div class="msw-undo-limit-row"><select id="msw-undo-limit" aria-label="Undo-Schritte pro Gerät">';
+    for my $i (1..50){$settings.="<option value='$i'".($i==$limit?' selected':'').">$i</option>"}
+    $settings.='</select><input type="button" value="Speichern" onclick="MSwitch_ConfigUndoLimitSave(this)"></div><small id="msw-undo-limit-info" class="msw-undo-setting-note" role="status">Standard: 5 Schritte · 1 bis 50 einstellbar</small></div>';
+    $settings.=q{<script>window.MSwitch_ConfigUndoLimitSave=async function(button){const select=document.getElementById('msw-undo-limit'),note=document.getElementById('msw-undo-limit-info');if(!select||!note||button.disabled)return;const value=Number(select.value);if(!Number.isInteger(value)||value<1||value>50)return;button.disabled=true;try{const message='Maximal '+value+' Undo-Schritte je Gerät speichern? Ältere überschüssige Schritte werden entfernt.';const yes=window.MSwitch_Dialog&&MSwitch_Dialog.ask?await MSwitch_Dialog.ask(message,{titleKey:'dialog_undo',actionKey:'dialog_apply'}):window.confirm(message);if(!yes)return;await window.MSwitch_AjaxWrite('set MSwitch_Config undoLimit '+value,'undo');note.textContent='Gespeichert: '+value+' Schritte pro Gerät. FHEM-Konfiguration speichern.';}catch(e){note.textContent='Speicherung konnte nicht bestätigt werden.';}finally{button.disabled=false;}};</script>};
+    my $undo_card='<div class="msw-service-field msw-service-span msw-undo-settings"><h3>MSwitch Undo</h3><div class="msw-undo-settings-grid"><div class="msw-undo-setting"><label class="msw-service-label" for="msw-undo-switch">Undo-Funktion</label>'.$undo_switch.'</div>'.$settings.'</div></div>';
+    # Beide Optionen am vorhandenen Undo-Platz in den Hilfseinstellungen einfügen.
+    # Keinesfalls unter den allgemeinen Geräte-Grundeinstellungen ergänzen.
+    $ui =~ s{<div class="msw-service-field">\s*<span class="msw-service-label">MSwitch Undo</span>\s*\[Widget:MSwitch_Undo\]\s*</div>}{$undo_card}s
+      or $ui =~ s{\[Widget:MSwitch_Undo\]}{$undo_card}g;
     return $original unless $ui =~ s{(<button [^>]*data-msw-screen="version"[^>]*>.*?</button>)}{$1$button}s;
     return $original unless $ui =~ s{(<nav class="msw-config-nav".*?</nav>)}{$1$panel}s;
-    my $hook=q{var debug=document.getElementById('msw-all-debug');if(debug){debug.style.display='none';if(data==='msw-all-debug' && debug.refreshStatus)debug.refreshStatus();}};
+    my $hook=q{var dp=document.getElementById('msw-developer');
+if(data==='msw-developer'&&!dp)data='msw-all-debug';
+if(dp){
+ dp.style.display='none';
+ if(data==='msw-developer'){
+  var vp=dp.querySelector('[data-msw-viewer]');
+  vp.open=true;
+  import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228u').then(function(m){return m.openViewerPanel(vp)}).then(function(){
+   if(vp.dataset.viewerAllowed==='0'){
+    var tile=document.querySelector('[data-msw-screen="msw-developer"]');
+    if(tile)tile.remove();
+    var active=dp.style.display!=='none';dp.remove();if(active)screen('msw-all-debug');
+   }
+  }).catch(function(){vp.lastElementChild.textContent=vp.querySelector('[data-viewer-locked]').textContent;delete vp.dataset.ready;});
+ }
+}
+var debug=document.getElementById('msw-all-debug');if(debug){debug.style.display='none';if(data==='msw-all-debug' && debug.refreshStatus)debug.refreshStatus();}var fp=document.getElementById('msw-file-page');if(fp){fp.style.display=data==='msw-file-page'?'block':'none';if(data==='msw-file-page'){var fs=fp.querySelector('details');if(fs)fs.open=true;}}};
     return $original unless $ui =~ s/(function screen\(data\)\s*\{)/$1$hook/;
     return $ui;
 }
@@ -3272,7 +3494,7 @@ sub MSwitch_EventListAction {
         return $bad unless ReadingsVal($n,'.Trigger_log','') eq 'off';
     }else{
         return $bad if exists $data{MSwitch}{$n}{setdata}{'.Device_Events'};
-        MSwitch_Make_Undo($h);
+
         return $bad unless MSwitch_Trigger_DeleteMemory($h);
         delete $h->{helper}{mswEventIndex};
     }
@@ -3322,6 +3544,8 @@ sub MSwitch_Get($$@) {
         return MSwitch_Test_Load() // MSwitch_Test_Set_Impl($hash,'regressionPlan',@args);
     }
     return MSwitch_UI_JSON(MSwitch_ActiveTests($hash)) if ($opt//'') eq 'activeTests' && !@args && $name eq 'MSwitch_Config' && ReadingsVal($name,'.msconfig',0) eq '1';
+    return MSwitch_UI_JSON(MSwitch_Undo_Status($hash)) if ($opt//'') eq 'undoStatus' && !@args;
+    return MSwitch_UI_JSON(MSwitch_FileStatus()) if ($opt//'') eq 'fileStatus' && !@args;
     if (defined($opt) && $opt eq 'extensionStatus') {
         my $ext=MSwitch_Ext_Status();
         if (@args==1 && $args[0] eq 'batch' && $name eq 'MSwitch_Config') {
@@ -3359,6 +3583,12 @@ sub MSwitch_Get($$@) {
         }
         return MSwitch_UI_JSON({%$batch,safeLive=>\%live});
     }
+    if (($opt//'') eq 'diag8Support'){
+        return MSwitch_UI_JSON({ok=>0}) unless @args==1 && $args[0]=~/\A(?:info|diag8-[0-9]+\.[0-9]+-[0-9]+)\z/ && !MSwitch_Diag_OnceLocked();
+        my $api=MSwitch_Diag_Load();
+        my $out=eval {$api->{Support}->($hash,$args[0])};
+        return MSwitch_UI_JSON($out||{ok=>0});
+    }
     if (defined($opt) && $opt eq 'diag8Status') {
         return MSwitch_UI_JSON({device=>$name,status=>'error',error=>'Verwendung: get <Device> diag8Status [runId]'}) if @args>1;
     return MSwitch_UI_JSON({%{MSwitch_Diag_OnceStatus($name,$args[0])},view=>MSwitch_Diag_View($name)});
@@ -3383,7 +3613,7 @@ sub MSwitch_Get($$@) {
     return MSwitch_UI_JSON(MSwitch_Runtime_Snapshot($hash)) if defined($opt) && $opt eq 'uiRuntimeTiles' && !@args;
     # Lesender Abgleich nur bei zeitgleichen UI-Speichervorgaengen.
     if (($opt//'') eq 'regressionEnvironment' && $name eq 'MSwitch_Config' && ReadingsVal($name,'.msconfig',0) eq '1') {
-        return MSwitch_UI_JSON({perl=>"$^V",module=>$version,protocol=>2,build=>'20261227b',echo=>$FW_webArgs{mswProbe} // ''});
+        return MSwitch_UI_JSON({perl=>"$^V",module=>$version,protocol=>2,build=>'20261228u',echo=>$FW_webArgs{mswProbe} // ''});
     }
     if (defined($opt) && $opt eq 'uiSaveCheck') {
         return AttrVal($name,'MSwitch_Help','0') eq '1' ? 'MSW_WRITE_OK':'MSW_HELP_MISMATCH' if @args==1 && $args[0] eq 'help';
@@ -3578,7 +3808,8 @@ sub MSwitch_Get($$@) {
     }
 
     if ( $opt eq 'MSwitch_preconf' ) {
-        MSwitch_Config_Set( $hash, $args[0] );
+        my $error=MSwitch_Config_Set( $hash, $args[0] );
+        return $error if $error;
         return
           "MSwitch_preconfig for $name has loaded.\nPlease refresh device.";
     }
@@ -3606,10 +3837,6 @@ sub MSwitch_Get($$@) {
     }
     if ( $opt eq 'config' ) {
         $ret = MSwitch_Get_Config( $hash, $args[0] );
-        return $ret;
-    }
-    if ( $opt eq 'support_info' ) {
-        $ret = MSwitch_Get_Support($hash);
         return $ret;
     }
     if ( $opt eq 'sysextension' ) {
@@ -3982,28 +4209,28 @@ m/(.*)(ReadingsVal|ReadingsNum|ReadingsAge|AttrVal|InternalVal)(.*?\))(.*)/
 ### modulmode - no sets
 
     if ( AttrVal( $name, 'MSwitch_Modul_Mode', "0" ) eq '1' ) {
-        return "Unknown argument $opt, choose one of config:noArg support_info:noArg active_timer:show sysextension:noArg $statistic $assistant_get";
+        return "Unknown argument $opt, choose one of config:noArg active_timer:show sysextension:noArg $statistic $assistant_get";
     }
 
 
     if ( AttrVal( $name, 'MSwitch_Mode', 'Notify' ) eq "Dummy" ) {
         if ( AttrVal( $name, "MSwitch_Selftrigger_always", 0 ) > 0 ) {
             return
-"Unknown argument $opt, choose one of HTTPresponse:noArg Eventlog:timeline,clear config:noArg support_info:noArg restore_MSwitch_Data:noArg active_timer:show,delete $extension $statistic $assistant_get";
+"Unknown argument $opt, choose one of HTTPresponse:noArg Eventlog:timeline,clear config:noArg restore_MSwitch_Data:noArg active_timer:show,delete $extension $statistic $assistant_get";
         }
         else {
             return
-"Unknown argument $opt, choose one of support_info:noArg restore_MSwitch_Data:noArg $extension $statistic $assistant_get";
+"Unknown argument $opt, choose one of restore_MSwitch_Data:noArg $extension $statistic $assistant_get";
         }
     }
 
     if ( ReadingsVal( $name, '.lock', 'undef' ) ne "undef" ) {
         return
-"Unknown argument $opt, choose one of HTTPresponse:noArg support_info:noArg active_timer:show,delete config:noArg restore_MSwitch_Data:noArg $statistic $assistant_get";
+"Unknown argument $opt, choose one of HTTPresponse:noArg active_timer:show,delete config:noArg restore_MSwitch_Data:noArg $statistic $assistant_get";
     }
     else {
         return
-"Unknown argument $opt, choose one of HTTPresponse:noArg Eventlog:sequenzformated,timeline,clear support_info:noArg config:noArg active_timer:show,delete restore_MSwitch_Data:noArg $extension $statistic $assistant_get";
+"Unknown argument $opt, choose one of HTTPresponse:noArg Eventlog:sequenzformated,timeline,clear config:noArg active_timer:show,delete restore_MSwitch_Data:noArg $extension $statistic $assistant_get";
     }
 }
 
@@ -4496,7 +4723,6 @@ return ;
 sub MSwitch_Set_ChangeRenamed($@) {
     # Vorher: MSwitch_Set_ChangeRenamed
     my ( $hash, $name, $cmd, @args ) = @_;
-    my $changestring = $args[0] . "#" . $args[1];
     my $oldname      = $args[0];
     my $newname      = $args[1];
 	
@@ -4587,7 +4813,7 @@ sub MSwitch_Set_ExecCmd($@) {
 sub MSwitch_Set_AddEvent($@) {
     # Vorher: MSwitch_Set_AddEvent
     my ( $hash, $name, $cmd, @args ) = @_;
-    MSwitch_Make_Undo($hash);
+
 
     delete $hash->{helper}{config};
 
@@ -4750,7 +4976,6 @@ sub MSwitch_Set_SetTrigger($@) {
 	if ( $args[6] eq 'NoCondition' ) { $args[6] = ""; }
 	$args[6]=MSwitch_Hex($args[6]);
 
-    MSwitch_Make_Undo($hash);
 
     MSwitch_Timer_Clear($hash);
     delete $hash->{helper}{config};
@@ -4817,7 +5042,7 @@ sub MSwitch_Set_SetTrigger($@) {
 sub MSwitch_Set_SetTrigger1($@) {
     # Vorher: MSwitch_Set_SetTrigger1
     my ( $hash, $name, $cmd, @args ) = @_;
-    MSwitch_Make_Undo($hash);
+
 
     delete $hash->{helper}{config};
 
@@ -4985,7 +5210,7 @@ sub MSwitch_Set_StateCounter($@) {
 sub MSwitch_Set_Devices($@) {
     # Vorher: MSwitch_Set_Devices
     my ( $hash, $name, $cmd, @args ) = @_;
-    MSwitch_Make_Undo($hash);
+
 
     delete $hash->{helper}{config};
 
@@ -5026,8 +5251,7 @@ sub MSwitch_Set_Devices($@) {
 # ======================================================================
 sub MSwitch_Set_DetailsBlanko($$) {
     # Vorher: MSwitch_Set_DetailsBlanko
-    my $blankoinhalt =
-"no_action#[NF]no_action#[NF]#[NF]#[NF]delay0#[NF]delay0#[NF]#[NF]#[NF]#[NF]#[NF]#[NF]#[NF]1#[NF]0#[NF]#[NF]0#[NF]0#[NF]1#[NF]0#[NF]0";
+    my (undef,$blankoinhalt)=split /#\[NF\]/,MSwitch_Structure_BlankRow("blank"),2;
     my ( $hash, $name ) = @_;
     my @devices = split( /,/, ReadingsVal( $name, '.Device_Affected', '' ) );
 	
@@ -5053,6 +5277,9 @@ sub MSwitch_Set_DetailsBlanko($$) {
         push( @newdevices, $newdevice );
     }
     my $finalfile = join( "#[ND]", @newdevices );
+    my ($normalized,undef,$rowError)=MSwitch_Structure_Rows($finalfile,1);
+    return "MSW_SAVE_ERROR: $rowError" if $rowError;
+    $finalfile=$normalized;
 	
 	delete $data{MSwitch}{$name}{Device_Affected_Details};
 	delete $data{MSwitch}{$name}{TCond};
@@ -5104,10 +5331,11 @@ sub MSwitch_Set_Details($@) {
         my @pairs = split /#\[DN\]/, MSwitch_Asc($args[0]);
         return "MSW_SAVE_ERROR: invalid records" if @pairs % 2;
         my %incoming = @pairs;
+        for my $row (values %incoming) { my @f=split /#\[NF\]/,$row,-1; return "MSW_SAVE_ERROR: invalid fields" unless @f==22; }
         my @assigned = split /,/, ReadingsVal($name,".Device_Affected","");
         return "MSW_SAVE_ERROR: incomplete records" unless @assigned == keys(%incoming) && @pairs == 2 * @assigned && !grep { !exists $incoming{$_} } @assigned;
     }
-    MSwitch_Make_Undo($hash);
+
 
     delete $hash->{helper}{config};
 
@@ -5117,7 +5345,6 @@ sub MSwitch_Set_Details($@) {
     #deviceasch
     my %devhash = split( /#\[DN\]/, $args[0] );
     my @devices = split( /,/, ReadingsVal( $name, '.Device_Affected', '' ) );
-    my @inputcmds   = split( /#\[ND\]/, $args[0] );
     my $error       = '';
     my $key         = '';
     my $savedetails = '';
@@ -5263,6 +5490,9 @@ sub MSwitch_Set_Details($@) {
         @original = map { ((split /#\[NF\]/, $_, 2)[0] // "") eq $target ? $savedetails : $_ } @original;
         $savedetails = join("#[ND]", @original);
     }
+	my ($complete,undef,$rowError)=MSwitch_Structure_Rows($savedetails,1);
+	return "MSW_SAVE_ERROR: $rowError" if $rowError;
+	$savedetails=$complete;
 	MSwitch_Save_Details($hash,$savedetails);
 	
 	MSwitch_UpdateAssociations($hash);
@@ -5328,7 +5558,7 @@ sub MSwitch_CreateSet($$$) {
 # Kein Dateizugriff beim normalen Logging oder beim Statusabruf.
 # Nachlaufzeit in Sekunden ab letzter Nutzung bzw. Laufende (1..86400).
 my $MSwitch_ExtensionIdleSeconds = 60;
-my ($mswDiagAPI,$mswDiagRetry,$mswTestAPI);
+my ($mswDiagAPI,$mswDiagRetry,$mswTestAPI,$mswUndoAPI);
 our ($MSwitch_Diag_Repair,%MSwitch_ExtTimers);
 # Alte Timer bei einem expliziten Modul-Reload entfernen.
 for my $slot (values %MSwitch_ExtTimers) { RemoveInternalTimer($slot) }
@@ -5338,7 +5568,8 @@ delete $MSwitch_Diag_OnceLast->{repair} if $MSwitch_Diag_OnceLast;
 sub MSwitch_Ext_Active {
     # Vorher: neu
     my ($key)=@_;
-    return $MSwitch_Diag_OnceRun ? 1:0 if $key eq 'diag';
+    return ($MSwitch_Diag_OnceRun || ($mswDiagAPI && $mswDiagAPI->{IdleBusy} && $mswDiagAPI->{IdleBusy}->())) ? 1:0 if $key eq 'diag';
+    return keys(%MSwitch_UndoDeferred)?1:0 if $key eq 'undo';
     return exists($defs{MSwitch_Test}) && ($defs{MSwitch_Test}{helper}//{})->{mswTestRun} ? 1 : 0;
 }
 sub MSwitch_Ext_Touch {
@@ -5367,7 +5598,8 @@ sub MSwitch_Ext_Expire {
         return;
     }
     delete $MSwitch_ExtTimers{$key};
-    if ($key eq 'diag') { $mswDiagAPI=undef; $mswDiagRetry=undef; }
+    if ($key eq 'diag') { $mswDiagAPI->{ReleaseOptional}->() if $mswDiagAPI && $mswDiagAPI->{ReleaseOptional}; $mswDiagAPI=undef; $mswDiagRetry=undef; }
+    elsif ($key eq 'undo') {$mswUndoAPI=undef}
     else { $mswTestAPI=undef; }
 }
 # Status ohne Laden der Diagnose oder Verlängerung ihrer Nachlaufzeit.
@@ -5424,13 +5656,179 @@ sub MSwitch_Learning_Status {
 sub MSwitch_Ext_Status {
     # Vorher: neu
     my %result;
-    for my $key (qw(diag test)) {
+    for my $key (qw(diag test undo)) {
         my $slot=$MSwitch_ExtTimers{$key};
         my $left=$slot ? int($slot->{until}-gettimeofday()+0.999) : 0;
-        $result{$key}=!($key eq 'diag' ? $mswDiagAPI : $mswTestAPI) ? 'off'
+        $result{$key}=!($key eq 'diag' ? $mswDiagAPI : $key eq 'undo' ? $mswUndoAPI : $mswTestAPI) ? 'off'
             : MSwitch_Ext_Active($key) ? 'active' : ($left>0 ? $left : 0);
     }
     return \%result;
+}
+
+# Rein lesende Abfrage: kein Laden und kein MSwitch_Ext_Touch.
+sub MSwitch_Undo_Load {
+    if($mswUndoAPI){MSwitch_Ext_Touch('undo');return $mswUndoAPI}
+    my $path=AttrVal('global','modpath','.').'/FHEM/MSwitch/MSwitch_Undo.pm';
+    require File::Spec;$path=File::Spec->rel2abs($path);
+    my $api=eval {my $v=do $path;die ($@||$!||'Undo') unless ref($v) eq 'HASH' && ($v->{version}//0)==1;$v};
+    if(!$api){Log3('MSwitch',1,'Undo-Paket konnte nicht geladen werden: '.$@);return}
+    $mswUndoAPI=$api;MSwitch_Ext_Touch('undo');return $api;
+}
+sub MSwitch_FileStatus {
+    my $now=gettimeofday();
+    my $active=MSwitch_Ext_Status();
+    my $optional=$mswDiagAPI && $mswDiagAPI->{FileStatus} ? $mswDiagAPI->{FileStatus}->() : {};
+    my @files;
+    my $base=AttrVal('global','modpath','.');
+    my $add=sub {
+        my ($path,$where,$state,$key,$jobs)=@_;
+        my $f={path=>$path,where=>$where,state=>$state,present=>(-f "$base/$path" ? 1:0)};
+        if (defined($key) && $state eq 'loaded') {
+            my $slot=$MSwitch_ExtTimers{$key};
+            $f->{state}='active' if $active->{$key} eq 'active';
+            $f->{until}=0+$slot->{until} if $slot && $f->{state} ne 'active';
+        }
+        $f->{jobs}=0+$jobs if defined $jobs;
+        push @files,$f;
+    };
+    $add->('FHEM/98_MSwitch.pm','server','permanent');
+    $add->('FHEM/MSwitch/MSwitch_Diag8.pm','server',$mswDiagAPI?'loaded':'off','diag');
+    $add->('FHEM/MSwitch/MSwitch_Regression.pm','server',$mswTestAPI?'loaded':'off','test');
+    $add->('FHEM/MSwitch/MSwitch_Undo.pm','server',$mswUndoAPI?'loaded':'off','undo');
+    $add->('FHEM/MSwitch/MSwitch_DevHardware.pm','server',$optional->{gate}?'loaded':'off','diag');
+    $add->('FHEM/MSwitch/MSwitch_DevLearning.pm','server',$optional->{learning}?'loaded':'off','diag');
+    $add->('FHEM/MSwitch/MSwitch_PerlAsync.pm','server',$optional->{async}?'loaded':'off','diag');
+    $add->('FHEM/MSwitch/MSwitch_PerlWorker.pl','worker','worker',undef,$optional->{jobs}//0);
+    $add->('www/MSwitch/MSwitch_Language_DE.txt','server',keys(%MSwitch_UI_TextCache)?'language':'off');
+    for my $file (qw(MSwitch_Web.js MSwitch_Wizard.js MSwitch_Diagnose.js)) {
+        $add->("www/pgm2/$file",'browser','browser');
+    }
+    $add->('www/MSwitch/MSwitch_Conf.txt','disk','ondemand');
+    $add->('FHEM/MSwitch/Diagnose_Level8_DE.txt','disk','disk');
+    $add->('FHEM/controls_mswitch.txt','disk','ondemand');
+    for my $file (qw(MSwitch_Diag8_Learning.json MSwitch_Diag8_Rules.json MSwitch_PerlIntelligence.json MSwitch_PerlIntelligence_Demo.json MSwitch_TESTREGEL_Demo.json MSwitch_Regression_Last.json)) {
+        $add->("log/$file",'data','data');
+    }
+    my $undoDir=AttrVal('global','backupdir','restoreDir').'/MSwitch/Undo';
+    my ($count,$bytes)=(0,0);
+    if(-d $undoDir && !-l $undoDir && opendir(my $dh,$undoDir)) {for my $f (grep {/\A[a-f0-9]{64}\.json\z/} readdir $dh){my $p="$undoDir/$f";next unless -f $p && !-l $p;++$count;$bytes+=-s $p}closedir $dh}
+    return {now=>$now,idle=>$MSwitch_ExtensionIdleSeconds,files=>\@files,undoFiles=>$count,undoBytes=>$bytes};
+}
+
+# Gemeinsame Anzeige fuer Config und Device, ohne optionale JS- oder Perl-Pakete.
+sub MSwitch_UI_FileStatusHTML {
+    my ($name)=@_;
+    my $texts=MSwitch_UI_Texts('DE');
+    my $labels=MSwitch_UI_JSON({map {$_=>$texts->{$_}} grep {/^file_status_/} keys %$texts});
+    my $device=MSwitch_UI_JSON($name);
+    my $title=MSwitch_Modern_Escape($texts->{file_status_title});
+    my $html=<<'FILESTATUS';
+<style>
+.msw-file-status{margin:8px 0 12px;padding:8px 10px;border:1px solid var(--msw-border,#aaa);border-radius:7px;background:var(--msw-card,transparent);color:inherit;min-width:0;max-width:100%;overflow-wrap:anywhere;box-sizing:border-box}
+.msw-file-status>summary{cursor:pointer;color:var(--msw-accent,inherit);font-weight:600;line-height:1.35;padding:4px 0}
+.msw-file-status p{margin:6px 0;font-size:.88em;line-height:1.4}
+.msw-file-status [data-fs-group]{margin:12px 0 5px;font-weight:650;font-size:.92em;color:var(--msw-accent,inherit)}
+.msw-file-status [data-fs-row]{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,.8fr) minmax(0,1.1fr);gap:4px 12px;border-top:1px solid var(--msw-border,#b7b7a5);padding:7px 0;align-items:start;line-height:1.35;font-size:.9em}
+.msw-file-status [data-fs-row]>div:first-child{font-weight:600;overflow-wrap:anywhere}
+.msw-file-status [data-fs-row] small{display:block;font-weight:400;font-size:.8em;color:var(--msw-muted,inherit);overflow-wrap:anywhere}
+.msw-file-status [data-fs-state="loaded"],.msw-file-status [data-fs-state="active"],.msw-file-status [data-fs-state="permanent"],.msw-file-status [data-fs-state="language"]{color:var(--msw-accent,#246524);font-weight:650}
+.msw-file-status [data-fs-state="missing"]{color:#a53131;font-weight:650}
+@media(max-width:720px){.msw-file-status>summary{min-height:44px;display:list-item;padding:12px 0;box-sizing:border-box}.msw-file-status [data-fs-row]{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 8px}.msw-file-status [data-fs-row]>div:first-child{grid-column:1/-1}}
+</style>
+<details class="msw-file-status"><summary>__FILE_STATUS_TITLE__</summary><p data-fs-note></p><p data-fs-info role="status"></p><div data-fs-list></div></details>
+<script>
+(function(){
+    const script=document.currentScript,panel=script&&script.previousElementSibling;
+    if(!panel||!panel.matches('.msw-file-status'))return;
+    const t=__FILE_STATUS_LABELS__,device=__FILE_STATUS_DEVICE__,list=panel.querySelector('[data-fs-list]'),info=panel.querySelector('[data-fs-info]');
+    const label=(key)=>t['file_status_'+key]||key;
+    panel.querySelector('[data-fs-note]').textContent=label('note');
+    let timer=null,busy=false,visible=false,disposed=false,snapshot=null;
+    const row=(tag,str)=>{const e=document.createElement(tag);e.textContent=str;return e};
+    function render(data){
+        list.replaceChildren();
+        const groups=['server','worker','browser','disk','data'];
+        const timing=new Intl.DateTimeFormat('de-DE',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+        for(const group of groups){
+            const title=row('div',label(group));title.dataset.fsGroup='';list.append(title);
+            for(const f of data.files.filter(x=>x.where===group)){
+                const wrap=document.createElement('div');wrap.dataset.fsRow='';
+                const fname=f.path.split('/').pop(),file=row('div',fname);
+                file.append(row('small',f.path.slice(0,-fname.length)));
+                let state=f.state,when='';
+                if(state==='browser'){
+                    const loaded=window.MSwitch_LoadedAssets&&window.MSwitch_LoadedAssets[fname];
+                    state=loaded?'loaded':'off';
+                    when=loaded?label('page_end'):label('no_timer');
+                }else if(state==='active'){
+                    when=label('after_run').replace('{s}',data.idle);
+                }else if(state==='loaded'){
+                    const left=Math.max(0,Math.ceil(Number(f.until)-Number(data.now)));
+                    when=f.until?timing.format(new Date(Number(f.until)*1000))+' · '+left+' s':label('no_timer');
+                }else if(state==='permanent'||state==='language'){
+                    when=label('permanent_until');
+                }else if(state==='worker'){
+                    when=Number(f.jobs)>0?label('worker_jobs').replace('{n}',f.jobs):label('worker_idle');
+                }else if(state==='ondemand'||state==='data'){
+                    when=label('ondemand_until');
+                }else if(state==='disk'){
+                    when=label('no_timer');
+                }else{
+                    when=label('no_timer');
+                }
+                if(!Number(f.present)&&(state==='off'||group==='data'||group==='disk')){state=group==='data'?'not_created':'missing';when=label('no_timer')}
+                else if(!Number(f.present)){when+=' · '+label('disk_missing')}
+                const status=row('div',label(state==='disk'?'disk_state':state));status.dataset.fsState=state;
+                wrap.append(file,status,row('div',when));list.append(wrap);
+            }
+        }
+        info.textContent=label('updated')+' '+timing.format(new Date(Number(data.now)*1000))+' · Undo: '+data.undoFiles+' Dateien ('+Math.round(Number(data.undoBytes)/1024)+' KiB)';
+    }
+    const active=()=>panel.isConnected&&panel.open&&visible&&!document.hidden&&panel.getClientRects().length;
+    const stop=()=>{clearTimeout(timer);timer=null};
+    async function refresh(){
+        stop();
+        if(disposed||busy||!active())return;
+        busy=true;
+        try{
+            const url=new URL(location.pathname,location.href);
+            url.searchParams.set('cmd','get '+device+' fileStatus');url.searchParams.set('XHR','1');
+            const res=await window.MSwitchTransport.request(url.href,{credentials:'same-origin',cache:'no-store'});
+            if(!res.ok)throw Error('HTTP '+res.status);
+            const data=await res.json();
+            if(!Array.isArray(data.files))throw Error('format');
+            if(active()){snapshot=data;render(snapshot)}
+        }catch(e){if(active())info.textContent=label('error')}
+        finally{
+            busy=false;
+            if(active())timer=setTimeout(refresh,5000);
+            else stop();
+        }
+    }
+    const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+        visible=!!entries[entries.length-1].isIntersecting;
+        if(active())refresh();else stop();
+    }):null;
+    if(!observer)visible=true;
+    const check=()=>{if(active())refresh();else stop()};
+    function dispose(){
+        disposed=true;stop();if(observer)observer.disconnect();
+        panel.removeEventListener('toggle',check);
+        document.removeEventListener('visibilitychange',check);
+        window.removeEventListener('pageshow',check);
+    }
+    panel.addEventListener('toggle',check);
+    document.addEventListener('visibilitychange',check);
+    window.addEventListener('pagehide',e=>{if(e.persisted)stop();else dispose()});
+    window.addEventListener('pageshow',check);
+    if(observer)observer.observe(panel);
+})();
+</script>
+FILESTATUS
+    $html =~ s/__FILE_STATUS_TITLE__/$title/;
+    $html =~ s/__FILE_STATUS_LABELS__/$labels/;
+    $html =~ s/__FILE_STATUS_DEVICE__/$device/;
+    return $html;
 }
 
 sub MSwitch_Diag_Load {
@@ -5465,14 +5863,12 @@ sub MSwitch_Diag_ReadingUse {
     eval { $mswDiagAPI->{ReadingUse}->($name,$reading,$context) };
     return;
 }
-sub MSwitch_Diag_Loaded {
-    # Vorher: neu
-    return $mswDiagAPI ? 1 : 0;
-}
 sub MSwitch_Diag_Apply {
     # Vorher: neu
     my $api=MSwitch_Diag_Load();
     return MSwitch_UI_JSON({device=>$_[1],status=>'stale'}) unless $api;
+    my @a=@_;my $h=$a[0];
+    return MSwitch_Undo_Wrap($h,'Autokorrektur',0,sub {$api->{Apply}->(@a)},sub {MSwitch_Undo_ResultOK($_[0],'diag8Apply')}) if MSwitch_Undo_Eligible($h);
     goto &{$api->{Apply}};
 }
 
@@ -5661,6 +6057,12 @@ MSW_ADAPTER
     $js=~s/MSW_LABELS/$labels/;
     return MSwitch_UI_CsrfJS($lang).$js;
 }
+# Gemeinsame, bestaetigte Schreibschnittstelle auch in normalen Geraeteansichten.
+sub MSwitch_UI_DeviceClientJS {
+    my ($language,$page_texts)=@_;
+    return '<script type="text/javascript">'.MSwitch_UI_SaveAdapter($language).'window.MSwitch_SaveProtocol=2;window.MSwitch_ServerBuild="20261228u";window.MSwitch_UI_Texts = '
+        . MSwitch_UI_Text_JSON($page_texts) . ";</script>";
+}
 sub MSwitch_UI_Receipt {
     my ($h,$result)=@_;
     my $id=$FW_webArgs{mswRequest} // '';
@@ -5692,7 +6094,41 @@ sub MSwitch_UI_TriggerCheck {
     my @bad=grep { ReadingsVal($n,'.Trigger_'.$keys[$_],'') ne ($v[$_] // '') } 0..7;
     return @bad ? 'MSW_TRIGGER_MISMATCH:'.join(',',@keys[@bad]) : 'MSW_TRIGGER_OK';
 }
+my %MSwitch_UndoTracked=(set_trigger=>'Auslöser und Zeitsteuerung',set_trigger_ajax=>'Auslöser und Zeitsteuerung',trigger=>'Triggerdetails',devices=>'Geräte und Befehlszweige',details=>'Befehlszweig',detailsraw=>'Befehlszweig',detailsrawsingle=>'Befehlszweig',detailsrawall=>'Befehlszweige',setbridge=>'Event-Verteiler',notifyset=>'Auslöser',whitelist=>'Whitelist',addevent=>'Event manuell hinzugefügt',del_trigger=>'Eventliste geleert',add_device=>'Befehlszweig hinzugefügt',del_device=>'Befehlszweig entfernt',sort_device=>'Sortierung geändert',generatorImportApply=>'Konfiguration importiert',generatorApply=>'Assistent übernommen',saveconfig=>'Konfiguration importiert',savesys=>'Systemerweiterung',mswTargetEditor=>'Ziel korrigiert',mswEventList=>'Eventliste / Aufzeichnung',reset_device=>'Gerätekonfiguration zurückgesetzt',change_renamed=>'Gerätezuordnung geändert');
 sub MSwitch_Set($@) {
+    my ($h,$name,$cmd,@args)=@_;
+    $cmd//='';
+    return "MSwitch: Automatische Strukturmigration entfernt; nur $vupdate wird unterstützt." if $cmd eq 'VUpdate';
+    unless ($cmd =~ /\A(?:\?|reset_device|saveconfig|fullrestore|fullrestorelocal|uploadlocal)\z/ || $cmd eq '') {
+        if (my $error=MSwitch_Structure_DeviceError($h,0)) { return MSwitch_Structure_Block($h,$error); }
+    }
+    if($cmd eq 'MSwitch_Undo' && $name eq 'MSwitch_Config'){
+        return 'Nur Config-Service' unless ReadingsVal($name,'.msconfig',0) eq '1';
+        return 'Verwendung: set MSwitch_Config MSwitch_Undo on | off confirm' unless (@args==1 && $args[0] eq 'on') || (@args==2 && $args[0] eq 'off' && $args[1] eq 'confirm');
+        return 'Diagnose oder Regressionstest aktiv' if MSwitch_Undo_Blocked();
+        if($args[0] eq 'off'){
+            my $api=MSwitch_Undo_Load() or return 'Undo-Paket nicht verfügbar';
+            my $ok=eval {$api->{purge}->();1};return MSwitch_Undo_Error($h,$@) unless $ok;
+            for my $uuid (keys %MSwitch_UndoDeferred){my $q=delete $MSwitch_UndoDeferred{$uuid};RemoveInternalTimer($q)}
+        }
+        readingsSingleUpdate($h,'MSwitch_Undo',$args[0],1);
+        return MSwitch_UI_Receipt($h,'MSW_WRITE_OK');
+    }
+    if($cmd eq 'undoLimit'){
+        return 'Nur MSwitch_Config; Anzahl 1 bis 50' unless $name eq 'MSwitch_Config' && ReadingsVal($name,'.msconfig',0) eq '1' && @args==1 && $args[0]=~/\A(?:[1-9]|[1-4]\d|50)\z/;
+        return 'Diagnose oder Regressionstest aktiv' if MSwitch_Undo_Blocked();
+        my $api=MSwitch_Undo_Load() or return 'Undo-Paket nicht verfügbar';
+        my $ok=eval {$api->{prune}->($args[0]);1};return MSwitch_Undo_Error($h,$@) unless $ok;
+        readingsSingleUpdate($h,'MSwitch_UndoLimit',$args[0],0);return MSwitch_UI_Receipt($h,'MSW_WRITE_OK');
+    }
+    return MSwitch_Undo_Command($h,$cmd,@args) if $cmd=~/\A(?:undo|redo|undoReset|undoGoto)\z/;
+    if($MSwitch_UndoTracked{$cmd} && MSwitch_Undo_Eligible($h)){
+        my $events=$cmd=~/\A(?:addevent|del_trigger|mswEventList)\z/?1:0;
+        return MSwitch_Undo_Wrap($h,$MSwitch_UndoTracked{$cmd},$events,sub {MSwitch_Set_Core($h,$name,$cmd,@args)},sub {MSwitch_Undo_ResultOK($_[0],$cmd)});
+    }
+    goto &MSwitch_Set_Core;
+}
+sub MSwitch_Set_Core($@) {
     # Vorher: MSwitch_Set
     my $diagName=$_[1];
     if (($_[2]//'') eq 'mswTiming' && @_==4) {
@@ -5743,6 +6179,17 @@ sub MSwitch_Set($@) {
         return MSwitch_UI_JSON(MSwitch_Diag_OnceStart($_[0],1,$seconds));
     }
 
+    if (($_[2]//'') eq 'diag8SupportImport') {
+        return MSwitch_UI_JSON({code=>9}) unless @_==5 && $diagName eq 'MSwitch_Config' && ReadingsVal($diagName,'.msconfig',0) eq '1';
+        my $api=MSwitch_Diag_Load();
+        my $out=eval {$api->{SupportImport}->($_[3],$_[4])};
+        return MSwitch_UI_JSON($out||{code=>13});
+    }
+    if (defined($_[2]) && $_[2] eq 'diag8SupportStart') {
+        my $api=MSwitch_Diag_Load();
+        my $out=eval {$api->{Support}->($_[0],'start')} if @_==3;
+        return MSwitch_UI_JSON($out && $out->{status}?$out:{device=>$diagName,status=>'error',error=>MSwitch_Config_String('c1059')});
+    }
     if (defined($_[2]) && $_[2] eq 'diag8Start') {
         return MSwitch_UI_JSON({device=>$diagName,status=>'error',error=>'Verwendung: set <Device> diag8Start [Sekunden|scan]'}) if @_!=3 && @_!=4;
         return MSwitch_UI_JSON(MSwitch_Diag_OnceStart($_[0],0,$_[3]));
@@ -5768,7 +6215,7 @@ sub MSwitch_Set($@) {
                 $api->{Choose}->(@_);
             }
         };
-        return MSwitch_UI_Receipt($_[0],$res) if $res && $_[2] eq 'diag8Learning' && ($_[3]//'') =~ /^(?:enable|disable|delete|perlmode|perlapprove|perlrevoke|switch)$/;
+        return MSwitch_UI_Receipt($_[0],$res) if $res && $_[2] eq 'diag8Learning' && ($_[3]//'') =~ /^(?:enable|disable|delete|perlmode|perlapprove|perlrevoke|profile|switch)$/;
         return $res || MSwitch_UI_JSON({status=>'failed'});
     }
     if (($_[2]//'') eq 'diag8BatchFix') {
@@ -5952,12 +6399,6 @@ my $showevents = MSwitch_Event_IsSelected( $hash, "Parameter" );
         MSwitch_Group_OutputCommand( $hash, $args[0] );
         return;
     }
-    if ( $cmd eq 'undo' ) {
-        return "Undo is disabled" unless MSwitch_UndoEnabled();
-        return "No recent undo backup available" unless MSwitch_UndoAvailable($hash);
-        MSwitch_Backup_RestoreDevice( $hash, "undo" );
-        return;
-    }
 
     if ( $cmd eq 'savetemplate' ) {
         return MSwitch_Template_Save( $hash, $args[0], $args[1] );
@@ -6064,7 +6505,6 @@ my $showevents = MSwitch_Event_IsSelected( $hash, "Parameter" );
     }
 
     if ( $cmd eq 'Writesequenz' ) { MSwitch_Sequence_Write($hash);  return; }
-    if ( $cmd eq 'VUpdate' )      { MSwitch_VersionUpdate($hash); return; }
 
     if ( $cmd eq 'deletesinglelog' ) {
         my $ret = MSwitch_Log_DeleteSingle( $hash, $args[0] );
@@ -6235,8 +6675,7 @@ if ( $cmd eq "toggle" && ReadingsVal( $name, "state", 'undef' ) eq "off" ) {$cmd
 
         # configfile speichern
         $args[0] =~ s/\[s\]/ /g;
-        MSwitch_Config_Save( $hash, $args[0] );
-        return;
+        return MSwitch_Config_Save( $hash, $args[0] );
     }
     if ( $cmd eq 'savesys' ) {
 
@@ -6259,20 +6698,20 @@ if ( $cmd eq "toggle" && ReadingsVal( $name, "state", 'undef' ) eq "off" ) {$cmd
     }
 
     if ( $cmd eq "add_device" ) {
-        MSwitch_Make_Undo($hash);
+
 
         delete $hash->{helper}{config};
         MSwitch_Add_Device( $hash, $args[0] );
         return;
     }
     if ( $cmd eq "del_device" ) {
-        MSwitch_Make_Undo($hash);
+
 
         MSwitch_Del_Device( $hash, $args[0] );
         return;
     }
     if ( $cmd eq "del_trigger" ) {
-        MSwitch_Make_Undo($hash);
+
 
         my $verified=MSwitch_Trigger_DeleteMemory($hash);
         return 'MSW_EVENT_CLEAR_MISMATCH' if !$verified && @args && $args[0] eq 'ajax';
@@ -6362,7 +6801,6 @@ if ( $cmd eq "toggle" && ReadingsVal( $name, "state", 'undef' ) eq "off" ) {$cmd
 				
 			}
 			else{
-				my @Pairs = split ("/",$inhalt);
 				my @mapping = split ("/",$inhalt);
 				my %map ;
 				for my $maptmp (@mapping){
@@ -6429,8 +6867,6 @@ if ( $cmd eq "toggle" && ReadingsVal( $name, "state", 'undef' ) eq "off" ) {$cmd
                 if ( $s3 ne "" ) {
                     my $sets            = $s3;
                     my @test            = split( /,/, $sets );
-                    my $namezusatzback  = $sets;
-                    my $namezusatzfront = $s1;
                     for my $test1 (@found_devices) {
                         if ( $sets eq "Arg" ) {
                             push @arraydynsetlist, $test1;
@@ -6836,6 +7272,24 @@ sub MSwitch_Log_Event(@) {
 # Attributverarbeitung
 # ======================================================================
 sub MSwitch_Attr(@) {
+    my ($cmd,$name,$key,$value)=@_;my $h=$defs{$name};
+    return MSwitch_Attr_Core(@_) unless MSwitch_Undo_Eligible($h) && defined($key) && $key=~/\A(?:MSwitch_|MSwitchcmd\z|disable\z|disabledForIntervals\z|readingList\z|setList\z)/;
+    my $api=MSwitch_Undo_Load() or return 'Undo-Paket nicht verfügbar';
+    return MSwitch_Attr_Core(@_) unless $api->{attrKey}->($key);
+    return 'Undo: Diagnose oder Regressionstest aktiv' if MSwitch_Undo_Blocked();
+    my $uuid=$h->{FUUID};my $err=MSwitch_Undo_Flush($uuid);return $err if $err;
+    my $old=$attr{$name}{$key};
+    return MSwitch_Attr_Core(@_) if ($cmd eq 'set' && defined($old) && defined($value) && $old eq $value) || ($cmd eq 'del' && !defined($old));
+    my $j=eval {$api->{begin}->($h,MSwitch_UndoLimit(),"Attribut $key",0)};
+    return MSwitch_Undo_Error($h,$@) unless $j;
+    local $MSwitch_UndoGuard{$uuid}=1;
+    my $result;my $ok=eval {$result=MSwitch_Attr_Core(@_);1};my $error=$@;
+    my $q={uuid=>$uuid,h=>$h,journal=>$j,success=>($ok && !($result//''))?1:0};
+    $MSwitch_UndoDeferred{$uuid}=$q;InternalTimer(gettimeofday()+0.001,'MSwitch_Undo_DeferredTimer',$q,0);
+    die $error unless $ok;
+    return $result;
+}
+sub MSwitch_Attr_Core(@) {
     # Vorher: MSwitch_Attr
     my ( $cmd, $name, $aName, $aVal ) = @_;
     return MSwitch_Diag_OnceBlocked($name,'ATTR') if MSwitch_Diag_OnceLocked();
@@ -7661,7 +8115,6 @@ sub MSwitch_Init_CheckModule() {
     $startmessage .= "     -> initializing MSwitch-Devices ready \n";
     MSwitch_LOG( "MSwitch", 5,"Messages collected while initializing MSwitch-Devices:\n$startmessage"
     );
-    $data{MSwitch}{startmessage} .= $startmessage;
     return;
 }
 
@@ -7720,6 +8173,7 @@ sub MSwitch_Notify_Dispatch_DiagImpl {
     my $testtoggle = '';
     my ( $own_hash, $dev_hash, $simulated ) = @_;
     my $ownName = $own_hash->{NAME};    # own name / hash
+    if (my $error=MSwitch_Structure_DeviceError($own_hash,0)) { MSwitch_Structure_Block($own_hash,$error); return; }
     my $mswLogCall = MSwitch_Log_Enabled($ownName) ? MSwitch_Log_CallBegin($ownName,"NOTIFY") : undef;
     local $own_hash->{helper}{mswRuntimeSource} = "event";
     return unless ref($dev_hash) eq "HASH";
@@ -7837,7 +8291,7 @@ sub MSwitch_Notify_Dispatch_DiagImpl {
         }
 
         # versionscheck
-        if ( ReadingsVal( $ownName, '.V_Check', $vupdate ) ne $vupdate ) {
+        if ( ReadingsVal( $ownName, '.V_Check', '' ) ne $vupdate ) {
             my $ver = ReadingsVal( $ownName, '.V_Check', '' );
             MSwitch_LOG( $ownName, 1,"$ownName -> Event blockiert, NOTIFYDEV deaktiviert - Versionskonflikt L:" . __LINE__ );
             MSwitch_NotifyDev_Set($own_hash, 'no_trigger');
@@ -7862,7 +8316,6 @@ sub MSwitch_Notify_Dispatch_DiagImpl {
     my $execids        = "0";
     my $foundcmd1      = 0;
     my $foundcmd2      = 0;
-    my $foundcmdbridge = 0;
     my $activecount    = 0;
     my $anzahl;
     my $mswait = AttrVal( $ownName, "MSwitch_Wait", 0 );
@@ -7881,7 +8334,6 @@ sub MSwitch_Notify_Dispatch_DiagImpl {
     my $debugmode  = AttrVal( $ownName, 'MSwitch_Debug', "0" );
     my $startdelay = AttrVal( $ownName, 'MSwitch_Startdelay', $standartstartdelay );
     my $attrrandomnumber = AttrVal( $ownName, 'MSwitch_RandomNumber', '' );
-    my $incommingdevice = '';
     my $triggerdevice = ReadingsVal( $ownName, '.Trigger_device', '' );    # Triggerdevice
     my @cmdarray;
     my @cmdarray1;    # enthält auszuführende befehle nach conditiontest
@@ -8010,8 +8462,6 @@ sub MSwitch_Notify_Dispatch_DiagImpl {
             $x++;
             if ( $sequenz ne "undef" ) {
                 @sequenzarray = split( / /, $sequenz );
-                my $sequenzanzahl = @sequenzarray;
-                my $deletezeit    = time;
                 my $seqhash       = $own_hash->{helper}{sequenz}{$x};
                 for my $seq ( keys %$seqhash ) {
                     if ( time > ( $seq + $sequenztime ) ) {
@@ -9311,7 +9761,9 @@ sub MSwitch_UI_Detail_Content {
     my $mswLogCall = MSwitch_Log_Enabled($Name) ? MSwitch_Log_CallBegin($Name,"OBERFLÄCHE") : undef;
     my $language = MSwitch_UI_Language($Name);
     my $ui_text = MSwitch_UI_Texts($language);
-    my $jsvarset      = '';
+    if (my $error=MSwitch_Structure_DeviceError($hash,0)) {
+        return '<div class="block"><strong>'.MSwitch_Modern_Escape($error).'</strong><p>Keine automatische Migration. Eine gültige V6.3-Sicherung kann über Restore wiederhergestellt werden.</p></div>';
+    }
     my $j1            = '';
     my $border        = 0;
     my $ver           = ReadingsVal( $Name, '.V_Check', '' );
@@ -9331,7 +9783,6 @@ sub MSwitch_UI_Detail_Content {
     delete $hash->{MSwitch_Configdevice}; # Legacy status now rendered in the header.
     my $offlinemsg  = "";
     delete $hash->{MSwitch_Experimental_mode};
-    delete $hash->{MSwitch_Undo_mode};
 
     my @found_devices = devspec2array("TYPE=MSwitch:FILTER=.msconfig=1");
     if (@found_devices > 0) {
@@ -9668,7 +10119,6 @@ s/\[MSwitch_Widget:$a$lastpart\]/$data{MSwitch}{Widget}{$a}{script}$html/g;
 
     #$hidden = '';
 
-    my $triggerdevices = '';
     my $events         = ReadingsVal( $Name, '.Device_Events', '' );
     my @eventsall      = split( /#\[tr\]/, $events );
     my $Triggerdevice  = ReadingsVal( $Name, '.Trigger_device', '' );
@@ -9806,8 +10256,6 @@ s/\[MSwitch_Widget:$a$lastpart\]/$data{MSwitch}{Widget}{$a}{script}$html/g;
     my $optionoff    = '';
     $to  = '';
     $toc = '';
-    my $seqmatchoff    = '';
-    my $seqmatchcmdoff = '';
 
   LOOP14: for (@eventsall) {
         my $event_html = MSwitch_Modern_Escape($_);
@@ -9860,15 +10308,12 @@ s/\[MSwitch_Widget:$a$lastpart\]/$data{MSwitch}{Widget}{$a}{script}$html/g;
 
 
     # moegliche affected devices und moegliche triggerdevices
-    my $devicesets;
-    my $deviceoption = "";
     my $selected     = "";
     my $errors       = "";
     my $javaform     = "";    # erhaelt javacode fuer uebergabe devicedetail
     my $cs           = "";
     my %cmdsatz;              # ablage desbefehlssatzes jedes devices
     my $globalon  = 'off';
-    my $globalon1 = 'off';
     my @devicestotrigger;
     my @devicestotriggerzusatz;
     my $devicetotriggerselect = "no_trigger";
@@ -10085,7 +10530,6 @@ s/\[MSwitch_Widget:$a$lastpart\]/$data{MSwitch}{Widget}{$a}{script}$html/g;
 
     my @alldevices;
     my @alldevicesalias;
-    my @selecteddevices;
     my @alldevicestype;
     my @alldevicesselected;
 
@@ -10500,14 +10944,12 @@ MS-NAMESATZ
     my $saveline   = "";
     my $IDsatz     = "";
     my $NAMEsatz   = "";
-    my $PNAMEsatz  = "";
     my $ACTIONsatz = "";
 
     my $SET1PLAIN = "";
     my $SET1      = "";
     my $SET2      = "";
 
-    my $AKTDEVICE     = "";
     my $COND1set1     = "";
     my $COND1check1   = "";
     my $COND2check2   = "";
@@ -10619,7 +11061,6 @@ MS-NAMESATZ
 			
 			
             my $nopoint   = $_;
-			 my $nopointx   = $_;
 			#$nopointx =~ s/\./\\./g;
             $alert = '';
             my @devicesplit = split( /-AbsCmd/, $_ );
@@ -10657,7 +11098,6 @@ MS-NAMESATZ
                   $gruppencmd . ' [FREECMD]:textfieldLong';
             }
 
-            my $devicenumber = $devicesplit[1];
             my @befehlssatz  = '';
             if ( $devicenamet eq "FreeCmd" ) {
                 $cmdsatz{$devicenamet} = '';
@@ -11168,11 +11608,7 @@ MS-NAMESATZ
             }
 
             #### zeitrechner    ABSATZ UAF NOTWENDIGKEIT PRUeF
-            my $delaym = 0;
-            my $delays = 0;
-            my $delayh = 0;
             my $timestroff;
-            my $testtimestroff = $savedetails{ $aktdevice . '_timeoff' };
             $timestroff = $savedetails{ $aktdevice . '_timeoff' };
             my $timestron;
             my $testtimestron = $savedetails{ $aktdevice . '_timeon' };
@@ -11804,33 +12240,6 @@ MSW_IDFILTER_HTML
 
     }
 
-    if ( ReadingsVal( $Name, '.V_Check', $vupdate ) ne $vupdate ) {
-
-        $ret .= "<table border='$border' class='block wide' id=''>
-		 <tr class='even'>
-		 <td><center>&nbsp;<br>$VERSIONCONFLICT<br>&nbsp;<br>
-		<input type=\"button\" id=\"\"
-		value=\"$ui_text->{try_update} $vupdate\" onClick=\"vupdate();\"> 
-		<br>&nbsp;<br>
-		</td></tr></table><br>
-		<br>
-		 ";
-        $j1 = "<script type=\"text/javascript\">{";
-        $j1 .=
-"var t=\$(\"#MSwitchWebTR\"), ip=\$(t).attr(\"ip\"), ts=\$(t).attr(\"ts\");
-	FW_replaceWidget(\"[name=aw_ts]\", \"aw_ts\", [\"time\"], \"12:00\");
-	\$(\"[name=aw_ts] input[type=text]\").attr(\"id\", \"aw_ts\");";
-        $j1 .= "function vupdate(){
-    conf='';
-	var  def = \"" . $Name . "\"+\" VUpdate \"+encodeURIComponent(conf);
-	//alert(def);
-	location = location.pathname+\"?detail=" . $Name . "&cmd=set \"+window.MSwitchTransport.append(def);
-	}";
-        $j1 .= "}</script>";
-        return "$ret" . "$j1";
-    }
-
-
     if ( !IsDisabled($Name) && ReadingsVal( $Name, 'state', 'undef' ) eq "inactive" ) {
         $ret .= "<table border='$border' class='block wide' id=''>
 		 <tr class='even'>
@@ -11953,7 +12362,6 @@ MS-Alert
     my $MSHELPexeccmd    = "";
     my $MSHEPLtrigger    = "";
     my $MSHEPLwhitelist  = "";
-    my $MSHEPtime        = "";
     my $MSHELPcond       = "";
     my $MStrigger        = "";
     my $MSwhitelist      = "";
@@ -11974,7 +12382,6 @@ MS-Alert
     my $displaynot  = '';
     my $displayntog = '';
     my $help        = "";
-    my $visible     = 'visible';
 
     if ( $devicemode eq "Notify" ) {
         $MShidefull = "style='display:none;'";
@@ -12651,7 +13058,6 @@ MS-cellhigh=30;
     }
 
     my $MSSAVED        = "";
-    my $MSSELECT       = "";
     my $MSSECONDSELECT = "";
     my $MSTHIRDSELECT  = "";
     my $MSHELP         = "";
@@ -12788,8 +13194,7 @@ MS-cellhigh=30;
     # MSW_LAZY_HELP: Keine ausfuehrlichen Hilfetexte im Seiten-HTML.
     # Auch Config-Service und Variablenhilfe verwenden bei Bedarf den GET uiHelp.
     my $page_texts = MSwitch_UI_PageTexts($ui_text);
-    my $ui_script = '<script type="text/javascript">'.MSwitch_UI_CsrfJS($language).'window.MSwitch_SaveProtocol=2;window.MSwitch_ServerBuild="20261227b";window.MSwitch_UI_Texts = '
-        . MSwitch_UI_Text_JSON($page_texts) . ";</script>";
+    my $ui_script = MSwitch_UI_DeviceClientJS($language,$page_texts);
 
     if ( $affecteddevices[0] ne 'no_device' and $hash->{MSwitch_Init} ne 'define' ) {
         $exec1 = "1";
@@ -13247,7 +13652,7 @@ treffer='<table>'+treffer+'</table>';
 # Je Zeile Schluessel->Text; im Text sind weitere -> erlaubt.
 # [help] ist optional und steht am Dateiende. Danach folgt der bisherige
 # mehrzeilige Hilfetext mit unveraenderten Themen-/Befehlsmarkern.
-# Kein eval der Inhalte, keine gesonderten Hilfe-Dateizugriffe.
+# Kein eval der Inhalte. Hilfeabschnitt wird nur je angefragtem Thema gelesen.
 # ======================================================================
 # Sprachdateien, Übersetzungen und Hilfe
 # ======================================================================
@@ -13260,8 +13665,8 @@ sub MSwitch_UI_LoadLanguages {
         my @files = sort readdir($dh);
         closedir($dh);
         for my $file (@files) {
-            next unless $file =~ /\AMSwitch_Language_([A-Z]{2,3}(?:[-_][A-Z0-9]{2,8})*)\.txt\z/i;
-            my $lang = uc($1);
+            next unless $file eq 'MSwitch_Language_DE.txt';
+            my $lang = 'DE';
             my $path = "$dir/$file";
             next unless -f $path;
             if (exists $loaded{$lang}) {
@@ -13272,8 +13677,12 @@ sub MSwitch_UI_LoadLanguages {
                 $report .= "!!!  -> language $lang ($path) not readable\n";
                 next;
             } else {
-                my $raw;
-                { local $/; $raw = <$fh>; }
+                my $raw='';
+                # Nur UI-Abschnitt laden; Hilfe bleibt auf der Platte.
+                while(my $line=<$fh>){
+                    $raw.=$line;
+                    last if $line =~ /\A\[help\]\r?\n?\z/;
+                }
                 close($fh);
                 $raw = '' unless defined $raw;
                 $raw =~ s/\A\xEF\xBB\xBF//; # optional UTF-8 BOM
@@ -13300,17 +13709,13 @@ sub MSwitch_UI_LoadLanguages {
                     $configref=\@rows if @rows==22 && !grep { !length } @rows;
                 }
                 my (%ui,%rows,%seen,%wizard);
-                my @help_lines;
                 my $section = '';
                 my ($count,$bad) = (0,0);
                 for my $line (split /\n/, $raw, -1) {
                     $line =~ s/\r$//; # Windows-Zeilenenden
                     # [help] ist ein Rohtextabschnitt. Leerzeilen, HTML, Kommentare,
                     # Pfeile und eckige Klammern in Beispielen bleiben erhalten.
-                    if ($section eq 'help') {
-                        push @help_lines, $line;
-                        next;
-                    }
+                    last if $section eq 'help';
                     next if $line =~ /\A\s*(?:#.*)?\z/;
                     if ($line =~ /\A\s*\[([a-z]+)\]\s*\z/) {
                         $section = $1;
@@ -13335,14 +13740,8 @@ sub MSwitch_UI_LoadLanguages {
                     $report .= "!!!  -> language $lang ($path) no [ui] entries, ignored\n";
                     next;
                 }
-                my $help = join "\n", @help_lines;
-                # Nur tatsaechliche Hilfe-Inhalte zaehlen; ein leerer Abschnitt
-                # oder Kommentarhinweis kann eine Uebersetzung vorbereiten.
-                my $has_help = $help =~ /^\s*<-\s+[A-Za-z0-9_]+-\s*$/m;
                 $loaded{$lang} = {cfg=>\%cfg,configref=>$configref,ui=>\%ui,rows=>\%rows,wizard=>\%wizard};
-                $loaded{$lang}{help} = $help if $has_help;
-                $report .= "     -> language $lang ($path) loaded: $count entries";
-                $report .= $has_help ? ", help included" : ", no help (fallback if available)";
+                $report .= "     -> language $lang ($path) loaded: $count entries, help on demand";
                 $report .= " ($bad invalid/duplicate rows ignored)" if $bad;
                 $report .= "\n";
             }
@@ -13356,8 +13755,7 @@ sub MSwitch_UI_LoadLanguages {
         ($a eq 'EN' ? 0 : $a eq 'DE' ? 1 : 2) <=>
         ($b eq 'EN' ? 0 : $b eq 'DE' ? 1 : 2) || $a cmp $b
     } keys %loaded;
-    $MSwitch_UI_Default = exists($loaded{EN}) ? 'EN'
-        : exists($loaded{DE}) ? 'DE' : (@MSwitch_UI_Available ? $MSwitch_UI_Available[0] : 'EN');
+    $MSwitch_UI_Default = 'DE';
     $MSwitch_UI_AttrSpec = 'MSwitch_Language'
         . (@MSwitch_UI_Available ? ':' . join(',', @MSwitch_UI_Available) : '');
     $report .= "!!!  -> no language files loaded; UI keys / native captions used\n" unless @MSwitch_UI_Available;
@@ -13377,11 +13775,11 @@ sub MSwitch_UI_LoadLanguages {
         development style_modern device_controls devices_add devices_remove diagnosis_heading edited event_heading
         execute_id expert filter_all filter_aria filter_clear filter_none js_condition1
         js_condition2 js_delay1 js_delay2 js_delete js_doubleclick js_dsi js_events_live
-        js_forum_link js_help js_help_enable js_help_enabled js_help_link js_help_missing js_help_text
+        js_help js_help_enable js_help_enabled js_help_link js_help_missing js_help_text
         js_hide js_icon js_installconf js_openconf js_rawdef js_reload_page js_repeatdelay
         js_config_installing js_config_installed js_config_failed
         js_repeats js_reset js_restore js_show js_trigger_off js_trigger_on js_trigger_same
-        js_truncated js_undo js_var_1 js_var_10 js_var_11 js_var_12 js_var_13
+        js_truncated js_var_1 js_var_10 js_var_11 js_var_12 js_var_13
         js_var_14 js_var_15 js_var_16 js_var_17 js_var_18 js_var_19 js_var_2
         js_var_20 js_var_21 js_var_22 js_var_23 js_var_24 js_var_3 js_var_4
         js_var_5 js_var_6 js_var_7 js_var_8 js_var_9 js_vars js_widget_error
@@ -13394,7 +13792,7 @@ sub MSwitch_UI_LoadLanguages {
         branches_unavailable branches_unavailable_dummy
         view_mobile view_desktop
         tab_actions tab_diagnosis tab_distributor tab_trigger tab_lock tab_unlock tab_all tab_lock_all tab_unlock_all time_hint timing_mode timing_value
-        toggle_cmd trigger_or_self trigger_source try_update
+        toggle_cmd trigger_or_self trigger_source
     );
     my %fallback = map { $_ => "[$_]" } @required;
     # Wenn EN nicht vorhanden, die erste vorhandene Sprache als Notfallbasis.
@@ -13443,7 +13841,7 @@ sub MSwitch_UI_LoadLanguages {
         }
     }
     %MSwitch_UI_WizardCache = ();
-    for my $lang (@MSwitch_UI_Available ? @MSwitch_UI_Available : ('EN')) {
+    for my $lang (@MSwitch_UI_Available ? @MSwitch_UI_Available : ('DE')) {
         my %texts = %wizard_fallback;
         my $entries = $loaded{$lang}{wizard} // {};
         for my $key (keys %$entries) {
@@ -13456,20 +13854,7 @@ sub MSwitch_UI_LoadLanguages {
     %MSwitch_ConfigRef=map {$_=>$loaded{$_}{configref}} grep {$loaded{$_}{configref}} keys %loaded;
     %MSwitch_UI_TextCache = ();
     %MSwitch_UI_RowCache = ();
-    %MSwitch_UI_HelpCache = ();
-    for my $lang (@MSwitch_UI_Available) {
-        next unless defined $loaded{$lang}{help};
-        my @lines = split /\n/, $loaded{$lang}{help}, -1;
-        # Die bisherige JavaScript-Hilfe erkennt "->" als Themenende.
-        # Pfeile innerhalb von Hilfetexten (z.B. AVG-Syntax) als HTML-Entity
-        # uebergeben; alleinstehende Themen-Endmarker bleiben unveraendert.
-        for my $line (@lines) {
-            next if $line =~ /\A[ \t]*->[ \t]*\z/;
-            $line =~ s/->/-&gt;/g;
-        }
-        $MSwitch_UI_HelpCache{$lang} = join '#[LINE]', @lines;
-    }
-    for my $lang (@MSwitch_UI_Available ? @MSwitch_UI_Available : ('EN')) {
+    for my $lang (@MSwitch_UI_Available ? @MSwitch_UI_Available : ('DE')) {
         my %texts = (%fallback, %{ $loaded{$lang}{ui} // {} });
         $MSwitch_UI_TextCache{$lang} = \%texts;
         # Nur einmal zusammenstellen: Reihenfolge der bestehenden Tabellen erhalten.
@@ -13487,8 +13872,7 @@ sub MSwitch_UI_LoadLanguages {
 sub MSwitch_UI_Language {
     # Vorher: MSwitch_UI_Language
     my ($name) = @_;
-    my $lang = uc(AttrVal($name, 'MSwitch_Language', AttrVal('global','language','EN')) // 'EN');
-    return exists $MSwitch_UI_TextCache{$lang} ? $lang : $MSwitch_UI_Default;
+    return 'DE'; # Auch alte Konfigurationen mit anderer Sprache verwenden Deutsch.
 }
 
 sub MSwitch_UI_Texts {
@@ -13586,20 +13970,6 @@ MSW_MODERN_HELP_TOOLBAR_CSS
     return $html;
 }
 
-sub MSwitch_UI_Help {
-    # Vorher: MSwitch_UI_Help
-    my ($language) = @_;
-    # Primaer die gewaehlte Sprache, sonst EN, DE, weitere geladene Sprache.
-    # Die Attributauswahl bleibt ausschliesslich an gueltige Sprachdateien
-    # gebunden; ein fehlender Hilfetext macht keine Sprache ungueltig.
-    for my $lang ($language, 'EN', 'DE', @MSwitch_UI_Available) {
-        next unless defined $lang;
-        return $MSwitch_UI_HelpCache{$lang}
-            if exists $MSwitch_UI_HelpCache{$lang};
-    }
-    return '';
-}
-
 # Die Werte der Variablenhilfe stehen weiterhin im normalen Sprachcache.
 # Nur die Browser-Uebertragung wird bis zum Oeffnen des Hilfebereichs verschoben.
 sub MSwitch_UI_PageTexts {
@@ -13611,24 +13981,29 @@ sub MSwitch_UI_PageTexts {
 }
 
 # Bestehende Marker exakt auswerten, nicht aus kompletten HTML-Seiten extrahieren.
-# Der bereits geladene Sprachcache und seine Sprach-Fallbacks bleiben unveraendert.
+# Hilfe wird pro Anfrage aus der deutschen Datei gelesen und danach freigegeben.
 sub MSwitch_UI_HelpTopic {
-    # Vorher: MSwitch_UI_HelpTopic
-    my ($language,$topic) = @_;
-    my $collect = 0;
+    my ($language,$topic)=@_;
+    my $path="$MSwitch_Language_Dir/MSwitch_Language_DE.txt";
+    return undef unless open(my $fh,'<:raw',$path);
+    my ($in_help,$collect)=(0,0);
     my @lines;
-    for my $line (split /#\[LINE\]/, MSwitch_UI_Help($language), -1) {
-        if ($line =~ /\A[ \t]*<-[ \t]*([A-Za-z0-9_-]+)-[ \t]*\z/) {
+    while(my $line=<$fh>){
+        $line =~ s/\r?\n\z//;
+        unless($in_help){$in_help=1 if $line eq '[help]';next}
+        if($line =~ /\A[ \t]*<-[ \t]*([A-Za-z0-9_-]+)-[ \t]*\z/){
             last if $collect;
-            $collect = $1 eq $topic;
+            $collect=$1 eq $topic;
             next;
         }
         next unless $collect;
         last if $line =~ /\A[ \t]*->[ \t]*\z/;
+        $line =~ s/->/-&gt;/g;
         push @lines,$line;
     }
+    close $fh;
     return undef unless $collect;
-    my $text = join "\n", @lines;
+    my $text=join "\n",@lines;
     $text =~ s/#\[A\]/'/gi;
     $text =~ s/#\[DA\]/"/gi;
     return $text;
@@ -14175,6 +14550,7 @@ sub MSwitch_UI_ConfigRef {
     for my $cmd ('get MSwitch_Config activeTests','set MSwitch_Config diag8AllStart 100','set MSwitch_Config diag8AllStart scan','get MSwitch_Config diag8AllStatus','set MSwitch_Config diag8AllAbort <runId>','get MSwitch_Config regressionPlan','get MSwitch_Config resourceStatus','get MSwitch_Config logOverview') {
         $doc.='<p><code style="overflow-wrap:anywhere">'.MSwitch_Modern_Escape($cmd).'</code></p>';
     }
+    $doc.='<h3>Datenstruktur</h3><p>Nur V6.3 wird akzeptiert. Ältere, fehlende oder unbekannte Strukturversionen werden vor Änderungen abgewiesen. Jeder Zweig hat 23 Felder. Bekannte verkürzte V6.3-Zweige (19–22 Felder) werden nur am Ende ergänzt; vorhandene Geräte erhalten zuvor eine lokale Sicherung in backupdir/MSwitch/Struktur-V63. Unklare Zweige werden nicht umgewandelt. Regressionstestgruppe: Datenstruktur.</p>';
     my $payload=MIME::Base64::encode_base64($doc.'</section>','');
     $html =~ s{(function MSwitch_Config_OpenCommandref\(\)\s*\{.*?var payload=')[A-Za-z0-9+/=]+(')}{$1$payload$2}s or return $html;
     $html =~ s/Commandref - MSwitch_Config/$title/g;
@@ -14613,9 +14989,10 @@ sub MSwitch_Generator_Embedded_Apply {
     # Leere oder fehlerhafte Uploads vor der destruktiven nativen Wiederherstellung abfangen.
     # Bewusst nur Formatprüfung; bisheriges Importverhalten bleibt erhalten.
     my $raw=MSwitch_Asc($payload);
+    return 'errImportVersion' if MSwitch_Structure_RawError($raw,0);
     return 'errImportFormat' unless $raw =~ /(?:^|\n)#S \.First_init -> done(?:\r?\n|$)/
         && $raw =~ /(?:^|\n)#S \.Device_Events -> / && $raw =~ /(?:^|\n)#S \.V_Check -> /;
-    MSwitch_Make_Undo($hash);
+
 
     $session->{applied}=1; # prevent duplicate submissions even if the native importer reports no reply
     local $data{MSwitch}{runningbackuperror}='';
@@ -15079,7 +15456,7 @@ sub MSwitch_Generator_Apply {
     my $name = $hash->{NAME};
     # Unmittelbar vor dem Schreiben validieren und zunächst über den normalen FHEM-
     # Attributweg deaktivieren. Hier werden keine Befehle an das Aktionsziel gesendet.
-    MSwitch_Make_Undo($hash);
+
 
     if (AttrVal($name, 'disable', '0') ne '1') {
         my $error = AnalyzeCommandChain($hash->{CL}, "attr $name disable 1");
@@ -17097,6 +17474,28 @@ sub MSwitch_Modern_Layout {
 #msw-modern-root .msw-header-safe-error {color:#b91c1c;font-size:12px;max-width:300px;align-self:center}
 #msw-modern-root .msw-header-safe-error[hidden] {display:none!important}
 #msw-modern-root .msw-header-undo:disabled {opacity:.5;cursor:default}
+#msw-modern-root .msw-undo-history{min-width:0;max-width:100%;display:flex;flex-direction:column;gap:4px;overflow-wrap:anywhere;align-self:center}
+#msw-modern-root > .msw-undo-history{margin:0 0 12px}
+#msw-modern-root .msw-undo-buttons{display:flex;gap:5px;flex-wrap:nowrap;align-items:center}
+@media(max-width:720px){#msw-modern-root > .msw-undo-history{margin-bottom:8px}}
+#msw-modern-root .msw-undo-buttons button{min-height:32px;height:32px!important;box-sizing:border-box!important;display:inline-flex;align-items:center;justify-content:center;line-height:1.2;margin:0;font-size:13px;border:1px solid var(--msw-border);border-radius:6px;background:var(--msw-card);color:var(--msw-accent);padding:4px 10px;cursor:pointer;white-space:nowrap}
+#msw-modern-root .msw-undo-buttons .msw-undo-clear svg{width:16px!important;height:16px!important;max-width:16px!important;max-height:16px!important;display:block;margin:0;padding:0}#msw-modern-root .msw-undo-buttons button.msw-undo-clear{flex:0 0 36px;color:#a43429;padding:0 6px}#msw-modern-root .msw-undo-buttons button.msw-undo-clear:hover:not(:disabled){background:#ffe9e4}@media(max-width:720px){#msw-modern-root .msw-undo-buttons button.msw-undo-clear{flex-basis:44px}}
+#msw-modern-root .msw-undo-buttons button:disabled{opacity:.5;cursor:default}
+#msw-modern-root .msw-undo-history small{display:block;font-size:11px}
+#msw-modern-root .msw-undo-history ol{list-style:none;padding:0;margin:6px 0;max-height:32vh;overflow:auto}
+#msw-modern-root .msw-undo-history li{padding:5px 0;border-bottom:1px solid var(--msw-border)}
+#msw-modern-root .msw-undo-history li:last-child{border-bottom:0}
+#msw-modern-root .msw-undo-history li small{padding:2px 7px}
+#msw-modern-root .msw-undo-entry{display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;min-height:32px;font:inherit;color:var(--msw-accent);background:var(--msw-card);border:1px solid var(--msw-border);border-radius:5px;padding:5px 7px;cursor:pointer}
+#msw-modern-root .msw-undo-entry[aria-current="step"]{background:var(--msw-soft);color:var(--msw-ink);border-color:var(--msw-accent);cursor:default;opacity:1}
+#msw-modern-root .msw-undo-entry:disabled:not([aria-current]){opacity:.55;cursor:default}
+@media(max-width:720px){#msw-modern-root .msw-undo-entry{min-height:44px}}
+#msw-modern-root .msw-undo-list{padding:8px;border:1px solid var(--msw-border);border-radius:7px;background:var(--msw-card)}
+#msw-modern-root .msw-undo-list[hidden],#msw-modern-root .msw-undo-note[hidden]{display:none!important}
+#msw-modern-root .msw-undo-note{font-size:12px;max-width:100%;overflow-wrap:anywhere}
+#msw-modern-root .msw-undo-note button{min-height:32px;font-size:12px;border:1px solid var(--msw-border);border-radius:6px;background:var(--msw-card);color:var(--msw-accent);padding:4px 10px;cursor:pointer;margin-top:4px}
+@media(max-width:720px){#msw-modern-root .msw-undo-note button{min-height:44px}}
+@media(max-width:720px){#msw-modern-root .msw-undo-buttons button{min-height:44px;height:44px!important;flex:1 1 0}#msw-modern-root .msw-undo-buttons .msw-undo-toggle{flex:2 1 0}#msw-modern-root .msw-undo-history{width:100%;align-self:auto}}
 #msw-modern-root .msw-header-dirty {background:color-mix(in srgb,var(--msw-card) 86%,#d89c2b);border-color:#b98525;color:var(--msw-ink)}
 #msw-modern-root .msw-header-dirty .msw-header-config-icon {color:#b98525}
 #msw-modern-root .msw-header-dirty[hidden] {display:none!important}
@@ -17140,6 +17539,14 @@ sub MSwitch_Modern_Layout {
 #msw-modern-root .msw-modern-stat span {display:block;color:var(--msw-muted);font-size:12px}
 #msw-modern-root .msw-modern-stat strong {font-size:20px;font-weight:650;overflow-wrap:anywhere;display:block}
 #msw-modern-root .msw-modern-stat [data-msw-runtime-detail] {min-height:1.35em;overflow-wrap:anywhere;margin-top:3px}
+#msw-modern-root .msw-modern-stat [data-msw-runtime-detail][hidden]{display:none!important}
+@media(max-width:720px){
+ #msw-modern-root .msw-modern-stats{gap:6px;margin-bottom:8px;align-items:stretch}
+ #msw-modern-root .msw-modern-stat{padding:7px 9px;min-height:0;flex:1 1 0}
+ #msw-modern-root .msw-modern-stat span{font-size:12px;line-height:1.25}
+ #msw-modern-root .msw-modern-stat strong{font-size:16px;line-height:1.25;margin-top:3px}
+ #msw-modern-root .msw-modern-stat [data-msw-runtime-detail]{min-height:0}
+}
 #msw-modern-root .msw-modern-tabs {display:flex;gap:5px;flex-wrap:wrap;padding:4px;background:var(--msw-card);border:1px solid var(--msw-border);border-radius:9px;margin-bottom:14px}
 #msw-modern-root .msw-modern-tabs button {flex:1 1 auto;padding:9px 14px;border:1px solid transparent;border-radius:6px;color:var(--msw-muted);background:transparent;font:inherit;cursor:pointer}
 #msw-modern-root .msw-modern-tabs button[aria-pressed="true"] {color:var(--msw-accent);background:var(--msw-soft);border-color:var(--msw-border);font-weight:600}
@@ -18021,9 +18428,9 @@ dialog.msw-report-reader [role=status]:empty {display:none}
  #msw-modern-root .msw-modern-native-overview .msw-native-overview-row {gap:6px}
  #msw-modern-root .msw-modern-native-overview .msw-native-overview-row > :is(td,th) > a,
  #msw-modern-root .msw-modern-native-overview .msw-native-overview-row :is(.col1,.col2,.col3) > a {
-  min-height:44px;
+  min-height:44px;font-size:16px;line-height:1.25;padding:6px 10px;
  }
- #msw-modern-root .msw-modern-native-overview .msw-native-overview-row :is(input[type="button"],button,select) {min-height:44px}
+ #msw-modern-root .msw-modern-native-overview .msw-native-overview-row :is(input[type="button"],button,select) {min-height:44px;font-size:16px}
 }
 /* eigenstaendige Karte.
    Keine speziellen Eingriffe in die frei definierten Tabellen/Widgets des Benutzers. */
@@ -18620,20 +19027,14 @@ MSW_MODERN_CSS
     $html .= "<button type='button' id='msw-header-config-service' class='msw-header-config$config_class' data-msw-config-device='$config_device_attr' onclick='$config_action' title='$config_label'><span class='msw-header-config-icon' aria-hidden='true'>&#9881;</span><span class='msw-header-config-text'><strong>Config-Service</strong><small>$config_label</small></span></button>";
     my $issue_de = $language eq 'DE' ? 1 : 0;
     $html .= "<button type='button' id='msw-header-issues' class='msw-header-config' data-de='$issue_de' hidden><span class='msw-header-config-icon' aria-hidden='true'>&#9888;</span><span class='msw-header-config-text'><strong></strong><small></small></span></button>";
-    if (MSwitch_UndoEnabled()) {
-        my $undo_label = $language eq 'DE' ? 'Letzte Aenderung rueckgaengig machen?' : 'Undo last change?';
-        my $undo_ready = MSwitch_UndoAvailable($hash);
-        my $undo_status = $undo_ready ? '' : ' disabled';
-        $undo_label = $language eq 'DE' ? 'Keine Aenderung zum Rueckgaengigmachen' : 'No change to undo' unless $undo_ready;
-        $undo_label = MSwitch_Modern_Escape($undo_label);
-        $html .= "<button type='button' class='msw-header-config msw-header-undo' title='$undo_label' aria-label='$undo_label'$undo_status onclick='MSwitch_Dialog.ask(this.title,{titleKey:&quot;dialog_undo&quot;,actionKey:&quot;dialog_apply&quot;}).then(ok=>{if(ok&amp;&amp;this.isConnected&amp;&amp;!this.disabled)undo(this);});'><span class='msw-header-config-icon' aria-hidden='true'>&#8630;</span><strong>Undo</strong></button>";
-    }
     $html .= "</div>";
     if (AttrVal($name, 'MSwitch_Help', '0') eq '1') {
         my $notice = $texts->{mobile_help_notice} // '';
         $html .= "<div class='msw-mobile-help-notice'>" . MSwitch_Modern_Escape($notice) . "</div>" if $notice ne '';
     }
     $html .= "</header>";
+    # Der native Uebersichtsdock wird nach dem Header und damit vor Undo eingefuegt.
+    $html .= MSwitch_Undo_UI($hash) unless $module_view;
     my $visibility = MSwitch_Generator_Visibility($hash);
     $html .= MSwitch_Generator_HTML($name, $language, $visibility == 2) if $visibility;
     # Die native DeviceOverview wird anschliessend direkt nach dem header in
@@ -18645,7 +19046,8 @@ MSW_MODERN_CSS
     my $last_label = MSwitch_Modern_Escape($texts->{runtime_last} // "Last command execution");
     my $next_label = MSwitch_Modern_Escape($texts->{runtime_next} // "Next scheduled action");
     $html .= "<div class='msw-modern-stats'><div class='msw-modern-stat'><span>$last_label</span><strong data-msw-runtime-value='last'>-</strong><span data-msw-runtime-detail='last'>&nbsp;</span></div><div class='msw-modern-stat'><span>$next_label</span><strong data-msw-runtime-value='next'>-</strong><span data-msw-runtime-detail='next'>&nbsp;</span></div>";
-    $html .= "</div><nav class='msw-modern-tabs' aria-label='MSwitch'>";
+    $html .= "</div>";
+    $html .= "<nav class='msw-modern-tabs' aria-label='MSwitch'>";
     my $all_label = $texts->{tab_all};
     $all_label = $texts->{filter_all} if !defined($all_label) || $all_label eq '' || $all_label eq '[tab_all]';
     $all_label = 'All' if !defined($all_label) || $all_label eq '' || $all_label eq '[filter_all]';
@@ -18710,7 +19112,7 @@ MSW_MODERN_CSS
         my $diagnosis = MSwitch_Modern_Escape($texts->{diagnosis_heading});
         $html .= "<section class='msw-modern-section msw-modern-card' data-msw-panel='diagnosis'><h3 class='msw-modern-section-title'>$diagnosis</h3><dl class='msw-modern-diagnostic'>";
         my $extState=MSwitch_Ext_Status();
-        for my $item (['diag','MSwitch_Diag8.pm'],['test','MSwitch_Test.pm']) {
+        for my $item (['diag','MSwitch_Diag8.pm'],['test','MSwitch_Regression.pm']) {
             my ($key,$file)=@$item;
             my $value=$extState->{$key};
             my $state=$value eq 'off' ? 'ext_off' : $value eq 'active' ? 'ext_active' : 'ext_idle';
@@ -18746,7 +19148,7 @@ MSW_MODERN_CSS
     $html .= "</div>";
     $html .= "<script type='text/javascript'>(function () {\n";
     $html .= "var texts = window.MSwitch_UI_Texts;\n";
-    if (-f 'www/pgm2/MSwitch_Viewer.js' && -f 'www/pgm2/MSwitch_Ablauf.js') {
+    if (-f 'www/pgm2/MSwitch_Diagnose.js') {
         $html .= 'var mswReportStrings=' . MSwitch_UI_Text_JSON({flow=>MSwitch_Config_String('c927',$language),log=>MSwitch_Config_String('c851',$language),experimental=>MSwitch_Config_String('c970',$language),locked=>MSwitch_Config_String('c971',$language),allowed=>MSwitch_Config_String('c972',$language),mode=>MSwitch_Config_String('c973',$language),warning=>MSwitch_Config_String('c974',$language),risk=>MSwitch_Config_String('c975',$language)}) . ';';
     }
     $html .= <<'MSW_MODERN_JS';
@@ -18900,7 +19302,7 @@ MSW_MODERN_CSS
                     if(syncLive){syncLive();return}
                     if(loadingLive||liveLoadFailed||logArea.dataset.mswLevel!=='7'||logArea.dataset.mswTreeEligible!=='1')return;
                     loadingLive=true;
-                    import(FW_root+'/pgm2/MSwitch_DiagnoseUI.js?v=4').then(ui=>{
+                    import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228u').then(ui=>{
                         if(!logArea.isConnected)return;
                         syncLive=ui.bindLive(toolbar,logArea,liveBox,mswReportStrings);
                         syncLive();
@@ -19139,6 +19541,7 @@ MSW_MODERN_CSS
                 if(modal.open)modal.close();
                 return;
             }
+            if(supportUI?.active()){if(start)start.disabled=true;return}
             modalText.textContent = message;
             if (stop.parentNode && stop.parentNode!==controls)controls.append(stop);
             if (typeof modal.showModal === 'function') {if (!modal.open) modal.showModal();}
@@ -19216,6 +19619,7 @@ MSW_MODERN_CSS
         });
         function apply(data) {
             if (!data || data.device !== device) throw new Error('invalid diagnostic response');
+            supportUI?.update(data);
             if (data.status === 'running' || data.status === 'locked') {
                 setReport(null);
                 observing=data.phase==='observe';
@@ -19271,9 +19675,36 @@ MSW_MODERN_CSS
             busy=true;
             const epoch=resetSeq;
             request('get '+device+' diag8Status'+(runId?' '+runId:'')).then(d=>{if(epoch===resetSeq)apply(d)}).catch(function () {
-                if (active) {show(t('Verbindung unterbrochen. Diagnose-Status wird erneut abgefragt.','Connection lost. Checking diagnostic status again.'));schedule();}
+                if (active) {supportUI?.disconnected();show(t('Verbindung unterbrochen. Diagnose-Status wird erneut abgefragt.','Connection lost. Checking diagnostic status again.'));schedule();}
             }).finally(ready);
         }
+        let supportUI=null,supportInit=false;
+        async function initSupport(){
+            if(!start||device==='MSwitch_Config'||supportInit||supportUI||!root.isConnected)return;
+            supportInit=true;
+            try{
+                const gate=await request('get MSwitch_Config developerAccess');
+                if(+gate.allowed!==1)return;
+                const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228u');
+                const info=await request('get '+device+' diag8Support info');
+                if(+info.ok!==1||!root.isConnected)return;
+                supportUI=m.mountSupport({root,start,device,request,stopTest:expected=>{if(expected && expected!==runId)return false;finish();return true},labels:info.labels,begin:async()=>{
+                    if(busy||active||!root.isConnected||dirtyGroups().length||window.MSwitch_Section_Conflict?.())return false;
+                    busy=true;runId=null;setReport(null);supportUI.arm();
+                    updateRepairButton(0,true);diagnosticLive(true);show(info.labels[34]);
+                    try{const d=await request('set '+device+' diag8SupportStart');apply(d);return true}
+                    catch(e){supportUI?.disconnected();schedule();return true}
+                    finally{ready()}
+                }});
+            }catch(e){console.warn('MSwitch support',e)}
+            finally{supportInit=false}
+        }
+        const supportLog=start?.closest('details');
+        if(supportLog){
+            mswListen(supportLog,'toggle',()=>{if(supportLog.open)initSupport()});
+            if(supportLog.open&&supportLog.getClientRects().length)initSupport();
+        }
+        mswListen(root,'click',e=>{if(e.target.closest('[data-msw-tab="diagnosis"]'))initSupport()});
         if (start) start.addEventListener('click',async function () {
             if (busy || active) return;
             var staticOnly=!!onlyScan?.checked;
@@ -19614,7 +20045,7 @@ MSW_MODERN_CSS
                     openViewer.disabled=true;
                     note.textContent='';
                     try{
-                        const viewer=await import(FW_root+'/pgm2/MSwitch_Viewer.js?v=15');
+                        const viewer=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228u');
                         await viewer.openReport(field.value,mswReportStrings,()=>panel.open);
                     }catch(e){
                         if(e.message==='developer-access'){setViewerAccess(false);note.textContent=mswReportStrings.locked;}
@@ -19633,7 +20064,7 @@ MSW_MODERN_CSS
                 viewerWarning.style.cssText='display:block;color:#987023;margin:5px 0 8px;line-height:1.35';
                 openViewer.after(viewerWarning);
                 setViewerAccess(false);
-                import(FW_root+'/pgm2/MSwitch_Viewer.js?v=15').then(m=>m.viewerAccess()).then(setViewerAccess).catch(()=>setViewerAccess(false));
+                import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228u').then(m=>m.viewerAccess()).then(setViewerAccess).catch(()=>setViewerAccess(false));
             }
             if(window.isSecureContext)button(labels.report_file||t('Als Datei speichern','Save file'),function(){
                 var url=URL.createObjectURL(new Blob([field.value],{type:'text/plain;charset=utf-8'}));
@@ -19767,6 +20198,7 @@ MSW_MODERN_CSS
                         data.disabled === '1' ? runtimeText('runtime_disabled','Disabled') : runtimeText('runtime_no_next','No scheduled action');
                     detail.textContent = '\u00a0';
                 }
+                detail.hidden=!detail.textContent.trim();
             });
         };
         try {window.MSwitch_RuntimeTiles_Update(JSON.parse(root.getAttribute('data-msw-runtime')));} catch (e) {}
@@ -19849,11 +20281,6 @@ MSW_MODERN_CSS
         // die eigenen CSS-Variablen duerfen NICHT zur Farbquelle werden.
         var content=root.closest('#content') || document.body || document.documentElement;
         function outside(el) { return !root.contains(el) && !el.contains(root); }
-        function visibleCandidate(selector) {
-            if (!content) return null;
-            var elements=Array.from(content.querySelectorAll(selector)).filter(outside);
-            return elements.find(function (el) { return el.getClientRects && el.getClientRects().length>0; }) || null;
-        }
         // MSW_THEME_STABLE_SAMPLE: feste native FHEM-Referenz, unabhaengig von sichtbaren Tabellen.
         var probe=document.createElement('table');
         probe.className='block';
@@ -20070,7 +20497,7 @@ MSW_MODERN_CSS
             dock.className = 'msw-modern-native-overview';
             dock.setAttribute('role','group');
             dock.setAttribute('aria-label',texts.device_controls);
-            var positions = [], marks = [], nativeSliderStyles = [], sliderStyleChanges = [];
+            var positions = [], marks = [], translated = [], nativeSliderStyles = [], sliderStyleChanges = [];
             // FHEMWEB hat die Original-Widgets zu diesem Zeitpunkt bereits aufgebaut.
             // Vor dem Verschieben nur die relevanten, eventuell geerbten Angaben
             // erfassen. Keine Breite, Griffposition, Farbe oder native Events aendern.
@@ -20126,6 +20553,7 @@ MSW_MODERN_CSS
                         pos.anchor.parentNode.removeChild(pos.anchor);
                     }
                 });
+                translated.forEach(function (item) { item.node.nodeValue=item.value; });
                 marks.forEach(function (item) { item.node.classList.remove(item.cls); });
                 if (dock.parentNode && !dock.childNodes.length) dock.parentNode.removeChild(dock);
                 integrated = false;
@@ -20148,7 +20576,16 @@ MSW_MODERN_CSS
                 // Handler funktionsfaehig bleiben. Nur optisch modernisieren.
                 Array.from(dock.querySelectorAll('div,span,h1,h2,h3,h4,label,p,caption,th,td')).filter(function (el) {
                     return !row.contains(el) && heading(el);
-                }).forEach(function (el) { mark(el,'msw-native-overview-heading'); });
+                }).forEach(function (el) {
+                    mark(el,'msw-native-overview-heading');
+                    const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+                    for(let n=walker.nextNode();n;n=walker.nextNode()){
+                        if(normalized(n.nodeValue)==='deviceoverview'){
+                            translated.push({node:n,value:n.nodeValue});
+                            n.nodeValue=texts.device_overview||'Geräteübersicht';
+                        }
+                    }
+                });
                 if (controls.some(function (entry) { return entry.el.form !== entry.form; })) {
                     undo(); return;
                 }
@@ -21003,8 +21440,7 @@ MSW_MODERN_CSS
         if (oldAlert && newAlert) oldAlert.replaceWith(document.importNode(newAlert,true));
         var oldWarnings = root.querySelector('#msw-trigger-notices');
         if (oldWarnings) oldWarnings.replaceWith(document.importNode(warnings,true));
-        var undo = root.querySelector('.msw-header-undo'), nextUndo = fresh.querySelector('.msw-header-undo');
-        if (undo && nextUndo) undo.replaceWith(document.importNode(nextUndo,true));
+        window.MSwitch_UndoReplace(root,fresh);
         if (replaceDependents) {
             var anchor = trigger.closest('[data-msw-panel]');
             keys.forEach(function (key) {
@@ -21368,8 +21804,7 @@ MSW_MODERN_CSS
                 if (old) select.value = value;
             });
         }
-        var undo = root.querySelector('.msw-header-undo'), nextUndo = fresh.querySelector('.msw-header-undo');
-        if (undo && nextUndo) undo.replaceWith(document.importNode(nextUndo,true));
+        window.MSwitch_UndoReplace(root,fresh);
         root.setAttribute('data-msw-saved-config',fresh.getAttribute('data-msw-saved-config'));
         MSwitch_Trigger_UpdateDependencyBaseline(kind);
         window.MSwitch_Modern_DirtySaved(kind === 'devices' ? ['devices','distributor'] : [kind]);
@@ -21377,6 +21812,68 @@ MSW_MODERN_CSS
         syncAllDisclosures();
         saveIntent = null;
         syncHeaderIssues();
+    };
+
+    // Undo/Redo: serverseitigen Stand der Editoren einsetzen, Diagnose/Monitor und Tabs bleiben erhalten.
+    mswExports.MSwitch_Modern_RefreshUndoPanels=window.MSwitch_Modern_RefreshUndoPanels=function(fresh){
+        if(!fresh||fresh.dataset.mswDevice!==viewDevice)throw Error('Gerät stimmt nicht überein');
+        const keys=['trigger-0','trigger-1','distributor','trigger-3','devices','branches'];
+        const find=(r,k)=>r.querySelector('details[data-msw-view-key="'+k+'"]');
+        const state=new Map(keys.map(k=>[k,find(root,k)?.open]));
+        const expanded=actions().map(branchEditor).filter(b=>b&&b.expanded).map(b=>b.key);
+        const oldMonitor=root.querySelector('#eventmonitor'),monitoring=!!oldMonitor?.checked,paused=mswEventMonitorPaused;
+        const priorEvents=monitoring&&Array.isArray(events)?events.slice():[];
+        const initialSource=DEVICETOTRIGGERSELECT;
+        // JSON-Daten aus dem serverseitigen Script lesen, niemals Script ausführen.
+        function data(name){
+            const pattern=new RegExp('^var[ ]+'+name+'[ ]*=');
+            for(const script of fresh.ownerDocument.scripts){for(const row of script.textContent.split(String.fromCharCode(10))){const line=row.trim();if(pattern.test(line)&&line.endsWith(';'))return JSON.parse(line.slice(line.indexOf('=')+1,-1));}}
+            throw Error('Ansichtsdaten fehlen: '+name);
+        }
+        const src=data('DEVICETOTRIGGERSELECT'),selected=data('ALLDEVICESSELECTED'),
+            devs=data('ALLDEVICES'),aliases=data('ALLDEVICESALIAS'),types=data('ALLDEVICESTYPE'),
+            triggerDevs=data('ALLDEVICESTOTRIGGER'),triggerLabels=data('ALLDEVICESTOTRIGGERZUSATZ');
+        const newPanels=keys.map(k=>{const detail=find(fresh,k);if(!detail)return null;const p=document.importNode(detail.closest('[data-msw-panel]'),true);
+            p.querySelectorAll('script').forEach(x=>x.remove());const d=find(p,k);if(state.get(k)!==undefined)d.open=state.get(k);return {p,d};}).filter(Boolean);
+        if(!newPanels.length||!find(fresh,'branches'))throw Error('Konfigurationsbereiche fehlen');
+        const oldUndo=root.querySelector('.msw-header-undo'),nextUndo=fresh.querySelector('.msw-header-undo');
+        if(!oldUndo||!nextUndo)throw Error('Undo-Anzeige fehlt');
+        const anchor=root.querySelector('#msw-trigger-notices'),nextAnchor=fresh.querySelector('#msw-trigger-notices');
+        if(!anchor||!nextAnchor)throw Error('Auslöserbereich fehlt');
+        if(branchObserver)branchObserver.disconnect();
+        if(triggerDistributorObserver)triggerDistributorObserver.disconnect();
+        actions().forEach(row=>{if(row.mswCleanup)row.mswCleanup()});
+        keys.forEach(k=>find(root,k)?.closest('[data-msw-panel]')?.remove());
+        anchor.replaceChildren(...Array.from(nextAnchor.childNodes).map(n=>document.importNode(n,true)));
+        let last=anchor;
+        newPanels.forEach(({p,d})=>{last.after(p);last=p;d.addEventListener('toggle',syncAllDisclosures)});
+        function options(id,values,labels,wanted){const sel=root.querySelector('#'+id);if(!sel)return;sel.replaceChildren(...values.filter(Boolean).map(v=>{const i=values.indexOf(v);return new Option(labels?.[i]||v,v)}));if(wanted!==undefined)sel.value=wanted;}
+        t=$('#MSwitchWebTR');DEVICETOTRIGGERSELECT=src;TRIGGERDEVICEHTML=src;ALLDEVICESSELECTED=selected;ALLDEVICES=devs;ALLDEVICESALIAS=aliases;ALLDEVICESALIAS.unshift('');ALLDEVICESTYPE=types;ALLDEVICESTOTRIGGER=triggerDevs;ALLDEVICESTOTRIGGERZUSATZ=triggerLabels;
+        options('trigdevnew',triggerDevs,triggerLabels,src);options('affected_third_devices',selected);
+        options('affected_second_devices',devs,devs.map((v,i)=>ALLDEVICESALIAS[i]?v+' (a:'+ALLDEVICESALIAS[i]+')':v));
+        options('modtype',['.*',...new Set(types.filter(Boolean))]);
+        distributorDetails=find(root,'distributor');DISTRIBUTLINES=Array.from(root.querySelectorAll('#Distributor select[id^="ideventNR"]')).reduce((n,e)=>Math.max(n,Number(e.id.slice(9))+1||0),0);
+        panels=Array.from(root.querySelectorAll('[data-msw-panel]'));
+        tabs.forEach(item=>{const name=item.dataset.mswTab;item.hidden=!panels.some(p=>p.dataset.mswPanel===name);if(item.hidden)lockedTabs.delete(name)});
+        root.setAttribute('data-msw-saved-config',fresh.getAttribute('data-msw-saved-config'));
+        root.setAttribute('data-msw-runtime',fresh.getAttribute('data-msw-runtime'));
+        // Native FHEMWEB-Tabellen enthalten die aktuellen serverseitigen Readings/Attribute.
+        // Nur deren Inhalt erneuern, keinen Seitenscriptcode ausführen.
+        for(const selector of ['.makeTable.internals','.makeTable.readings','.makeTable.attributes']){
+            const old=document.querySelector(selector),next=fresh.ownerDocument.querySelector(selector);
+            if(!old||!next)continue;
+            const copy=document.importNode(next,true);copy.querySelectorAll('script').forEach(n=>n.remove());
+            old.replaceWith(copy);if(typeof FW_replaceWidgets==='function')FW_replaceWidgets($(copy));
+        }
+        ['.msw-modern-sub'].forEach(sel=>{const old=root.querySelector(sel),next=fresh.querySelector(sel);if(old&&next)old.replaceChildren(...Array.from(next.childNodes).map(n=>document.importNode(n,true)))});
+        if(typeof FW_replaceWidgets==='function')newPanels.forEach(({p})=>FW_replaceWidgets($(p)));MSwitch_Init_RefreshedBranches();if(window.MSwitch_Modern_RefreshIDFilter)window.MSwitch_Modern_RefreshIDFilter();
+        refreshActionCards();actions().forEach(row=>{const b=branchEditor(row);if(b&&!b.button.disabled&&expanded.includes(b.key)!==b.expanded){if(b.expanded)hideedit(b.key.slice(0,-5));else showedit(b.key.slice(0,-5))}});
+        refreshActionCards();observeBranches();observeTriggerDistributor();MSwitch_Trigger_Bind();
+        const monitor=root.querySelector('#eventmonitor');if(monitor){monitor.checked=monitoring;MSwitch_EventMonitor_Set(monitor,src===initialSource?priorEvents:[],paused)}
+        MSwitch_EventSave_Sync(MSwitch_EventSave_State(fresh.ownerDocument));
+        window.MSwitch_UndoReplace(root,fresh);
+        window.MSwitch_Modern_DirtySaved(trackedKeys);enrich();syncAllDisclosures();saveIntent=null;syncHeaderIssues();
+        activate(availableTabs().includes(active)?active:availableTabs()[0]);if(MSwitch_EventSave_State(document)==='on')MSwitch_LiveEventSchedule();
     };
 
     function focusResourceSetting(){
@@ -21754,6 +22251,7 @@ sub MSwitch_Exec_Notif($$$$$) {
     #Inhalt Übergabe ->  push @cmdarray, $own_hash . ',on,check,' . $eventcopy1
     my ( $hash, $comand, $check, $event, $execids ) = @_;
     my $name = $hash->{NAME};
+    if (my $error=MSwitch_Structure_DeviceError($hash,1)) { MSwitch_Structure_Block($hash,$error); return; }
     my $mswLogCall = MSwitch_Log_Enabled($name) ? MSwitch_Log_CallBegin($name,"CMD-Ausführung ".MSwitch_Log_Branch($comand)) : undef;
     MSwitch_Runtime_Queue($hash);
     my $runtime_source = $hash->{helper}{mswRuntimeSource} // "set";
@@ -21774,7 +22272,6 @@ MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"akteventbridge ".($hash->
 
 my $argbridge = $hash->{helper}{argbridge};
 
-    my $protokoll = '';
     my $satz;
 
     if ( !$execids ) { $execids = "0" }
@@ -21847,7 +22344,6 @@ my $argbridge = $hash->{helper}{argbridge};
     my @runtime_ids;
     my @timers;
     my $timercounter = 0;
-    my $eventcount   = 0;
 
   LOOP45: for my $device (@devices) {
         $out = '0';
@@ -23237,7 +23733,6 @@ MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"changeX: $change ");
 "$setmarray{$key} -> $setnewmarray{$key} -> $setnewminhaltarray{$key}";
 
         $data{MSwitch}{$hash}{condition}{$key} = $log;
-        my $aktkey = $key;
 
         if ( $setnewminhaltarray{$key} =~ '^[\d\.]+$' ) {
 						MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"auslöser: 4 ");	
@@ -23439,7 +23934,6 @@ sub MSwitch_Condition_CheckState($$) {
     my $x = 0;
     while ( $condition =~ m/(.*?)(\$SELF)(.*)?/ ) {
         my $firstpart  = $1;
-        my $secondpart = $2;
         my $lastpart   = $3;
         $condition = $firstpart . $name . $lastpart;
         $x++;
@@ -23751,6 +24245,7 @@ sub MSwitch_Timer_Create($) {
     # Vorher: MSwitch_Createtimer
     my ($hash) = @_;
     my $Name = $hash->{NAME};
+    if (my $error=MSwitch_Structure_DeviceError($hash,0)) { return MSwitch_Structure_Block($hash,$error); }
     my $mswLogCall = MSwitch_Log_Enabled($Name) ? MSwitch_Log_CallBegin($Name,"TIMER-BERECHNUNG") : undef;
     MSwitch_Runtime_Queue($hash);
     my $we           = AnalyzeCommand( 0, '{return $we}' );
@@ -23774,7 +24269,6 @@ sub MSwitch_Timer_Create($) {
     $time =~ s/\s+/ /g;
     my ( $day, $month, $date, $n, $time1 ) =
       split( / /, $time );    # day enthält aktuellen tag als wochentag
-    my $aktday           = $day;
     my %daysforcondition = (
         "Mon" => 1,
         "Tue" => 2,
@@ -24303,7 +24797,6 @@ sub MSwitch_Timer_CreateRandom($$$) {
     # Vorher: MSwitch_Createrandom
     my ( $hash, $t1, $t2 ) = @_;
     my $Name       = $hash->{NAME};
-    my $testrandom = $t1 . "-" . $t2;
     my $testt1     = $t1;
     my $testt2     = $t2;
     $testt1 =~ s/\://g;
@@ -24345,6 +24838,7 @@ sub MSwitch_Execute_Timer_DiagImpl($) {
     if ( AttrVal( $Name, 'MSwitch_Debug', '0' ) ne "0" ) { $showevents = 1 }
     my $hash = $defs{$Name};
     return unless ref($hash) eq "HASH";
+    if (my $error=MSwitch_Structure_DeviceError($hash,1)) { MSwitch_Structure_Block($hash,$error); return; }
     my $mswLogCall = MSwitch_Log_Enabled($Name) ? MSwitch_Log_CallBegin($Name,"TIMER ".($param // "")) : undef;
     MSwitch_Log_Enabled($Name,8) && MSwitch_Diag_Timer($hash,"Zeittimer ".($param//"?"),$timecond,undef);
     MSwitch_Runtime_Queue($hash);
@@ -24353,7 +24847,7 @@ sub MSwitch_Execute_Timer_DiagImpl($) {
 
     MSwitch_Log_Enabled($Name,6) && MSwitch_LOG( $Name, 6,"\n ".localtime."\n---------- Moduleinstieg > MSwitch_Execute_Time ----------\n- timecondition: $timecond \n- parameter: $param   ");
 
-    if ( ReadingsVal( $Name, '.V_Check', $vupdate ) ne $vupdate ) {
+    if ( ReadingsVal( $Name, '.V_Check', '' ) ne $vupdate ) {
         my $ver = ReadingsVal( $Name, '.V_Check', '' );
         MSwitch_LOG( $Name, 1,
 "$Name-> Timer blockiert, NOTIFYDEV deaktiviert - Versionskonflikt L:"
@@ -24415,7 +24909,7 @@ sub MSwitch_Execute_Timer_DiagImpl($) {
     $execid = $string[1] if ( $string[1] );
 
     $hash->{MSwitch_Eventsave} = 'unsaved';
-    if ( ReadingsVal( $Name, '.V_Check', $vupdate ) ne $vupdate ) {
+    if ( ReadingsVal( $Name, '.V_Check', '' ) ne $vupdate ) {
         my $ver = ReadingsVal( $Name, '.V_Check', '' );
         MSwitch_LOG( $Name, 1,
                 $Name
@@ -24730,7 +25224,7 @@ sub MSwitch_Del_Device($$) {
     $count = 1;
     my @newdevicesset1;
   LOOP10: for (@newdevicesset) {
-        my ( $name,       @comands )   = split( /#\[NF\]/, $_ );
+        my ( $name,       @comands )   = split( /#\[NF\]/, $_,-1 );
         my ( $devicename, $devicecmd ) = split( /-AbsCmd/, $name );
         if ( $devicemaster eq $devicename ) {
             my $newname =
@@ -24803,25 +25297,6 @@ sub MSwitch_Delete_Delay($$) {
 		
 		
 		
-        # foreach my $a ( keys %{$timehash} ) 
-		# {
-			
-            # my $pos = index( $a, "$device", 0 );
-			
-			
-            # if ( $pos != -1 )
-			# {
-				
-				
-                 # RemoveInternalTimer($a);
-                 # my $inhalt = $hash->{helper}{delays}{$a};
-                 # RemoveInternalTimer($a);
-                 # RemoveInternalTimer($inhalt);
-                 # delete( $hash->{helper}{delays}{$a} );
-            # }
-			
-			#my $timehash = $hash->{helper}{delaydetails};
-			
         for my $a ( keys %$timehash ) 
 		{
 			
@@ -25231,84 +25706,191 @@ sub MSwitch_Trigger_Check(@) {
 }
 # ======================================================================
 # ======================================================================
-# Migration der persistenten Datenstruktur
+# Strukturgrenze: ausschließlich V6.3, keine automatische Migration.
 # ======================================================================
-sub MSwitch_VersionUpdate($) {
-    # Vorher: MSwitch_VersionUpdate
-    my ($hash)  = @_;
-    my $Name    = $hash->{NAME};
-    if ( $Name eq "MSwitch_Config" && ReadingsVal($Name, ".msconfig", 0) eq "1" ) {
-        InternalTimer(gettimeofday() + 1, "MSwitch_RefreshConfig", "structure", 0);
-        return;
+# V6.3: genau 23 Felder. Bekannte verkürzte V6.3-Zeilen (19..22)
+# besitzen denselben Präfix. Nur fehlende Endfelder ergänzen, niemals verschieben.
+sub MSwitch_Structure_Rows {
+    my ($raw,$complete)=@_;
+    return ($raw,0,undef) if defined($raw) && ($raw eq '' || $raw eq 'no_device');
+    return (undef,0,'Zweigdaten fehlen') unless defined $raw;
+    my (@out,%seen);my $changed=0;
+    for my $row (split /#\[ND\]/,$raw,-1) {
+        my @f=split /#\[NF\]/,$row,-1;
+        my $n=scalar @f;
+        return (undef,0,'Ungültige oder mehrdeutige Zweigkennung') unless $n && length($f[0]) && !$seen{$f[0]}++;
+        return (undef,0,"Zweig $f[0]: $n statt 23 Felder; keine eindeutige Ergänzung") if $n<19 || $n>23;
+        if ($n<23) {
+            return (undef,0,"Zweig $f[0]: $n statt 23 Felder") unless $complete;
+            # Index 19 reserviert; 20..22: gleiche leere Fallbacks wie der bisherige Leser.
+            push @f,(@f==19?'0':'') while @f<23;
+            ++$changed;
+        }
+        push @out,join('#[NF]',@f);
     }
-    my $message = "";
-    $message .= "MSwitch-Strukturupdate -> Autoupdate fuer MSwitch_Device $Name  \n";
-	my $test = ReadingsVal( $Name, '.Device_Affected_Details', 'no_device' );
-
-	if ($test ne "no_device"){
-	$message.="     -> Anpassung der .Device_Affected_Details_new fuer $Name \n";
-		
-	$test =~ s/#\[dp\]/:/g;
-	$test =~ s/#\[pt\]/./g;
-    $test =~ s/#\[ti\]/~/g;
-    $test =~ s/#\[se\]/;/g;
-    $test =~ s/#\[dp\]/:/g;
-    $test =~ s/\(DAYS\)/|/g;
-    $test =~ s/#\[ko\]/,/g;     #neu
-    $test =~ s/#\[bs\]/\\/g;    #neu
-		
-	delete $data{MSwitch}{$Name}{Device_Affected_Details};
-	delete $data{MSwitch}{$Name}{TCond};
-	readingsSingleUpdate( $hash, ".Device_Affected_Details_new", MSwitch_Hex($test), 1 );	
-	fhem("deletereading $Name .Device_Affected_Details");
-	}
-
-	my $test1 = ReadingsVal( $Name, '.sysconf', 'no_device' );
-
-	if ($test1 ne "no_device"){
-	$message.="     -> Anpassung der .sysconf fuer $Name \n";
-	    $test1 =~ s/#\[tr\]/[tr]/g;
-        $test1 =~ s/#\[wa\]/|/g;
-        $test1 =~ s/#\[sp\]/ /g;
-        $test1 =~ s/#\[se\]/;/g;
-        $test1 =~ s/#\[bs\]/\\/g;
-        $test1 =~ s/#\[dp\]/:/g;
-        $test1 =~ s/#\[st\]/'/g;
-        $test1 =~ s/#\[dst\]/\"/g;
-        $test1 =~ s/#\[tab\]/    /g;
-        $test1 =~ s/#\[ko\]/,/g;
-        $test1 =~ s/\[tr\]/#[tr]/g;
-	readingsSingleUpdate( $hash, ".sysconf", MSwitch_Hex($test1), 1 );
-	fhem("deletereading $Name .Device_Affected_Details");
+    return (join('#[ND]',@out),$changed,undef);
 }
-
-
-	my $test2 = ReadingsVal( $Name, '.Trigger_condition', '' );
-	if ($test2 ne "no_device"){
-	$message.="     -> Anpassung der .Trigger_condition fuer $Name \n";
-	$test2 =~ s/#\[sp\]/ /g;				
-	$test2 =~ s/#\[dp\]/:/g; 
-    $test2 =~ s/#\[pt\]/./g;
-    $test2 =~ s/#\[ti\]/~/g;
-	$test2 =~ s/#\[pt\]/./g;	
-	readingsSingleUpdate( $hash, ".Trigger_condition", MSwitch_Hex($test2), 1 ); 
-	
-	}
-	$message.="     -> Loesche DEF fuer $Name \n";
-	delete $hash->{DEF};
-
-	$message.="     -> Anpassung der .V_Check fuer $Name \n";
-	readingsSingleUpdate( $hash, ".V_Check", $vupdate, 0 );
-		
-	$message.="     -> Neuinitialisierung fuer $Name \n";
-	MSwitch_LoadHelper($hash);
-		
-	$message.="     -> Loesche .Device_Events fuer $Name \n";
-	readingsSingleUpdate( $hash, ".Device_Events", "no_trigger", 0 );
-	 
-	
-	# Vorhandenes Config-Device aus der Updatevorlage aktualisieren, niemals löschen.
-    return;
+sub MSwitch_Structure_StoredRows {
+    my ($value,$complete)=@_;
+    return ($value,0,undef) if defined($value) && ($value eq '' || $value eq 'no_device');
+    return (undef,0,'Zweigdaten sind kein gültiger HEX-Datensatz') unless defined($value) && $value =~ /\A(?:[0-9a-fA-F]{2})+\z/;
+    # Exakte Bytes erhalten, nicht die historische Escape-Auflösung von MSwitch_Asc.
+    my ($raw,$count,$error)=MSwitch_Structure_Rows(pack('H*',$value),$complete);
+    return (undef,0,$error) if $error;
+    return ($count?unpack('H*',$raw):$value,$count,undef);
+}
+sub MSwitch_Structure_CompleteRaw {
+    my ($raw)=@_;
+    # Aufruf nur nach erfolgreicher Prüfung des kompletten Imports auf V6.3.
+    $raw =~ s{^(#S \.Device_Affected_Details_new -> )(.*)$}{
+        my ($prefix,$value)=($1,$2);
+        my ($next,$count,$error)=MSwitch_Structure_Rows($value,1);
+        $prefix.$next
+    }gme;
+    return $raw;
+}
+sub MSwitch_Structure_BlankRow {
+    my ($name)=@_;
+    return join('#[NF]',$name,'no_action','no_action','','','delay0','delay0','','','','','','','1','0','','0','0','1','0','0','','');
+}
+# Einmalige, lokale Formatvervollständigung. Keine Befehle, keine Timer-Neuberechnung.
+# Die Datei enthält ausschließlich die ursprünglichen Bytes samt Identität und Prüfsumme.
+sub MSwitch_Structure_Preimage {
+    my ($hash,$old)=@_;
+    require File::Path;require File::Spec;require File::Temp;require Digest::SHA;
+    require JSON::PP;require IO::Handle;
+    my $dir=File::Spec->catdir(AttrVal('global','backupdir',$restoredirn),'MSwitch','Struktur-V63');
+    File::Path::make_path($dir,{mode=>0700}) unless -d $dir;
+    die 'Unsicheres Struktur-Sicherungsverzeichnis' if !-d $dir || -l $dir;
+    my $sum=Digest::SHA::sha256_hex($old);
+    my $id=Digest::SHA::sha256_hex(($hash->{FUUID}//$hash->{NAME})."\0".$hash->{NAME}."\0".$sum);
+    my $path=File::Spec->catfile($dir,$id.'.json');
+    my $blob=JSON::PP->new->ascii->canonical->encode({version=>$vupdate,name=>$hash->{NAME},uuid=>$hash->{FUUID}//'',reading=>'.Device_Affected_Details_new',sha256=>$sum,value=>$old});
+    if (-e $path || -l $path) {
+        die 'Unsichere Struktur-Sicherungsdatei' unless -f $path && !-l $path;
+        open my $fh,'<:raw',$path or die "Struktur-Sicherung: $!";
+        local $/;my $oldblob=<$fh>;close($fh) or die 'Struktur-Sicherung nicht lesbar';
+        die 'Struktur-Sicherung stimmt nicht überein' unless $oldblob eq $blob;
+        return $path;
+    }
+    my ($fh,$tmp)=File::Temp::tempfile('.v63-XXXXXXXX',DIR=>$dir,UNLINK=>0);
+    my $ok=eval {
+        binmode $fh,':raw';chmod(0600,$tmp) or die "Struktur-Sicherung: $!";
+        print {$fh} $blob or die "Struktur-Sicherung: $!";
+        $fh->flush && $fh->sync or die 'Struktur-Sicherung nicht synchronisiert';
+        close($fh) or die 'Struktur-Sicherung unvollständig';
+        open my $verify,'<:raw',$tmp or die 'Struktur-Sicherung nicht lesbar';
+        local $/;my $actual=<$verify>;close $verify;
+        die 'Struktur-Sicherung Prüffehler' unless $actual eq $blob;
+        link($tmp,$path) or die "Struktur-Sicherung: $!";
+        1;
+    };
+    my $err=$@;unlink $tmp;die $err unless $ok;
+    return $path;
+}
+sub MSwitch_Structure_NormalizeDevice {
+    my ($h)=@_;
+    return 0 unless $init_done && ($h->{TYPE}//'') eq 'MSwitch' && ($h->{helper}{mode}//'') ne 'absorb';
+    return 0 if ($data{MSwitch}{runningbackup}//'') eq 'ja';
+    my $r=$h->{READINGS}||{};
+    return 0 unless exists($r->{'.V_Check'}) && ($r->{'.V_Check'}{VAL}//'') eq $vupdate
+        && !exists($r->{'.Device_Affected_Details'}) && exists($r->{'.Device_Affected_Details_new'});
+    my $old=$r->{'.Device_Affected_Details_new'}{VAL};
+    my ($new,$n,$error)=MSwitch_Structure_StoredRows($old,1);
+    my $name=$h->{NAME};
+    if (!$error && $n) {
+        my $path=eval {MSwitch_Structure_Preimage($h,$old)};
+        $error='Rücksetzungspunkt konnte nicht gesichert werden' unless $path;
+        if (!$error) {
+            # Im selben FHEM-Task, ohne Ereignis; bisherige Felder/Zeiten bleiben unverändert.
+            delete @{$data{MSwitch}{$name}}{qw(Device_Affected_Details TCond)};
+            delete @{$h->{helper}}{qw(config mswConfigDiag)};
+            readingsSingleUpdate($h,'.Device_Affected_Details_new',$new,0);
+            delete $h->{helper}{mswStructureRowsError};
+            Log3($name,3,"$name MSwitch: $n V6.3-Zweige auf 23 Felder ergänzt (nur Endfelder). Sicherung: $path");
+            return $n;
+        }
+    }
+    if ($error) {
+        Log3($name,2,"$name MSwitch: V6.3-Struktur nicht verändert: $error") if ($h->{helper}{mswStructureRowsError}//'') ne $error;
+        $h->{helper}{mswStructureRowsError}=$error;
+        return 0;
+    }
+    delete $h->{helper}{mswStructureRowsError};
+    return 0;
+}
+sub MSwitch_Structure_RawError {
+    my ($raw,$multi)=@_;
+    my $prefix="MSwitch: Datenstruktur nicht unterstützt. Erforderlich: $vupdate.";
+    return "$prefix Leere Konfiguration." unless defined($raw) && length($raw);
+    my ($count,$sections,$name)=(0,0,'');
+    my %seen;my $detailsSeen=0;
+    for my $line (split /\r?\n/,$raw) {
+        if ($line =~ /^#N -> (.*)$/) {
+            return "$prefix Mehrere Geräte in Einzelimport." if !$multi && $sections;
+            return "$prefix Versionsangabe fehlt bei $name." if $sections && $count!=1;
+            return "$prefix Versionsangabe vor Gerätename." if !$sections && $count;
+            $name=$1;
+            return "$prefix Ungültiger oder doppelter Gerätename." unless $name =~ /\A[\w.-]+\z/ && !$seen{$name}++;
+            ++$sections; $count=0; $detailsSeen=0;
+        } elsif ($line =~ /^#S \.V_Check -> (.*)$/) {
+            return "$prefix Versionsangabe außerhalb eines Geräts." if $multi && !$sections;
+            return "$prefix Mehrdeutige Versionsangabe." if ++$count!=1;
+            return "$prefix Vorhanden: $1. Keine automatische Umwandlung." if $1 ne $vupdate;
+        } elsif ($line =~ /^#VS(?: ->)?\s+(\S+)\s*$/) {
+            return "$prefix Abweichende Versionsangabe: $1." if $1 ne $vupdate;
+        } elsif ($line =~ /^#S \.Device_Affected_Details_new -> (.*)$/) {
+            return "$prefix Mehrdeutige Zweigdaten." if $detailsSeen++;
+            return "$prefix Zweigdaten ohne Gerätename." if $multi && !$sections;
+            my (undef,undef,$rowError)=MSwitch_Structure_Rows($1,1);
+            return "$prefix $rowError" if $rowError;
+        } elsif ($line =~ /^#S \.Device_Affected_Details -> /) {
+            return "$prefix Veraltetes Zweigformat.";
+        } elsif ($multi && !$sections && $line =~ /^#[SA] /) {
+            return "$prefix Gerätedaten ohne Gerätename.";
+        }
+    }
+    return "$prefix Versionsangabe fehlt." unless $count==1 && (!$multi || $sections);
+    return undef;
+}
+sub MSwitch_Structure_Decode {
+    my ($blob)=@_;
+    return undef unless defined($blob) && length($blob);
+    if ($blob =~ /\A[0-9a-fA-F]+\s*\z/) {
+        $blob =~ s/\s+\z//;
+        return undef if length($blob)%2;
+        $blob=MSwitch_Asc($blob);
+    } elsif ($blob !~ /\A#(?:T|N|V|VS|S|A|UUID)(?:\s|$)/) {
+        return undef;
+    }
+    $blob =~ s/\r\n/\n/g;
+    return $blob;
+}
+sub MSwitch_Structure_Error {
+    my ($blob,$multi)=@_;
+    return MSwitch_Structure_RawError(MSwitch_Structure_Decode($blob),$multi);
+}
+sub MSwitch_Structure_DeviceError {
+    my ($hash,$required)=@_;
+    my $r=$hash->{READINGS} || {};
+    my $v=exists($r->{'.V_Check'}) ? $r->{'.V_Check'}{VAL} : undef;
+    return undef if defined($v) && $v eq $vupdate && !exists($r->{'.Device_Affected_Details'});
+    return undef if !$required && !defined($v) && !exists($r->{'.First_init'})
+        && !exists($r->{'.Device_Affected'}) && !exists($r->{'.Device_Affected_Details'})
+        && !exists($r->{'.Device_Affected_Details_new'}) && !exists($r->{'.sysconf'})
+        && !exists($r->{'.Trigger_on'}) && !exists($r->{'.Trigger_off'});
+    return "MSwitch: Datenstruktur nicht unterstützt (".($v//'fehlt')."). Erforderlich: $vupdate. Gerät gesperrt; gültiges Backup wiederherstellen.";
+}
+sub MSwitch_Structure_Block {
+    my ($hash,$error)=@_;
+    my $name=$hash->{NAME};
+    if (($hash->{helper}{mswStructureError}//'') ne $error) {
+        Log3($name,1,"$name: $error");
+        $hash->{helper}{mswStructureError}=$error;
+    }
+    MSwitch_NotifyDev_Set($hash,'no_trigger');
+    MSwitch_Timer_Clear($hash);
+    return $error;
 }
 
 # ======================================================================
@@ -25360,7 +25942,6 @@ sub MSwitch_Backup_RestoreDevice($$) {
 
     # arg backupfile oder configfile
     my ( $hash, $arg ) = @_;
-    MSwitch_ImportCheck($hash,0) if $init_done && $hash->{CFGFN} && $arg=~/^backupfile/;
     my $Name    = $hash->{NAME};
     my $Zeilen  = "";
     my $aktname = $hash->{NAME};
@@ -25384,6 +25965,7 @@ sub MSwitch_Backup_RestoreDevice($$) {
     $Zeilen =~ s/\s+\z//;
     return "Config-Vorlage unvollstaendig" if length($Zeilen) % 2;
     my $src = MSwitch_Asc($Zeilen);
+    my $error=MSwitch_Structure_RawError($src,0); return $error if $error;
     return "Config-Vorlage unvollstaendig" unless $src =~ /^#N -> MSwitch_Config\r?$/m
         && $src =~ /^#S \.msconfig -> 1\r?$/m
         && $src =~ /^#S \.V_Check -> \Q$vupdate\E\r?$/m
@@ -25395,7 +25977,6 @@ sub MSwitch_Backup_RestoreDevice($$) {
 
     if ( $arg eq "configfile" ) {
         $Zeilen = $data{MSwitch}{$Name}{backupdatei};
-        $data{MSwitch}{$Name}{backupdatei} = "";
     }
 
 
@@ -25411,21 +25992,19 @@ sub MSwitch_Backup_RestoreDevice($$) {
         return "Ungültiges Einzelbackup" unless length($Zeilen//'') && MSwitch_Asc($Zeilen) =~ /\A#T -> Einzelrestore\r?\n#N -> \Q$Name\E\r?\n/;
     }
 
-    if ( $arg eq "undo" ) {
 
-	    $Zeilen = $data{MSwitch}{$hash}{undo};
-		delete $data{MSwitch}{$hash}{undotime};
-		delete $data{MSwitch}{$hash}{undo};
-	
-	}
 	
 	
-	$Zeilen=MSwitch_Asc($Zeilen);
+	my $raw=MSwitch_Structure_Decode($Zeilen);
+    my $error=MSwitch_Structure_RawError($raw,0); return $error if $error;
+    MSwitch_ImportCheck($hash,0) if $init_done && $hash->{CFGFN} && $arg=~/^backupfile/;
+    $data{MSwitch}{$Name}{backupdatei}="" if $arg eq 'configfile';
+    $Zeilen=MSwitch_Structure_CompleteRaw($raw);
     my $backupdatei = $Zeilen;
     my @found = split( /\n/, $backupdatei );
 
     for (@found) {
-        if ( $_ =~ m/#A (.*) -> (.*)/ )    # setattr
+        if ( $_ =~ m/^#A (.*) -> (.*)/ )    # setattr
         {
             my $inhalt  = $2;
             my $aktattr = $1;
@@ -25441,14 +26020,14 @@ sub MSwitch_Backup_RestoreDevice($$) {
 
 
 
-if ( $_ =~ m/#UUID -> (.*)/ )    # setreading
+if ( $_ =~ m/^#UUID -> (.*)/ )    # setreading
         {
             my $aktattr = $1;
 			$defs{$aktname}{FUUID} = $aktattr;  
 		}
 			
 
-        if ( $_ =~ m/#S (.*?) -> (.*)/ )    # setreading
+        if ( $_ =~ m/^#S (.*?) -> (.*)/ )    # setreading
         {
             next if $1 eq "last_exec_cmd";
             next if $1 eq "EVTPART1";
@@ -25489,6 +26068,8 @@ if ( $_ =~ m/#UUID -> (.*)/ )    # setreading
 	delete $data{MSwitch}{$Name}{Device_Affected_Details};
 	delete $data{MSwitch}{$Name}{TCond};
 
+    readingsDelete($defs{$aktname},'.Device_Affected_Details') if exists $defs{$aktname}{READINGS}{'.Device_Affected_Details'};
+    delete $defs{$aktname}{helper}{mswStructureError};
     MSwitch_UI_RemoveRetiredAttrs($aktname);
 
     if ( $arg eq "configfile" ) {
@@ -25529,9 +26110,6 @@ sub MSwitch_Backup_SaveDevice($$) {
         $modus = "config";
     }
 
-    if ( $arg eq "undo" ) {
-        $modus = "undo";
-    }
 
     if ( $arg eq "getraw" ) {
         $modus = "getraw";
@@ -25580,7 +26158,7 @@ sub MSwitch_Backup_SaveDevice($$) {
         $BD .= "#S $key -> $tmp\n";
     }
 
-    if ( $modus ne "undo" and $modus ne "getraw" and $modus ne "cleanup"  and $modus ne "support" 
+    if ( $modus ne "getraw" and $modus ne "cleanup"  and $modus ne "support" 
 )
 	{
         for my $attrdevice ( keys %{ $attr{$Name} } ) 
@@ -25639,10 +26217,6 @@ sub MSwitch_Backup_SaveDevice($$) {
     return;
     }
 
-    if ( $modus eq "undo" ) 
-	{
-        return $BD;
-    }
 
     if ( $modus eq "cleanup"||$modus eq "support"  ) 
 	{
@@ -25928,6 +26502,8 @@ sub MSwitch_Backup_RestoreLocal(@) {
     my $string = $arg1;
 
     if ( $string eq "makefile" ) {
+        my $versionError=MSwitch_Structure_Error($data{MSwitch}{localbackup},1);
+        if ($versionError) { delete $data{MSwitch}{localbackup}; return $versionError; }
         FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", MSwitch_UI_Notify_JS('information', " "),
             "" );
         FW_directNotify(
@@ -25958,6 +26534,8 @@ sub MSwitch_Backup_UploadLocal(@)
     my $string = $args[0];
 	my $filename = $args[1];
     if ( $string eq "makefile" ) {
+        my $versionError=MSwitch_Structure_Error($data{MSwitch}{localbackup},1);
+        if ($versionError) { delete $data{MSwitch}{localbackup}; return $versionError; }
         FW_directNotify( "FILTER=$Name", "#FHEMWEB:WEB", MSwitch_UI_Notify_JS('information', " "),
             "" );
         FW_directNotify(
@@ -26016,18 +26594,10 @@ sub MSwitch_Backup_RestoreAll(@) {
 
 
 
-$Zeilen=MSwitch_Asc($Zeilen);
+my $raw=MSwitch_Structure_Decode($Zeilen);
+my $error=MSwitch_Structure_RawError($raw,1); return $error if $error;
+$Zeilen=MSwitch_Structure_CompleteRaw($raw);
 
-#my @output = ();
-#	while ($Zeilen =~ /(.{2})/g) {
-	#  push @output, $1;
-	#}
-	#my $newstring;
-	#foreach (@output) {
-	#	$newstring.=chr(hex $_)	
-	#}
-	#$Zeilen = $newstring;
-    #($Zeilen) =~ s/([a-fA-F0-9]{2})?/chr(hex $1)/eg;
 	
 	
 	
@@ -26092,7 +26662,7 @@ MSwitch_UI_Notify_JS('information', "MSwitch-Systemvorbereitung: Notifyverarbeit
 
     for (@found) 
 	{
-        if ( $_ =~ m/#N -> (.*)/ )    # setreading
+        if ( $_ =~ m/^#N -> (.*)/ )    # setreading
         {
             $Zeilen = $1;
             $Zeilen =~ s/#\[nl\]/\n/g;
@@ -26185,7 +26755,7 @@ sub MSwitch_Backup_RestoreNext($) {
 		
 		
 		
-        if ( $_ =~ m/#N -> (.*)/ )    # setreading
+        if ( $_ =~ m/^#N -> (.*)/ )    # setreading
         {
             $Zeilen = $1;
             $Zeilen =~ s/#\[nl\]/\n/g;
@@ -26201,7 +26771,7 @@ sub MSwitch_Backup_RestoreNext($) {
         }
 
 
-if ( $_ =~ m/#UUID -> (.*)/ )    # setreading
+if ( $_ =~ m/^#UUID -> (.*)/ )    # setreading
         {
             my $aktattr = $1;
 			$defs{$aktname}{FUUID} = $aktattr;
@@ -26209,7 +26779,7 @@ if ( $_ =~ m/#UUID -> (.*)/ )    # setreading
         }
 
 
-        if ( $_ =~ m/#A (.*) -> (.*)/ )    # setattr
+        if ( $_ =~ m/^#A (.*) -> (.*)/ )    # setattr
         {
             my $inhalt  = $2;
             my $aktattr = $1;
@@ -26226,7 +26796,7 @@ if ( $_ =~ m/#UUID -> (.*)/ )    # setreading
             }
         }
 
-        if ( $_ =~ m/#S (.*?) -> (.*)/ )    # setreading
+        if ( $_ =~ m/^#S (.*?) -> (.*)/ )    # setreading
         {
             next if $1 eq "last_exec_cmd";
             next if $1 eq "EVTPART1";
@@ -26388,185 +26958,8 @@ MSwitch_UI_Notify_JS('information', "Bitte ein fhem.save dürchführen und Fhem 
 # ======================================================================
 
 # ======================================================================
-# Supportinformationen und Konfigurationsexport
+# Konfigurationsexport
 # ======================================================================
-sub MSwitch_Get_Support($) {
-    # Vorher: MSwitch_Getsupport
-    my ($hash) = @_;
-    my $Name   = $hash->{NAME};
-    my $out    = '';
-    my $startmessage = $data{MSwitch}{startmessage};
-	
-	$startmessage =~ s/\n/\\n/g;
-	
-	 
-	
-	$out .= "Modulversion: $version\\n";
-    $out .= "Datenstruktur: $vupdate\\n";
-    $out .= "\\n----- Systemstart -----\\n";
-	
-	
-    $out .= $startmessage;
-
-    $out .= "\\n----- Devicename -----\\n";
-    $out .= "$Name\\n";
-	
-    $out .= "\\n----- Attribute -----\\n";
-     my %keys;
-
-       for my $attrdevice ( keys %{ $attr{$Name} } )    #geht
-      {
-		  
-		  
-		  
-		  
-           my $tmp = AttrVal( $Name, $attrdevice, '' );
-		   
-		   $tmp =~ s/\n/\\n/g;
-		   
-           $out .= "Attribut $attrdevice: " . $tmp . "\\n";
-		   
-		   
-		   #MSwitch_LOG( $Name, 0,"FOUNDLOG > $tmp")
-		   
-      }
-	;
-
-     $out .= "\\n----- Trigger -----\\n";
-	
-     $out .= "Trigger device:  ";
-     my $tmp = ReadingsVal( $Name, '.Trigger_device', 'nicht definiert' );
-	 $tmp = "kein Trigger definiert " if $tmp eq "no_trigger";
-     $out .= "$tmp\\n";
-	
-     $out .= "Trigger time: ";
-     $tmp = ReadingsVal( $Name, '.Trigger_time', 'kein Timer definiert' );
-	 $tmp = "kein Timer definiert " if $tmp eq "no_trigger";
-     $tmp =~ s/~/ /g;
-     $out .= "$tmp\\n";
-	
-	
-	
-	
-	
-	
-	
-     $out .= "Trigger condition: ";
-     $tmp = ReadingsVal( $Name, '.Trigger_condition', 'undef' );
-	
-	 $tmp = MSwitch_Load_TriggerCondition($hash);
-	
-	 $tmp = "keine Triggercondition definiert " if $tmp eq "undef";
-     $out .= "$tmp\\n";
-	
-     $out .= "Trigger Device Global Whitelist: ";
-     $tmp = ReadingsVal( $Name, '.Trigger_Whitelist', 'undef' );
-	 $tmp = "keine Trigger_Whitelist definiert " if $tmp eq "undef";
-     $out .= "$tmp\\n";
-	
-     $out .= "\\n----- Trigger Details -----\\n";
-     $out .= "Trigger cmd1: ";
-     $tmp = ReadingsVal( $Name, '.Trigger_on', 'no_trigger' );
-	 $tmp = "nicht definiert " if $tmp eq "no_trigger";
-     $out .= "$tmp\\n";
-	
-     $out .= "Trigger cmd2: ";
-     $tmp = ReadingsVal( $Name, '.Trigger_off', 'no_trigger' );
-	 $tmp = "nicht definiert " if $tmp eq "no_trigger";
-     $out .= "$tmp\\n";
-	
-	
-	
-	
-	
-	
-     $out .= "Trigger cmd3: ";
-     $tmp = ReadingsVal( $Name, '.Trigger_cmd_on', 'no_trigger' );
-	 $tmp = "nicht definiert " if $tmp eq "no_trigger";
-     $out .= "$tmp\\n";
-	
-     $out .= "Trigger cmd4: ";
-     $tmp = ReadingsVal( $Name, '.Trigger_cmd_off', 'no_trigger' );
-	 $tmp = "nicht definiert " if $tmp eq "no_trigger";
-     $out .= "$tmp\\n";
-	
-     $out .= "\\n----- Bridge Details -----\\n";
-     $tmp = ReadingsVal( $Name, '.Distributor', 'undef' );
-	 $tmp = "keine Bridge definiert " if $tmp eq "undef";
-     #$tmp =~ s/\n/#[nl]/g;
-	 $tmp =~ s/\n/\\n/g;
-
-     $out .= "$tmp\\n";
-
-
-
-
-     my %savedetails = MSwitch_Command_BuildHash($Name);
-     $out .= "\\n----- Device Actions -----\\n";
-	 my @affecteddevices =MSwitch_Load_Details($hash);
-	 $out .= "keine Deviceactions definiert " if @affecteddevices < 1;
-    for (@affecteddevices) {
-		
-		
-		$_ =~ s/\n/\\n/g;
-		
-        my @devicesplit = split( /#\[NF\]/, $_ );
-		
-        $devicesplit[4] =~ s/'/\\'/g;
-        $devicesplit[5] =~ s/'/\\'/g;
-        $devicesplit[1] =~ s/'/\\'/g;
-        $devicesplit[3] =~ s/'/\\'/g;
-        $out .= "\\nDevice: " . $devicesplit[0] . "\\n";
-		$out .= "--------------------------------\\n";
-		$out .= "cmd1:\\n " . $devicesplit[1] . " " . $devicesplit[3] . "\\n";
-		$out .= "cmd2:\\n " . $devicesplit[2] . " " . $devicesplit[4] . "\\n";
-        $out .= "cmd1 delay: " . $devicesplit[7] . "\\n";
-        $out .= "cmd2 delay: " . $devicesplit[8] . "\\n";
-        $out .= "repeats: " . $devicesplit[11] . "\\n";
-        $out .= "repeats delay: " . $devicesplit[12] . "\\n";
-        $out .= "priority: " . $devicesplit[13] . "\\n";
-        $out .= "id: " . $devicesplit[14] . "\\n";
-        $out .= "comment: " . $devicesplit[15] . "\\n";
-		$out .= "cmd1 exit: " . $devicesplit[16] . "\\n";
-        $out .= "cmd2 exit: " . $devicesplit[17] . "\\n";
-    }
-
-    $out =~ s/#\[sp\]/ /g;
-  #  #$out =~ s/#\[nl\]/\n/g;
-	$out =~ s/\(DAYS\)/|/g;
-
-	   
-	# entfernt speicherdaten
-	   
-	$out =~ s/-AbsCmd2//g;
-	$out =~ s/-AbsCmd1//g;
-
-
-	$out .= "--------------------------------\\n\\n";
-	$out .="define ".$Name." mswitch HEX ".MSwitch_Backup_SaveDevice( $hash, "support" );
-	
-	 # $out =~ s/\[NEWLINWE\]/\\n/g;
-	 $out =~ s/'/&#39;/g;
-	 $out =~ s/"/&#34;/g;
-     $out =~ s/&#160/&#38;nbsp;/g;
-
-    asyncOutput( $hash->{CL},
-			"<html><center>Bei Supportanfragen bitte untenstehene Datei anhängen.<br>"
-			."<input type=\"button\" value=\"Copy to Clipboard\" "
-			."style=\"text-align: center; background-color: Transparent;  font-size: 0.6em; height: 18px; width: #150px;\" "
-			."onclick=\" javascript:"
-			."var t = document.getElementById(\\\'edit1\\\');"
-			."t.select();"
-			."document.execCommand(\\\'copy\\\');"
-			."\">"
-			."<textarea name=\"edit1\" id=\"edit1\" rows=\""
-          . "400\" cols=\"220\" STYLE=\"font-family:Arial;font-size:9pt;\">"
-          . $out
-          . "</textarea><br></html>" );
-    return;
-}
-# ======================================================================
-
 sub MSwitch_Get_Config($$) {
     # Vorher: MSwitch_Getconfig
     my ( $hash, $arg ) = @_;
@@ -26662,7 +27055,7 @@ sub MSwitch_Config_Save($$) {
     # Vorher: MSwitch_saveconf
     my ( $hash, $cont ) = @_;
     my $name     = $hash->{NAME};
-    my $contcopy = $cont;
+    my $error=MSwitch_Structure_Error($cont,0); return $error if $error;
 
     delete $data{MSwitch}{devicecmds1};
     delete $data{MSwitch}{last_devicecmd_save};
@@ -26675,7 +27068,8 @@ sub MSwitch_Config_Save($$) {
 
     ################# helperkeys abarbeiten #######
 
-    readingsSingleUpdate( $hash, ".V_Check", $vupdate, 0 );
+    return $ret if $ret;
+    delete $hash->{helper}{mswStructureError};
 
     delete $hash->{helper}{safeconf};
     delete $hash->{helper}{mode};
@@ -26762,6 +27156,7 @@ sub MSwitch_Repeat_Execute_DiagImpl($) {
     my $incomming = $msg;
     my ($cs,$name,$time,$device,$cmd) = MSwitch_Repeat_Unpack($msg);
     return unless defined $name && exists $defs{$name};
+    if (my $error=MSwitch_Structure_DeviceError($defs{$name},1)) { MSwitch_Structure_Block($defs{$name},$error); return; }
     my $perf=MSwitch_TimingBegin($defs{$name},'repeat',$time) if $defs{$name}{helper}{mswTiming};
     my $origin=delete $defs{$name}{helper}{mswLogRepeatOrigin}{$time};
     my $mswLogCall = MSwitch_Log_Enabled($name) ? MSwitch_Log_CallBegin($name,"WIEDERHOLUNG ".MSwitch_Log_Branch($cmd),1,$origin) : undef;
@@ -26939,6 +27334,7 @@ sub MSwitch_Delay_Execute_DiagImpl($) {
     my ( $timecondition, $name ) = split( /-/, $incomming );
     my $hash = $modules{MSwitch}{defptr}{$name};
     return unless ref($hash) eq 'HASH';
+    if (my $error=MSwitch_Structure_DeviceError($hash,1)) { MSwitch_Structure_Block($hash,$error); return; }
     my $perf=MSwitch_TimingBegin($hash,'delay',$timecondition) if $hash->{helper}{mswTiming};
     my $origin=$hash->{helper}{delaydetails}{$timecondition}{mswLogOrigin};
     my $mswLogCall = MSwitch_Log_Enabled($name) ? MSwitch_Log_CallBegin($name,"DELAY",1,$origin) : undef;
@@ -26950,7 +27346,7 @@ sub MSwitch_Delay_Execute_DiagImpl($) {
     $hash->{MSwitch_Eventsave} = 'unsaved';
 
     # checke versionskonflikt der datenstruktur
-    if ( ReadingsVal( $name, '.V_Check', $vupdate ) ne $vupdate ) {
+    if ( ReadingsVal( $name, '.V_Check', '' ) ne $vupdate ) {
         my $ver = ReadingsVal( $name, '.V_Check', '' );
         MSwitch_LOG( $name, 1, "$name: Versionskonflikt - aktion abgebrochen" );
         return;
@@ -27183,17 +27579,6 @@ MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6, "-> Remove Delyadetails")
     #RemoveInternalTimer($delaytime);
     delete $hash->{helper}{delaydetails}{$delaytime};
 
-    # foreach my $a ( keys %{ $hash->{helper}{delaydindikator} } ) {
-        # if ( $hash->{helper}{delaydindikator}{$a} eq $delaytime ) {
-            # delete( $hash->{helper}{delaydindikator}{$a} );
-        # }
-    # }
-
-    # foreach my $a ( keys %{ $hash->{helper}{delaynames} } ) {
-        # if ( $hash->{helper}{delaynames}{$a} eq $delaytime ) {
-            # delete( $hash->{helper}{delaynames}{$a} );
-        # }
-    #}
     return;
 }
 
@@ -27875,7 +28260,6 @@ sub MSwitch_Log_Flush {
     my $written=print $fh "$cs\n";
     my $closed=close $fh;
     if (!$written || !$closed) { $once->{fileErrors}++ if $once; Log3($name,0,"MSwitch: Diagnoselog Schreibfehler: $!"); }
-	my $write =  $cs;
     # Live waehrend des Laufs, ohne die Benutzereinstellung zu veraendern.
     undef $io;
     if ($live) {
@@ -28659,6 +29043,14 @@ sub MSwitch_Config_Set($$) {
     my ( $hash, $aVal ) = @_;
     my $name = $hash->{NAME};
 
+    my $Zeilen = '';
+    open( BACKUPDATEI, "<./FHEM/MSwitch/$aVal" )
+      || return "$name|no Backupfile ./MSwitch_Extensions/$aVal found\n";
+    while (<BACKUPDATEI>) {
+        $Zeilen .= $_;
+    }
+    close(BACKUPDATEI);
+    my $error=MSwitch_Structure_Error($Zeilen,0); return $error if $error;
     my %keys;
     for my $attrdevice ( keys %{ $attr{$name} } )    #geht
     {
@@ -28669,16 +29061,7 @@ sub MSwitch_Config_Set($$) {
     for my $key (@areadings) {
         fhem("deletereading $name $key ");
     }
-    my $Zeilen = '';
-    open( BACKUPDATEI, "<./FHEM/MSwitch/$aVal" )
-      || return "$name|no Backupfile ./MSwitch_Extensions/$aVal found\n";
-    while (<BACKUPDATEI>) {
-        $Zeilen .= $_;
-    }
-    close(BACKUPDATEI);
-    $Zeilen =~ s/\n/#[EOL]/g;
-    MSwitch_Config_Save( $hash, $Zeilen );
-    return;
+    return MSwitch_Config_Save( $hash, $Zeilen );
 }
 # ======================================================================
 sub MSwitch_Command_DeleteSaved($) {
@@ -28934,7 +29317,6 @@ sub MSwitch_Template_Get($$) {
     # Vorher: MSwitch_gettemplate
     my ( $hash, $template ) = @_;
     my $Name    = $hash->{NAME};
-    my $tZeilen = "";
     my ( $err, $data );
     my $adress      = $templatefile . $template;
     my $localadress = "./FHEM/MSwitch/";
@@ -29348,7 +29730,6 @@ sub MSwitch_Countdown_Update(@) {
         $format =~ s/SS/$sekunden/g;
         $format =~ s/ss/$sek/g;
         readingsBulkUpdate( $hash, $countdown, $format ,1);
-        my $fulltimeincomming = $fulltime;
         $fulltime = $fulltime + $hash->{helper}{countdown}{$countdown};
     }
 
@@ -29680,7 +30061,9 @@ sub MSwitch_Asc($) {
 sub MSwitch_Save_Details($$) {
     # Vorher: MSwitch_Save_Details
 my ($hash,$savedetails)=@_;
-readingsSingleUpdate( $hash, ".Device_Affected_Details_new", MSwitch_Hex($savedetails), 1 );
+my ($complete,undef,$error)=MSwitch_Structure_Rows($savedetails,1);
+return "MSW_SAVE_ERROR: $error" if $error;
+readingsSingleUpdate( $hash, ".Device_Affected_Details_new", MSwitch_Hex($complete), 1 );
 return;
 }
 # ======================================================================
@@ -29809,17 +30192,13 @@ sub MSwitch_Test_ModuleDefaults {
     # Vorher: MSwitch_Test_ModuleDefaults
     return ($vupdate,join(' ',@doignore));
 }
-sub MSwitch_Test_Loaded {
-    # Vorher: neu
-    return $mswTestAPI ? 1:0;
-}
 sub MSwitch_Test_Load {
     # Vorher: MSwitch_Test_Load
     if ($mswTestAPI) { MSwitch_Ext_Touch('test'); return undef; }
     local $@; local $!; local $?;
     my $ok=eval {
         require File::Spec;
-        my $file=File::Spec->rel2abs(File::Spec->catfile(AttrVal('global','modpath','.'),'FHEM','MSwitch','MSwitch_Test.pm'));
+        my $file=File::Spec->rel2abs(File::Spec->catfile(AttrVal('global','modpath','.'),'FHEM','MSwitch','MSwitch_Regression.pm'));
         my $api=do $file;
         die ($@ || $! || 'Datei leer') unless ref($api) eq 'HASH';
         die 'Version unpassend' unless ($api->{version}//0)==2;
@@ -29830,11 +30209,6 @@ sub MSwitch_Test_Load {
     };
     return "MSwitch-Testdatei konnte nicht geladen werden: $@" unless $ok;
     return undef;
-}
-sub MSwitch_Test_External_Version {
-    # Vorher: MSwitch_Test_External_Version
-    return unless $mswTestAPI;
-    goto &{$mswTestAPI->{External_Version}};
 }
 sub MSwitch_Test_Names {
     # Vorher: MSwitch_Test_Names
@@ -30017,7 +30391,7 @@ sub MSwitch_Test_Observe {
 # ======================================================================
 # 23 Felder, nullbasierte Indizes. Index 19 bei Erweiterungen zuerst
 # pruefen. Altwerte koennen 0 oder 1 sein; keine ungepruefte Umwidmung.
-# Feldpositionen erhalten; bei Strukturwechsel MSwitch_VersionUpdate
+# Feldpositionen erhalten; bei Strukturwechsel die explizite Versionsprüfung
 # und .V_Check beruecksichtigen. Dokumentation mitpflegen.
 # Modulversion und Datenstrukturversion sind unabhaengig.
 # Diese Tabelle beschreibt Befehlszweige, nicht alle Laufzeitdaten.
@@ -30055,7 +30429,7 @@ sub MSwitch_Test_Observe {
 # ======================================================================
 # PERSISTENTE READINGS / KONFIGURATION (V6.3)
 # Reading                             | Bedeutung
-# .V_Check                            | Strukturversion / Migration
+# .V_Check                            | Strukturversion (nur V6.3)
 # .First_init                         | Initialisierung abgeschlossen
 # .Trigger_device                     | Triggerquelle
 # .Trigger_Whitelist                  | Filter erlaubter Triggerquellen
@@ -30088,7 +30462,20 @@ sub MSwitch_Test_Observe {
 # .change / .change_info              | Aenderungskennzeichen / Hinweis
 # .wrong_version                      | Versionswarnung
 # MSwitch_Mode / MSwitch_Komment      | Modus / Kommentar
-# MSwitch_Undo                        | Undo-Information
+# MSwitch_Undo                        | Persistente Undo-/Redo-Historie pro Gerät
+# set MSwitch_Config undoLimit 1..50  | Standard 5 Schritte, Config-Reiter Hilfseinstellungen bei MSwitch Undo.
+# set <Gerät> undo confirm / redo confirm | Geprüfte Konfiguration; keine Schaltbefehle.
+# set <Gerät> undoGoto <Stand 0..N> <aktueller Token> | Direkter, atomarer Historienwechsel.
+# Undo-Kopien: backupdir/MSwitch/Undo, SHA-256, atomare Dateien; keine Laufzeitreadings.
+# set MSwitch_Config MSwitch_Undo on | off confirm: off löscht alle Undo-/Redo-Dateien
+# (auch gelöschter Geräte) nach Bestätigung. Normale Backups bleiben erhalten.
+# Papierkorb neben Verlauf: Löscht nach Bestätigung alle Undo- und Redo-Schritte nur dieses Geräts. Konfiguration und Backups bleiben erhalten.
+# Level 8 prüft einfache konstante Zahlen- und Textvergleiche, doppelte Vergleiche und widersprüchliche Grenzen desselben Readings. Immer falsch ergibt eine Warnung, immer wahr einen Hinweis. Keine automatische Logikänderung. Basisregeln ergänzen Vergleiche, Uhrzeiten, Dauern und Wiederholungen nach Bestätigung. Unter Debug → Lernfunktion und Korrekturregeln → Basisregeln und Datentransfer gilt bei aktivem Lernen Standard oder Aggressiv für beide Lernmodi. Aggressiv prüft bis zu 32 statt 8 Felder mit Befund, bis zu 12 statt 4 Zeitkandidaten und mehrere getrennt prüfbare Änderungen. Perl bleibt optional. Freigabeschwellen und Benutzerbestätigung bleiben unverändert.
+# Basisregeln: Alle Infos öffnen oder schließen betrifft nur die angezeigten Regelkarten.
+# Undo/Redo: kompakte Leiste unter der Geräteübersicht, serverbestätigte Teilaktualisierung ohne Seiten-Reload.
+# Normal- und Config-Ansicht verwenden den gemeinsamen CSRF-POST-Speicheradapter.
+# Bei fehlender Bestätigung den aktuellen Stand abrufen, nicht blind erneut schreiben.
+# Nach FHEM-Absturz Abweichung melden, nie automatisch wiederherstellen.
 # MSwitch_ConfigOffer / Update        | Config-Service-Angebot / Status
 # MSwitch_instVerion                  | Installierte Version (Originalname)
 # MSwitch_inforoom / rename           | Rauminfo / Umbenennung
@@ -30150,8 +30537,7 @@ sub MSwitch_Test_Observe {
 # wrongtimespec / wrongtimespeccond   | Zeitangaben-Fehler
 # timer / timerarag                   | Timerzuordnung / Timerargument
 # delays / delaydetails               | Verzoegerungen / Detaildaten
-# delaytimers / delaynames            | Timer- und Namenszuordnungen
-# delaydindikator                     | Altverweis (auskommentierte Zugriffe)
+# delaytimers                         | Timerzuordnungen
 # repeats / priorityids               | Wiederholungen / Prioritaetszuordnung
 # countdown / countdownnexttime       | Countdown / naechster Zeitpunkt
 # countdownstatus                     | Countdownstatus
@@ -30303,26 +30689,36 @@ sub MSwitch_Test_Observe {
 # TECHNISCHE DOKUMENTATION - Nachladedateien
 # FHEM/MSwitch/MSwitch_Diag8.pm: Einzel- und Gesamtdiagnose ab Level 8,
 # Konfigurationspruefung, Laufzeitprotokoll, Lernregeln und Korrekturvorschlaege.
-# FHEM/MSwitch/MSwitch_Test.pm: Testgeraete, Testplaene und Soll-Ist-Vergleich.
+# FHEM/MSwitch/MSwitch_Regression.pm: Testgeraete, Testplaene und Soll-Ist-Vergleich.
 # Laden bei Installation oder Testbefehl (auch testList), unabhaengig von Level 8.
 # AJAX v2: POST mit fwcsrf, acht separat hexkodierte UTF-8-Felder.
 # uiSaveCheck prueft Werte oder die letzte Quittung (90 s, max. 64 KiB).
 # Bei unklarer Antwort keinen zweiten Schreibbefehl senden.
 # Regression T5001 ff.: Perl, Moduldateien und Speicherprotokoll.
 # Browsermesswerte bleiben lokal. Ohne Browser gibt es dafuer kein PASS.
-# www/pgm2/MSwitch_Regression.js: Bedienung unter MSwitch_Config > Debug.
+# www/pgm2/MSwitch_Diagnose.js: Bedienung unter MSwitch_Config > Debug.
 # Erst beim Aufklappen laden. Ein laufender Test bleibt beim Zuklappen aktiv.
 # www/pgm2/MSwitch_Web.js: Bedienung der MSwitch-Detailansicht im Browser.
 # www/pgm2/MSwitch_Wizard.js: Assistent fuer Einrichtung und Import.
 # Der folgende Nachlauf betrifft nur die beiden Perl-Erweiterungen.
-# MSwitch_Test.pm und MSwitch_Diag8.pm werden unabhaengig freigegeben.
+# MSwitch_Regression.pm und MSwitch_Diag8.pm werden unabhaengig freigegeben.
 # $MSwitch_ExtensionIdleSeconds = 60 (1..86400 Sekunden, sonst 60).
 # Nachlauf ab letzter Nutzung bzw. Ende des letzten aktiven Laufs.
 # Ein neuer Aufruf verlaengert den Nachlauf. get ... extensionStatus tut dies nicht.
 # get <Device> extensionStatus liefert je Erweiterung off, active oder Restsekunden.
+# get <Device> fileStatus: alle Moduldateien und Laufzeitdaten, rein lesend.
+# Config: eigener Reiter Dateistatus; nicht in normalen Devices.
+# Browserstatus betrifft nur die aktuelle Seite; JS bleibt bis Seitenende geladen.
+# Laufende Tests blockieren die Freigabe. Angezeigte Frist kann sich bei Nutzung verschieben.
+# Dateistatus zeigt keine physische RSS-Freigabe an und verlaengert keine Frist.
 # Letzter Bericht und Korrekturdaten bleiben im RAM, erneuter Zugriff laedt
 # bei Bedarf nach. Perl kann freigegebenen Speicher intern wiederverwenden.
 # set <Device> diag8Start [Sekunden|scan] - temporaer 8 (bzw. 6+8) fuer dieses Device
+# Die eigene Kachel Entwicklerfunktion erscheint nur mit Entwicklerfreigabe. Supportbericht in MSwitch_Config unter Entwicklerfunktion > Supportbericht als TXT laden oder einfügen. Der Level-8-Originalbericht öffnet sich direkt im Ablauf-Viewer. Vorschau und Original bleiben beim Umschalten bis zum Entfernen oder Verlassen der Seite erhalten. Installationsdaten prüfen, dann Testgeräte anlegen und bestätigen. Nur mit Entwicklerfreigabe. Keine vorhandenen Namen überschreiben. Nur vertrauenswürdige Berichte verwenden. Dummys und deaktivierte MSwitch-Kopie in 00_Usertest vor Aktivierung auf Fremdziele und Befehle prüfen. Ausgelassene Attribute werden angezeigt. Kein automatisches save.
+# Nach der Inhaltsprüfung kopiert „Text kopieren“ den vollständigen Supportbericht einschließlich Installationsblöcken und Level-8-Protokoll in die Zwischenablage. Alternativ steht der TXT-Download bereit.
+# „Schließen“ behält die Supportanfrage. „Anfrage verwerfen“ setzt nach Bestätigung den Dialog zurück und beendet bei Bedarf den zugehörigen Supporttest. Separate Level-8-Protokolle und Downloads bleiben erhalten.
+# Supportanfrage: Während der Beobachtung zeigt ein verschiebbares Fenster die Restzeit. Nach Abbruch können Sie das Teilprotokoll prüfen, die Angaben bearbeiten oder erneut starten. Der Entwurf bleibt bis zum Verlassen oder Neuladen der Geräteseite erhalten.
+# Supportanfrage (Entwicklermodus, experimentell): In der Logausgabe Problem und Auslöser eingeben, 101 Sekunden beobachten und Vorfall nachstellen. Erst nach vollständigem Abschluss lokal als TXT speichern. Der Bericht enthält den Level-8-Bericht und einzeln kopierbare CFG-Blöcke für die deaktivierte MSwitch-Testkopie und Dummys im Raum 00_Usertest. Vor Weitergabe auf private Inhalte prüfen. Nur in einer isolierten Testinstanz verwenden. Dynamische Referenzen und Hardwareverhalten sind nicht vollständig simulierbar.
 # get <Device> diag8Status [runId]   - Status und zuletzt abgeschlossener Bericht
 # set <Device> diag8Apply <Kennung>  - nur die aktuelle Vorschau nach Abschluss
 # Nur eine fehlende aeussere Klammer bei numerischen Reading-Vergleichen
@@ -30360,7 +30756,7 @@ sub MSwitch_Test_Observe {
 # Alter globaler MSwitch_LogLevel wird beim Start/Reload entfernt.
 # Ohne Device-Attribut gilt immer Stufe 7.
 # Testumgebung OPTIONAL; unabhaengig von der Device-Analyse:
-# FHEM/MSwitch/MSwitch_Test.pm wird erst bei Testanforderung nachgeladen;
+# FHEM/MSwitch/MSwitch_Regression.pm wird erst bei Testanforderung nachgeladen;
 # bei fehlender Datei funktioniert das Hauptmodul ohne Testumgebung.
 # { MSwitch_Test_Install() } - MSwitch_Test mit fuenf Dummys in 00_Testlauf
 # Nach Ende/Abbruch werden die sechs temporären Geräte entfernt.
@@ -30373,7 +30769,7 @@ sub MSwitch_Test_Observe {
 # set MSwitch_Test testRun group_Attribute
 # set MSwitch_Test testRun group_Level 8
 # T900 ff. pruefen Attribute und Funktionen in lokalen Datenkopien.
-# Testlogik und Fallkatalog bleiben in der Nachladedatei MSwitch_Test.pm.
+# Testlogik und Fallkatalog bleiben in der Nachladedatei MSwitch_Regression.pm.
 # set MSwitch_Test testFailed
 # set MSwitch_Test testStop
 # Testlauf nur bewusst starten; Debug 8 (oder 6+8) erforderlich. Die

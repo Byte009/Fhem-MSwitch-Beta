@@ -29,19 +29,6 @@ function MSwitch_UI_TextAttr(key) {
 
 // -----------------------------------------------------------------------------
 // Vom Perl-Modul bereitgestellte Variablen (historische Referenz):
-// var logging ='off';
-// var devices = " . $devstring . ";
-// var cmds = " . $cmds . ";
-// var i;
-// var len = devices.length;
-// var o = new Object();
-// var devicename= '" . $Name . "';
-// var mVersion= '" . $version . "';
-// var MSDATAVERSION = '" . $vupdate . "';
-// var MSDATAVERSIONDIGIT = " . $vupdatedigit . ";
-// var notify = " . $notify . ";
-// var at = " . $at . ";
-// var templatesel ='" . $hash->{helper}{template} . "';
 // -----------------------------------------------------------------------------
 
 var version = '8.0.20';
@@ -62,8 +49,6 @@ FW_replaceWidget("[name=aw_ts]", "aw_ts", ["time"], "12:00");
 $("[name=aw_ts] input[type=text]").attr("id", "aw_ts");
 
 var randomdev = [];
-var globalaffected;
-var auswfirst = document.getElementById('devices');
 var target = document.querySelector('div[informid="' + devicename + '-Debug"]'); // Debug-Log
 var config = { attributes: true, childList: true, characterData: true }; // Debug-Log
 
@@ -263,15 +248,12 @@ function teststart() {
     // Nur die geschlossene Variablenhilfe vorbereiten; Werte erst beim Oeffnen.
     varinf = '<details class="msw-vars-help"><summary>' + MSwitch_UI_TextAttr("js_vars") +
         '</summary><div class="msw-vars-grid"></div></details>';
-    // Gerätehilfe und Forum-Link in FHEMWEB ersetzen.
+    // Gerätehilfe in FHEMWEB ersetzen.
 
     $.each($(".detLink"), function (test) {
         var htmlString = $(this).html();
         if (htmlString == '<a href="#">Help for MSwitch</a>') {
             $(this).html('<a href=\"javascript: fullhelp()\">' + MSwitch_UI_Text("js_help_link") + '</a>');
-        }
-        if (htmlString == '<a href="#">Copy for forum.fhem.de</a>') {
-            $(this).html('<a href=\"javascript: forum()\">' + MSwitch_UI_Text("js_forum_link") + '</a>');
         }
     });
 
@@ -1535,16 +1517,6 @@ function slider(first, step, last, target, copytofield) {
     return;
 }
 
-function colorpicker(aktuell, target, copytofield) {
-    if (debug == 'on') {
-        console.debug('slider')
-    };
-    var selected = document.getElementById(copytofield).value;
-    var selectfield = "<input type='color' id='favcolor' name='favcolor' value='#ff0000'>";
-    document.getElementById(target).innerHTML = selectfield + '<br>';
-    return;
-}
-
 function textfieldlong(copytofield, target) {
     if (debug == 'on') {
         console.debug('textfield')
@@ -1934,17 +1906,6 @@ function saveconfig(conf) {
     location = location.pathname + "?detail=" + devicename + "&cmd=set " + window.MSwitchTransport.append(def);
 }
 
-// Fordert die Aktualisierung der MSwitch-Datenstruktur an.
-function vupdate() {
-    if (debug == 'on') {
-        console.debug('vupdate')
-    };
-    conf = '';
-    var nm = $(t).attr("nm");
-    var def = nm + " VUpdate " + encodeURIComponent(conf);
-    location = location.pathname + "?detail=" + devicename + "&cmd=set " + window.MSwitchTransport.append(def);
-}
-
 // >>> MSW_MODERN_BIGWINDOW BEGIN: optische Anpassung des nativen FHEM-Dialogs.
 // Nur der erweiterte MSwitch-Editor wird markiert; FW_okDialog bleibt unverändert.
 function MSwitch_Modern_BigWindow(root, previousOverlays) {
@@ -2168,23 +2129,6 @@ function deletelog() {
     var def = nm + " deletesinglelog " + encodeURIComponent(conf);
     location = location.pathname + "?detail=" + devicename + "&cmd=set " + window.MSwitchTransport.append(def);
     return;
-}
-
-// Checkbox-Auswahl im erweiterten Fenster übernehmen.
-
-// Überträgt die Checkbox-Auswahl in die Geräteliste.
-function removeFn() {
-    if (debug == 'on') {
-        console.debug('removefn')
-    };
-    var targ = document.getElementById('devices');
-    for (i = 0; i < targ.options.length; i++) {
-        test = document.getElementById('Checkbox-' + i).checked;
-        targ.options[i].selected = false;
-        if (test) {
-            targ.options[i].selected = true;
-        }
-    }
 }
 
 // MSwitch-Gerät zurücksetzen.
@@ -2805,7 +2749,6 @@ $(document).on('click', '#aw_little', function () {
     if (debug == 'on') {
         console.debug('#aw_little')
     };
-    var veraenderung = 3; // Vorgesehene Änderung der Textfeldhöhe: drei Zeilen.
     var sel = document.getElementById('textfie').innerHTML;
     var show = document.getElementById('textfie2');
     var2 = "size=\"6\"";
@@ -2865,9 +2808,7 @@ $(document).on('click', '#aw_md20', async function (event) {
                 field.replaceChildren.apply(field,options);
                 if (options.some(function (option) { return option.value === selected; })) field.value = selected;
             });
-            var undo = document.querySelector('.msw-header-undo');
-            var nextUndo = fresh.querySelector('.msw-header-undo');
-            if (undo && nextUndo) undo.replaceWith(document.importNode(nextUndo,true));
+            window.MSwitch_UndoReplace(document.getElementById('msw-modern-root'),fresh);
             result('js_eventdelete_success','Saved event list deleted.','#26834a');
         }).catch(function () {
             result('js_eventdelete_refresh_failed','Saved events deleted; event choices could not be refreshed.','#b36b00');
@@ -2883,7 +2824,7 @@ $(document).on('click', '#aw_md20', async function (event) {
 });
 
 // Zwischengespeicherte Gerätebefehle löschen.
-$("#del_savecmd").click(function () {
+$(document).on('click','#del_savecmd',function () {
     if (debug == 'on') {
         console.debug('#del_savecmd')
     };
@@ -3000,9 +2941,7 @@ function MSwitch_EventAdd_RefreshChoices(fresh, expected) {
         if (plan.hadSelection) plan.field.value = plan.selected;
         else plan.field.selectedIndex = -1;
     });
-    var undo = document.querySelector('.msw-header-undo');
-    var nextUndo = fresh.querySelector('.msw-header-undo');
-    if (undo && nextUndo) undo.replaceWith(document.importNode(nextUndo,true));
+    window.MSwitch_UndoReplace(document.getElementById('msw-modern-root'),fresh);
     var section = document.querySelector('details[data-msw-view-key="trigger-1"]');
     var nextSection = fresh.querySelector('details[data-msw-view-key="trigger-1"]');
     if (section && nextSection) section.setAttribute('data-msw-configured',nextSection.getAttribute('data-msw-configured'));
@@ -3082,9 +3021,9 @@ var mswSectionBusy = false, mswSectionPending = null;
 function MSwitch_Section_Wait() {
     MSwitch_UI_Feedback('msw-section-wait-status',MSwitch_Trigger_Text('js_section_wait','Please finish the current save or refresh first.'),'warning',7000);
 }
-function MSwitch_Section_Conflict() {
+function MSwitch_Section_Conflict(ignoreUndo) {
     var clear = document.getElementById('aw_md20');
-    return mswSectionBusy || mswSectionPending || mswTriggerBusy || mswTriggerPendingRefresh ||
+    return (!ignoreUndo && (mswUndoBusy || mswUndoRefreshPending)) || mswSectionBusy || mswSectionPending || mswTriggerBusy || mswTriggerPendingRefresh ||
         mswEventSaveBusy || mswEventAddBusy || mswEventAddPendingRefresh ||
         (clear && clear.dataset.mswBusy === '1') || (typeof formsubmit === 'function' && formsubmit.busy);
 }
@@ -3234,7 +3173,7 @@ var mswTriggerDependencyBaseline, mswTriggerSavedSource, mswTriggerBusy = false;
 var mswTriggerPendingRefresh = null;
 // MSwitch AJAX v2. Exactly one write, then read-only reconciliation.
 window.MSwitch_SaveClient=2;
-window.MSwitch_ClientBuild='20261227b';
+window.MSwitch_ClientBuild='20261228u';
 function MSwitch_SaveNotice(op,err,verified){
     if(MSwitch_Diag_BlockText(err)) return;
     var box=document.getElementById('msw-save-diagnostic')||document.createElement('div');
@@ -3472,7 +3411,7 @@ async function MSwitch_Trigger_Save(transfer, selectedSource) {
     });
 }
 
-$("#aw_trig").click(function () {
+$(document).on('click','#aw_trig',function () {
     if (mswEventAddBusy || mswEventAddPendingRefresh) { MSwitch_EventAdd_Wait(); return; }
     if (debug == 'on') {
         console.debug('#aw_trig')
@@ -3770,16 +3709,6 @@ function openconf(button) {
     var co = new URL(location.pathname,location.href);
     co.searchParams.set('detail',nm);
     window.open(co.href);
-}
-
-// Fordert die Wiederherstellung der letzten Änderung an.
-function undo(button) {
-    var root = button && button.closest('#msw-modern-root');
-    var nm = root ? root.getAttribute('data-msw-device') : devicename;
-    if (!nm) return;
-    var def = nm + " undo ";
-    location = location.pathname + "?detail=" + devicename + "&cmd=set " + window.MSwitchTransport.append(def);
-    return;
 }
 
 // -----------------------------------------------------------------------------
@@ -4134,13 +4063,6 @@ function closeall() {
     return;
 }
 
-// Fordert die Support-Informationen für das FHEM-Forum an.
-function forum() {
-    cmd = 'get ' + devicename + ' support_info ';
-    window.MSwitchTransport.command(FW_root + '?cmd=' + encodeURIComponent(cmd) + '&XHR=1');
-    return;
-}
-
 // Verarbeitet die Auswahl im zusätzlichen Befehlsmenü.
 function execbottomline(data) {
     if (data == 'rawDef') {
@@ -4316,7 +4238,7 @@ function hext2str(arg) {
    };
    const open=()=>{
      if(!panel.open||panel.learningReady||!document.documentElement.classList.contains('msw-learning-enabled'))return;
-     import(FW_root+'/pgm2/MSwitch_Learning.js?v=9').then(m=>m.attach(panel)).catch(e=>{panel.querySelector('summary').title=String(e)});
+     import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228u').then(m=>m.attach(panel)).catch(e=>{panel.querySelector('summary').title=String(e)});
    };
    panel.addEventListener('toggle',open);
  }
@@ -4468,4 +4390,80 @@ window.MSwitch_ReviewText=function(plan){
    key==='DISTRIBUTOR_DOPPELT'?'route':key==='TIMER_FELD_DOPPELT'?'time':
    key==='ZWEIG_DOPPELT'?'branch':key.includes('_ID_')?'id':'command';
  return texts['diag_change_'+family]||key;
+};
+
+// Tatsächliche Skriptauswertung auf dieser Browserseite; kein Nachladen für Dateistatus.
+if(typeof window!=="undefined"){
+    window.MSwitch_LoadedAssets=window.MSwitch_LoadedAssets||Object.create(null);
+    window.MSwitch_LoadedAssets['MSwitch_Web.js']=Date.now();
+}
+
+// Persistente Undo-/Redo-Historie: bestätigte POST-Operation mit geprüftem Stand.
+function MSwitch_UndoHistoryOpen(box,open){
+    const list=box?.querySelector('.msw-undo-list'),toggle=box?.querySelector('.msw-undo-toggle');
+    if(!list||!toggle)return;
+    list.hidden=!open;toggle.setAttribute('aria-expanded',String(open));toggle.textContent=toggle.textContent.replace(/[▾▴]$/,open?'▴':'▾');
+}
+window.MSwitch_UndoToggleHistory=function(button){const box=button.closest('.msw-header-undo'),list=box?.querySelector('.msw-undo-list');if(list)MSwitch_UndoHistoryOpen(box,list.hidden);};
+window.MSwitch_UndoReplace=function(root,fresh){
+    if(!root||!fresh)return;
+    const old=root.querySelector('.msw-header-undo'),next=fresh.querySelector('.msw-header-undo');
+    const anchor=root.querySelector('.msw-modern-native-overview')||root.querySelector('.msw-modern-header');
+    if(!anchor||anchor.parentElement!==root)return;
+    if(!next){old?.remove();return;}
+    const open=old?.querySelector('.msw-undo-list')?.hidden===false;
+    const copy=document.importNode(next,true);
+    old?.remove();anchor.after(copy);MSwitch_UndoHistoryOpen(copy,open);
+};
+var mswUndoBusy=false,mswUndoRefreshPending=null;
+window.MSwitch_UndoMove=async function(button,action){
+    const box=button.closest('.msw-header-undo'),root=button.closest('#msw-modern-root');
+    if(!box||!root||button.disabled||mswUndoBusy||mswUndoRefreshPending)return;
+    const name=root.dataset.mswDevice,token=box.dataset.undoToken,cursor=Number(box.dataset.undoCursor);
+    if(!name||!/^[a-f0-9]{64}$/.test(token)||!Number.isInteger(cursor))return;
+    if(!['undo','redo','undoReset','undoGoto'].includes(action))return;
+    const target=action==='undoGoto'?Number(button.dataset.undoTarget):action==='undoReset'?0:cursor+(action==='undo'?-1:1);
+    const total=Number(box.dataset.undoTotal);
+    if(!Number.isInteger(target)||target<0||target>total||(action==='undoGoto'&&target===cursor))return;
+    if(MSwitch_Section_Conflict()){MSwitch_Section_Wait();return;}
+    if(window.MSwitch_Modern_DirtyGroups?.().length){MSwitch_UI_Feedback('msw-section-status','Bitte ungespeicherte Eingaben zuerst speichern oder verwerfen.','warning',8000);return;}
+    const prompt=action==='undoGoto'?'Konfigurationsstand '+target+' von '+total+' wiederherstellen?':action==='undoReset'?'Alle Rückwärts- und Vorwärtsschritte für „'+name+'“ endgültig löschen? Die aktuelle Konfiguration bleibt erhalten.':action==='redo'?'Nächsten Konfigurationsstand wiederherstellen?':'Letzte Konfigurationsänderung rückgängig machen?';
+    mswUndoBusy=true;
+    function note(message,retry){
+        const current=root.querySelector('.msw-header-undo'),n=current?.querySelector('.msw-undo-note');if(!n)return;
+        n.hidden=false;n.textContent=message;if(retry){const b=document.createElement('button');b.type='button';b.textContent='Ansicht erneut abrufen';b.onclick=retry;n.append(' ',b);}
+    }
+    const panels=Array.from(root.querySelectorAll('[data-msw-panel]:not([data-msw-panel="diagnosis"])')).map(p=>[p,p.inert]);
+    function lock(on){panels.forEach(([p,old])=>p.inert=on||old);}
+    function unlock(){lock(false);mswUndoBusy=false;box.removeAttribute('aria-busy');button.disabled=false;}
+    async function refresh(verify=true){
+        if(!mswUndoRefreshPending&&window.MSwitch_Modern_DirtyGroups?.().length){note("Bitte ungespeicherte Eingaben zuerst speichern.");return;}
+        mswUndoBusy=true;lock(true);
+        const x=window.scrollX,y=window.scrollY;
+        try{
+            const url=new URL(location.pathname,location.href);url.searchParams.set('detail',name);
+            const response=await window.MSwitchTransport.request(url.href,{credentials:'same-origin',cache:'no-store'});
+            if(!response.ok)throw Error('HTTP '+response.status);
+            const fresh=new DOMParser().parseFromString(await response.text(),'text/html').getElementById('msw-modern-root');
+            const history=fresh?.querySelector('.msw-header-undo');
+            if(!history&&!verify&&fresh?.dataset.mswDevice===name){
+                root.querySelector('.msw-header-undo')?.remove();mswUndoRefreshPending=null;unlock();
+                MSwitch_UI_Feedback('msw-section-status','Undo ist nicht mehr aktiviert.','warning',7000);return;
+            }
+            if(!history||fresh.dataset.mswDevice!==name||(verify&&(Number(history.dataset.undoCursor)!==target||(action==='undoReset'&&Number(history.dataset.undoTotal)!==0))))throw Error('Neuer Undo-Stand nicht bestätigt');
+            window.MSwitch_Modern_RefreshUndoPanels(fresh);
+            mswUndoRefreshPending=null;window.scrollTo(x,y);note(!verify?'Ansicht aktualisiert.':action==='undoReset'?'Historie gelöscht.':'Konfiguration wiederhergestellt.');
+            unlock();
+        }catch(e){mswUndoRefreshPending=refresh;mswUndoBusy=false;
+            note('Änderung gespeichert, Ansicht noch nicht aktualisiert: '+String(e.message).slice(0,120),()=>{if(!mswUndoBusy)refresh(false)});}
+    }
+    try{
+        if(!await MSwitch_Dialog.ask(prompt,action==='undoReset'?{titleKey:'dialog_delete',actionKey:'dialog_delete'}:{titleKey:'dialog_undo',actionKey:'dialog_apply'})){unlock();return;}
+        if(!box.isConnected||box.dataset.undoToken!==token||MSwitch_Section_Conflict(true)||window.MSwitch_Modern_DirtyGroups?.().length){unlock();return;}
+        box.setAttribute('aria-busy','true');button.disabled=true;lock(true);
+        MSwitch_LiveEventInvalidate();
+        await window.MSwitch_AjaxWrite('set '+name+' '+action+' '+(action==='undoGoto'?target+' ':'')+token,'undo');
+        mswUndoRefreshPending=refresh;
+        await refresh();
+    }catch(e){note('Undo nicht bestätigt: '+String(e.message).slice(0,180),()=>{if(!mswUndoBusy)refresh(false)});unlock();}
 };

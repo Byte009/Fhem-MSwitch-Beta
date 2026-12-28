@@ -1,3 +1,107 @@
+# Optional trusted developer package. Isolated lexical scopes; no event hooks.
+package main;
+use strict;
+use warnings;
+my $compiler=do {
+# Optional trusted compiler and test driver. No user source or generated Perl is loaded here.
+package main;
+use strict;
+use warnings;
+use File::Temp ();
+use POSIX ();
+use JSON::PP ();
+use File::Spec ();
+my $worker=File::Spec->rel2abs(__FILE__);$worker=~s/DevLearning\.pm\z/PerlWorker.pl/ or die 'path';
+my $launch=sub {
+    my ($source,$inputs)=@_;
+    die 'worker' unless -f $worker && !-l $worker;
+    my $root=File::Temp->newdir();
+    my $fh=File::Temp->new();
+    my $codec=JSON::PP->new->ascii->max_depth(6);
+    my $raw=$codec->encode({source=>$source,cases=>$inputs});
+    die 'job size' if length($raw)>32768;
+    print {$fh} $raw or die 'job';
+    seek($fh,0,0) or die 'job seek';
+    local $SIG{CHLD}='DEFAULT';
+    my $pid=open(my $pipe,'-|');die 'fork' unless defined $pid;
+    unless($pid){
+        %ENV=(PATH=>'/usr/bin:/bin',LC_ALL=>'C');
+        POSIX::dup2(fileno($fh),0)>=0 or POSIX::_exit(120);
+        open STDERR,'>','/dev/null' or POSIX::_exit(121);
+        chdir '/' or POSIX::_exit(122);
+        {no warnings 'exec';
+        exec {'/usr/bin/timeout'} '/usr/bin/timeout','-k','0.2','1',
+             '/usr/bin/prlimit','--as=67108864','--cpu=1','--core=0','--fsize=0','--nofile=32',
+             '/usr/bin/unshare','--user','--map-root-user','--net','--mount','--pid','--fork','--kill-child','--ipc','--uts','--mount-proc','--',
+             '/usr/bin/perl','-f',$worker,"$root";}
+        POSIX::_exit(123);
+    }
+    my $data='';
+    while(length($data)<=4096){
+        my $n=sysread($pipe,my $part,4097);
+        next if !defined($n) && $!{EINTR};
+        last unless $n;
+        $data.=$part;
+    }
+    my $done=close $pipe;
+    die 'isolation' unless $done && length($data) && length($data)<=4096;
+    my $out=$codec->decode($data);
+    die 'reply' unless ref($out) eq 'ARRAY' && @$out==@$inputs;
+    return $out;
+};
+# Generate a closed transformation from validated token edits. Inputs remain data.
+my $build=sub {
+    my ($id,$e,$parse,$ops,$json,$hash)=@_;
+    die 'id' unless $id=~/\AR_[0-9a-f]{24}\z/;
+    my $k=$e->{field};
+    my @history=@{$e->{history}||[]};
+    die 'examples' unless @history>=2 && @history<=6 && keys(%{$e->{proof}})>=2;
+    my (@inputs,@expected,%seen);
+    for my $h(@history){
+        my $in=$parse->($k,$h->{input});my $out=$parse->($k,$h->{output});
+        die 'example' unless $in && $out && $json->($ops->($k,$in,$out)) eq $json->($e->{steps});
+        push @inputs,$in;push @expected,$out;
+        $seen{$json->([$h->{device},$h->{branch},$h->{cmd},$in,$out])}=1;
+    }
+    die 'duplicate' unless keys(%seen)>=2;
+    my $src="use strict;\nuse warnings;\n# $id / $k\nsub {\n    my (\@v) = \@_;\n    return unless \@v == ".scalar(@{$inputs[0]}).";\n";
+    if($k eq 'condition'){
+        $src.=$inputs[0][5]=~/^"/ ? '    return unless $v[5] =~ /\A"[A-Za-z0-9_.-]{1,40}"\z/;'."\n" : '    return unless $v[5] =~ /\A-?[0-9]{1,8}(?:\.[0-9]{1,6})?\z/;'."\n";
+        for my $i(0,3,4,6){
+            my $token=$inputs[0][$i];
+            die 'symbol' unless $token=~/\A[():d=<>!eqn]*\z/;
+            $src.="    return unless \$v[$i] eq '$token';\n";
+        }
+    }
+    for my $op(@{$e->{steps}}){
+        my ($i,$from,$to)=@$op;
+        die 'unsafe literal' unless $i=~/\A[0-6]\z/ && $from=~/\A[A-Za-z0-9_.()=-]{0,48}\z/ && $to=~/\A[A-Za-z0-9_.()=-]{0,48}\z/;
+        $src.=$k eq 'delay'?"    return unless \$v[$i] =~ /\\A[0-9]\\z/;\n    \$v[$i] = '0'.\$v[$i];\n":"    return unless \$v[$i] eq '$from';\n    \$v[$i] = '$to';\n";
+    }
+    $src.='    return \@v;'."\n}";
+    # A corrected input must no longer match. Reject empty and unrelated input.
+    my @bad=@{$inputs[0]}; $bad[$e->{steps}[0][0]]='___invalid___';
+    push @inputs,$expected[0],[],\@bad;
+    push @expected,undef,undef,undef;
+    my $digest=$hash->(join("\0",'worker-v1',$src,$json->(\@inputs),$json->(\@expected),$json->($e->{proof})));
+    return {source=>$src,digest=>$digest,inputs=>\@inputs,expected=>\@expected};
+};
+my $verify=sub {
+    my ($job,$json,$extra)=@_;
+    my @in=@{$job->{inputs}};
+    push @in,$extra if $extra;
+    my $out=eval {$launch->($job->{source},\@in)};
+    return {ok=>0,reason=>'isolation',passed=>0,total=>scalar @in} unless $out;
+    my $actual=$extra?pop @$out:undef;
+    my @checks=map {$json->($out->[$_]) eq $json->($job->{expected}[$_])?1:0} 0..$#$out;
+    my $passed=grep {$_} @checks;
+    return {ok=>($passed==@checks?1:0),passed=>$passed,total=>scalar @checks,checks=>\@checks,actual=>$actual};
+};
++{build=>$build,verify=>$verify};
+
+
+};
+my $intel=do {
 # Optional development-only synthesis of bounded, data-only rule descriptors.
 package main;
 use strict;
@@ -171,7 +275,7 @@ my $derive=sub {
         }
         next unless @types;
         $new->({family=>'comparison',context=>$g->{ctx},types=>\@types},\@ex,'TESTREGEL_INTELLIGENZ_VERGLEICH');
-        last if @out>=8;
+        last if @out>=(!$demo && main::ReadingsVal('MSwitch_Config','MSwitch_LearningProfile','standard') eq 'aggressive'?23:8);
     }
     my (@pos,@ex);
     for my $i(0..2){
@@ -306,3 +410,191 @@ my $feedback=sub {
     $write->($file,$d);return 1;
 };
 +{read=>$read,write=>$write,derive=>$derive,merge=>$merge,build=>$build,predict=>$predict,eligible=>$eligible,demoData=>$demoData,feedback=>$feedback,json=>$json};
+
+};
+my $controller=do {
+# Optional development controller; no runtime event hooks and no generated source in FHEM.
+package main;
+use strict;
+use warnings;
++sub {
+    my ($intel,$verify,$submit,$parse,$context,$ruleRead,$rulePath,$path,$allowed,$json,$busy)=@_;
+    my $manage=sub {
+        my ($demo,$action,$token)=@_;
+        die 'developer hardware or mode locked' unless $allowed->($demo);
+        my $file=$path->($demo);my $d=$intel->{read}->($file);
+        if($action eq 'panel'){
+            my @cards;
+            for my $r(map {$d->{rules}{$_}} sort keys %{$d->{rules}}){
+                my $job=eval {$intel->{build}->($r,$parse)};
+                my $db=$ruleRead->($rulePath->());
+                push @cards,{%$r,source=>$job?$job->{source}:'',eligible=>$intel->{eligible}->($db,$r)?1:0};
+            }
+            return MSwitch_UI_JSON({ok=>1,cards=>\@cards});
+        }
+        if($action eq 'scan' || $action eq 'auto'){
+            my $sourceFile=$rulePath->();my $source=$demo?$intel->{demoData}->():$ruleRead->($sourceFile);
+            my $stamp=$json->($source);my $old=$json->($d);
+            return $submit->(sub {$intel->{derive}->($source,$demo?sub{'dummy'}:$context,$parse,$demo)},sub {
+                my ($out,$err)=@_;
+                die 'scan failed' if $err || ref($out) ne 'ARRAY';
+                die 'stale' if !$allowed->($demo) || $busy->() || $json->($intel->{read}->($file)) ne $old;
+                die 'evidence changed' if !$demo && $json->($ruleRead->($sourceFile)) ne $stamp;
+                $intel->{merge}->($d,$out,$demo);$intel->{write}->($file,$d);
+                return MSwitch_UI_JSON({ok=>1,count=>scalar(@$out)});
+            },$action eq 'scan'?1:0,12);
+        }
+        die 'token' unless ($token//'')=~/\A(I_[0-9a-f]{24})\.([0-9a-f]{64})\z/;
+        my ($id,$ver)=($1,$2);my $r=$d->{rules}{$id} or die 'gone';
+        die 'stale' unless $r->{version} eq $ver;
+        if($action eq 'delete' || $action eq 'disable'){
+            if($action eq 'delete'){
+                delete $d->{dismissed}{(sort keys %{$d->{dismissed}})[0]} if keys(%{$d->{dismissed}})>=32;
+                $d->{dismissed}{$id}=$ver;delete $d->{rules}{$id};
+            }else{$r->{stage}='disabled';delete $r->{test}}
+            $intel->{write}->($file,$d);
+            return MSwitch_UI_JSON({ok=>1});
+        }
+        die 'action' unless $action=~/\A(?:test|approve|promote)\z/;
+        die 'promote' if $action eq 'promote' && (!$demo || !$allowed->(0));
+        my $job=$intel->{build}->($r,$parse);
+        die 'review' if $action ne 'test' && (!(($r->{test}||{})->{ok}) || ($r->{test}{digest}//'') ne $job->{digest} || $r->{stage} ne ($action eq 'approve'?'verified':'approved'));
+        my $stamp=$json->($d);my $sourceFile=$rulePath->();my $liveFile=$path->(0);
+        return $submit->(sub {$verify->($job)},sub {
+            my ($res,$err)=@_;
+            die 'worker' if $err || !$res;
+            die 'stale' if !$allowed->($demo) || $busy->() || $json->($intel->{read}->($file)) ne $stamp;
+            my $db=$ruleRead->($sourceFile);
+            die 'evidence withdrawn' unless $intel->{eligible}->($db,$r);
+            my $test={%$res,digest=>$job->{digest},labels=>$job->{labels},at=>time};delete $test->{actual};
+            if($action eq 'promote' && $res->{ok}){
+                die 'mode locked' unless $allowed->(0);
+                my $live=$intel->{read}->($liveFile);
+                die 'already present' if exists $live->{rules}{$id} || keys(%{$live->{rules}})>=24;
+                $live->{rules}{$id}={%$r,stage=>'approved',test=>$test};delete $live->{dismissed}{$id};
+                $intel->{write}->($liveFile,$live);
+            }else{
+                $r->{test}=$test;
+                $r->{stage}=$res->{ok}?($action eq 'approve'?'approved':'verified'):'failed';
+                $intel->{write}->($file,$d);
+            }
+            return MSwitch_UI_JSON({ok=>1,test=>$test});
+        },1,12);
+    };
+    return $manage;
+};
+
+};
+my $demo=do {
+# TEMPORARY TESTREGEL_DEMO. Isolated teaching workflow; never read by production learning.
+package main;
+use strict;
+use warnings;
+use JSON::PP ();
+use File::Spec ();
+use File::Temp ();
+use IO::Handle ();
+use Fcntl qw(O_RDONLY O_NOFOLLOW O_NONBLOCK);
+sub {
+    my ($action,$arg,$parse,$render,$ops,$json,$hash,$aid,$compiler,$submit,$promote)=@_;
+    my $file=File::Spec->catfile(AttrVal('global','modpath','.'),'log','MSwitch_TESTREGEL_Demo.json');
+    my $codec=JSON::PP->new->canonical->ascii->max_depth(10);
+    my $read=sub {
+        return {} unless -e $file || -l $file;
+        sysopen(my $fh,$file,O_RDONLY|O_NOFOLLOW|O_NONBLOCK) or die 'demo read';
+        my @st=stat($fh);
+        die 'demo file' unless -f $fh && $st[4]==$> && $st[3]==1 && $st[7]<=16384;
+        my $buf=do {local $/; <$fh>}; close $fh;
+        my $d=$codec->decode($buf);
+        die 'demo data' unless ref($d) eq 'HASH' && !grep {$_ ne 'literal' && $_ ne 'perl'} keys %$d;
+        return $d;
+    };
+    my $write=sub {
+        my $d=shift;
+        my ($vol,$dir)=File::Spec->splitpath($file);
+        my $fh=File::Temp->new(DIR=>File::Spec->catpath($vol,$dir,''),TEMPLATE=>'MSwitch_TESTREGEL_XXXXXX',UNLINK=>1);
+        print {$fh} $codec->encode($d) or die 'demo write';
+        $fh->flush && $fh->sync or die 'demo sync';
+        close($fh) or die 'demo close';
+        rename($fh->filename,$file) or die 'demo rename';
+    };
+    my $d=$read->();
+    my $revision=$hash->($codec->encode($d));
+    my $target='MSW_TESTREGEL_Ziel';
+    my @history=map {my ($name,$v)=@$_; {device=>$name,branch=>'Testzweig',cmd=>1,input=>'['.$target.':state] = "'.$v.'"',output=>'['.$target.':state] eq "'.$v.'"'}} (['TESTREGEL_A','on'],['TESTREGEL_B','off']);
+    my $sample='['.$target.':state] = "open"';
+    my $wanted='['.$target.':state] eq "open"';
+    my $e={field=>'condition',scope=>substr($hash->('TESTREGEL_DEMO_PERL'),0,24),code=>'VERGLEICH_FORMAT',
+        input=>$history[0]{input},output=>$history[0]{output},history=>\@history,
+        proof=>{map {substr($hash->($_->{device}."\0".$_->{input}),0,24)=>$_->{device}} @history},
+        steps=>$ops->('condition',$parse->('condition',$history[0]{input}),$parse->('condition',$history[0]{output})),
+        map {$_=>0} qw(disabled accepted rejected returned errors checked)};
+    my $engine;my $job;
+    my $build=sub {
+        return $job if $job;
+        $engine=$compiler->();
+        die 'demo engine' unless ref($engine) eq 'HASH';
+        $job=$engine->{build}->($aid->($e),$e,$parse,$ops,$json,$hash);
+        return $job;
+    };
+    my $panel=sub {
+        my @cards;
+        for my $k(qw(literal perl)){
+            next unless exists $d->{$k};
+            my $r={key=>$k,%{$d->{$k}}};
+            if($k eq 'literal'){
+                @$r{qw(id before after sample wanted)}=('TESTREGEL_BEDINGUNG_1','1 == 1','"eins" eq "eins"','1 == 1','"eins" eq "eins"');
+            }else{
+                @$r{qw(id before after sample wanted history)}=('TESTREGEL_PERL_1',$e->{input},$e->{output},$sample,$wanted,\@history);
+                $r->{generatorId}=$aid->($e);
+                $r->{source}=eval {$build->()->{source}}//'';
+            }
+            push @cards,$r;
+        }
+        return MSwitch_UI_JSON({ok=>1,cards=>\@cards,revision=>$hash->($codec->encode($d))});
+    };
+    return $panel->() if ($action//'') eq 'panel';
+    die 'demo argument' unless defined($arg) && $arg=~/\A(literal|perl)\.([a-f0-9]{64})\z/ && $2 eq $revision;
+    my $k=$1;
+    my $r=$d->{$k} or die 'demo removed';
+    my $stage=$r->{stage}//'';
+    if($action eq 'promote'){
+        die 'demo not approved' unless $stage=~/\A(?:approved|applied)\z/ && $r->{test}{ok};
+        return $promote->($k,$e,sub {$hash->($codec->encode($read->())) eq $revision});
+    }
+    if($action eq 'delete'){
+        delete $d->{$k};$write->($d);return $panel->();
+    }
+    die 'demo action' unless $action=~/\A(?:test|approve|apply)\z/;
+    die 'demo stage' if ($action eq 'approve' && $stage ne 'verified') || ($action eq 'apply' && $stage!~/\A(?:approved|applied)\z/);
+    if($k eq 'literal'){
+        my $rewrite=sub {my $x=shift;return $x eq '1 == 1' ? '"eins" eq "eins"' : undef};
+        my @checks=($rewrite->('1 == 1') eq '"eins" eq "eins"',!defined($rewrite->('1 == 2')),!defined($rewrite->('"eins" eq "eins"')));
+        $r->{test}={ok=>1,passed=>scalar(grep {$_} @checks),total=>scalar @checks};
+        $r->{stage}=$action eq 'test'?'verified':$action eq 'approve'?'approved':'applied';
+        $r->{result}=$rewrite->('1 == 1') if $action eq 'apply';
+        $write->($d);return $panel->();
+    }
+    $build->();
+    my $extra=$action eq 'apply'?$parse->('condition',$sample):undef;
+    return $submit->(sub {$engine->{verify}->($job,$json,$extra)},sub {
+        my ($result,$err)=@_;
+        return if $err;
+        $d=$read->();
+        die 'demo changed' unless $hash->($codec->encode($d)) eq $revision;
+        $r=$d->{$k} or die 'demo removed';
+        if($extra){
+            my $actual=$result->{actual};
+            my $out=$actual && ref($actual) eq 'ARRAY' ? $render->('condition',$actual) : '';
+            $result->{ok}=0 unless $out eq $wanted;
+            $r->{result}=$out if $result->{ok};
+        }
+        $r->{test}={map {$_=>$result->{$_}} qw(ok passed total reason)};
+        $r->{stage}=!$result->{ok}?'failed':$action eq 'test'?'verified':$action eq 'approve'?'approved':'applied';
+        $write->($d);
+        return $panel->();
+    },1);
+};
+
+};
++{compiler=>$compiler,intel=>$intel,controller=>$controller,demo=>$demo};

@@ -1,4 +1,4 @@
-# MSwitch für FHEM · 8.0.29 Beta
+# MSwitch für FHEM · 8.0.30 Beta
 
 > [!WARNING]
 > **Hochexperimentelle Testversion – möglicherweise instabil.** Vor dem Update sichern. Unter hoher Ereignislast wurden längere FHEM-Antwortzeiten beobachtet. Die Ursache ist noch nicht abschließend geklärt.
@@ -6,7 +6,7 @@
 Mit MSwitch verknüpfst du Geräteereignisse, Zeitpläne und Bedingungen mit Schaltbefehlen in FHEM. Ein MSwitch kann etwa auf einen Taster reagieren, nach Sonnenuntergang eine Lampe einschalten und sie mit Verzögerung wieder ausschalten.
 
 > **Stand der Dokumentation vom 28.12.2026**  
-> [Testversion 8.0.29 vom 28.12.2026](CHANGED) verwendet die Datenstruktur V6.3. **Beim Umstieg von einer Version vor 8.0.24** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
+> [Testversion 8.0.30 vom 28.12.2026](CHANGED) verwendet die Datenstruktur V6.3. **Beim Umstieg von einer Version vor 8.0.24** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
 
 | Was möchtest du tun? | Einstieg |
 |---|---|
@@ -50,6 +50,14 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 - **Ausführung.** Verzögerte FreeCmd-Aufrufe und Wiederholungen behalten den benötigten Perl- und Eventkontext. Die Protokolle zeigen zusammengehörige Aufrufe, Bedingungswerte und Entscheidungen. Interne Benachrichtigungen werden für den Schleifenschutz von tatsächlichen Auslösern unterschieden.
 - **Einrichtung und Wartung.** Der Wizard bietet eine durchsuchbare Vorlagenhilfe, kopierbare Beispiele und den Dummy-Modus. Der frühere PRECONF-Import entfällt im Wizard, der separate Get-Befehl bleibt verfügbar. Der Config-Service prüft Updates und bietet bei Problemen einen kopierbaren Supportbericht. Die Versionshistorie steht in [CHANGED](CHANGED).
 
+### Neu in 8.0.30
+
+- Nur Deutsch. Diagnose und Regression sind zusammengefasst bzw. umbenannt. Optionale Komponenten werden bei Bedarf geladen. Dateistatus im Config-Gerät.
+- Undo mit dauerhaftem Verlauf, direkter Auswahl und Löschfunktion. Einstellungen unter Hilfseinstellungen.
+- Mindestdatenstruktur V6.3. Vor dem Update sichern und ältere Konfigurationen vorab prüfen.
+- Erweiterte Bedingungsprüfung und Lernregeln. Supportanfragen mit Level-8-Bericht und Testkopien sowie die separate Entwicklerkachel erfordern eine Hardwarefreigabe. Die öffentliche Liste ist leer.
+- Nach dem Update den Browser vollständig neu laden.
+
 ### Neu in 8.0.29
 
 - Der Entwicklermodus umfasst den optionalen Perl-Lernmodus, die Testregel-Simulation, den Entwickler-Viewer und die beiden Live-Baumansichten. Ohne passende Hardwarefreigabe bleiben diese Funktionen gesperrt; die reguläre Diagnose, normale Logausgabe und Bericht-Downloads bleiben verfügbar.
@@ -71,7 +79,7 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 
 ### Neu in 8.0.27
 
-- Unter MSwitch_Config → Debug → Entwicklerfunktion (ab 8.0.29 nur bei freigegebener Hardware) lassen sich Level-8-Protokolle und Regressionstestberichte per Datei oder Zwischenablage lokal auswerten. Browserprüfung und Regression haben getrennte Filter und Downloads.
+- Unter MSwitch_Config → Entwicklerfunktion (ab 8.0.29 nur bei freigegebener Hardware) lassen sich Level-8-Protokolle und Regressionstestberichte per Datei oder Zwischenablage lokal auswerten. Browserprüfung und Regression haben getrennte Filter und Downloads.
 - Die Gruppe Umgebung prüft unter anderem Perl, JavaScript, AJAX und CSRF. Der Testbericht enthält auch die Ergebnisse der Browserprüfung.
 - MSwitch berücksichtigt den CSRF-Schutz der jeweiligen FHEMWEB-Instanz. Bei unklarer Speicherbestätigung erst die aktuellen Werte prüfen. Schreibbefehle werden nicht automatisch wiederholt.
 - Die Lernfunktion und der optionale Perl-Lernmodus sind standardmäßig aus. Gespeicherte Einstellungen bleiben erhalten. Perl-Prüfungen im Lernmodus laufen asynchron. Neue Regeln erfordern eine Bestätigung.
@@ -102,7 +110,7 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 
 **Automatisierung, Schaltung und Verarbeitung von Ereignissen in FHEM**
 
-MSwitch 8.0.29 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
+MSwitch 8.0.30 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
 
 Dieses Handbuch richtet sich an Anwender von MSwitch – vom ersten Schaltvorgang bis zur umfangreichen Automatisierung. Es beschreibt die Bedienung und die verfügbaren Funktionen, einschließlich der nur über Attribute zugänglichen Möglichkeiten. Programmierkenntnisse sind für den Einstieg nicht erforderlich.
 
@@ -187,7 +195,7 @@ Die moderne Weboberfläche verwendet die Gestaltung der FHEM-Installation. Im Ko
 
 Befehlszweige und größere Bereiche lassen sich ein- und ausklappen. IDs werden farblich unterschieden und können als Filter verwendet werden. Die Filterung, das Einklappen und die Anzeigereihenfolge ändern lediglich die Darstellung; sie sind keine Schaltsperren.
 
-Über MSwitch_Language wählst du eine installierte Sprachdatei für Oberfläche und Hilfe. Deutsch und Englisch sind enthalten. Technische Befehlsnamen und Gerätewerte bleiben unverändert.
+Über MSwitch_Language wählst du eine installierte Sprachdatei für Oberfläche und Hilfe. Aktuell wird nur Deutsch ausgeliefert. Technische Befehlsnamen und Gerätewerte bleiben unverändert.
 
 MSwitch_Help = 1 blendet zusätzliche Hilfe-Buttons ein. Die zugehörigen Hilfetexte setzen die vorhandenen Hilfedateien voraus.
 
@@ -994,7 +1002,7 @@ Bei mehrzeiligen Inhalten empfiehlt sich der Attributeditor in FHEMWEB. Werte in
 
 | Attribut | Optionen / Funktion |
 |---|---|
-| MSwitch_Language | Sprachcode, z. B. DE/EN/RU; abhängig von installierten Sprachdateien. |
+| MSwitch_Language | Aktuell nur DE. |
 | MSwitch_use_WebWidgets | 0/1: FHEMWEB-Widgets in den Einstellungen der Aktionsbefehle nutzen. |
 | MSwitch_Comments | 0/1: Kommentarfelder anzeigen. |
 | MSwitch_Comment_to_Room | 0/1: Kommentar auch in der Raumansicht anzeigen. |

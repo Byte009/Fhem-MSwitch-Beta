@@ -685,11 +685,11 @@ CATALOG
     $probe->('Daten','Repeat mit eingebettetem Trenner','a|b/S/123/z/on',sub {join '/',MSwitch_Repeat_Unpack('a|b|S|123|z|on')});
     $probe->('Daten','Timer mit Index','x_1/7/abc',sub {join '/',MSwitch_Delay_Unpack('[TIMER][NAME_x_1][NUMBER_7]abc')});
     $probe->('Daten','Defekten Timer verwerfen',0,sub {my @d=MSwitch_Delay_Unpack('[TIMER]abc');scalar @d});
-    for my $mode (qw(undo cleanup support getraw)) {
+    for my $mode (qw(rename cleanup support getraw)) {
         $probe->('Sicherung',"Speicherexport $mode",'OK',sub {
             my ($h)=@_;$h->{READINGS}{probe}{VAL}="eins\nzwei";$h->{READINGS}{last_exec_cmd}{VAL}='EXCLUDE';
             my $s=MSwitch_Backup_SaveDevice($h,$mode);
-            $s=MSwitch_Asc((split /\n/,$s)[0]) unless $mode eq 'undo';
+            $s=MSwitch_Asc((split /\n/,$s)[0]);
             return 'Inhalt fehlt' unless index($s,"#N -> $n\n")>=0 && index($s,'#S probe -> eins#[nl]zwei')>=0;
             return $s=~/EXCLUDE/?'Laufzeitdaten enthalten':'OK';
         });
@@ -930,8 +930,9 @@ CATALOG
             # Nur die erzeugten Kommandos pruefen. Keine FHEM-Wiederherstellung.
             no warnings qw(redefine once prototype);
             local *main::AnalyzeCommandChain=sub {push @issued,$_[1];return undef};
-            $data{MSwitch}{$n}{backupdatei}=MSwitch_Hex("#S $p->[0] -> $p->[1]\n");
+            $data{MSwitch}{$n}{backupdatei}=MSwitch_Hex("#S .V_Check -> V6.3\n#S $p->[0] -> $p->[1]\n");
             MSwitch_Backup_RestoreDevice($h,'configfile');
+            @issued=grep {!/^setreading \Q$n\E \.V_Check /} @issued;
             return '' unless @issued;
             my $s=join '|',@issued;$s=~s/^setreading \Q$n\E \Q$p->[0]\E //;return $s;
         });
@@ -1513,8 +1514,9 @@ CATALOG
         open(my $f,'<',AttrVal('global','modpath','.').'/FHEM/98_MSwitch.pm') or return 'Datei fehlt';
         while(<$f>){return $1 if /^my \$version\s*=\s*'([^']+)'/}return 'Version fehlt';
     });
-    for my $file (qw(Web Regression Wizard Learning)) {
-        $probe->('Umgebung',"JavaScript MSwitch_$file.js",'20261227b',sub {
+    for my $pair ([Web=>"Web"],[Regression=>"Diagnose"],[Wizard=>"Wizard"],[Learning=>"Diagnose"]) {
+        my ($label,$file)=@$pair;
+        $probe->('Umgebung',"JavaScript $label (MSwitch_$file.js)",($data{MSwitch}{assetBuild}//'Build fehlt'),sub {
             open(my $f,'<',AttrVal('global','modpath','.')."/www/pgm2/MSwitch_$file.js") or return 'Datei fehlt';
             while(<$f>){return $1 if /MSwitch_(?:ClientBuild|AssetBuild)='([a-z0-9]+)'/}return 'Build fehlt';
         });
@@ -1570,7 +1572,7 @@ CATALOG
     });
     $probe->('Umgebung','Perl / Worker files','OK',sub {
         my $dir=AttrVal('global','modpath','.').'/FHEM/MSwitch/';
-        for(qw(MSwitch_PerlAsync.pm MSwitch_PerlLearning.pm MSwitch_PerlWorker.pl)){
+        for(qw(MSwitch_PerlAsync.pm MSwitch_DevLearning.pm MSwitch_PerlWorker.pl)){
             return $_ unless -f "$dir$_" && -r _ && -s _;
         }
         return 'OK';
@@ -1588,15 +1590,15 @@ CATALOG
         return $j->decode($j->encode([$s]))->[0] eq $s && abs(Time::HiRes::time()-time)<2?'OK':'UTF-8/time';
     });
     $next=5019;
-    $probe->('Umgebung','CSRF / Adapter DE + EN','OK',sub {
-        for my $lang (qw(DE EN)){
+    $probe->('Umgebung','CSRF / Adapter DE','OK',sub {
+        for my $lang (qw(DE)){
             my $js=MSwitch_UI_CsrfJS($lang);
             return $lang unless $js=~/MSwitchTransport=/ && $js=~/X-FHEM-csrfToken/ && $js!~/MSW_AUTH_MESSAGE/;
         }
         return 'OK';
     });
     $probe->('Umgebung','CSRF / MSwitch JS integration','OK',sub {
-        for my $file (qw(Web Regression Learning Wizard)){
+        for my $file (qw(Web Diagnose Wizard)){
             open(my $fh,'<',AttrVal('global','modpath','.')."/www/pgm2/MSwitch_$file.js") or return $file;
             local $/;my $js=<$fh>;
             return $file if $js!~/MSwitchTransport\./ || $js=~/\bFW_cmd\s*\(|\bfetch\s*\(/;
@@ -1736,6 +1738,158 @@ CATALOG
             my %expected=(Fehlend=>'CONFIG_DATEI_FEHLT',Schreibschutz=>'CONFIG_DATEI_SCHREIBSCHUTZ',Temporaer=>'CONFIG_IMPORT_TEMPORAER',Neustart=>'CONFIG_NEUSTART_RISIKO');
             return scalar(grep {$_ eq $expected{$kind}} @{$info->{codes}});
         });
+    }
+    # T5501 ff. Read-only structure/locale tests.
+    $next=5500;
+    $probe->('Dateipakete','Deutsch als einzige effektive Sprache',1,sub {
+        local $attr{$n}{MSwitch_Language}='EN';
+        return MSwitch_UI_Language($n) eq 'DE' && MSwitch_UI_Texts('EN')->{js_help} eq MSwitch_UI_Texts('DE')->{js_help}?1:0;
+    });
+    $probe->('Dateipakete','Deutsche Hilfe nur fuer angefragtes Thema',1,sub {
+        my $a=MSwitch_UI_HelpTopic('DE','resources');
+        my $b=MSwitch_UI_HelpTopic('EN','resources');
+        return defined($a) && length($a)>20 && $a eq $b && !defined(MSwitch_UI_HelpTopic('DE','MSW-ABSENT-TEST'))?1:0;
+    });
+    $probe->('Dateipakete','Gebündelte JavaScript-Oberfläche',1,sub {
+        open(my $fh,'<',AttrVal('global','modpath','.').'/www/pgm2/MSwitch_Diagnose.js') or return 0;
+        local $/;my $js=<$fh>;
+        return $js =~ /export const openRegressionPanel=/ && $js =~ /export const openReport=/ && $js =~ /export const attach=/ && $js =~ /export const bindLive=/ ? 1:0;
+    });
+    $probe->('Dateipakete','Optionale Perl-Erweiterungen getrennt',1,sub {
+        my $d=AttrVal('global','modpath','.').'/FHEM/MSwitch/';
+        return !grep {!-f "$d$_"} qw(MSwitch_DevLearning.pm MSwitch_Regression.pm MSwitch_Diag8.pm MSwitch_DevHardware.pm MSwitch_PerlAsync.pm MSwitch_PerlWorker.pl);
+    });
+    $probe->('Dateipakete','Vollständiger Dateistatus ohne Nachladen oder Friständerung',1,sub {
+        my $old=MSwitch_Ext_Status();
+        my $a=MSwitch_FileStatus(); my $b=MSwitch_FileStatus();
+        my %file=map {$_->{path}=>$_} @{$a->{files}};
+        my @module=grep {$_->{where} ne 'data'} @{$a->{files}};
+        return 0 unless @module==15 && keys(%file)==@{$a->{files}}
+            && $file{'FHEM/98_MSwitch.pm'}{state} eq 'permanent'
+            && $file{'FHEM/MSwitch/MSwitch_Regression.pm'}{state} eq ($old->{test} eq 'active' ? 'active' : 'loaded')
+            && $file{'www/pgm2/MSwitch_Diagnose.js'}{state} eq 'browser'
+            && $file{'www/MSwitch/MSwitch_Language_DE.txt'}{state} eq 'language'
+            && !grep {!$_->{present}} @module;
+        my $now=MSwitch_Ext_Status();
+        for my $k (qw(diag test undo)) {
+            return 0 if ($old->{$k} eq 'off' || $old->{$k} eq 'active') && $old->{$k} ne $now->{$k};
+        }
+        my %before=map {$_->{path}=>($_->{until}//'')} @{$a->{files}};
+        return !grep {($before{$_->{path}}//'') ne ($_->{until}//'')} @{$b->{files}};
+    });
+    $next=5600;
+    $probe->('Undo/Redo','Persistenz, Limit, zwei Rück- und Vorwärtsschritte, Neuverzweigung, Absturzprüfung und Archivlöschung',1,sub {
+        my $api=MSwitch_Undo_Load() or return 0;
+        return $api->{selftest}->();
+    });
+    $probe->('Undo/Redo','Undo-Paket im Dateistatus',1,sub {
+        my $api=MSwitch_Undo_Load() or return 0;
+        my @u=grep {$_->{path} eq 'FHEM/MSwitch/MSwitch_Undo.pm'} @{MSwitch_FileStatus()->{files}};
+        return @u==1 && $u[0]{state} eq 'loaded' && $u[0]{until}>gettimeofday()?1:0;
+    });
+    $probe->('Undo/Redo','Schreibadapter im normalen Geräte-HTML (CSRF, POST, Bestätigung)',1,sub {
+        my $js=MSwitch_UI_DeviceClientJS('DE',{});
+        my $transport=index($js,'window.MSwitchTransport={request');
+        my $writer=index($js,'window.MSwitch_AjaxWrite=async function');
+        return $transport>=0 && $writer>$transport
+            && index($js,"method:'POST'",$writer)>$writer
+            && index($js,'uiSaveCheck',$writer)>$writer
+            && index($js,'MSW_WRITE_OK',$writer)>$writer ? 1:0;
+    });
+    $probe->('Undo/Redo','Direkter Historienwechsel, ein Apply, Zielgrenzen, veralteter Token und Eventlisten-Schutz',1,sub {
+        my $api=MSwitch_Undo_Load() or return 0;
+        return $api->{jumpSelftest}->();
+    });
+    $next=5700;
+    for my $p (['V6.3',0],['V6.2',1],['V6.0',1],['V5.9',1],['V6.4',1],['',1]) {
+        $probe->('Datenstruktur',"Einzelimport ".($p->[0]||'ohne Version'),$p->[1],sub {
+            my $raw="#T -> Einzelrestore\n#N -> QA\n";
+            $raw.="#S .V_Check -> $p->[0]\n" if length($p->[0]);
+            return MSwitch_Structure_Error(MSwitch_Hex($raw),0)?1:0;
+        });
+    }
+    for my $p (['Doppelte Version',"#S .V_Check -> V6.3\n#S .V_Check -> V6.3\n",0,1],
+               ['Veraltete Zweigfelder',"#S .V_Check -> V6.3\n#S .Device_Affected_Details -> x\n",0,1],
+               ['Wizard V6.3',"#VS V6.3\n#S .V_Check -> V6.3\n",0,0],
+               ['Wizard widersprüchlich',"#VS V6.0\n#S .V_Check -> V6.3\n",0,1],
+               ['Gesamt V6.3',"#N -> A\n#S .V_Check -> V6.3\n#N -> B\n#S .V_Check -> V6.3\n",1,0],
+               ['Gesamt gemischt',"#N -> A\n#S .V_Check -> V6.3\n#N -> B\n#S .V_Check -> V6.2\n",1,1],
+               ['Gesamt fehlend',"#N -> A\n#S .V_Check -> V6.3\n#N -> B\n#S state -> on\n",1,1]) {
+        $probe->('Datenstruktur',$p->[0],$p->[3],sub {return MSwitch_Structure_Error(MSwitch_Hex($p->[1]),$p->[2])?1:0});
+    }
+    $probe->('Datenstruktur','Altes saveconfig ohne Datenänderung',1,sub {
+        my ($h)=@_;my $before=$h->{READINGS};
+        my $ret=MSwitch_Config_Save($h,MSwitch_Hex("#S .V_Check -> V6.2\n"));
+        return $ret && $ret=~/V6\.3/ && $h->{READINGS}==$before?1:0;
+    });
+    $probe->('Datenstruktur','Gesamtrestore mit Altversion ohne Reset',1,sub {
+        my ($h)=@_;my $before=$h->{READINGS};
+        my $ret=MSwitch_Backup_RestoreAll($h,'extract',MSwitch_Hex("#N -> $n\n#S .V_Check -> V6.2\n"));
+        return $ret && $ret=~/V6\.3/ && $h->{READINGS}==$before?1:0;
+    });
+    $probe->('Datenstruktur','Versionskonflikt im Laufbetrieb',1,sub {
+        my $h={READINGS=>{'.V_Check'=>{VAL=>'V6.2'},'.First_init'=>{VAL=>'done'}}};
+        return MSwitch_Structure_DeviceError($h,1)?1:0;
+    });
+    $probe->('Datenstruktur','HEX-Definition weist Altversion vor Änderung ab',1,sub {
+        my $h={NAME=>'MSW_QA_Altstruktur'};
+        my $ret=MSwitch_Define($h,'MSW_QA_Altstruktur MSwitch HEX '.MSwitch_Hex("#S .V_Check -> V6.0\n"));
+        return $ret && $ret=~/V6\.3/ && !exists($h->{MSwitch_Datenstruktur})?1:0;
+    });
+    $probe->('Datenstruktur','Export des Testdevices gültig',1,sub {
+        my ($h)=@_;
+        $h->{READINGS}{'.V_Check'}={VAL=>'V6.3'};
+        my ($raw)=split /\n/, MSwitch_Backup_SaveDevice($h,'getraw'),2;
+        return MSwitch_Structure_Error($raw,0)?0:1;
+    });
+    for my $count (18..24) {
+        $probe->('Datenstruktur',"V6.3 Zweig $count Felder (19-23 eindeutig)",($count>=19 && $count<=23)?1:0,sub {
+            my @base=split /#\[NF\]/,MSwitch_Structure_BlankRow('QA-AbsCmd1'),-1;
+            push @base,'x' if $count>23;
+            my $raw=join('#[NF]',@base[0..$count-1]);
+            my ($next,$changed,$error)=MSwitch_Structure_Rows($raw,1);
+            return 0 if $error;
+            my @f=split /#\[NF\]/,$next,-1;
+            return @f==23 && join('#[NF]',@f[0..$count-1]) eq $raw?1:0;
+        });
+    }
+    $probe->('Datenstruktur','V6.3 Import ergänzt nur fehlende Endfelder',1,sub {
+        my @f=split /#\[NF\]/,MSwitch_Structure_BlankRow('QA-AbsCmd1'),-1;
+        my $row=join('#[NF]',@f[0..19]);
+        my $raw="#S .V_Check -> V6.3\n#S .Device_Affected_Details_new -> $row\n";
+        return 0 if MSwitch_Structure_RawError($raw,0);
+        my $next=MSwitch_Structure_CompleteRaw($raw);
+        return $next eq "$raw" ? 0 : $next eq MSwitch_Structure_CompleteRaw($next)?1:0;
+    });
+    $probe->('Datenstruktur','V6.3 Import weist nicht eindeutig reparierbare Zweige ab',1,sub {
+        return MSwitch_Structure_RawError("#S .V_Check -> V6.3\n#S .Device_Affected_Details_new -> QA#[NF]x\n",0)?1:0;
+    });
+    $probe->('Datenstruktur','V6.3 vollständige HEX-Zeile bytegleich und idempotent',1,sub {
+        my $row=MSwitch_Structure_BlankRow('QA-AbsCmd1');
+        my $hex=unpack('H*',$row);
+        my ($next,$n,$error)=MSwitch_Structure_StoredRows($hex,1);
+        return !$error && !$n && $next eq $hex?1:0;
+    });
+    $probe->('Datenstruktur','V6.3 HEX-Ergänzung erhält Escapes und ursprüngliche Bytes',1,sub {
+        my @f=split /#\[NF\]/,MSwitch_Structure_BlankRow('QA-AbsCmd1'),-1;
+        $f[3]='A#[se]B#[dp]C';
+        my $raw=join('#[NF]',@f[0..18]);my $hex=unpack('H*',$raw);
+        my ($next,$n,$error)=MSwitch_Structure_StoredRows($hex,1);
+        return !$error && $n==1 && index($next,$hex)==0 && scalar(split(/#\[NF\]/,pack('H*',$next),-1))==23?1:0;
+    });
+    $probe->('Datenstruktur','Level 8 erkennt verkürzte Zweigzeile',1,sub {
+        my ($h)=@_;my @f=split /#\[NF\]/,MSwitch_Structure_BlankRow('QA-AbsCmd1'),-1;
+        my $rr={'.V_Check'=>'V6.3','.Device_Affected'=>'QA-AbsCmd1','.Device_Affected_Details_new'=>MSwitch_Hex(join('#[NF]',@f[0..19]))};
+        my (undef,$lines)=MSwitch_Diag_ConfigScan($h,$rr,{});
+        return grep(/FELDANZAHL/,@$lines)?1:0;
+    });
+    $next=5800;
+    for my $pair (['1 == 2','FALSCH'],['1 == 1','WAHR'],['-2 > 3','FALSCH'],['"on" eq "off"','FALSCH'],['[A:x:d] > 25 AND [A:x:d] < 20','FALSCH'],['[A:x:d] > 25 OR [A:x:d] <= 25','WAHR'],['[A:x] eq "on" AND [A:x] eq "off"','FALSCH'],['[A:x:d] >= 2 AND [A:x:d] <= 2',''],['[A:x:d] > 2 AND [B:x:d] < 1',''],['1 == 2 OR [A:x:d] > 1',''],['([A:x:d] > 1 OR [B:x:d] < 3) AND 1 == 2','FALSCH'],['{ die }',''],['[A:x:d] > 2 AND [A:x:d] > 2','DOPPELT']){
+        my ($x,$want)=@$pair;
+        $probe->('Regelpruefung',"Logik $x",$want||'offen',sub {my $a=$audit->('logic',$x);return @$a?($a->[-1][1]=~/([^_]+)$/)[0]:'offen'});
+    }
+    for my $p (['duration','1:2:3','01:02:03'],['duration','500ms','0.5'],['duration','2 min','120'],['duration','1 h 2 min 3 s','3723'],['duration','1:02:03,5','3723.5'],['duration','-1',''],['duration','1:60:00',''],['repeat','1,5','1.5'],['repeat','00:01:30','90'],['count','3.0','3'],['clock','6:5','06:05:00'],['clock','24:01',''],['clock','7:2:9','07:02:09']){
+        my ($k,$x,$want)=@$p;$probe->('Regelpruefung',"$k $x",$want||'offen',sub {my $v=$audit->('baseFix',$k,$x);return $v?$v->[1]:'offen'});
     }
     return (\@cases,\@rows);
 };

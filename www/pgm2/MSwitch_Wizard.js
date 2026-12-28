@@ -1,4 +1,4 @@
-// MSwitch_AssetBuild='20261227b'
+// MSwitch_AssetBuild='20261228u'
 // MSwitch_Wizard.js
 // Autor:Byte09
 // #########################
@@ -32,8 +32,6 @@
 	var observer;
 	var target;
 	var lastevent;
-	var show = 'off';
-	var offtime =50;
 	var sets = new Object();
 	var style ="style='display:none'";
 //var o =[];
@@ -83,7 +81,7 @@
 	'#S .Trigger_on -> no_trigger',
 	'#S .Trigger_cmd_on -> no_trigger',
 	'#S .Trigger_condition -> ',
-	'#S .V_Check -> V6.0',
+	'#S .V_Check -> V6.3',
 	'#S .Device_Events -> no_trigger',
 	'#S .Device_Affected -> no_device',
 	'#S .Trigger_time_1 -> ',
@@ -93,27 +91,17 @@
 	'#S .Trigger_time_5 -> ',
 	'#S .Device_Affected_Details_new -> '];
 
-	var emptydevice = [
-	'',
-	'#[NF]no_action',
-	'#[NF]no_action',
-	'#[NF]',
-	'#[NF]',
-	'#[NF]delay1',
-	'#[NF]delay1',
-	'#[NF]00:00:00',
-	'#[NF]00:00:00',
-	'#[NF]',
-	'#[NF]',
-	'#[NF]undefined',
-	'#[NF]undefined',
-	'#[NF]1',
-	'#[NF]0',
-	'#[NF]',
-	'#[NF]0',
-	'#[NF]0',
-	'#[NF]1',
-	'#[NF]0'];
+    // V6.3: zentrale Wizard-Zeile mit allen 23 Feldern. Index 19 bleibt reserviert.
+    function MSwitch_Wizard_Row(name) {
+        return [name,'no_action','no_action','','','delay1','delay1','00:00:00','00:00:00',
+            '','','undefined','undefined','1','0','','0','0','1','0','0','',''];
+    }
+    function MSwitch_Wizard_FreeRow(cmdstring) {
+        var row=MSwitch_Wizard_Row('FreeCmd-AbsCmd1');
+        row[1]='undefined'; row[2]='cmd'; row[3]=cmdstring;
+        return '#S .Device_Affected_Details_new -> '+row.join('#[NF]');
+    }
+    var emptydevice = MSwitch_Wizard_Row('').map(function(v,i){return i?'#[NF]'+v:v;});
 
 //####################################################################################################
 // init eventmonitor
@@ -715,7 +703,7 @@ function saveat(){
 	*/
 	
 	configstart[12] ='#S .Device_Affected -> FreeCmd-AbsCmd1';
-    var newcmdline = '#S .Device_Affected_Details_new -> FreeCmd-AbsCmd1'+'#[NF]undefined#[NF]cmd#[NF]'+cmdstring+'#[NF]#[NF]delay1#[NF]delay1#[NF]00:00:00#[NF]00:00:00#[NF]#[NF]#[NF]undefined#[NF]undefined#[NF]1#[NF]0#[NF]#[NF]0#[NF]0#[NF]1#[NF]0';
+    var newcmdline = MSwitch_Wizard_FreeRow(cmdstring);
 
 	configstart[29]=newcmdline;
 	
@@ -914,7 +902,7 @@ function savenot(){
 	
 	document.getElementById('notifytest').value=cmdstring;
 	configstart[12] ='#S .Device_Affected -> FreeCmd-AbsCmd1';
-    var newcmdline = '#S .Device_Affected_Details_new -> FreeCmd-AbsCmd1'+'#[NF]undefined#[NF]cmd#[NF]'+cmdstring+'#[NF]#[NF]delay1#[NF]delay1#[NF]00:00:00#[NF]00:00:00#[NF]#[NF]#[NF]undefined#[NF]undefined#[NF]1#[NF]0#[NF]#[NF]0#[NF]0#[NF]1#[NF]0';
+    var newcmdline = MSwitch_Wizard_FreeRow(cmdstring);
 	configstart[29]=newcmdline;
 	configstart[5] ='#S .Trigger_device -> '+ document.getElementById('trigdev').value;
 	
@@ -1149,12 +1137,8 @@ function saveempty(){
 	console.debug("saveempty");
 	
 	conf = document.getElementById('rawconfig10').value;
-	conf = conf.replace(/\n/g,'#[EOL]');
-	conf = conf.replace(/#\[REGEXN\]/g,'\\n');
-	conf = conf.replace(/:/g,'#c[dp]');
-	conf = conf.replace(/;/g,'#c[se]');
-	conf = conf.replace(/ /g,'#c[sp]');
-	conf = changevar(conf);
+	conf = conf.replace(/#\[sp\]/g,' ').replace(/#\[se\]/g,';').replace(/#\[dp\]/g,':').replace(/#\[bs\]/g,'\\').replace(/#\[ko\]/g,',').replace(/#\[wa\]/g,'|').replace(/#\[st\]/g,"'");
+	conf = str2hex(changevar(conf));
 	var nm = devicename;
 	var def = nm+' saveconfig '+encodeURIComponent(conf);
 	location = location.pathname+'?detail='+devicename+'&cmd=set '+window.MSwitchTransport.append(def);
@@ -1198,7 +1182,6 @@ function starttemplate(template){
 	
 	var tmplsatz = template.split("\n");
 	var len= tmplsatz.length;
-	var newtmp = "";
 	
 	for (lines=0; lines<len; lines++){
 		if (jump != "nojump")
@@ -1377,10 +1360,10 @@ return "stop";
 // DEBUG
 if (cmdsatz[0] == "MINIMAL")
 {
-	if (cmdsatz[1] > MSDATAVERSIONDIGIT )
+	if (String(cmdsatz[1]) !== String(MSDATAVERSIONDIGIT))
 	{
-	out="<br>Aufgrund eines Versionskonfliktes kann dieses Template nicht ausgeführt werden.<br>Bitte MSwitch aktualisieren.";
-	out+="<br>gedorderte Strukturversion: V" + cmdsatz[1];
+	out="<br>Aufgrund eines Versionskonfliktes kann dieses Template nicht ausgeführt werden.<br>Nur Vorlagen für die aktuelle Datenstruktur verwenden.";
+	out+="<br>Geforderte Strukturversion: V" + cmdsatz[1];
 	out+="<br>vorhandene Strukturversion: V" + MSDATAVERSIONDIGIT;
 	document.getElementById('importTemplate1').innerHTML = out;
 	return "stop";
@@ -1507,7 +1490,6 @@ if (cmdsatz[0] == "VARREADING"){
 	if (testvar!=null && testvar.length!=0)
 	{
 		var toset = cmdsatz[1];
-		var readingdevice = cmdsatz[2];
 		var text = cmdsatz[3];
 			
 		document.getElementById('bank4').value=toset;	
@@ -2253,7 +2235,7 @@ if (typa == "A" ){
 	
 	if (befehl == "HIDEDISPLAY" ){
 	var device =  document.getElementById('bank6').value.split("\n");
-	device[19]="#[NF]"+inhalt;
+	device[19]="#[NF]0";
 	document.getElementById('bank6').value=device.join("\n");
 	configuration =  makedevice(configuration);
 	}
@@ -2261,7 +2243,7 @@ if (typa == "A" ){
 	// comand_HIDE
 	if (befehl == "HIDE" ){
 	var device =  document.getElementById('bank6').value.split("\n");
-	device[19]="#[NF]"+inhalt;
+	device[19]="#[NF]0";
 	document.getElementById('bank6').value=device.join("\n");
 	configuration =  makedevice(configuration);
 	}
@@ -2433,33 +2415,12 @@ return;
 
 // #################
 
-function makedevicenew(configuration){
-	
-	var device=document.getElementById('bank6').value;
-	device = device.replace(/#\[NF\]/g,'');
-	device =device.split("\n");
-	document.getElementById('bank7').value=device.join("#[NF]");
-	var key  = document.getElementById('bank2').value;
-	Devices[key] = document.getElementById('bank7').value;
-	var newmasterline ="";
-	for (var key in Devices) {
-    var value = Devices[key];
-    newmasterline += value+"#[ND]";
-}
-	
-
-	
-	newmasterline=newmasterline.substr(0,newmasterline.length - 5);
-	configuration[18] = "#S .Device_Affected_Details_new -> "+newmasterline;
-	return configuration;
-}
-
-
 function makedevice(configuration){
 	
 	var device=document.getElementById('bank6').value;
 	device = device.replace(/#\[NF\]/g,'');
 	device =device.split("\n");
+    if(device.length!==23) throw new Error("V6.3: Ein Befehlszweig muss 23 Felder enthalten.");
 
 	var anzahl =0;
 	for (i = 0; i < defineddevices.length; i++) 
@@ -2514,7 +2475,6 @@ function makecmdhashtemp(line){
 			}
 		}
 	retoption +='</select>';
-	var arraysetskeys = Object.keys(sets);
 	
 	return retoption;
 }
@@ -2606,7 +2566,6 @@ function renewdevices(data,newtemplate,newcmd)
 	GROUPSCMD.push(newcmds[i]); 
 		
 	}
-	var test1 = GROUPS.length;
 	newtemplate=newcmd+"\n"+newtemplate;
 	starttemplate(newtemplate);
 	return;
@@ -2728,4 +2687,10 @@ function MSwitch_WizardWrite(op,value){
     if(window.MSwitch_KeepNotify && op==='notifyset' && value==='no_trigger')return;
     if(!window.MSwitch_AjaxWrite){alert('MSwitch JS/Perl - Ctrl+F5');return;}
     window.MSwitch_AjaxWrite('set '+devicename+' '+op+' '+String(value||'').replace(/;/g,';;'),op).catch(()=>{});
+}
+
+// Tatsächliche Skriptauswertung auf dieser Browserseite; kein Nachladen für Dateistatus.
+if(typeof window!=="undefined"){
+    window.MSwitch_LoadedAssets=window.MSwitch_LoadedAssets||Object.create(null);
+    window.MSwitch_LoadedAssets['MSwitch_Wizard.js']=Date.now();
 }

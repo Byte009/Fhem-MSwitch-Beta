@@ -1,5 +1,5 @@
 Version
-8.0.29
+8.0.30
 ACHTUNG: Hochexperimentelle Testversion – möglicherweise instabil. Vor dem Update sichern.
-Entwicklermodus mit Hardwarefreigabe; Live-Viewer mit Auslöserauswahl und zwei Ansichten, optionale intelligente Perl-Regeln und Testregel-Simulation. Allgemeine Freigabe erst nach gewährleisteter Sicherheit. Normale Diagnose bleibt verfügbar. Browser nach dem Update vollständig neu laden.
+Datenstruktur V6.3 erforderlich. Deutsche Oberfläche, Dateistatus, Undo-Verlauf, erweiterte Diagnose und experimenteller Supportdialog mit Entwicklerfreigabe. Browser vollständig neu laden.
 Bei Umstieg von vor 8.0.24 die Hinweise zu Wiederholungen in CHANGED beachten.
