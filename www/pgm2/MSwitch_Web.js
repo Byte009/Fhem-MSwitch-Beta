@@ -3173,7 +3173,7 @@ var mswTriggerDependencyBaseline, mswTriggerSavedSource, mswTriggerBusy = false;
 var mswTriggerPendingRefresh = null;
 // MSwitch AJAX v2. Exactly one write, then read-only reconciliation.
 window.MSwitch_SaveClient=2;
-window.MSwitch_ClientBuild='20261228u';
+window.MSwitch_ClientBuild='20261228z';
 function MSwitch_SaveNotice(op,err,verified){
     if(MSwitch_Diag_BlockText(err)) return;
     var box=document.getElementById('msw-save-diagnostic')||document.createElement('div');
@@ -4238,7 +4238,7 @@ function hext2str(arg) {
    };
    const open=()=>{
      if(!panel.open||panel.learningReady||!document.documentElement.classList.contains('msw-learning-enabled'))return;
-     import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228u').then(m=>m.attach(panel)).catch(e=>{panel.querySelector('summary').title=String(e)});
+     import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228z').then(m=>m.attach(panel)).catch(e=>{panel.querySelector('summary').title=String(e)});
    };
    panel.addEventListener('toggle',open);
  }

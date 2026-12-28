@@ -5,6 +5,9 @@ MSwitch 8.0.30 Beta – Hochexperimentelle Testversion – möglicherweise insta
 - Undo mit dauerhaftem Verlauf, direkter Auswahl und Löschfunktion. Einstellungen unter Hilfseinstellungen.
 - Mindestdatenstruktur V6.3. Vor dem Update sichern und ältere Konfigurationen vorab prüfen.
 - Erweiterte Bedingungsprüfung und Lernregeln. Supportanfragen mit Level-8-Bericht und Testkopien sowie die separate Entwicklerkachel erfordern eine Hardwarefreigabe. Die öffentliche Liste ist leer.
+- Gemeinsame Darstellung von Live-Baum und Ablauf-Viewer; die klassische Ansicht bleibt auswählbar.
+- Funktionsfreigaben werden ausschließlich aus der mit dem Modulupdate ausgelieferten FHEM/MSwitch/MSwitch_Features.json gelesen. Kein automatischer GitHub-Abruf und keine Fernfreigabe. Alte Installationen behalten ihren bisherigen Stand bis zum Update. Die private Verwaltungsdatei und lokale Hardwarekennung werden nicht veröffentlicht.
+- Supportberichte nur nach Inhaltsprüfung weitergeben; importierte Testgeräte ausschließlich in einer isolierten Testinstanz und erst nach Kontrolle aller Befehle und Ziele aktivieren. Entwicklerfunktionen bleiben hochexperimentell.
 - Nach dem Update den Browser vollständig neu laden.
 
 MSwitch 8.0.29 Beta – Hochexperimentelle Testversion – möglicherweise instabil

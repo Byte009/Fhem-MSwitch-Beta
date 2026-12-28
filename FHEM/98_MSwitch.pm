@@ -139,7 +139,7 @@ my $statistic;
 my $configdevice = "";
 $data{MSwitch}{updateinfolink} = $updateinfolink;
 $data{MSwitch}{version}        = $version;
-$data{MSwitch}{assetBuild}     = '20261228u';
+$data{MSwitch}{assetBuild}     = '20261228z';
 $data{MSwitch}{Log}            = "all";
 
 if ( 1 == 1 ) {
@@ -2437,7 +2437,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
 <details data-logfiles style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">@@c71@@</summary><section></section></details>
 </details>
 <span hidden data-export-words>@@c927@@</span>
-<details class="msw-reg" style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px" ontoggle="if(this.open)import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228u').then(m=>m.openRegressionPanel(this)).catch(()=>this.lastElementChild.textContent='@@c505@@')">
+<details class="msw-reg" style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px" ontoggle="if(this.open)import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228z').then(m=>m.openRegressionPanel(this)).catch(()=>this.lastElementChild.textContent='@@c505@@')">
 <summary style="cursor:pointer;font-weight:600">@@c72@@</summary>
 <noscript>JavaScript deaktiviert / JavaScript disabled</noscript>
 <div>Testansicht wird geladen …</div>
@@ -2457,7 +2457,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
    const state=resultForExport;if(!state)return;
    exportReport.disabled=true;
    try{
-    const ui=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228u');
+    const ui=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228z');
     if(state===resultForExport)ui.download(state,exportWords);
    }catch(e){exportReport.textContent=exportWords[15]}
    finally{exportReport.disabled=false}
@@ -3212,14 +3212,15 @@ HTML
     my $button=q{<button type="button" data-msw-screen="msw-all-debug" aria-pressed="false" onclick="screen('msw-all-debug')">Debug</button><button type="button" data-msw-screen="msw-file-page" aria-pressed="false" onclick="screen('msw-file-page')">Dateistatus</button>};
     my $filepage='<section id="msw-file-page" class="msw-service-page" style="display:none">'.MSwitch_UI_FileStatusHTML("MSwitch_Config").'</section>';
     $panel.=$filepage;
-    my $access=eval {my $api=MSwitch_Diag_Load(); $api->{ViewerAllowed}->()};
-    if ($access) {
+    my $access=eval {my $api=MSwitch_Diag_Load(); $api && $api->{FeaturePanel} ? $api->{FeaturePanel}->() : undef};
+    if ($access && $access->{panelAllowed}) {
+        my $manager=$access->{manager};
         $button.=q{<button type="button" data-msw-screen="msw-developer" aria-pressed="false" onclick="screen('msw-developer')">@@c850@@</button>};
         $panel.=<<'DEVHTML';
 <section id="msw-developer" class="msw-service-page" style="display:none;min-width:0">
 <details open data-msw-viewer style="padding:10px;overflow-wrap:anywhere">
 <summary style="list-style:none;font-weight:600" onclick="event.preventDefault()"><span>@@c850@@</span> · <span style="color:#987023">@@c970@@</span> · <span data-viewer-state>@@c972@@</span><span data-viewer-warning style="display:block;font-weight:400;font-size:.88em;color:#987023">@@c974@@</span></summary>
-<span hidden data-support-import>@@c1102@@</span><span hidden data-support-log>@@c1076@@</span>
+<span hidden data-public-label>@@c1147@@</span><span hidden data-public-import>@@c1148@@</span><span hidden data-support-import>@@c1102@@</span><span hidden data-support-error>@@c1125@@</span><span hidden data-support-log>@@c1076@@</span>
 <span hidden data-viewer-allowed>@@c972@@</span>
 <span hidden data-viewer-locked>@@c971@@</span>
 <span hidden data-labels style="display:none">@@c851@@</span>
@@ -3228,6 +3229,15 @@ HTML
 </details>
 </section>
 DEVHTML
+        if($manager){ # MSW_RELEASE_TEMP
+            $panel.=$access->{ownerUI};
+            $button.=q{<button type="button" data-msw-screen="msw-features" aria-pressed="false" onclick="screen('msw-features')">@@c1136@@</button>};
+            $panel.=q{<section id="msw-features" class="msw-service-page" style="display:none;padding:10px;min-width:0"><h3>@@c1136@@</h3><div class="mv-ui"></div></section>};
+        }
+        unless($manager){
+            $button=~s/\@\@c850\@\@/\@\@c1146\@\@/g;
+            $panel=~s/\@\@c850\@\@/\@\@c1146\@\@/g;
+        }
     }
     my $undo_on=MSwitch_UndoEnabled()?'on':'off';
     my $undo_switch=q{<select id="msw-undo-switch" aria-label="Undo-Funktion" onchange="MSwitch_UndoToggle(this)" data-current="UNDO_STATE"><option value="on"UNDO_ON>An</option><option value="off"UNDO_OFF>Aus</option></select><small id="msw-undo-toggle-status" role="status">Beim Abschalten werden alle Undo- und Redo-Kopien aller Geräte gelöscht.</small>
@@ -3247,14 +3257,26 @@ DEVHTML
       or $ui =~ s{\[Widget:MSwitch_Undo\]}{$undo_card}g;
     return $original unless $ui =~ s{(<button [^>]*data-msw-screen="version"[^>]*>.*?</button>)}{$1$button}s;
     return $original unless $ui =~ s{(<nav class="msw-config-nav".*?</nav>)}{$1$panel}s;
-    my $hook=q{var dp=document.getElementById('msw-developer');
+    my $hook=q{var fpane=document.getElementById('msw-features');
+if(fpane)fpane.style.display='none';
+if(data==='msw-features'){
+ if(!fpane)data='msw-all-debug';
+ else {
+ var target=fpane.lastElementChild;
+ target.textContent='…';
+ window.MSwitchPrivateRelease(target).catch(function(){
+ target.textContent=document.querySelector('[data-viewer-locked]').textContent;
+ });
+ }
+}
+var dp=document.getElementById('msw-developer');
 if(data==='msw-developer'&&!dp)data='msw-all-debug';
 if(dp){
  dp.style.display='none';
  if(data==='msw-developer'){
   var vp=dp.querySelector('[data-msw-viewer]');
   vp.open=true;
-  import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228u').then(function(m){return m.openViewerPanel(vp)}).then(function(){
+  import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228z').then(function(m){return m.openViewerPanel(vp)}).then(function(){
    if(vp.dataset.viewerAllowed==='0'){
     var tile=document.querySelector('[data-msw-screen="msw-developer"]');
     if(tile)tile.remove();
@@ -3613,7 +3635,7 @@ sub MSwitch_Get($$@) {
     return MSwitch_UI_JSON(MSwitch_Runtime_Snapshot($hash)) if defined($opt) && $opt eq 'uiRuntimeTiles' && !@args;
     # Lesender Abgleich nur bei zeitgleichen UI-Speichervorgaengen.
     if (($opt//'') eq 'regressionEnvironment' && $name eq 'MSwitch_Config' && ReadingsVal($name,'.msconfig',0) eq '1') {
-        return MSwitch_UI_JSON({perl=>"$^V",module=>$version,protocol=>2,build=>'20261228u',echo=>$FW_webArgs{mswProbe} // ''});
+        return MSwitch_UI_JSON({perl=>"$^V",module=>$version,protocol=>2,build=>'20261228z',echo=>$FW_webArgs{mswProbe} // ''});
     }
     if (defined($opt) && $opt eq 'uiSaveCheck') {
         return AttrVal($name,'MSwitch_Help','0') eq '1' ? 'MSW_WRITE_OK':'MSW_HELP_MISMATCH' if @args==1 && $args[0] eq 'help';
@@ -5706,6 +5728,7 @@ sub MSwitch_FileStatus {
     $add->('www/MSwitch/MSwitch_Conf.txt','disk','ondemand');
     $add->('FHEM/MSwitch/Diagnose_Level8_DE.txt','disk','disk');
     $add->('FHEM/controls_mswitch.txt','disk','ondemand');
+    $add->('FHEM/MSwitch/MSwitch_Features.json','data','ondemand');
     for my $file (qw(MSwitch_Diag8_Learning.json MSwitch_Diag8_Rules.json MSwitch_PerlIntelligence.json MSwitch_PerlIntelligence_Demo.json MSwitch_TESTREGEL_Demo.json MSwitch_Regression_Last.json)) {
         $add->("log/$file",'data','data');
     }
@@ -6060,7 +6083,7 @@ MSW_ADAPTER
 # Gemeinsame, bestaetigte Schreibschnittstelle auch in normalen Geraeteansichten.
 sub MSwitch_UI_DeviceClientJS {
     my ($language,$page_texts)=@_;
-    return '<script type="text/javascript">'.MSwitch_UI_SaveAdapter($language).'window.MSwitch_SaveProtocol=2;window.MSwitch_ServerBuild="20261228u";window.MSwitch_UI_Texts = '
+    return '<script type="text/javascript">'.MSwitch_UI_SaveAdapter($language).'window.MSwitch_SaveProtocol=2;window.MSwitch_ServerBuild="20261228z";window.MSwitch_UI_Texts = '
         . MSwitch_UI_Text_JSON($page_texts) . ";</script>";
 }
 sub MSwitch_UI_Receipt {
@@ -6179,6 +6202,12 @@ sub MSwitch_Set_Core($@) {
         return MSwitch_UI_JSON(MSwitch_Diag_OnceStart($_[0],1,$seconds));
     }
 
+    if (($_[2]//'') eq 'diag8FeatureStatus') {
+        return MSwitch_UI_JSON({ok=>0}) unless @_==6 && $diagName eq 'MSwitch_Config' && ReadingsVal($diagName,'.msconfig',0) eq '1';
+        my $api=MSwitch_Diag_Load();
+        my $out=eval {$api->{FeatureSet}->(@_[3..5])};
+        return MSwitch_UI_JSON($out||{ok=>0});
+    }
     if (($_[2]//'') eq 'diag8SupportImport') {
         return MSwitch_UI_JSON({code=>9}) unless @_==5 && $diagName eq 'MSwitch_Config' && ReadingsVal($diagName,'.msconfig',0) eq '1';
         my $api=MSwitch_Diag_Load();
@@ -19305,7 +19334,7 @@ MSW_MODERN_CSS
                     if(syncLive){syncLive();return}
                     if(loadingLive||liveLoadFailed||logArea.dataset.mswLevel!=='7'||logArea.dataset.mswTreeEligible!=='1')return;
                     loadingLive=true;
-                    import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228u').then(ui=>{
+                    import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228z').then(ui=>{
                         if(!logArea.isConnected)return;
                         syncLive=ui.bindLive(toolbar,logArea,liveBox,mswReportStrings);
                         syncLive();
@@ -19687,8 +19716,8 @@ MSW_MODERN_CSS
             supportInit=true;
             try{
                 const gate=await request('get MSwitch_Config developerAccess');
-                if(+gate.allowed!==1)return;
-                const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228u');
+                if(+gate.supportAllowed!==1)return;
+                const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228z');
                 const info=await request('get '+device+' diag8Support info');
                 if(+info.ok!==1||!root.isConnected)return;
                 supportUI=m.mountSupport({root,start,device,request,stopTest:expected=>{if(expected && expected!==runId)return false;finish();return true},labels:info.labels,begin:async()=>{
@@ -20049,7 +20078,7 @@ MSW_MODERN_CSS
                     openViewer.disabled=true;
                     note.textContent='';
                     try{
-                        const viewer=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228u');
+                        const viewer=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228z');
                         await viewer.openReport(field.value,mswReportStrings,()=>panel.open);
                     }catch(e){
                         if(e.message==='developer-access'){setViewerAccess(false);note.textContent=mswReportStrings.locked;}
@@ -20068,7 +20097,10 @@ MSW_MODERN_CSS
                 viewerWarning.style.cssText='display:block;color:#987023;margin:5px 0 8px;line-height:1.35';
                 openViewer.after(viewerWarning);
                 setViewerAccess(false);
-                import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228u').then(m=>m.viewerAccess()).then(setViewerAccess).catch(()=>setViewerAccess(false));
+                import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228z').then(m=>m.featureAccess()).then(g=>{
+                    setViewerAccess(+g?.allowed===1);
+                    if(+g?.viewerPublic){openViewer.textContent=flowText[0];openViewer.title=flowText[0];viewerWarning.hidden=true;}
+                }).catch(()=>setViewerAccess(false));
             }
             if(window.isSecureContext)button(labels.report_file||t('Als Datei speichern','Save file'),function(){
                 var url=URL.createObjectURL(new Blob([field.value],{type:'text/plain;charset=utf-8'}));
@@ -30722,6 +30754,9 @@ sub MSwitch_Test_Observe {
 # Nach der Inhaltsprüfung kopiert „Text kopieren“ den vollständigen Supportbericht einschließlich Installationsblöcken und Level-8-Protokoll in die Zwischenablage. Alternativ steht der TXT-Download bereit.
 # „Schließen“ behält die Supportanfrage. „Anfrage verwerfen“ setzt nach Bestätigung den Dialog zurück und beendet bei Bedarf den zugehörigen Supporttest. Separate Level-8-Protokolle und Downloads bleiben erhalten.
 # Bei verfügbarer Einzelprüfung Level 8 bleibt „Supportanfrage“ ohne Entwicklerfreigabe sichtbar und ausgegraut. Die Kachel Entwicklerfunktion im Config-Gerät bleibt ohne Freigabe ausgeblendet.
+# Supportberichte enthalten eine separate Gerätediagnose mit Laufstatistik, Systemversionen, Einstellungen, Auslösern, Zielgeräten und ausgewählten Readings beim Export. Werte können älter als der Test sein. Vor Weitergabe auf private Inhalte prüfen. Der Import zeigt die Momentaufnahme getrennt an und übergibt nur das Level-8-Protokoll an den Viewer. Ältere Berichte bleiben lesbar.
+# Freigaben werden ausschließlich bei optionalen Funktionszugriffen geprüft. Die Hardware- und Statusdatei werden bei Änderungen, Austausch oder Löschen erneut ausgewertet. Fehlende oder ungültige Statusdatei: alle experimentellen Funktionen wieder hardwaregebunden. Ohne passende Hardware bleibt die Verwaltung gesperrt. Freigegebene Funktionen bleiben nutzbar, soweit die benötigten Funktionsdateien installiert und ihre fachlichen Voraussetzungen erfüllt sind. Kein Abfrage-Timer, keine zusätzlichen Prüfungen im normalen Notify- oder Aktionspfad. Bereits geöffnete Browserseiten nach Freigabeänderung aktualisieren.
+# MSW_RELEASE_TEMP · Der Reiter Funktionsstatus benötigt die private Verwaltung und die Hardwarefreigabe. Haken ändern ausschließlich den lokalen Entwurf. Die Freigabedatei FHEM/MSwitch/MSwitch_Features.json (Schema 1, dev/public) wird beim regulären Beta-Upload zusammen mit dem Modul und der Update-Liste veröffentlicht und erst durch das jeweilige Modulupdate beim Anwender wirksam. Kein automatischer GitHub-Abruf, kein Fernupdate und keine separate Veröffentlichung. Ohne gültige installierte Datei bleiben experimentelle Funktionen hardwaregebunden. Alte Installationen behalten ihren Stand bis zum nächsten Update. Zum Rückbau: MSW_RELEASE_TEMP markierte Verwaltung, private Entwurfsdatei und lokale Statusdatei prüfen.
 # Supportanfrage: Während der Beobachtung zeigt ein verschiebbares Fenster die Restzeit. Nach Abbruch können Sie das Teilprotokoll prüfen, die Angaben bearbeiten oder erneut starten. Der Entwurf bleibt bis zum Verlassen oder Neuladen der Geräteseite erhalten.
 # Supportanfrage (Entwicklermodus, experimentell): In der Logausgabe Problem und Auslöser eingeben, 101 Sekunden beobachten und Vorfall nachstellen. Erst nach vollständigem Abschluss lokal als TXT speichern. Der Bericht enthält den Level-8-Bericht und einzeln kopierbare CFG-Blöcke für die deaktivierte MSwitch-Testkopie und Dummys im Raum 00_Usertest. Vor Weitergabe auf private Inhalte prüfen. Nur in einer isolierten Testinstanz verwenden. Dynamische Referenzen und Hardwareverhalten sind nicht vollständig simulierbar.
 # get <Device> diag8Status [runId]   - Status und zuletzt abgeschlossener Bericht

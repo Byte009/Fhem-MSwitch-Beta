@@ -1539,6 +1539,42 @@ c1059->Start nicht bestätigt. Offene Eingaben speichern und Diagnosestatus prü
 c1060->2 / 2 · Supportbericht prüfen
 c1061->Prüfe vor der Weitergabe Namen, Messwerte, Zugangsdaten und Freitext. HEX ist lesbar kodiert und nicht verschlüsselt. Die enthaltene Testkonfiguration steht auch im Klartext unter den Installationsblöcken.
 c1062->Ich habe den Inhalt geprüft und möchte ihn kopieren oder speichern.
+c1110->Gerätediagnose · Momentaufnahme
+c1111->Erstellt (FHEM-Ortszeit)
+c1112->Level-8-Testlauf
+c1113->Gesamtdauer
+c1114->Laufzeiteinträge
+c1115->Konfigurationsfehler
+c1116->Konfigurationswarnungen
+c1117->Ausgelassene Einträge
+c1118->Log-Schreibfehler
+c1119->Gerät und Einstellungen beim Export
+c1120->Konfigurierte Auslöser und Ziele
+c1121->Letzte Readings mit Zeitstempel (auch vor Testbeginn möglich)
+c1122->Beteiligte Geräte beim Export · Typ | disable | Zustand | Zeitpunkt
+c1123->Anzahl Geräte
+c1124->Gerät fehlt
+c1125->Diagnoseblock unvollständig. Bitte den vollständigen Bericht einlesen.
+c1130->Supportanfrage~Bericht im Gerät erstellen, kopieren und herunterladen.
+c1131->Live-Baum~Laufende Aufrufe bei Log-Level 7 im Gerät verfolgen.
+c1132->Protokolle und Ablauf-Viewer~Berichte und Regression auswerten, Level-8-Protokolle im Viewer öffnen.
+c1133->Supportimport und Testgeräte~Supportberichte einlesen und nach Bestätigung Testgeräte anlegen. Der Ablauf-Viewer hat eine eigene Freigabe.
+c1134->Perl-Lernmodus~Optionale Perl-Regeln und erweiterte Prüfung. Der Lernmodus muss zusätzlich aktiviert werden.
+c1135->Testregel-Simulation~Testregeln simulieren und prüfen. Perl-Beispiele benötigen zusätzlich die Perl-Freigabe.
+c1136->Funktionsstatus
+c1137->Haken gesetzt = Entwicklungsstadium. Nur mit Hardwarefreigabe. Ohne Haken für alle Nutzer ab Installation des nächsten regulären Updates. Änderungen betreffen nur den Entwurf. Standardfunktionen bleiben unverändert.
+c1138->Entwicklungsstadium
+c1139->Für alle Nutzer
+c1140->Für alle Nutzer dieser FHEM-Installation freigeben?
+c1141->Wieder auf freigegebene Hardware beschränken?
+c1142->Entwurf gespeichert. Wird erst mit dem nächsten regulären Modulupdate wirksam.
+c1143->Änderung nicht bestätigt. Bitte Freigabe und laufende Tests prüfen und die Seite aktualisieren.
+c1144->Installierter Freigabestand
+c1145->Status wird gespeichert …
+c1146->Auswertung
+c1149->Während der kurzen Prüfung ist die MSwitch-Bedienung gesperrt, danach nur die Konfiguration. Der Bericht enthält Gerätedaten und Logeinträge. Kein automatischer Versand.
+c1147->Auf diesem System für alle Nutzer freigegeben.
+c1148->Importiert Dummys und eine deaktivierte MSwitch-Kopie in 00_Usertest. Nur vertrauenswürdige Berichte verwenden. Vor dem Aktivieren Befehle und Ziele prüfen.
 c1106->Anfrage verwerfen
 c1107->Supportanfrage vollständig verwerfen? Eingaben und Bericht im Dialog gehen verloren. Das separate Level-8-Protokoll und gespeicherte Dateien bleiben erhalten.
 c1108->Laufenden Supporttest beenden und die gesamte Anfrage verwerfen? Die Eingaben gehen verloren. Das separate Level-8-Protokoll bleibt erhalten.

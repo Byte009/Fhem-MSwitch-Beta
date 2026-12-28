@@ -814,29 +814,114 @@ my $devPath=sub {
     my $p=File::Spec->rel2abs(__FILE__);$p=~s/MSwitch_Diag8[.]pm\z/$_[0]/ or die 'path';
     return $p;
 };
-my $devStatus=sub {
-    return {hardware=>0,perl=>0,demo=>0,reason=>'hardware'} if $mswDevForcedDeny;
-    return {hardware=>0,perl=>0,demo=>0,reason=>'missing'} if $mswDevForcedMissing;
-    my $gate=$devPath->('MSwitch_DevHardware.pm');
-    return {hardware=>0,perl=>0,demo=>0,reason=>'missing'} unless -f $gate && !-l $gate;
-    $devGate=eval {do $gate} unless $devGate;
-    my $ok=ref($devGate) eq 'HASH' && ref($devGate->{check}) eq 'CODE' && eval {$devGate->{check}->()};
-    return {hardware=>0,perl=>0,demo=>0,reason=>'hardware'} unless $ok;
-    my $perl=!(grep {!-f $devPath->($_) || -l $devPath->($_)} qw(MSwitch_DevLearning.pm MSwitch_PerlWorker.pl MSwitch_PerlAsync.pm));
-    my $demo=-f $devPath->('MSwitch_DevLearning.pm') && !-l $devPath->('MSwitch_DevLearning.pm');
-    return {hardware=>1,perl=>$perl?1:0,demo=>$demo?1:0,reason=>$perl?'allowed':'missing'};
+# Neue experimentelle Funktionen hier mit eigener Sprach-ID und Zugriffskontrolle registrieren.
+my @features=([support=>1130],[live=>1131],[viewer=>1132],[import=>1133],[perl=>1134],[demo=>1135]);
+my %knownFeature=map {$_->[0]=>1} @features;
+# MSW_RELEASE_TEMP: nur lokale, mit dem Modul-Update ausgelieferte Statusdatei.
+my $featureFile=sub {$devPath->('MSwitch_Features.json')};
+my $featureRead=sub {
+ my $file=$featureFile->();
+ return {} unless -e $file;
+ die 'invalid' if -l $file || !-f $file || -s $file>16384;
+ open my $fh,'<:raw',$file or die 'read';local $/;require JSON;
+ my $cfg=JSON::decode_json(<$fh>);close $fh;
+ die 'invalid' unless ref($cfg) eq 'HASH' && defined($cfg->{schema}) && !ref($cfg->{schema}) && $cfg->{schema} eq '1' && ref($cfg->{features}) eq 'HASH';
+ for(values %{$cfg->{features}}){die 'invalid' unless defined && !ref && /\A(?:dev|public)\z/}
+ my %flags;
+ for my $key(keys %knownFeature){$flags{$key}=($cfg->{features}{$key}//'dev') eq 'public'?'local':'dev'}
+ return \%flags;
 };
-# The report and live viewers are developer-mode features, independent of both learning switches.
+# Nur optionale Zugriffe: get/set, Diagnose und Lernen. Keine Timer oder Abfragen im Notify-Pfad.
+# Metadaten erkennen Austausch, Aenderung und Loeschung. Inhalt nur bei Bedarf lesen.
+my $fileStamp=sub {
+ my $path=shift;
+ require Time::HiRes;
+ my @s=Time::HiRes::lstat($path);
+ return '' unless @s;
+ return join(':',@s[0,1,2,7,9,10]);
+};
+my ($featureFlags,$featureStamp,$hardwareStamp,$hardwareAllowed);
+my $featureMode=sub {
+ my $key=shift;
+ my $stamp=$fileStamp->($featureFile->());
+ if(!defined($featureStamp) || $stamp ne $featureStamp){
+  $featureFlags=eval {$featureRead->()}||{};
+  $featureStamp=$stamp;
+ }
+ return $featureFlags->{$key}//'dev';
+};
+my $hardwareOK=sub {
+ return 0 if $mswDevForcedDeny || $mswDevForcedMissing;
+ my $gate=$devPath->('MSwitch_DevHardware.pm');
+ my $stamp=$fileStamp->($gate);
+ if(!defined($hardwareStamp) || $stamp ne $hardwareStamp){
+  $devGate=undef;$hardwareAllowed=0;
+  if(length($stamp) && -f $gate && !-l $gate){
+   local $@;local $!;local $?;
+   my $candidate=eval {my $v=do $gate;die ($@||$!||'Hardwarefreigabe') unless ref($v) eq 'HASH' && ref($v->{check}) eq 'CODE';$v};
+   if($candidate){
+    $devGate=$candidate;
+    $hardwareAllowed=eval {$candidate->{check}->()}?1:0;
+   }
+  }
+  $hardwareStamp=$stamp;
+ }
+ return $hardwareAllowed?1:0;
+};
+# MSW_RELEASE_TEMP BEGIN private Erweiterung
+my $publisher=eval {my $p=$devPath->('MSwitch_LocalPublisher.pm'); -f $p && !-l $p ? do $p : undef};
+my $isOwner=sub {return (ref($publisher) eq 'HASH' && $publisher->{owner} && $hardwareOK->())?1:0};
+my $draft=File::Spec->catfile(AttrVal('global','modpath','.'),'log','MSwitch_PublisherDraft.json');
+# MSW_RELEASE_TEMP END
+my $permitted=sub {
+ my ($key,$hw)=@_;
+ return 0 if !$knownFeature{$key} || $mswDevForcedDeny || $mswDevForcedMissing;
+ return ($hw || $featureMode->($key) eq 'local')?1:0;
+};
+my $devStatus=sub {
+ my $hw=$hardwareOK->();
+ my $demo=-f $devPath->('MSwitch_DevLearning.pm') && !-l $devPath->('MSwitch_DevLearning.pm');
+ my $perl=$demo && !(grep {!-f $devPath->($_) || -l $devPath->($_)} qw(MSwitch_PerlWorker.pl MSwitch_PerlAsync.pm));
+ return {hardware=>$hw,perl=>($perl && $permitted->('perl',$hw))?1:0,demo=>($demo && $permitted->('demo',$hw))?1:0,reason=>$mswDevForcedMissing?'missing':!$hw?'hardware':$perl?'allowed':'missing'};
+};
+# Kleine Einzelabfrage ohne Aufbau des Verwaltungsmenues oder der Sprachliste.
+my $featureAllowed=sub {
+ my $key=shift;
+ return 0 if $mswDevForcedDeny || $mswDevForcedMissing || !$knownFeature{$key};
+ require File::Spec;
+ return 0 unless -f File::Spec->catfile(AttrVal('global','modpath','.'),'www','pgm2','MSwitch_Diagnose.js');
+ return 1 if $featureMode->($key) eq 'local';
+ return $hardwareOK->();
+};
+my $panelAccess=sub {
+ my $hw=$hardwareOK->();
+ return {manager=>$isOwner->(),ownerUI=>($isOwner->()?$publisher->{ui}:""),panelAllowed=>($hw || $featureAllowed->('viewer') || $featureAllowed->('import'))?1:0};
+};
 my $viewerAccess=sub {
-    my $d=$devStatus->();
-    my $allowed=$d->{hardware} && !(grep {!-f File::Spec->catfile(AttrVal('global','modpath','.'),'www','pgm2',$_)} qw(MSwitch_Diagnose.js));
-    my $live=$allowed && -f File::Spec->catfile(AttrVal('global','modpath','.'),'www','pgm2','MSwitch_Diagnose.js');
-    return {ok=>1,experimental=>1,allowed=>$allowed?1:0,liveAllowed=>$live?1:0};
+ my $hw=$hardwareOK->();
+ my $js=-f File::Spec->catfile(AttrVal('global','modpath','.'),'www','pgm2','MSwitch_Diagnose.js');
+ my $out={ok=>1,experimental=>1,manager=>$isOwner->()};
+ for my $k(qw(viewer live support import)){
+  $out->{$k eq 'viewer'?'allowed':$k.'Allowed'}=$js?$permitted->($k,$hw):0;
+  $out->{$k.'Public'}=$featureMode->($k) eq 'local'?1:0;
+ }
+ $out->{panelAllowed}=($out->{allowed} || $out->{importAllowed} || $hw)?1:0;
+ if($isOwner->()){
+  my $edit=$publisher->{read}->($draft);
+  $out->{features}=[map {+{key=>$_->[0],label=>MSwitch_Config_String('c'.$_->[1]),mode=>($edit->{$_->[0]}// $featureMode->($_->[0])),installedMode=>$featureMode->($_->[0])}} @features];
+  $out->{words}=[map {MSwitch_Config_String('c'.$_)} 1136..1145];
+ }
+ return $out;
+};
+$api->{FeatureSet}=sub {
+ my ($key,$old,$new)=@_;
+ return {ok=>0} unless $isOwner->() && $knownFeature{$key} && $old=~/\A(dev|local)\z/ && $new=~/\A(dev|local)\z/ && $old ne $new && !MSwitch_Undo_Blocked();
+ return $publisher->{save}->($key,$old,$new,$draft,{map {$_=>$featureMode->($_)} keys %knownFeature});
 };
 # Support: nur bei explizitem Abruf, keine Dateien, Timer oder Geräte anlegen.
 $api->{SupportImport}=sub {
  my ($mode,$hex)=@_;
- return {code=>9} unless $viewerAccess->()->{allowed};
+ return {code=>9} unless $featureAllowed->('import');
  return {code=>10} if MSwitch_Diag_OnceLocked() || MSwitch_Ext_Active('test') || ($data{MSwitch}{runningbackup}//'') eq 'ja';
  my $bad={code=>8};
  return $bad unless ($mode//'') =~ /\A(?:check|confirm)\z/ && length($hex//'')<=1048576 && length($hex)%2==0 && $hex=~/\A[0-9a-f]+\z/;
@@ -914,11 +999,61 @@ $api->{SupportImport}=sub {
  }
  return $out;
 };
+our $featurelevel;
+my $supportSnapshot=sub {
+ my ($h,$last,$roles,$mask,$t)=@_;
+ my $n=$h->{NAME};my @lines;
+ my $clean=sub {
+  my $v=shift;return '-' unless defined($v)&&!ref($v)&&length($v);
+  return '[...]' if $v=~m{(?:https?://|password|passwort|passwd|secret|token|api.?key|authorization|cookie|bearer|[\w.+-]+\@[\w.-]+\.)}i;
+  $v=$mask->($v);$v=~s/[\x00-\x1f\x7f]+/ /g;
+  return length($v)>180?substr($v,0,177).'...':$v;
+ };
+ my $row=sub {my ($key,$val)=@_;push @lines,sprintf("%-26s %s",$key,$clean->($val))};
+ my $heading=sub {push @lines,'',$t->[$_[0]]};
+ $row->($t->[59],TimeNow());
+ $row->('Device',$n);$row->('MSwitch',$h->{MSwitch_Modulversion});
+ $row->('FHEM Featurelevel',$featurelevel);$row->('Perl',sprintf('%vd',$^V));$row->('OS',$^O);
+ $row->('Asset-Build',$data{MSwitch}{assetBuild});
+ $heading->(60);
+ $row->('Run-ID',$last->{runId});$row->($t->[61],sprintf('%.2f s',$last->{elapsed}//0));
+ $row->($t->[62],$last->{runtimeEntries}//0);
+ my %count;
+ for my $item (@{$last->{findings}||[]}){next unless ref($item) eq 'HASH';$count{$item->{severity}}++}
+ $row->($t->[63],$count{FEHLER}//0);$row->($t->[64],$count{WARNUNG}//0);
+ $row->($t->[65],$last->{omitted}//0);$row->($t->[66],$last->{fileErrors}//0);
+ $heading->(67);
+ for my $key(qw(MODEL STATE NOTIFYDEV eventCount MSwitch_Datenstruktur MSwitch_Init MSwitch_Eventsave)){ $row->($key,$h->{$key}) }
+ $row->('disable',AttrVal($n,'disable',0));
+ $row->('MSwitch_Debug',AttrVal($n,'MSwitch_Debug',0));$row->('MSwitch_LogLevel',AttrVal($n,'MSwitch_LogLevel',7));
+ for my $key(qw(MSwitch_Mode MSwitch_Expert MSwitch_Safemode MSwitch_Delete_Delays MSwitch_generate_Events MSwitch_Eventhistory MSwitch_Extensions event-on-change-reading event-on-update-reading)){
+  $row->($key,$attr{$n}{$key}) if exists $attr{$n}{$key};
+ }
+ $heading->(68);
+ for my $key(qw(.Trigger_device .Trigger_on .Trigger_off .Trigger_cmd_on .Trigger_cmd_off .Device_Affected)){
+  my $x=$h->{READINGS}{$key};$row->($key,$x->{VAL}) if $x;
+ }
+ $heading->(69);
+ for my $key(qw(state EVENT EVTPART1 EVTPART2 EVTPART3 last_device_trigger last_ID last_cmd last_switch Next_Timer)){
+  my $x=$h->{READINGS}{$key};next unless $x;
+  $row->($key,($x->{TIME}//'-').' | '.$clean->($x->{VAL}));
+ }
+ $heading->(70);
+ $row->($t->[71],scalar keys %$roles);
+ for my $d(sort keys %$roles){
+  my $obj=$defs{$d};$row->($d,$obj?join(' | ',$obj->{TYPE}//'-','disable='.AttrVal($d,'disable',0),'state='.$clean->(ReadingsVal($d,'state','-')),ReadingsTimestamp($d,'state','-')):$t->[72]);
+ }
+ return join("\n",@lines);
+};
 $api->{Support}=sub {
  my ($h,$run)=@_;my $n=$h->{NAME};
- return {ok=>0} unless $devStatus->()->{hardware} && $n ne 'MSwitch_Config' && $n=~/\A[a-zA-Z0-9._-]+\z/;
+ return {ok=>0} unless $featureAllowed->('support') && $n ne 'MSwitch_Config' && $n=~/\A[a-zA-Z0-9._-]+\z/;
  my @t=map {MSwitch_Config_String('c'.$_)} 1050..1101;
- push @t,map {MSwitch_Config_String('c'.$_)} 1103..1108;
+ push @t,map {MSwitch_Config_String('c'.$_)} 1103..1108,1110..1125;
+ if($featureMode->('support') eq 'local'){
+  $t[51]=MSwitch_Config_String('c1147');
+  $t[5]=MSwitch_Config_String('c1149');
+ }
  return {ok=>1,labels=>\@t} if $run eq 'info';
  if($run eq 'start'){
   return {device=>$n,status=>'error',error=>$t[9]} if MSwitch_Diag_OnceLocked();
@@ -1032,10 +1167,12 @@ $api->{Support}=sub {
  utf8::encode($text) if utf8::is_utf8($text);my $hex=MSwitch_Hex($text);my $err=MSwitch_Structure_Error($hex,0);
  return {ok=>0,error=>$err} if $err;
  push @blocks,{file=>"$copy.cfg",text=>"define $copy MSwitch HEX $hex\nattr $copy room 00_Usertest\nattr $copy disable 1"};
- return {ok=>1,device=>$n,version=>$h->{MSwitch_Modulversion},run=>$run,events=>$last->{runtimeEntries},copy=>$copy." disable",config=>$text,report=>$mask->($last->{report}),index=>\@index,blocks=>\@blocks,warnings=>[sort keys %warnings]};
+ return {ok=>1,device=>$n,version=>$h->{MSwitch_Modulversion},run=>$run,events=>$last->{runtimeEntries},copy=>$copy." disable",config=>$text,snapshot=>$supportSnapshot->($h,$last,\%roles,$mask,\@t),report=>$mask->($last->{report}),index=>\@index,blocks=>\@blocks,warnings=>[sort keys %warnings]};
 };
 
-$api->{ViewerAllowed}=sub {return $viewerAccess->()->{allowed}};
+$api->{ViewerAllowed}=sub {return $panelAccess->()->{panelAllowed}};
+$api->{FeatureManager}=sub {return $isOwner->()};
+$api->{FeaturePanel}=sub {return $panelAccess->()};
 $api->{ViewerAccess}=sub {return MSwitch_UI_JSON($viewerAccess->())};
 my $literalEntry=sub {
     my $db=shift;
@@ -1216,7 +1353,7 @@ my $boundedPair=sub {
 # Neu: optionaler Perl-Lernmodus. Nur die geprüfte Generatorbibliothek einbinden.
 my $perlEngine;
 my $getDevBundle=sub {
-    die 'developer locked' unless $devStatus->()->{demo};
+    die 'developer locked' unless $devStatus->()->{demo} || $devStatus->()->{perl};
     unless($devBundle){
         my $lib=do $devPath->('MSwitch_DevLearning.pm');
         die ($@||$!||'developer learning package') unless ref($lib) eq 'HASH'
@@ -1900,7 +2037,7 @@ my $manage=$api->{Manage}=sub {
                 map {$_=>$e->{$_}//0} qw(disabled accepted rejected returned)};
         }
         my $dev=$devStatus->();
-        return MSwitch_UI_JSON({ok=>1,devHardware=>$dev->{hardware},devPerlAvailable=>$dev->{perl},devDemoAvailable=>$dev->{demo},devReason=>$dev->{reason},
+        return MSwitch_UI_JSON({ok=>1,devHardware=>$dev->{hardware},publicLabel=>MSwitch_Config_String("c1147"),perlPublic=>$featureMode->("perl") eq "local"?1:0,demoPublic=>$featureMode->("demo") eq "local"?1:0,devPerlAvailable=>$dev->{perl},devDemoAvailable=>$dev->{demo},devReason=>$dev->{reason},
             devLabels=>[map {MSwitch_Config_String('c'.$_)} 960..969],perlMode=>$perlMode->()?1:0,perlLabels=>[map {MSwitch_Config_String("c".$_)} 821..849],cards=>\@cards,revision=>$rev,labels=>[map {MSwitch_Config_String('c'.$_)} 760..820],helpKeys=>[qw(argument command condition delay delay_comma delay_pad_hour delay_pad_minute delay_pad_second delay_seconds_long_hour delay_seconds_short_hour delay_trim reading reference storage target timer)]});
     }
     if($op eq 'source' && $arg eq $rev){
@@ -2629,7 +2766,7 @@ $api->{Audit}=sub {
     }
     if($op eq 'liveViewerGate'){
         my $before=$viewerAccess->();
-        return 0 unless $before->{ok} && $before->{experimental} && defined($before->{liveAllowed}) && $before->{liveAllowed}<=$before->{allowed};
+        return 0 unless $before->{ok} && $before->{experimental} && defined($before->{liveAllowed}) && $before->{liveAllowed}<=1;
         local $mswDevForcedDeny=1;
         return 0 if $viewerAccess->()->{liveAllowed};
         local $mswDevForcedDeny=0;
@@ -3406,6 +3543,8 @@ $api->{OnceFinish}=sub {
     $MSwitch_Diag_OnceLast={scanOnly=>$r->{scanOnly},jumpOnce=>$r->{jumpOnce},device=>$name,status=>$r->{abort}?'aborted':'done',runId=>$r->{id},duration=>$r->{duration},elapsed=>$elapsed,
         runtimeState=>$runtimeState,runtimeEntries=>$r->{runtimeEntries},report=>$report,findings=>$r->{findings}||[]};
     if($r->{support} && !$r->{manual} && !$r->{abort} && !$r->{captureFailed} && $r->{observeStarted} && gettimeofday()-$r->{observeStarted}>=100){
+        $MSwitch_Diag_OnceLast->{omitted}=$r->{omitted}//0;
+        $MSwitch_Diag_OnceLast->{fileErrors}=$r->{fileErrors}//0;
         $MSwitch_Diag_OnceLast->{supportOK}=1;
         $MSwitch_Diag_OnceLast->{supportSig}=$diagHash->($r->{signature});
     }
