@@ -139,7 +139,7 @@ my $statistic;
 my $configdevice = "";
 $data{MSwitch}{updateinfolink} = $updateinfolink;
 $data{MSwitch}{version}        = $version;
-$data{MSwitch}{assetBuild}     = '20261228z';
+$data{MSwitch}{assetBuild}     = '20261228ze';
 $data{MSwitch}{Log}            = "all";
 
 if ( 1 == 1 ) {
@@ -2437,7 +2437,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
 <details data-logfiles style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">@@c71@@</summary><section></section></details>
 </details>
 <span hidden data-export-words>@@c927@@</span>
-<details class="msw-reg" style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px" ontoggle="if(this.open)import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228z').then(m=>m.openRegressionPanel(this)).catch(()=>this.lastElementChild.textContent='@@c505@@')">
+<details class="msw-reg" style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px" ontoggle="if(this.open)import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228ze').then(m=>m.openRegressionPanel(this)).catch(()=>this.lastElementChild.textContent='@@c505@@')">
 <summary style="cursor:pointer;font-weight:600">@@c72@@</summary>
 <noscript>JavaScript deaktiviert / JavaScript disabled</noscript>
 <div>Testansicht wird geladen …</div>
@@ -2457,7 +2457,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
    const state=resultForExport;if(!state)return;
    exportReport.disabled=true;
    try{
-    const ui=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228z');
+    const ui=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228ze');
     if(state===resultForExport)ui.download(state,exportWords);
    }catch(e){exportReport.textContent=exportWords[15]}
    finally{exportReport.disabled=false}
@@ -3276,7 +3276,7 @@ if(dp){
  if(data==='msw-developer'){
   var vp=dp.querySelector('[data-msw-viewer]');
   vp.open=true;
-  import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228z').then(function(m){return m.openViewerPanel(vp)}).then(function(){
+  import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228ze').then(function(m){return m.openViewerPanel(vp)}).then(function(){
    if(vp.dataset.viewerAllowed==='0'){
     var tile=document.querySelector('[data-msw-screen="msw-developer"]');
     if(tile)tile.remove();
@@ -3309,8 +3309,8 @@ sub MSwitch_ActiveTests {
     my $left=$r?int($r->{until}-gettimeofday()+0.999):0;
     return {token=>join('_',map {$_->{id}} grep {$_} ($r,$t)),device=>join(', ',@names),
         label=>join(' + ',$r?(MSwitch_Config_String($r->{batch}?'c510':'c511')):(),$t?(MSwitch_Config_String('c512')):()),
-        phase=>$r?MSwitch_Config_String($r->{phase} eq 'observe'?'c165':'c257'):ReadingsVal('MSwitch_Test','test_current','Prüfung läuft'),
-        ($r && $r->{phase} eq 'observe'?(left=>$left>0?$left:0):())};
+        phase=>$r?MSwitch_Config_String($r->{phase} eq 'observe'?($r->{support} && !$r->{observeStarted}?'c1156':'c165'):'c257'):ReadingsVal('MSwitch_Test','test_current','Prüfung läuft'),
+        ($r && $r->{phase} eq 'observe' && (!$r->{support} || $r->{observeStarted})?(left=>$left>0?$left:0):())};
 }
 sub MSwitch_Diag_BatchStatus {
     # Vorher: neu
@@ -3635,7 +3635,7 @@ sub MSwitch_Get($$@) {
     return MSwitch_UI_JSON(MSwitch_Runtime_Snapshot($hash)) if defined($opt) && $opt eq 'uiRuntimeTiles' && !@args;
     # Lesender Abgleich nur bei zeitgleichen UI-Speichervorgaengen.
     if (($opt//'') eq 'regressionEnvironment' && $name eq 'MSwitch_Config' && ReadingsVal($name,'.msconfig',0) eq '1') {
-        return MSwitch_UI_JSON({perl=>"$^V",module=>$version,protocol=>2,build=>'20261228z',echo=>$FW_webArgs{mswProbe} // ''});
+        return MSwitch_UI_JSON({perl=>"$^V",module=>$version,protocol=>2,build=>'20261228ze',echo=>$FW_webArgs{mswProbe} // ''});
     }
     if (defined($opt) && $opt eq 'uiSaveCheck') {
         return AttrVal($name,'MSwitch_Help','0') eq '1' ? 'MSW_WRITE_OK':'MSW_HELP_MISMATCH' if @args==1 && $args[0] eq 'help';
@@ -5866,7 +5866,7 @@ sub MSwitch_Diag_Load {
         my $api=do $path;
         die ($@ || $! || 'Datei leer') unless ref($api) eq 'HASH';
         die 'Version unpassend' unless ($api->{version}//0)==2;
-        for my $fn (qw(SetBlocked ReadingUse RuntimeError BatchStep Apply RepairPlan OnceCapture OncePush OnceStart OnceFinish OnceAbort ConfigSnapshot ConfigScan ConfigMaybe Invoke CommandResult PerlResult Timer)) { die "Fehlende Funktion $fn" unless ref($api->{$fn}) eq 'CODE'; }
+        for my $fn (qw(SetBlocked ReadingUse RuntimeError BatchStep Apply RepairPlan OnceCapture OncePush OnceStart OnceFinish OnceAbort SupportReceipt ConfigSnapshot ConfigScan ConfigMaybe Invoke CommandResult PerlResult Timer)) { die "Fehlende Funktion $fn" unless ref($api->{$fn}) eq 'CODE'; }
         MSwitch_Ext_Touch('diag');
         $mswDiagAPI=$api; ++$MSwitch_ResourceLoads{diag};
         1;
@@ -6083,7 +6083,7 @@ MSW_ADAPTER
 # Gemeinsame, bestaetigte Schreibschnittstelle auch in normalen Geraeteansichten.
 sub MSwitch_UI_DeviceClientJS {
     my ($language,$page_texts)=@_;
-    return '<script type="text/javascript">'.MSwitch_UI_SaveAdapter($language).'window.MSwitch_SaveProtocol=2;window.MSwitch_ServerBuild="20261228z";window.MSwitch_UI_Texts = '
+    return '<script type="text/javascript">'.MSwitch_UI_SaveAdapter($language).'window.MSwitch_SaveProtocol=2;window.MSwitch_ServerBuild="20261228ze";window.MSwitch_UI_Texts = '
         . MSwitch_UI_Text_JSON($page_texts) . ";</script>";
 }
 sub MSwitch_UI_Receipt {
@@ -6208,15 +6208,19 @@ sub MSwitch_Set_Core($@) {
         my $out=eval {$api->{FeatureSet}->(@_[3..5])};
         return MSwitch_UI_JSON($out||{ok=>0});
     }
+    # Alte Browserseiten: Importbefehl absichtlich deaktiviert, keine Befehlsausführung.
     if (($_[2]//'') eq 'diag8SupportImport') {
-        return MSwitch_UI_JSON({code=>9}) unless @_==5 && $diagName eq 'MSwitch_Config' && ReadingsVal($diagName,'.msconfig',0) eq '1';
-        my $api=MSwitch_Diag_Load();
-        my $out=eval {$api->{SupportImport}->($_[3],$_[4])};
-        return MSwitch_UI_JSON($out||{code=>13});
+        return MSwitch_UI_JSON({ok=>0,code=>8});
     }
     if (defined($_[2]) && $_[2] eq 'diag8SupportStart') {
         my $api=MSwitch_Diag_Load();
-        my $out=eval {$api->{Support}->($_[0],'start')} if @_==3;
+        my $out=eval {$api->{Support}->($_[0],'start',$_[3])} if @_==3 || @_==4;
+        return MSwitch_UI_JSON($out && $out->{status}?$out:{device=>$diagName,status=>'error',error=>MSwitch_Config_String('c1059')});
+    }
+    if (($_[2]//'') eq 'diag8SupportFinish') {
+        return MSwitch_UI_JSON({device=>$diagName,status=>'error',error=>MSwitch_Config_String('c1059')}) unless @_==4 && defined($_[3]) && length($_[3]);
+        my $api=MSwitch_Diag_Load();
+        my $out=eval {$api->{Support}->($_[0],'finish',$_[3])};
         return MSwitch_UI_JSON($out && $out->{status}?$out:{device=>$diagName,status=>'error',error=>MSwitch_Config_String('c1059')});
     }
     if (defined($_[2]) && $_[2] eq 'diag8Start') {
@@ -6274,6 +6278,10 @@ sub MSwitch_Set_DiagImpl($@) {
     # Vorher: MSwitch_Set_DiagImpl
     my ( $hash, $name, $cmd, @args ) = @_;
     my $mswLogCall = MSwitch_Log_Enabled($name) ? MSwitch_Log_CallBegin($name,"SET ".($cmd // "?"), defined($cmd) && $cmd !~ /\A(?:\?|clearlog|writelog)\z/) : undef;
+    if ($MSwitch_Diag_OnceRun && $MSwitch_Diag_OnceRun->{support} && $MSwitch_Diag_OnceRun->{device} eq $name
+        && defined($cmd) && $cmd !~ /\A(?:\?|clearlog|writelog|diag8\w*|test\w*|msw\w*|configAttr\w*|generator\w*|refreshConfig|safemode\w*|reset_\w*|reload_\w*|del_\w*|Dynsetlist\w*|logging|wait|inactive|active|load\w*|wizard\w*|backup\w*|fullrestore\w*|get\w*|undo\w*|redo)\z/) {
+        MSwitch_Diag_SupportReceipt($name,'SET',$name,[join(' ',$cmd,@args)]);
+    }
     if (defined($cmd) && $cmd =~ /\A(?:testRun|testFailed|testStop|testList)\z/) {
         return MSwitch_Test_Set($hash,$cmd,@args);
     }
@@ -8213,6 +8221,11 @@ sub MSwitch_Notify_Dispatch_DiagImpl {
     my $statistic = 0;
 
     return if !$devName;
+    if ($MSwitch_Diag_OnceRun && $MSwitch_Diag_OnceRun->{support} && $MSwitch_Diag_OnceRun->{device} eq $ownName) {
+        my $source=$simulated ? ($own_hash->{helper}{testevent_device}//$devName) : $devName;
+        my @incoming=$simulated && defined($own_hash->{helper}{testevent_event}) ? ($own_hash->{helper}{testevent_event}) : @$events;
+        MSwitch_Diag_SupportReceipt($ownName,$simulated?'SIM':'EVENT',$source,\@incoming) if @incoming;
+    }
 
 
     if ( exists $data{MSwitch}{runningbackup}
@@ -8571,7 +8584,7 @@ sub MSwitch_Notify_Dispatch_DiagImpl {
         $eventcopy = "$devName:$eventcopy";
         if($MSwitch_Diag_Cause){
             $MSwitch_Diag_Cause->{event}=$eventcopy;
-            if($MSwitch_Diag_OnceRun && $MSwitch_Diag_OnceRun->{phase} eq 'observe'){
+            if($MSwitch_Diag_OnceRun && $MSwitch_Diag_OnceRun->{phase} eq 'observe' && (!$MSwitch_Diag_OnceRun->{support} || MSwitch_Diag_SupportScope($ownName))){
                 my @parts=split /:/,($eventcopy//''),5;
                 $MSwitch_Diag_OnceRun->{shape}{$ownName}|=1<<scalar(@parts);
             }
@@ -19334,7 +19347,7 @@ MSW_MODERN_CSS
                     if(syncLive){syncLive();return}
                     if(loadingLive||liveLoadFailed||logArea.dataset.mswLevel!=='7'||logArea.dataset.mswTreeEligible!=='1')return;
                     loadingLive=true;
-                    import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228z').then(ui=>{
+                    import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228ze').then(ui=>{
                         if(!logArea.isConnected)return;
                         syncLive=ui.bindLive(toolbar,logArea,liveBox,mswReportStrings);
                         syncLive();
@@ -19661,7 +19674,7 @@ MSW_MODERN_CSS
                 diagnosticLive(!controls.hidden);
                 updateRepairButton(controls.hidden ? 0 : data.repairCount, true);
                 stop.disabled = !!pendingStop;
-                show(observing?t('Laufzeitbeobachtung · Konfiguration gesperrt · Restzeit ','Observing · Configuration locked · Remaining ')+Math.ceil(Number(data.remaining)||0)+' s':t('Konfigurationsprüfung läuft','Checking configuration'));
+                show(+data.supportWaiting?t('Warte auf ersten Auslöser · Zeitmessung noch nicht gestartet','Waiting for first trigger · Timer not started'):observing?t('Laufzeitbeobachtung · Konfiguration gesperrt · Restzeit ','Observing · Configuration locked · Remaining ')+Math.ceil(Number(data.remaining)||0)+' s':t('Konfigurationsprüfung läuft','Checking configuration'));
                 if (!observing && device==='MSwitch_Config' && data.batchRunId) {
                     var panel=document.getElementById('msw-all-debug');
                     if (panel && panel.attachAbort) panel.attachAbort(modal,data.batchRunId);
@@ -19688,20 +19701,21 @@ MSW_MODERN_CSS
         }
         function ready() {
             busy=false;
-            if (pendingStop && pendingStop===runId && active) finish();
+            if (pendingStop && pendingStop.id===runId && active) finish(pendingStop.mode);
             else pendingStop=null;
         }
-        function finish() {
-            if (!runId || !active || controls.hidden) return;
+        function finish(mode='abort') {
+            if (!runId || !active || controls.hidden) return false;
             stop.disabled=true;
-            if (busy) { pendingStop=runId; return; }
+            if (busy) { if(!pendingStop)pendingStop={id:runId,mode}; return true; }
             pendingStop=null; busy=true;
             if (poll) clearTimeout(poll);
-            request('set '+device+' diag8Stop '+runId).then(apply).catch(function () {
+            request('set '+device+' '+(mode==='complete'?'diag8SupportFinish':'diag8Stop')+' '+runId).then(apply).catch(function () {
                 show(t('Abschluss wird geprüft …','Checking completion …')); schedule();
             }).finally(ready);
+            return true;
         }
-        stop.addEventListener('click',finish);
+        stop.addEventListener('click',()=>{if(supportUI?.active())supportUI.complete();else finish()});
         function check() {
             if (busy || !root.isConnected) { if (active) schedule(); return; }
             busy=true;
@@ -19717,14 +19731,14 @@ MSW_MODERN_CSS
             try{
                 const gate=await request('get MSwitch_Config developerAccess');
                 if(+gate.supportAllowed!==1)return;
-                const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228z');
+                const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228ze');
                 const info=await request('get '+device+' diag8Support info');
                 if(+info.ok!==1||!root.isConnected)return;
-                supportUI=m.mountSupport({root,start,device,request,stopTest:expected=>{if(expected && expected!==runId)return false;finish();return true},labels:info.labels,begin:async()=>{
-                    if(busy||active||!root.isConnected||dirtyGroups().length||window.MSwitch_Section_Conflict?.())return false;
+                supportUI=m.mountSupport({root,start,device,request,stopTest:(expected,mode)=>{if(!expected || expected!==runId)return false;return finish(mode)},labels:info.labels,begin:async(seconds)=>{
+                    if(!Number.isInteger(seconds)||seconds<100||seconds>3600||busy||active||!root.isConnected||dirtyGroups().length||window.MSwitch_Section_Conflict?.())return false;
                     busy=true;runId=null;setReport(null);supportUI.arm();
                     updateRepairButton(0,true);diagnosticLive(true);show(info.labels[34]);
-                    try{const d=await request('set '+device+' diag8SupportStart');apply(d);return true}
+                    try{const d=await request('set '+device+' diag8SupportStart '+seconds);apply(d);return true}
                     catch(e){supportUI?.disconnected();schedule();return true}
                     finally{ready()}
                 }});
@@ -20078,7 +20092,7 @@ MSW_MODERN_CSS
                     openViewer.disabled=true;
                     note.textContent='';
                     try{
-                        const viewer=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228z');
+                        const viewer=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228ze');
                         await viewer.openReport(field.value,mswReportStrings,()=>panel.open);
                     }catch(e){
                         if(e.message==='developer-access'){setViewerAccess(false);note.textContent=mswReportStrings.locked;}
@@ -20097,7 +20111,7 @@ MSW_MODERN_CSS
                 viewerWarning.style.cssText='display:block;color:#987023;margin:5px 0 8px;line-height:1.35';
                 openViewer.after(viewerWarning);
                 setViewerAccess(false);
-                import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228z').then(m=>m.featureAccess()).then(g=>{
+                import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228ze').then(m=>m.featureAccess()).then(g=>{
                     setViewerAccess(+g?.allowed===1);
                     if(+g?.viewerPublic){openViewer.textContent=flowText[0];openViewer.title=flowText[0];viewerWarning.hidden=true;}
                 }).catch(()=>setViewerAccess(false));
@@ -23095,7 +23109,7 @@ $savename= MSwitch_Command_Decode($hash,$savename);
                     $hash->{helper}{mswLogRepeatOrigin}{$timecondition}=MSwitch_Log_CallContext($name,$selection);
                 }
                 $MSwitch_Diag_OnceRun->{repeatEvents}{$name}{$timecondition}=substr($MSwitch_Diag_Cause->{event},0,256)
-                    if $MSwitch_Diag_Cause && $MSwitch_Diag_Cause->{event} && $MSwitch_Diag_OnceRun;
+                    if $MSwitch_Diag_Cause && $MSwitch_Diag_Cause->{event} && $MSwitch_Diag_OnceRun && (!$MSwitch_Diag_OnceRun->{support} || MSwitch_Diag_SupportScope($name));
                 InternalTimer( $timecondition, "MSwitch_Repeat_Execute", $string );
                 MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($comand)." | Wiederholung geplant: ".FmtDateTime($timecondition)." | ID ".($runtime_id // "-"));
                 next;
@@ -24876,6 +24890,7 @@ sub MSwitch_Execute_Timer_DiagImpl($) {
     return unless ref($hash) eq "HASH";
     if (my $error=MSwitch_Structure_DeviceError($hash,1)) { MSwitch_Structure_Block($hash,$error); return; }
     my $mswLogCall = MSwitch_Log_Enabled($Name) ? MSwitch_Log_CallBegin($Name,"TIMER ".($param // "")) : undef;
+    MSwitch_Diag_SupportReceipt($Name,'TIMER',$Name,[$param//'']) if $MSwitch_Diag_OnceRun && $MSwitch_Diag_OnceRun->{support} && $MSwitch_Diag_OnceRun->{device} eq $Name;
     MSwitch_Log_Enabled($Name,8) && MSwitch_Diag_Timer($hash,"Zeittimer ".($param//"?"),$timecond,undef);
     MSwitch_Runtime_Queue($hash);
     local $hash->{helper}{mswRuntimeSource} = "timer";
@@ -27515,7 +27530,7 @@ sub MSwitch_Delay_Execute_DiagImpl($) {
                 }
                 MSwitch_Log_Enabled($name,6) && MSwitch_LOG( $name, 6,"-> Setze Befehlswiederholung $timecond" );
                 $MSwitch_Diag_OnceRun->{repeatEvents}{$name}{$timecond}=substr($MSwitch_Diag_Cause->{event},0,256)
-                    if $MSwitch_Diag_Cause && $MSwitch_Diag_Cause->{event} && $MSwitch_Diag_OnceRun;
+                    if $MSwitch_Diag_Cause && $MSwitch_Diag_Cause->{event} && $MSwitch_Diag_OnceRun && (!$MSwitch_Diag_OnceRun->{support} || MSwitch_Diag_SupportScope($name));
                 InternalTimer( $timecond, "MSwitch_Repeat_Execute", $msg );
                 MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($cmdzweig)." | Wiederholung geplant: ".FmtDateTime($timecond));
             }
@@ -28320,10 +28335,60 @@ sub MSwitch_Log_CallBegin {
     my $scope = {
         name=>$name, kind=>$kind, at=>$now, id=>sprintf("%.6f",$now)."-".(++$mswLogSerial), origin=>$origin,
     };
+    my $r=$MSwitch_Diag_OnceRun;
+    if ($r && $r->{support} && $r->{device} eq $name && $r->{observeStarted} && $r->{phase} eq 'observe') {
+        my $stack=$mswLogScopes{$name};
+        if (($stack && @$stack && ($stack->[0]{supportRun}//'') eq $r->{id}) ||
+            ((!$stack || !@$stack) && defined($origin) && $r->{supportOrigins}{$origin})) {
+            $scope->{supportRun}=$r->{id};
+            $MSwitch_Diag_Cause->{supportOrigin}=$scope->{id} if $MSwitch_Diag_Cause;
+            MSwitch_Diag_SupportRemember($r,$scope->{id});
+        }
+    }
     push @{$mswLogScopes{$name}},$scope;
     return bless [$scope], "MSwitch::LogCallGuard";
 }
 
+# Supportdiagnose: Nur Ereignisse am Eingang und deren nachweisbare Aufrufkette.
+# Kein zusätzlicher Speicher- oder Timeraufwand ohne aktiven Supportlauf.
+sub MSwitch_Diag_SupportRemember {
+    my ($r,$id)=@_;
+    my $ids=$r->{supportOrigins}||={};
+    return if $ids->{$id};
+    if (($r->{supportOriginCount}//0)>=16384) { $r->{supportOriginLimit}=1; return; }
+    $ids->{$id}=1; ++$r->{supportOriginCount};
+}
+sub MSwitch_Diag_SupportScope {
+    my ($name)=@_;
+    my $r=$MSwitch_Diag_OnceRun;
+    return unless $r && $r->{support} && $r->{device} eq $name && $r->{observeStarted} && $r->{phase} eq 'observe' && gettimeofday()<$r->{until};
+    my $stack=$mswLogScopes{$name};
+    return ($stack && @$stack && ($stack->[0]{supportRun}//'') eq $r->{id}) ? 1 : 0;
+}
+sub MSwitch_Diag_SupportReceipt {
+    my ($name,$type,$source,$events)=@_;
+    my $r=$MSwitch_Diag_OnceRun;
+    return unless $r && $r->{support} && $r->{device} eq $name && $r->{phase} eq 'observe' && !$r->{finishing} && gettimeofday()<$r->{until};
+    my $stack=$mswLogScopes{$name};
+    return unless $stack && @$stack;
+    my @received=grep {defined($_) && !ref($_) && length($_)} @$events;
+    return unless @received;
+    my $root=$stack->[0];
+    my $current=$stack->[-1];
+    my $inRun=($root->{supportRun}//'') eq $r->{id};
+    # A genuine FHEM notification within a current-run scope is also a received event.
+    # Old delay/repeat chains must never start a test. Synthetic nested SETs are not new inputs.
+    return unless ($type eq 'SET' && @$stack==1 && $root->{kind}=~/\ASET /)
+        || ($type eq 'TIMER' && @$stack==1 && $root->{kind}=~/\ATIMER /)
+        || ($type eq 'EVENT' && $current->{kind} eq 'NOTIFY' && (@$stack==1 || $inRun))
+        || ($type eq 'SIM' && ($root->{kind} eq 'NOTIFY' || $root->{kind} eq 'Check_Event' || $root->{kind} eq 'GET checkevent') && !$inRun);
+    return if $current->{supportReceipt};
+    $current->{supportReceipt}=1;
+    for my $scope (@$stack) { $scope->{supportRun}=$r->{id}; MSwitch_Diag_SupportRemember($r,$scope->{id}); }
+    $MSwitch_Diag_Cause->{supportOrigin}=$current->{id} if $MSwitch_Diag_Cause;
+    local $@; local $!; local $?;
+    eval { $mswDiagAPI->{SupportReceipt}->($r,$type,$source,\@received,$current->{id}); 1 } or $r->{captureFailed}=1;
+}
 sub MSwitch_Log_CallMarker {
     # Vorher: MSwitch_Log_CallMarker
     my ($scope,$phase,$selection) = @_;
@@ -28499,7 +28564,8 @@ sub MSwitch_Diag_OnceStatus {
         return {device=>$name,status=>'locked',phase=>$r->{phase},batchRunId=>$r->{id},remaining=>sprintf('%.1f',$left)}
             if $r->{batch} && $name eq 'MSwitch_Config';
         return {device=>$name,status=>'locked',phase=>$r->{phase},remaining=>sprintf('%.1f',$left)} if $r->{batch} || $r->{device} ne $name || (defined($id) && $id ne $r->{id});
-        return {device=>$name,status=>'running',phase=>$r->{phase},runId=>$r->{id},remaining=>sprintf('%.1f',$left),duration=>$r->{duration},repairCount=>($r->{candidate} ? $r->{candidate}{preview}{remaining} : 0)};
+        return {device=>$name,status=>'running',phase=>$r->{phase},runId=>$r->{id},remaining=>sprintf('%.1f',$r->{support} && $r->{phase} eq 'observe' && !$r->{observeStarted}?$r->{duration}:$left),duration=>$r->{duration},repairCount=>($r->{candidate} ? $r->{candidate}{preview}{remaining} : 0),
+            ($r->{support}?(supportWaiting=>($r->{phase} eq 'observe' && !$r->{observeStarted}?1:0),triggerCount=>$r->{supportTriggerCount}//0,triggers=>$r->{supportTriggers}||[]):())};
     }
     my $last=$MSwitch_Diag_OnceLast;
     return {device=>$name,status=>'idle'} unless $last && $last->{device} eq $name && (!defined($id) || $id eq $last->{runId});
@@ -30750,15 +30816,15 @@ sub MSwitch_Test_Observe {
 # Letzter Bericht und Korrekturdaten bleiben im RAM, erneuter Zugriff laedt
 # bei Bedarf nach. Perl kann freigegebenen Speicher intern wiederverwenden.
 # set <Device> diag8Start [Sekunden|scan] - temporaer 8 (bzw. 6+8) fuer dieses Device
-# Die eigene Kachel Entwicklerfunktion erscheint nur mit Entwicklerfreigabe. Supportbericht in MSwitch_Config unter Entwicklerfunktion > Supportbericht als TXT laden oder einfügen. Der Level-8-Originalbericht öffnet sich direkt im Ablauf-Viewer. Vorschau und Original bleiben beim Umschalten bis zum Entfernen oder Verlassen der Seite erhalten. Installationsdaten prüfen, dann Testgeräte anlegen und bestätigen. Nur mit Entwicklerfreigabe. Keine vorhandenen Namen überschreiben. Nur vertrauenswürdige Berichte verwenden. Dummys und deaktivierte MSwitch-Kopie in 00_Usertest vor Aktivierung auf Fremdziele und Befehle prüfen. Ausgelassene Attribute werden angezeigt. Kein automatisches save.
-# Nach der Inhaltsprüfung kopiert „Text kopieren“ den vollständigen Supportbericht einschließlich Installationsblöcken und Level-8-Protokoll in die Zwischenablage. Alternativ steht der TXT-Download bereit.
+# Die eigene Kachel Entwicklerfunktion erscheint nur mit Entwicklerfreigabe. Supportbericht in MSwitch_Config unter Entwicklerfunktion > Supportbericht auswerten als TXT laden oder einfügen. Der Level-8-Originalbericht öffnet sich direkt im Ablauf-Viewer. Vorschau und Original bleiben beim Umschalten bis zum Entfernen oder Verlassen der Seite erhalten. Die markierten Installationsblöcke werden unverändert in ihrer Reihenfolge zu einem einzigen kopierbaren FHEM-Definitionsblock zusammengefasst. Keine automatische Geräteanlage, keine Befehlsausführung und kein automatisches save. Es wird nur die Blockstruktur geprüft, keine fachliche Sicherheitsprüfung des Codes behauptet. Definitionen ausschließlich nach Prüfung in einer isolierten FHEM-Testinstanz manuell übernehmen; keine vorhandenen Namen überschreiben. Dummys und deaktivierte MSwitch-Kopie in 00_Usertest vor Aktivierung auf Fremdziele und Befehle prüfen.
+# „Text kopieren“ markiert den vollständigen Supportbericht einschließlich Installationsblöcken und Level-8-Protokoll und kopiert ihn direkt in die Zwischenablage (auch bei HTTP, soweit der Browser dies erlaubt). Keine Checkbox zum Kopieren erforderlich; vor Weitergabe den Inhalt auf private Daten prüfen. Falls der Browser die Zwischenablage sperrt, bleibt der Text zur manuellen Übernahme markiert. Dieselbe Kopierfunktion gilt für den gemeinsamen FHEM-Definitionsblock. Der TXT-Download bleibt von der Inhaltsbestätigung abhängig.
 # „Schließen“ behält die Supportanfrage. „Anfrage verwerfen“ setzt nach Bestätigung den Dialog zurück und beendet bei Bedarf den zugehörigen Supporttest. Separate Level-8-Protokolle und Downloads bleiben erhalten.
-# Bei verfügbarer Einzelprüfung Level 8 bleibt „Supportanfrage“ ohne Entwicklerfreigabe sichtbar und ausgegraut. Die Kachel Entwicklerfunktion im Config-Gerät bleibt ohne Freigabe ausgeblendet.
-# Supportberichte enthalten eine separate Gerätediagnose mit Laufstatistik, Systemversionen, Einstellungen, Auslösern, Zielgeräten und ausgewählten Readings beim Export. Werte können älter als der Test sein. Vor Weitergabe auf private Inhalte prüfen. Der Import zeigt die Momentaufnahme getrennt an und übergibt nur das Level-8-Protokoll an den Viewer. Ältere Berichte bleiben lesbar.
+# Bei verfügbarer Einzelprüfung Level 8 ist „Supportanfrage“ bei öffentlicher Funktionsfreigabe für alle Anwender verfügbar; im Entwicklungsstatus ohne Hardwarefreigabe sichtbar und ausgegraut. Die Kachel Entwicklerfunktion im Config-Gerät benötigt weiterhin die entsprechende Freigabe für Viewer oder Import.
+# Supportberichte enthalten eine separate Gerätediagnose mit Laufstatistik, Systemversionen, Einstellungen, Auslösern, Zielgeräten und ausgewählten Readings beim Export. Werte können älter als der Test sein. Vor Weitergabe auf private Inhalte prüfen. Die Auswertung zeigt die Momentaufnahme getrennt an und übergibt nur das Level-8-Protokoll an den Viewer. Ältere Berichte bleiben lesbar.
 # Freigaben werden ausschließlich bei optionalen Funktionszugriffen geprüft. Die Hardware- und Statusdatei werden bei Änderungen, Austausch oder Löschen erneut ausgewertet. Fehlende oder ungültige Statusdatei: alle experimentellen Funktionen wieder hardwaregebunden. Ohne passende Hardware bleibt die Verwaltung gesperrt. Freigegebene Funktionen bleiben nutzbar, soweit die benötigten Funktionsdateien installiert und ihre fachlichen Voraussetzungen erfüllt sind. Kein Abfrage-Timer, keine zusätzlichen Prüfungen im normalen Notify- oder Aktionspfad. Bereits geöffnete Browserseiten nach Freigabeänderung aktualisieren.
 # MSW_RELEASE_TEMP · Der Reiter Funktionsstatus benötigt die private Verwaltung und die Hardwarefreigabe. Haken ändern ausschließlich den lokalen Entwurf. Die Freigabedatei FHEM/MSwitch/MSwitch_Features.json (Schema 1, dev/public) wird beim regulären Beta-Upload zusammen mit dem Modul und der Update-Liste veröffentlicht und erst durch das jeweilige Modulupdate beim Anwender wirksam. Kein automatischer GitHub-Abruf, kein Fernupdate und keine separate Veröffentlichung. Ohne gültige installierte Datei bleiben experimentelle Funktionen hardwaregebunden. Alte Installationen behalten ihren Stand bis zum nächsten Update. Zum Rückbau: MSW_RELEASE_TEMP markierte Verwaltung, private Entwurfsdatei und lokale Statusdatei prüfen.
-# Supportanfrage: Während der Beobachtung zeigt ein verschiebbares Fenster die Restzeit. Nach Abbruch können Sie das Teilprotokoll prüfen, die Angaben bearbeiten oder erneut starten. Der Entwurf bleibt bis zum Verlassen oder Neuladen der Geräteseite erhalten.
-# Supportanfrage (Entwicklermodus, experimentell): In der Logausgabe Problem und Auslöser eingeben, 101 Sekunden beobachten und Vorfall nachstellen. Erst nach vollständigem Abschluss lokal als TXT speichern. Der Bericht enthält den Level-8-Bericht und einzeln kopierbare CFG-Blöcke für die deaktivierte MSwitch-Testkopie und Dummys im Raum 00_Usertest. Vor Weitergabe auf private Inhalte prüfen. Nur in einer isolierten Testinstanz verwenden. Dynamische Referenzen und Hardwareverhalten sind nicht vollständig simulierbar.
+# Supportanfrage: Während der Beobachtung zeigt ein verschiebbares Fenster die Restzeit. „Test beenden & Bericht erstellen“ beendet nach Bestätigung regulär mit den bisher erfassten Daten, auch vor 100 Sekunden, jedoch erst nach mindestens einem empfangenen Auslöser. Der Bericht weist die tatsächliche Beobachtungszeit und den vorzeitigen Abschluss aus; kurze manuelle Läufe gelten nicht als vollständiger Lernlauf. „Test abbrechen“ beendet ohne Supportbericht. Nach Abbruch können Sie das Teilprotokoll prüfen, die Angaben bearbeiten oder erneut starten. Der Entwurf bleibt bis zum Verlassen oder Neuladen der Geräteseite erhalten.
+# Supportanfrage (experimentell; Freigabe über MSwitch_Features.json): In der Logausgabe Problem und Auslöser eingeben, Laufzeit in ganzen Sekunden von 100 bis 3600 (Standard 101) wählen und den Vorfall während der Beobachtung nachstellen. Nach der Konfigurationsprüfung wartet die Supportanfrage bis zu einer Stunde auf einen neuen Eingang. Der Countdown beginnt erst mit dem ersten von FHEM übergebenen Event, direkten Set-Befehl oder Zeittimer, vor Filter- und Bedingungsprüfung. Interne Folgeaufrufe zählen nicht als neue Auslöser; Verzögerungen und Wiederholungen ohne nachweisbare Herkunft aus dem aktuellen Lauf werden aus dem Supportprotokoll ausgeschlossen. Die letzten 50 empfangenen Auslöser samt Uhrzeit, Typ und Inhalt sind live sichtbar; der Gesamtzähler und das begrenzte Level-8-Protokoll erfassen auch ausgefilterte Eingänge. Keine automatische Aussage über eine Befehlsausführung. Die Supportfenster weisen auf die freiwillige Bearbeitung ohne feste Antwortzeit hin. Vor dem ersten Auslöser ist reguläres Beenden gesperrt; Abbrechen und Verwerfen bleiben möglich. Der Bericht kann bei hoher Ereignislast wie bisher begrenzt sein. Nach Ablauf der Laufzeit oder bewusstem regulärem vorzeitigem Abschluss lokal als TXT speichern. Der Bericht enthält den Level-8-Bericht und einzeln kopierbare CFG-Blöcke für die deaktivierte MSwitch-Testkopie und Dummys im Raum 00_Usertest. Vor Weitergabe auf private Inhalte prüfen. Nur in einer isolierten Testinstanz verwenden. Dynamische Referenzen und Hardwareverhalten sind nicht vollständig simulierbar.
 # get <Device> diag8Status [runId]   - Status und zuletzt abgeschlossener Bericht
 # set <Device> diag8Apply <Kennung>  - nur die aktuelle Vorschau nach Abschluss
 # Nur eine fehlende aeussere Klammer bei numerischen Reading-Vergleichen

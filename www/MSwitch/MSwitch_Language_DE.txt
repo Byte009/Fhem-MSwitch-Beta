@@ -1530,15 +1530,15 @@ c1050->Supportanfrage
 c1051->1 / 2 · Supportanfrage vorbereiten
 c1052->Kurze Problembeschreibung · Was erwartest du und was passiert?
 c1053->Welches eingehende Event oder welcher Schaltvorgang verursacht das Problem?
-c1054->Nach der Konfigurationsprüfung beobachtet Level 8 das Gerät 101 Sekunden. Bediene in dieser Zeit die beteiligten Geräte, um das Problem zu reproduzieren. Echte Aktionen können ausgelöst werden. Lass diese Seite geöffnet.
+c1054->Nach der Konfigurationsprüfung wartet Level 8 auf den ersten neu von FHEM übergebenen Auslöser (maximal eine Stunde). Erst dann beginnt die gewählte Beobachtungszeit. Bediene in dieser Zeit die beteiligten Geräte, um das Problem zu reproduzieren. Wenn alle relevanten Aktionen ausgelöst wurden, kannst du den Test vorzeitig regulär beenden und den Bericht erstellen. Echte Aktionen können ausgelöst werden. Lass diese Seite geöffnet.
 c1055->Entwicklermodus · Hochexperimentell. Während der kurzen Prüfung ist die MSwitch-Bedienung gesperrt, danach nur die Konfiguration. Der Bericht enthält Gerätedaten und Logeinträge. Kein automatischer Versand.
 c1056->Schließen
-c1057->Level 8 starten · 101 s
+c1057->Level 8 starten
 c1058->Bitte jetzt den problematischen Schaltvorgang auslösen. Diese Seite geöffnet lassen.
 c1059->Start nicht bestätigt. Offene Eingaben speichern und Diagnosestatus prüfen.
 c1060->2 / 2 · Supportbericht prüfen
 c1061->Prüfe vor der Weitergabe Namen, Messwerte, Zugangsdaten und Freitext. HEX ist lesbar kodiert und nicht verschlüsselt. Die enthaltene Testkonfiguration steht auch im Klartext unter den Installationsblöcken.
-c1062->Ich habe den Inhalt geprüft und möchte ihn kopieren oder speichern.
+c1062->Ich habe den Inhalt geprüft und möchte ihn als TXT speichern.
 c1110->Gerätediagnose · Momentaufnahme
 c1111->Erstellt (FHEM-Ortszeit)
 c1112->Level-8-Testlauf
@@ -1558,7 +1558,7 @@ c1125->Diagnoseblock unvollständig. Bitte den vollständigen Bericht einlesen.
 c1130->Supportanfrage~Bericht im Gerät erstellen, kopieren und herunterladen.
 c1131->Live-Baum~Laufende Aufrufe bei Log-Level 7 im Gerät verfolgen.
 c1132->Protokolle und Ablauf-Viewer~Berichte und Regression auswerten, Level-8-Protokolle im Viewer öffnen.
-c1133->Supportimport und Testgeräte~Supportberichte einlesen und nach Bestätigung Testgeräte anlegen. Der Ablauf-Viewer hat eine eigene Freigabe.
+c1133->Supportbericht auswerten~Installationsdaten als gemeinsamen FHEM-Definitionsblock zur manuellen Übernahme anzeigen. Keine Geräteanlage. Der Ablauf-Viewer hat eine eigene Freigabe.
 c1134->Perl-Lernmodus~Optionale Perl-Regeln und erweiterte Prüfung. Der Lernmodus muss zusätzlich aktiviert werden.
 c1135->Testregel-Simulation~Testregeln simulieren und prüfen. Perl-Beispiele benötigen zusätzlich die Perl-Freigabe.
 c1136->Funktionsstatus
@@ -1573,14 +1573,30 @@ c1144->Installierter Freigabestand
 c1145->Status wird gespeichert …
 c1146->Auswertung
 c1149->Während der kurzen Prüfung ist die MSwitch-Bedienung gesperrt, danach nur die Konfiguration. Der Bericht enthält Gerätedaten und Logeinträge. Kein automatischer Versand.
+c1150->Laufzeitbeobachtung (Sekunden)
+c1151->100 bis 3600 Sekunden · maximal 1 Stunde
+c1152->Bitte eine Laufzeit in ganzen Sekunden von 100 bis 3600 angeben.
+c1153->Test beenden & Bericht erstellen
+c1154->Beobachtung jetzt regulär beenden und aus den bisher erfassten Daten den Supportbericht erstellen?
+c1155->Beobachtung beendet. Supportbericht wird erstellt …
+c1156->Warte auf ersten Auslöser – die Zeitmessung hat noch nicht begonnen.
+c1157->Geplante Beobachtungszeit
+c1158->Empfangene Auslöser
+c1159->Noch kein Auslöser empfangen. Bitte eine relevante Aktion auslösen.
+c1160->Weitere frühere Einträge (im Protokoll erfasst, soweit Platz vorhanden):
+c1161->Empfang bedeutet nicht Ausführung. Auch ausgefilterte Events zählen; alte Zweigfortsetzungen nicht. Wartephase maximal 1 Stunde.
+c1162->Ein erster Auslöser muss eingegangen sein.
+c1163->Auslöser werden vor der Filter- und Bedingungsprüfung erfasst.
+c1164->Ein persönlicher Hinweis zum Support
+c1165->MSwitch ist mein Ein-Mann-Projekt, das ich neben Beruf und Privatleben betreue. Ich schaue mir deine Anfrage gerne an, sobald es meine Zeit zulässt. Bitte habe Verständnis dafür, dass kein Anspruch auf eine sofortige Bearbeitung oder eine feste Antwortzeit besteht. Vielen Dank für deine Geduld!
 c1147->Auf diesem System für alle Nutzer freigegeben.
-c1148->Importiert Dummys und eine deaktivierte MSwitch-Kopie in 00_Usertest. Nur vertrauenswürdige Berichte verwenden. Vor dem Aktivieren Befehle und Ziele prüfen.
+c1148->Zeigt die Installationsdefinitionen zur manuellen Übernahme in einer isolierten FHEM-Testinstanz. Keine automatische Geräteanlage oder Befehlsausführung.
 c1106->Anfrage verwerfen
 c1107->Supportanfrage vollständig verwerfen? Eingaben und Bericht im Dialog gehen verloren. Das separate Level-8-Protokoll und gespeicherte Dateien bleiben erhalten.
 c1108->Laufenden Supporttest beenden und die gesamte Anfrage verwerfen? Die Eingaben gehen verloren. Das separate Level-8-Protokoll bleibt erhalten.
 c1103->Text kopieren
-c1104->Supportbericht kopiert.
-c1105->Automatisches Kopieren nicht möglich. Bitte den markierten Text manuell kopieren.
+c1104->Vollständiger Supportbericht markiert und in die Zwischenablage kopiert.
+c1105->Der Browser hat das automatische Kopieren verhindert. Der gesamte Text ist markiert. Bitte manuell kopieren (Strg+C oder Kopieren im Auswahlmenü).
 c1063->Kein vollständiger passender Testlauf mit mindestens 100 Sekunden. Bitte erneut starten.
 c1064->Gerätekonfiguration geändert oder inkompatibel. Bitte neuen Test starten.
 c1065->Dynamische Ziele, freie Befehle oder allgemeine Auslöser können unvollständig sein. Vor dem Aktivieren alle Referenzen prüfen.
@@ -1612,7 +1628,7 @@ c1090->Test wirklich abbrechen? Die Eingaben bleiben erhalten. Für den vollstä
 c1091->Supporttest abgebrochen
 c1092->Deine Angaben bleiben in dieser Seite erhalten. Ein vollständiger Supportbericht benötigt einen neuen Testlauf.
 c1093->Angaben bearbeiten
-c1094->Erneut starten · 101 s
+c1094->Erneut starten
 c1095->Teilprotokoll anzeigen
 c1096->Supportanfrage fortsetzen
 c1097->Verbindung unterbrochen. Status wird erneut geprüft …
@@ -1620,7 +1636,7 @@ c1098->Supporttest unterbrochen
 c1099->Auslöser
 c1100->Abbruch wird bestätigt …
 c1101->Nur mit Entwicklerfreigabe · Hochexperimentell
-c1102->Protokolle auswerten~Supportbericht~TXT-Datei auswählen~Bericht hier einfügen~Vorschau anzeigen~Testgeräte anlegen~Diese Geräte in 00_Usertest anlegen?~Angelegt in 00_Usertest. MSwitch ist deaktiviert. Vor dem Aktivieren alle Befehle und Verweise prüfen.~Ungültige, unvollständige oder nicht unterstützte Installationsdaten. Bitte Originalbericht prüfen.~Entwicklerfreigabe fehlt.~Test oder Sicherung läuft. Bitte später erneut versuchen.~Name bereits belegt. Import gestoppt.~Import fehlgeschlagen. Noch vorhandene Geräte prüfen.~Antwort nicht bestätigt. Bitte Gerätestand prüfen.~Nicht übernommene Attribute~Nur mit Entwicklerfreigabe · Hochexperimentell. Importiert Dummys und eine deaktivierte MSwitch-Kopie in 00_Usertest. Nur vertrauenswürdige Berichte verwenden. Vor dem Aktivieren Befehle und Ziele prüfen.~Bericht entfernen~Originalbericht~Prüfung läuft …~Geräte werden angelegt …~Bericht zu groß. Maximal 10 MiB Text und 512 KiB Installationsdaten.~Geräte~Installationsdaten prüfen~Level 8 im Ablauf-Viewer öffnen~Level-8-Originalbericht fehlt oder lässt sich nicht anzeigen.
+c1102->Protokolle auswerten~Supportbericht auswerten~TXT-Datei auswählen~Bericht hier einfügen~Vorschau anzeigen~Alle Definitionen kopieren~Den vollständigen Block nur nach Prüfung in eine isolierte FHEM-Testinstanz übernehmen. Keine automatische Ausführung.~Alle Definitionen markiert und in die Zwischenablage kopiert.~Die Markierungen der Installationsblöcke sind unvollständig, doppelt oder ungültig. Bitte Originalbericht prüfen.~Entwicklerfreigabe fehlt.~Auswertung nicht verfügbar.~Doppelte Blockkennung.~Installationsblock unvollständig.~Der Browser hat das automatische Kopieren verhindert. Alle Definitionen sind markiert. Bitte manuell kopieren (Strg+C oder Kopieren im Auswahlmenü).~Installationsdefinitionen~Nur mit Entwicklerfreigabe · Hochexperimentell. Die Auswertung trennt die FHEM-Definitionen vom Bericht. Es werden keine Geräte angelegt oder Befehle ausgeführt.~Bericht entfernen~Originalbericht~Nur Blockstruktur geprüft.~Keine Geräte angelegt.~Bericht zu groß. Maximal 10 MiB Text und 512 KiB Installationsdefinitionen.~Geräte~FHEM-Definitionen~Level 8 im Ablauf-Viewer öffnen~Level-8-Originalbericht fehlt oder lässt sich nicht anzeigen.
 c980->Alle Infos öffnen
 c981->Alle Infos schließen
 c982->Lernintensität für Level 8 und Perl

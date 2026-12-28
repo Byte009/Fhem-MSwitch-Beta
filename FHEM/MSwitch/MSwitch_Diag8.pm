@@ -918,87 +918,7 @@ $api->{FeatureSet}=sub {
  return {ok=>0} unless $isOwner->() && $knownFeature{$key} && $old=~/\A(dev|local)\z/ && $new=~/\A(dev|local)\z/ && $old ne $new && !MSwitch_Undo_Blocked();
  return $publisher->{save}->($key,$old,$new,$draft,{map {$_=>$featureMode->($_)} keys %knownFeature});
 };
-# Support: nur bei explizitem Abruf, keine Dateien, Timer oder Geräte anlegen.
-$api->{SupportImport}=sub {
- my ($mode,$hex)=@_;
- return {code=>9} unless $featureAllowed->('import');
- return {code=>10} if MSwitch_Diag_OnceLocked() || MSwitch_Ext_Active('test') || ($data{MSwitch}{runningbackup}//'') eq 'ja';
- my $bad={code=>8};
- return $bad unless ($mode//'') =~ /\A(?:check|confirm)\z/ && length($hex//'')<=1048576 && length($hex)%2==0 && $hex=~/\A[0-9a-f]+\z/;
- my @blocks=split /\x00/,pack('H*',$hex),-1;
- return $bad unless @blocks && @blocks<=151;
- my (@plan,%seen,$prefix,$ms,@skip);
- for my $block (@blocks){
-  my ($file,$def,$room,@lines)=split /
-/,$block,-1;
-  return $bad unless $file=~/\A((UT_[0-9a-f]{8}_)[a-zA-Z0-9_.-]{1,160})\.cfg\z/;
-  my ($n,$p)=($1,$2);$prefix//=$p;
-  return $bad if $prefix ne $p || $seen{$n}++ || ($room//'') ne "attr $n room 00_Usertest";
-  return {code=>11,name=>$n} if exists $defs{$n} || exists $attr{$n};
-  my $item={n=>$n,a=>{},r=>{}};
-  if($def eq "define $n dummy"){
-   $item->{type}='dummy';
-   for(@lines){
-    if(/\Aattr \Q$n\E (setList|readingList) ([A-Za-z0-9_. -]+)\z/){return $bad if exists $item->{a}{$1};$item->{a}{$1}=$2}
-    elsif(/\Asetreading \Q$n\E ([A-Za-z0-9_.-]+) ([A-Za-z0-9_.:+% -]{1,60})\z/){return $bad if exists $item->{r}{$1};$item->{r}{$1}=$2}
-    else{return $bad}
-   }
-   return $bad unless length $item->{a}{setList};
-   push @plan,$item;next;
-  }
-  return $bad if $ms || @lines!=1 || $lines[0] ne "attr $n disable 1" || $def!~/\Adefine \Q$n\E MSwitch HEX ([a-f0-9]+)\z/;
-  my $data=$1;return $bad if length($data)%2 || MSwitch_Structure_Error($data,0);
-  my ($t,$id,$dis,$rm,@raw)=split /
-/,pack('H*',$data);
-  return $bad unless $t eq '#T -> Einzelrestore' && $id eq "#N -> $n" && $dis eq '#A disable -> 1' && $rm eq '#A room -> 00_Usertest';
-  $item->{type}='MSwitch';$ms=$item;
-  my %keys;
-  for(@raw){
-   return $bad unless /\A#([SA]) ([a-zA-Z0-9_.-]+) -> ([^\x00-\x08\x0a-\x1f]*)\z/;
-   my ($k,$key,$v)=($1,$2,$3);return $bad if $keys{$key}++;
-   if($k eq 'A'){
-    if(($key eq 'MSwitch_Mode' && $v=~/\A(?:Full|Notify|Dummy)\z/) ||
-       ($key=~/\AMSwitch_(?:Expert|Include_Devicecmds|Include_Webcmds|Include_MSwitchcmds|Extensions|Delete_Delays|Help|Eventhistory|generate_Events|Safemode)\z/ && $v=~/^[01]$/)){
-      $item->{a}{$key}=$v
-    }else{push @skip,$key}
-    next
-   }
-   return $bad unless $key=~/\A\.(?:V_Check|Trigger_[a-zA-Z0-9_]+|Device_Affected(?:_Details_new)?|Distributor|First_init)\z/;
-   return $bad if $v=~/[<>\x60{};\\]|\#\[(?:nl|se|sc|lt|gt)\]/i && $v!~/\A[0-9 .<>!=]+\z/;
-   $item->{r}{$key}=($key eq '.Device_Affected_Details_new'||$key eq '.Trigger_condition')?unpack('H*',$v):$v;
-  }
- }
- return $bad unless $ms && ($ms->{r}{'.V_Check'}//'') eq 'V6.3';
- push @plan,$ms;
- for my $v(values %{$ms->{r}},pack('H*',$ms->{r}{'.Device_Affected_Details_new'}//'')){
-  while($v=~/(UT_[a-f0-9]{8}_[A-Za-z0-9_.-]+)/g){my $ref=$1;$ref=~s/-AbsCmd\d+$//;return $bad unless $seen{$ref}}
- }
- my $out={ok=>1,skip=>join(', ',sort @skip),count=>scalar @plan};
- return $out if $mode eq 'check';
- my @created;
- my $ok=eval {
-  for my $i(@plan){
-   my $n=$i->{n};die if exists $defs{$n} || exists $attr{$n};
-   my $e=CommandDefine(undef,"$n $i->{type}");die if length($e//'') || !$defs{$n};
-   my $h=$defs{$n};push @created,[$n,$h];
-   if($i==$ms){
-    RemoveInternalTimer($h,'MSwitch_Init_CheckDevice');
-    die if length(CommandAttr(undef,"$n disable 1")//'');
-    MSwitch_NotifyDev_Set($h,'no_trigger');
-   }
-   die if length(CommandAttr(undef,"$n room 00_Usertest")//'');
-   for my $key(sort keys %{$i->{a}}){die if length(CommandAttr(undef,"$n $key $i->{a}{$key}")//'')}
-   for my $key(sort keys %{$i->{r}}){readingsSingleUpdate($h,$key,$i->{r}{$key},0)}
-   die unless AttrVal($n,'room','') eq '00_Usertest' && ($i!=$ms || AttrVal($n,'disable',0));
-  }
-  1
- };
- unless($ok){
-  for(reverse @created){my ($n,$h)=@$_;eval{CommandDelete(undef,$n)} if $defs{$n} && $defs{$n}==$h}
-  return {code=>12,name=>join(', ',map {$_->[0]} grep {$defs{$_->[0]}} @created)}
- }
- return $out;
-};
+# Supportberichte werden im Browser als kopierbare Definitionen aufbereitet. Kein automatischer Geräteimport.
 our $featurelevel;
 my $supportSnapshot=sub {
  my ($h,$last,$roles,$mask,$t)=@_;
@@ -1046,18 +966,30 @@ my $supportSnapshot=sub {
  return join("\n",@lines);
 };
 $api->{Support}=sub {
- my ($h,$run)=@_;my $n=$h->{NAME};
+ my ($h,$run,$seconds)=@_;my $n=$h->{NAME};
  return {ok=>0} unless $featureAllowed->('support') && $n ne 'MSwitch_Config' && $n=~/\A[a-zA-Z0-9._-]+\z/;
  my @t=map {MSwitch_Config_String('c'.$_)} 1050..1101;
- push @t,map {MSwitch_Config_String('c'.$_)} 1103..1108,1110..1125;
+ push @t,map {MSwitch_Config_String('c'.$_)} 1103..1108,1110..1125,1150..1165;
  if($featureMode->('support') eq 'local'){
   $t[51]=MSwitch_Config_String('c1147');
   $t[5]=MSwitch_Config_String('c1149');
  }
  return {ok=>1,labels=>\@t} if $run eq 'info';
  if($run eq 'start'){
+  $seconds=101 unless defined $seconds; # kompatibel zu älteren Browserseiten
+  return {device=>$n,status=>'error',error=>$t[76]} unless !ref($seconds) && $seconds=~/\A[0-9]{3,4}\z/ && $seconds>=100 && $seconds<=3600;
   return {device=>$n,status=>'error',error=>$t[9]} if MSwitch_Diag_OnceLocked();
-  return MSwitch_Diag_OnceStart($h,0,101,0,1);
+  return MSwitch_Diag_OnceStart($h,0,0+$seconds,0,1);
+ }
+ if($run eq 'finish'){
+  my $active=$MSwitch_Diag_OnceRun;
+  # Only the authorized, matching support observation may be ended early.
+  return MSwitch_Diag_OnceStatus($n,$seconds) if !$active && defined($seconds) && $MSwitch_Diag_OnceLast && $MSwitch_Diag_OnceLast->{device} eq $n && $MSwitch_Diag_OnceLast->{runId} eq $seconds && $MSwitch_Diag_OnceLast->{supportOK};
+  return {device=>$n,status=>'error',error=>$t[13]} unless defined($seconds) && $active && $active->{support} && !$active->{batch} && !$active->{finishing} && !$active->{abort} && $active->{device} eq $n && $active->{id} eq $seconds && $active->{phase} eq 'observe' && $active->{observeStarted} && $active->{supportTriggerCount};
+  $active->{manual}=1;
+  $active->{supportFinishedEarly}=1;
+  MSwitch_Diag_OnceFinish($active->{token});
+  return MSwitch_Diag_OnceStatus($n,$seconds);
  }
  my $last=$MSwitch_Diag_OnceLast;
  return {ok=>0,error=>$t[13]} unless !$MSwitch_Diag_OnceRun && $last && $last->{device} eq $n && $last->{runId} eq $run && $last->{status} eq 'done' && $last->{supportOK} && length($last->{report}//'');
@@ -2946,11 +2878,45 @@ $api->{Choose}=sub {
     return MSwitch_UI_JSON({status=>'preview',repair=>$last->{repair}});
 };
 
+$api->{SupportReceipt}=sub {
+    my ($r,$type,$source,$events,$origin)=@_;
+    my $now=gettimeofday();
+    return unless $MSwitch_Diag_OnceRun && $MSwitch_Diag_OnceRun==$r && $r->{support} && $r->{phase} eq 'observe' && !$r->{finishing} && $now<$r->{until} && @$events;
+    my $name=$r->{device};
+    if (!$r->{observeStarted}) {
+        RemoveInternalTimer($r->{token});
+        $r->{observeStarted}=$now;
+        $r->{until}=$now+$r->{duration};
+        InternalTimer($r->{until},'MSwitch_Diag_OnceFinish',$r->{token},0);
+        $r->{process}=$process->();
+        $r->{startView}{$name}=$resources->($defs{$name});
+        MSwitch_LOG($name,8,sprintf('SUPPORT-LAUFZEIT START | erster Ausloeser | nach %.2f s Wartezeit | %s Sekunden',$now-$r->{armedAt},$r->{duration}));
+    }
+    $r->{learnObserved}{$name}=1 if $learningOn->();
+    my $clean=sub {
+        my $v=MSwitch_UI_MaskCsrf(shift//'');
+        $v=~s/[\x00-\x1f\x7f]+/ /g;
+        $v=~s/\b(?:password|passwd|passwort|secret|token|api[_-]?key|authorization|cookie|bearer)\b.*/[vertraulich]/ig;
+        return length($v)>300?substr($v,0,297).'...':$v;
+    };
+    my $stamp=POSIX::strftime('%H:%M:%S',CORE::localtime($now));
+    my $safeSource=$clean->($source);
+    for my $event (@$events) {
+        next unless defined($event) && length($event);
+        my $seq=++$r->{supportTriggerCount};
+        my $rec={seq=>$seq,time=>$stamp,type=>$type,source=>$safeSource,text=>$clean->($event),call=>$origin};
+        push @{$r->{supportTriggers}},$rec;
+        shift @{$r->{supportTriggers}} while @{$r->{supportTriggers}}>50;
+        # The report keeps the bounded original incoming event log, irrespective of filtering.
+        MSwitch_LOG($name,8,"SUPPORT-AUSLOESER | $seq | $type | $safeSource | ".$rec->{text});
+    }
+};
 $api->{OnceCapture}=sub {
     # Vorher: MSwitch_Diag_OnceCapture
     my ($name,$entry)=@_;
     my $r=$MSwitch_Diag_OnceRun or return;
     return unless $name eq $r->{device};
+    return if $r->{support} && $r->{phase} eq 'observe' && !MSwitch_Diag_SupportScope($name);
     $r->{runtimeEntries}++ if $r->{phase} eq 'observe';
     my $len=length($entry)+1;
     my $remain=$MSwitch_Diag_OnceLimit-$r->{chars};
@@ -2985,6 +2951,7 @@ $api->{ReadingUse}=sub {
     return unless $rd =~ $eventReading;
     my $run=$MSwitch_Diag_OnceRun or return;
     return unless $run->{phase} eq 'observe' && gettimeofday()<$run->{until};
+    return if $run->{support} && !MSwitch_Diag_SupportScope($name);
     return unless $run->{batch} ? exists $run->{batch}{$name}
         : ($run->{device} eq $name && $run->{phase} eq 'observe');
     my $reading=($defs{$name}{READINGS}||{})->{$rd};
@@ -3007,6 +2974,7 @@ $api->{RuntimeError}=sub {
     return if $r->{batch} ? !exists($r->{batch}{$name}) : $r->{device} ne $name;
     my $now=gettimeofday();
     return unless $r->{phase} eq 'observe' && $now<$r->{until};
+    return if $r->{support} && !MSwitch_Diag_SupportScope($name);
     $r->{learnObserved}{$name}=1 if $learningOn->();
     my $elapsed=$now-$r->{observeStarted};
     return if $elapsed>$r->{duration} || $elapsed<0;
@@ -3181,8 +3149,13 @@ my $afterScan=sub {
         MSwitch_Diag_OnceFinish($r->{token});
         return;
     }
-    $r->{observeStarted}=gettimeofday();
-    $r->{until}=$r->{observeStarted}+$r->{duration};
+    if ($r->{support}) {
+        $r->{armedAt}=gettimeofday();
+        $r->{until}=$r->{armedAt}+3600; # Schutz vor unbegrenzt gesperrter Konfiguration
+    } else {
+        $r->{observeStarted}=gettimeofday();
+        $r->{until}=$r->{observeStarted}+$r->{duration};
+    }
     $r->{phase}='observe';
     InternalTimer($r->{until},'MSwitch_Diag_OnceFinish',$r->{token},0);
     MSwitch_Diag_OncePush();
@@ -3270,6 +3243,7 @@ $api->{OnceStart}=sub {
     my $only=defined($seconds) && $seconds eq 'scan';
     my $duration=$only ? 0 : defined($seconds) ? $seconds : MSwitch_Diag_OnceWindow();
     return {device=>$name,status=>'error',error=>'Diagnosedauer in ganzen Sekunden von 60 bis 86400 angeben.'} unless $only || $duration =~ /\A[0-9]{2,5}\z/ && $duration>=60 && $duration<=86400;
+    return {device=>$name,status=>'error',error=>MSwitch_Config_String('c1152')} if $support && ($only || $duration<100 || $duration>3600);
     $duration=0+$duration;
     my $now=gettimeofday();
     my $id='diag8-'.sprintf('%.6f',$now).'-'.(++$MSwitch_Diag_OnceSerial);
@@ -3317,7 +3291,7 @@ $api->{OnceStart}=sub {
                     $run->{footer}.="\nKorrekturvorschläge: ".$run->{candidate}{preview}{remaining};
                 }
             }
-            MSwitch_LOG($name,8,'LAUFZEITBEOBACHTUNG | Bedienung freigegeben | MSwitch-Konfiguration gesperrt') unless $only;
+            MSwitch_LOG($name,8,$support?'SUPPORT-BEREIT | Warte auf ersten Ausloeser | Zeitmessung noch nicht gestartet | Bedienung freigegeben | MSwitch-Konfiguration gesperrt':'LAUFZEITBEOBACHTUNG | Bedienung freigegeben | MSwitch-Konfiguration gesperrt') unless $only;
             $afterScan->($run);
         };
         $proceed->($proceed);
@@ -3361,11 +3335,12 @@ $api->{OnceFinish}=sub {
     my $r=$MSwitch_Diag_OnceRun or return;
     return unless ref($token) eq 'ARRAY' && $token->[0] eq $r->{id};
     return if $r->{finishing};
-    if (!$r->{manual} && !$r->{abort} && gettimeofday() < $r->{until}-0.02) {
+    if (!$r->{manual} && !$r->{abort} && gettimeofday() < $r->{until}-($r->{support}?0:0.02)) {
         InternalTimer($r->{until},'MSwitch_Diag_OnceFinish',$token,0);
         return;
     }
     $r->{abort}//='Zeitüberschreitung bei der Geräteprüfung' if $r->{phase} eq 'batch' && $r->{index}<@{$r->{names}};
+    $r->{abort}//='Kein Ausloeser innerhalb einer Stunde; Supporttest nicht gestartet' if $r->{support} && !$r->{observeStarted} && !$r->{manual};
     $r->{finishing}=1;
     if($dispatcher && ($r->{manual} || $r->{abort})){
         $dispatcher->{cancel}->($_) for @{$r->{perlAuto}||[]};
@@ -3450,9 +3425,18 @@ $api->{OnceFinish}=sub {
     $r->{phase}='finish';
     my $name=$r->{device};
     my $h=$defs{$name};
-    my $elapsed=sprintf('%.2f',gettimeofday()-$r->{started});
+    my $finishTime=gettimeofday();
+    my $elapsed=sprintf('%.2f',$finishTime-$r->{started});
+    my $observed=$r->{observeStarted} ? $finishTime-$r->{observeStarted} : 0;
+    $observed=0 if $observed<0;
     my $end="EINMALDIAGNOSE ENDE | $r->{id} | Dauer $elapsed s | Laufzeiteintraege $r->{runtimeEntries}";
     $end.=" | MANUELL BEENDET" if $r->{manual};
+    $end.=sprintf(" | SUPPORTBEOBACHTUNG %s | %.2f von %s s",
+        $r->{supportFinishedEarly} ? 'VORZEITIG REGULAER BEENDET' : $r->{manual} || $r->{abort} ? 'UNTERBROCHEN' : 'ABGESCHLOSSEN',
+        $observed,$r->{duration}) if $r->{support};
+    $end.=sprintf(" | Empfangene Ausloeser %d | Wartezeit %.2f s",
+        $r->{supportTriggerCount}//0,($r->{observeStarted}||$finishTime)-($r->{armedAt}||$finishTime)) if $r->{support};
+    $end.=" | HINWEIS: Aufrufzuordnung begrenzt; weitere nicht eindeutig zuordenbare Folgeaufrufe ausgelassen" if $r->{supportOriginLimit};
     $end.=" | ABBRUCH: $r->{abort}" if $r->{abort};
     $end.=" | Laufzeitbeobachtung nicht durchgeführt" if $r->{scanOnly};
     $end.=" | Kein protokollierter Laufzeitaufruf im Zeitfenster; nur statischer Befund." unless $r->{runtimeEntries} || $r->{scanOnly};
@@ -3542,10 +3526,12 @@ $api->{OnceFinish}=sub {
     MSwitch_Diag_Known($name,$state) unless ($state//'') eq 'ok' && (!$ok || $r->{abort} || $r->{captureFailed});
     $MSwitch_Diag_OnceLast={scanOnly=>$r->{scanOnly},jumpOnce=>$r->{jumpOnce},device=>$name,status=>$r->{abort}?'aborted':'done',runId=>$r->{id},duration=>$r->{duration},elapsed=>$elapsed,
         runtimeState=>$runtimeState,runtimeEntries=>$r->{runtimeEntries},report=>$report,findings=>$r->{findings}||[]};
-    if($r->{support} && !$r->{manual} && !$r->{abort} && !$r->{captureFailed} && $r->{observeStarted} && gettimeofday()-$r->{observeStarted}>=100){
+    if($r->{support} && !$r->{abort} && !$r->{captureFailed} && $r->{observeStarted} && $r->{supportTriggerCount} && ($r->{supportFinishedEarly} || (!$r->{manual} && $observed >= $r->{duration}))){
         $MSwitch_Diag_OnceLast->{omitted}=$r->{omitted}//0;
         $MSwitch_Diag_OnceLast->{fileErrors}=$r->{fileErrors}//0;
         $MSwitch_Diag_OnceLast->{supportOK}=1;
+        $MSwitch_Diag_OnceLast->{supportFinishedEarly}=$r->{supportFinishedEarly}?1:0;
+        $MSwitch_Diag_OnceLast->{observeElapsed}=sprintf('%.2f',$observed);
         $MSwitch_Diag_OnceLast->{supportSig}=$diagHash->($r->{signature});
     }
     if (!$r->{abort} && $r->{candidate}) {
@@ -4349,7 +4335,7 @@ $api->{Invoke}=sub {
                 $routine =~ /\A(?:MSwitch_Notify_Dispatch|MSwitch_Execute_Timer|MSwitch_Delay_Execute|MSwitch_Repeat_Execute|MSwitch_Set)\z/ &&
                 (!$MSwitch_Diag_OnceRun->{batch} || exists $MSwitch_Diag_OnceRun->{batch}{$name})) {
             # Ein Bit pro beobachtetem Device, auch bei Millionen Events.
-            $MSwitch_Diag_OnceRun->{learnObserved}{$name}=1 if $learningOn->();
+            $MSwitch_Diag_OnceRun->{learnObserved}{$name}=1 if !$MSwitch_Diag_OnceRun->{support} && $learningOn->();
         }
         my $ctx=$MSwitch_Diag_Cause={source=>$routine};
         if ($routine eq 'MSwitch_Notify_Dispatch') {
@@ -4384,7 +4370,7 @@ $api->{Invoke}=sub {
         # Log the exception without masking its original value, even if logging fails.
         local $@;
         eval {
-            my $guard=MSwitch_Log_CallBegin($name,"LAUFZEITFEHLER $routine",1,$origin);
+            my $guard=MSwitch_Log_CallBegin($name,"LAUFZEITFEHLER $routine",1,$origin//($MSwitch_Diag_Cause||{})->{supportOrigin});
             MSwitch_LOG($name,8,"FEHLER | UNBEHANDELTE PERL-AUSNAHME | Routine $routine | ".MSwitch_Condition_LogValue($exception));
             MSwitch_Test_Observe($defs{$name},'error',"$routine: $exception",undef)
                 if ref($defs{$name}) eq 'HASH' && $defs{$name}{helper}{mswTestRun};
@@ -4402,7 +4388,7 @@ $api->{CommandResult}=sub {
     return unless MSwitch_Log_Enabled($name,8);
     local $@; local $!; local $?;
     my $run=$MSwitch_Diag_OnceRun;
-    if($run && $learningOn->() && ($run->{phase}//'') eq 'observe' && gettimeofday()<$run->{until}
+    if($run && (!$run->{support} || MSwitch_Diag_SupportScope($name)) && $learningOn->() && ($run->{phase}//'') eq 'observe' && gettimeofday()<$run->{until}
         && ($run->{batch}?exists $run->{batch}{$name}:$run->{device} eq $name)
         && (!defined($ret)||$ret eq ''||$ret eq 'OK') && $command=~/\Aset $atom $atom(?: $atom)?\z/
         && keys(%{$run->{executed}{$name}||{}})<64){

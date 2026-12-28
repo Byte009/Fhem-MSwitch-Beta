@@ -1,5 +1,5 @@
 Version
 8.0.30
 ACHTUNG: Hochexperimentelle Testversion – möglicherweise instabil. Vor dem Update sichern.
-Datenstruktur V6.3 erforderlich. Deutsche Oberfläche, Dateistatus, Undo-Verlauf, erweiterte Diagnose und experimenteller Supportdialog mit Entwicklerfreigabe. Funktionsfreigaben werden ausschließlich mit dem Modulupdate ausgeliefert; kein automatischer GitHub-Abruf. Browser vollständig neu laden.
+Datenstruktur V6.3 erforderlich. Deutsche Oberfläche, Dateistatus, Undo-Verlauf, erweiterte Diagnose und experimenteller Supportdialog und Live-Baum für alle Anwender freigegeben. Funktionsfreigaben werden ausschließlich mit dem Modulupdate ausgeliefert; kein automatischer GitHub-Abruf. Browser vollständig neu laden.
 Bei Umstieg von vor 8.0.24 die Hinweise zu Wiederholungen in CHANGED beachten.

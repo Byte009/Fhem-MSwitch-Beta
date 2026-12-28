@@ -1,8 +1,5 @@
 # MSwitch für FHEM · 8.0.30 Beta
 
-> [!WARNING]
-> **Hochexperimentelle Testversion – möglicherweise instabil.** Vor dem Update sichern. Unter hoher Ereignislast wurden längere FHEM-Antwortzeiten beobachtet. Die Ursache ist noch nicht abschließend geklärt.
-
 Mit MSwitch verknüpfst du Geräteereignisse, Zeitpläne und Bedingungen mit Schaltbefehlen in FHEM. Ein MSwitch kann etwa auf einen Taster reagieren, nach Sonnenuntergang eine Lampe einschalten und sie mit Verzögerung wieder ausschalten.
 
 > **Stand der Dokumentation vom 28.12.2026**  
@@ -55,7 +52,8 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 - Nur Deutsch. Diagnose und Regression sind zusammengefasst bzw. umbenannt. Optionale Komponenten werden bei Bedarf geladen. Dateistatus im Config-Gerät.
 - Undo mit dauerhaftem Verlauf, direkter Auswahl und Löschfunktion. Einstellungen unter Hilfseinstellungen.
 - Mindestdatenstruktur V6.3. Vor dem Update sichern und ältere Konfigurationen vorab prüfen.
-- Erweiterte Bedingungsprüfung und Lernregeln. Supportanfragen mit Level-8-Bericht und Testkopien sowie die separate Entwicklerkachel erfordern eine Hardwarefreigabe. Die öffentliche Liste ist leer.
+- Erweiterte Bedingungsprüfung und Lernregeln. Die mitgelieferte Funktionsstatusdatei gibt Supportanfragen und den Live-Baum im Einzelgerät für alle Anwender frei; Protokoll-/Ablauf-Viewer im Config-Gerät, Supportbericht-Auswertung, Perl-Lernmodus und Testregel-Simulation bleiben hardwaregebunden. Die öffentliche Hardware-Freigabeliste ist leer.
+- Supportanfrage: Laufzeit 100 bis 3600 Sekunden, Start erst mit dem ersten neu empfangenen FHEM-Auslöser (auch bei anschließender Filterung), Live-Liste der letzten 50 Eingänge samt Gesamtzähler, alte Zweigfortsetzungen aus dem Bericht ausgeschlossen. Vorzeitiger regulärer Abschluss mit Bericht, alternativ abbrechen oder verwerfen. Ein gemeinsamer kopierbarer FHEM-Definitionsblock für Testgeräte; vollständigen Bericht kopieren oder als TXT herunterladen. Kein automatischer Versand und keine feste Antwortzeit.
 - Nach dem Update den Browser vollständig neu laden.
 
 ### Neu in 8.0.29

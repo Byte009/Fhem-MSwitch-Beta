@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "features": {
-    "support": "dev",
-    "live": "dev",
+    "support": "public",
+    "live": "public",
     "viewer": "dev",
     "import": "dev",
     "perl": "dev",
