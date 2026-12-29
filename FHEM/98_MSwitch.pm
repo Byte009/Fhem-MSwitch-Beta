@@ -139,7 +139,7 @@ my $statistic;
 my $configdevice = "";
 $data{MSwitch}{updateinfolink} = $updateinfolink;
 $data{MSwitch}{version}        = $version;
-$data{MSwitch}{assetBuild}     = '20261228ze';
+$data{MSwitch}{assetBuild}     = '20261229c';
 $data{MSwitch}{Log}            = "all";
 
 if ( 1 == 1 ) {
@@ -2337,16 +2337,21 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
   background:var(--msw-card,Canvas);color:var(--msw-ink,CanvasText);border:2px solid var(--msw-accent,currentColor);border-radius:5px;
 }
 
-#msw-config-ui #helps .msw-undo-settings {border-top:1px solid var(--msw-border,currentColor);padding-top:13px;margin-top:2px;box-sizing:border-box}
-#msw-config-ui #helps .msw-undo-settings h3 {margin:0 0 12px;color:var(--msw-accent,currentColor);font-size:15px;line-height:1.35}
-#msw-config-ui #helps .msw-undo-settings-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.msw-restriction-icon{display:inline-block;position:relative;margin-inline-start:.35em;color:inherit;font-size:.95em;font-weight:600;line-height:1;vertical-align:middle;white-space:nowrap;cursor:help;flex:none}
+.msw-restriction-icon:not(.msw-restriction-dynamic)[tabindex]:focus::after{content:attr(title);position:absolute;z-index:100;inset-inline-end:0;top:calc(100% + 4px);padding:5px 8px;border-radius:4px;background:#33433a;color:#fff;font:12px/1.3 system-ui,sans-serif;white-space:nowrap;box-shadow:0 2px 6px #0002;pointer-events:none}
+.msw-restriction-icon:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:50%}
+#msw-config-ui #helps .msw-service-help-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 16px;align-items:start}
+#msw-config-ui #helps .msw-service-help-grid > .msw-service-field {grid-column:auto;min-width:0}
+#msw-config-ui #helps .msw-undo-settings,#msw-config-ui #helps .msw-undo-settings-grid {display:contents}
 #msw-config-ui #helps .msw-undo-setting {min-width:0}
+#msw-config-ui #helps .msw-service-help-grid .msw-service-label {display:block;font-size:14px;font-weight:600;line-height:1.4;margin:0 0 7px}
+#msw-config-ui #helps .msw-service-help-grid :is(select,input[type=text],.fhemWidget) {width:100%!important;max-width:100%!important;min-width:0;box-sizing:border-box}
+#msw-config-ui #helps .msw-undo-settings small[hidden] {display:none}
 #msw-config-ui #helps .msw-undo-limit-row {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:stretch}
 #msw-config-ui #helps .msw-undo-settings small {display:block;margin-top:7px;line-height:1.4;font-size:12px;color:var(--msw-muted,inherit);overflow-wrap:anywhere}
 #msw-config-ui #helps .msw-undo-limit-row input[type="button"] {min-width:0;white-space:nowrap}
 @media (max-width:720px) {
-  #msw-config-ui #helps .msw-undo-settings-grid {grid-template-columns:minmax(0,1fr);gap:14px}
-  #msw-config-ui #helps .msw-undo-settings h3 {font-size:16px}
+  #msw-config-ui #helps .msw-service-help-grid {grid-template-columns:minmax(0,1fr);gap:14px}
   #msw-config-ui #helps .msw-undo-settings small {font-size:12px}
 }
 
@@ -2437,7 +2442,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
 <details data-logfiles style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">@@c71@@</summary><section></section></details>
 </details>
 <span hidden data-export-words>@@c927@@</span>
-<details class="msw-reg" style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px" ontoggle="if(this.open)import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228ze').then(m=>m.openRegressionPanel(this)).catch(()=>this.lastElementChild.textContent='@@c505@@')">
+<details class="msw-reg" style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px" ontoggle="if(this.open)import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229c').then(m=>m.openRegressionPanel(this)).catch(()=>this.lastElementChild.textContent='@@c505@@')">
 <summary style="cursor:pointer;font-weight:600">@@c72@@</summary>
 <noscript>JavaScript deaktiviert / JavaScript disabled</noscript>
 <div>Testansicht wird geladen …</div>
@@ -2457,7 +2462,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
    const state=resultForExport;if(!state)return;
    exportReport.disabled=true;
    try{
-    const ui=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228ze');
+    const ui=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229c');
     if(state===resultForExport)ui.download(state,exportWords);
    }catch(e){exportReport.textContent=exportWords[15]}
    finally{exportReport.disabled=false}
@@ -2794,10 +2799,10 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
              const details=document.createElement('details'),head=document.createElement('summary');
              details.dataset.device='options:'+name;details.open=expanded.has(details.dataset.device);
              head.textContent='@@c916@@';details.append(head);
-             if(group){const line=document.createElement('p');line.textContent=opts.map(x=>x.member).join(', ');details.append(line)}
+             if(group){const line=document.createElement('p');line.textContent=opts.map(x=>[x.number,x.member].filter(Boolean).join(' ')).join(', ');details.append(line)}
              else for(const x of opts){
                const line=document.createElement('p');
-               line.textContent=[x.branch,x.member,x.cmd?'CMD'+x.cmd:'',labels[x.code]||x.code||x.field,x.field==='group'||x.field==='target'?'':x.code==='GRUPPE_UNGENUTZT'?x.before:[x.before,x.after].filter(Boolean).join(' → ')].filter(Boolean).join(' · ');
+               line.textContent=[x.number,x.branch,x.member,x.cmd?'CMD'+x.cmd:'',labels[x.code]||x.code||x.field,x.field==='group'||x.field==='target'?'':x.code==='GRUPPE_UNGENUTZT'?x.before:[x.before,x.after].filter(Boolean).join(' → ')].filter(Boolean).join(' · ');
                details.append(line);
              }
              if(opts.length<count||Number(meta.limited))details.append('@@c905@@');
@@ -2964,7 +2969,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
  const logs=box.querySelector('[data-logfiles]'),body=logs.querySelector('section');
  const elem=(p,tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;p.append(e);return e;};
  const manager=box.querySelector('[data-rule-admin]'),ruleArea=manager.querySelector('section');
- let ruleBusy=false,allInfo=false;
+ let ruleBusy=false,allInfo=false,ruleQuery='';
  async function rules(op='list'){
    if(ruleBusy||!manager.open)return;
    ruleBusy=true;
@@ -2978,29 +2983,43 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
      const state=await call('list');
      ruleArea.replaceChildren();
      const labels=state.profileLabels;
-     const profile=elem(ruleArea,'label',labels[2]+' ');
-     const sel=elem(profile,'select');
+     const top=elem(ruleArea,'div');
+     top.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:12px';
+     const profile=elem(top,'label');profile.style.cssText='display:grid;gap:6px;flex:1 1 270px;min-width:0;font-weight:600';
+     elem(profile,'span',labels[2]);
+     const sel=elem(profile,'select');sel.style.cssText='width:100%;max-width:320px;min-height:36px;margin:0;font-weight:normal';
      for(const [key,label] of [['standard',labels[3]],['aggressive',labels[4]]])elem(sel,'option',label).value=key;
      sel.value=state.profile||'standard';
      sel.onchange=()=>rules(async send=>{
        const x=await window.MSwitch_AjaxWrite('set MSwitch_Config diag8Learning profile '+sel.value,'learning');
        if(+x.ok!==1||x.profile!==sel.value)throw Error();
      });
-     elem(ruleArea,'p',labels[5]);
-     const summary=elem(ruleArea,'p');
+     const files=elem(top,'div');files.style.cssText='display:flex;flex-wrap:wrap;gap:8px;align-self:flex-end;max-width:100%';
+     const hint=elem(ruleArea,'div',labels[5]);hint.style.cssText='margin:8px 0 14px;line-height:1.45;font-size:.94em;opacity:.85;white-space:normal';
+     const summary=elem(ruleArea,'div');
+     summary.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:12px;padding:12px 0;border-block:1px solid var(--msw-border,#aaa);margin-bottom:14px';
      const total=k=>state.rows.reduce((sum,r)=>sum+Number(r[k]),0);
      const accepted=total('accepted'),returned=total('returned');
-     summary.textContent=['@@c740@@'+' '+state.rows.filter(r=>+r.examples>=2&&!+r.disabled).length,'@@c741@@'+' '+accepted,'@@c742@@'+' '+total('rejected'),'@@c743@@'+' '+returned,'@@c744@@'+' '+(accepted?Math.max(0,Math.round((accepted-returned)*100/accepted))+' %':'–'),state.bytes+' B'].join(' · ');
+     for(const [caption,value] of [
+       ['@@c740@@',state.rows.filter(r=>+r.examples>=2&&!+r.disabled).length],
+       ['@@c741@@',accepted],['@@c742@@',total('rejected')],['@@c743@@',returned],
+       ['@@c744@@',accepted?Math.max(0,Math.round((accepted-returned)*100/accepted))+' %':'–'],
+       ['MSwitch_Diag8_Rules.json',state.bytes+' B']
+     ]){
+       const stat=elem(summary,'div');stat.style.cssText='min-width:0;overflow-wrap:anywhere;white-space:normal';
+       elem(stat,'strong',String(value)).style.cssText='display:block;font-size:1.18em;font-variant-numeric:tabular-nums';
+       elem(stat,'span',caption).style.cssText='display:block;font-size:.92em;opacity:.85;margin-top:3px';
+     }
      function action(parent,text,fn){
        const b=elem(parent,'button',text);b.type='button';b.style.cssText='padding:8px 12px;margin:4px 6px 4px 0;white-space:normal';
        b.onclick=()=>rules(fn);return b;
      }
-     action(ruleArea,'@@c745@@',async send=>{
+     const download=action(files,'@@c745@@',async send=>{
         const out=await send('export'),a=document.createElement('a');
         a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));a.download='MSwitch_Rules.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
      });
-     const input=elem(ruleArea,'input');input.type='file';input.accept='.json';input.hidden=true;
-     const pick=elem(ruleArea,'button','@@c746@@');pick.type='button';pick.onclick=()=>input.click();
+     const input=elem(ruleArea,'input');input.type='file';input.accept='.json';input.hidden=true;input.style.setProperty('display','none','important');
+     const pick=elem(files,'button','@@c746@@');for(const btn of [download,pick])btn.style.cssText='flex:1 1 155px;min-height:36px;min-width:0;padding:7px 12px;margin:0;white-space:normal;box-sizing:border-box';pick.type='button';pick.onclick=()=>input.click();
      input.onchange=()=>rules(async send=>{
         const file=input.files[0];if(!file||file.size>80000)throw Error();
         const raw=JSON.stringify(JSON.parse(await file.text()));
@@ -3011,6 +3030,9 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
         await send('import '+id+' '+state.revision);
      });
      const helpLine=elem(ruleArea,'div');helpLine.style.cssText='display:flex;justify-content:flex-end;margin:4px 0 0';
+     helpLine.style.flexWrap='wrap';helpLine.style.gap='6px';
+     const filter=elem(helpLine,'input');filter.type='search';filter.placeholder='@@c1541@@';filter.setAttribute('aria-label',filter.placeholder);
+     filter.style.cssText='max-width:100%;width:260px;margin-right:auto';filter.value=ruleQuery;
      const bulk=elem(helpLine,'button');bulk.type='button';
      bulk.style.cssText='display:inline-flex;align-items:center;font-size:13px;color:var(--msw-accent,#22673b)!important;border:0!important;background:transparent!important;box-shadow:none;padding:3px 4px;cursor:pointer;min-height:28px';
      function syncHelp(){
@@ -3030,12 +3052,21 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
      const grid=elem(ruleArea,'section');grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:8px;margin-top:12px';
      for(const r of state.rows){
        const card=elem(grid,'article');card.dataset.ruleKey=r.id;card.dataset.ruleInfo=r.help||'';card.style.cssText='border:1px solid var(--msw-border,#aaa);border-radius:8px;padding:10px;overflow-wrap:anywhere';
-       elem(card,'strong',(r.label||r.id)+' · '+(+r.disabled?'@@c748@@':+r.learnable&&+r.examples<2?'@@c749@@':'@@c750@@'));
+       card.dataset.ruleNumber=r.number||'';elem(card,'strong',(r.number?r.number+' · ':'')+(r.label||r.id)+' · '+(+r.disabled?'@@c748@@':+r.learnable&&+r.examples<2?'@@c749@@':'@@c750@@'));
        if(+r.learnable)elem(card,'p','@@c751@@'+' '+r.examples+' / 2 · '+'@@c752@@'+' '+r.pending);
        elem(card,'p','@@c741@@'+' '+r.accepted+' · '+'@@c742@@'+' '+r.rejected+' · '+'@@c743@@'+' '+r.returned);
        action(card,+r.disabled?'@@c753@@':'@@c754@@',send=>send((+r.disabled?'enable ':'disable ')+r.id+' '+state.revision));
-       action(card,'@@c755@@',async send=>{if(await MSwitch_Dialog.ask(r.id+' · '+'@@c756@@'))await send('delete '+r.id+' '+state.revision)});
+       action(card,'@@c755@@',async send=>{if(await MSwitch_Dialog.ask((r.number||r.id)+' · '+'@@c756@@'))await send('delete '+r.id+' '+state.revision)});
      }
+     filter.oninput=()=>{
+       ruleQuery=filter.value;const term=ruleQuery.trim().toLowerCase();
+       const key=/^r?\d+$/.test(term)?'r'+term.replace(/^r/,'').padStart(3,'0'):'';
+       for(const card of grid.children){
+         const match=key?card.dataset.ruleNumber.toLowerCase()===key:(card.dataset.ruleKey+' '+card.querySelector('strong').textContent).toLowerCase().includes(term);
+         card.hidden=!match;card.style.display=match?'':'none';
+       }
+     };
+     filter.oninput();
      const observeInfo=new MutationObserver(()=>{
        if(allInfo)for(const b of grid.querySelectorAll('[data-rule-help][aria-expanded=false]'))b.click();
        syncHelp();
@@ -3215,11 +3246,11 @@ HTML
     my $access=eval {my $api=MSwitch_Diag_Load(); $api && $api->{FeaturePanel} ? $api->{FeaturePanel}->() : undef};
     if ($access && $access->{panelAllowed}) {
         my $manager=$access->{manager};
-        $button.=q{<button type="button" data-msw-screen="msw-developer" aria-pressed="false" onclick="screen('msw-developer')">@@c850@@</button>};
+        $button.=q{<button type="button" data-msw-screen="msw-developer" aria-pressed="false" onclick="screen('msw-developer')" title="@@c960@@">@@c850@@ <span class="msw-restriction-icon" role="img" aria-label="@@c960@@" title="@@c960@@">&#9432;</span></button>};
         $panel.=<<'DEVHTML';
 <section id="msw-developer" class="msw-service-page" style="display:none;min-width:0">
 <details open data-msw-viewer style="padding:10px;overflow-wrap:anywhere">
-<summary style="list-style:none;font-weight:600" onclick="event.preventDefault()"><span>@@c850@@</span> · <span style="color:#987023">@@c970@@</span> · <span data-viewer-state>@@c972@@</span><span data-viewer-warning style="display:block;font-weight:400;font-size:.88em;color:#987023">@@c974@@</span></summary>
+<summary style="list-style:none;font-weight:600" onclick="event.preventDefault()"><span>@@c850@@</span> <span class="msw-restriction-icon" role="img" tabindex="0" aria-label="@@c960@@" title="@@c960@@">&#9432;</span><span hidden data-viewer-state>@@c972@@</span><span hidden data-restriction-label>@@c960@@</span></summary>
 <span hidden data-public-label>@@c1147@@</span><span hidden data-public-import>@@c1148@@</span><span hidden data-support-import>@@c1102@@</span><span hidden data-support-error>@@c1125@@</span><span hidden data-support-log>@@c1076@@</span>
 <span hidden data-viewer-allowed>@@c972@@</span>
 <span hidden data-viewer-locked>@@c971@@</span>
@@ -3231,8 +3262,8 @@ HTML
 DEVHTML
         if($manager){ # MSW_RELEASE_TEMP
             $panel.=$access->{ownerUI};
-            $button.=q{<button type="button" data-msw-screen="msw-features" aria-pressed="false" onclick="screen('msw-features')">@@c1136@@</button>};
-            $panel.=q{<section id="msw-features" class="msw-service-page" style="display:none;padding:10px;min-width:0"><h3>@@c1136@@</h3><div class="mv-ui"></div></section>};
+            $button.=q{<button type="button" data-msw-screen="msw-features" aria-pressed="false" onclick="screen('msw-features')" title="@@c960@@">@@c1136@@ <span class="msw-restriction-icon" role="img" aria-label="@@c960@@" title="@@c960@@">&#9432;</span></button>};
+            $panel.=q{<section id="msw-features" class="msw-service-page" style="display:none;padding:10px;min-width:0"><h3>@@c1136@@ <span class="msw-restriction-icon" role="img" tabindex="0" aria-label="@@c960@@" title="@@c960@@">&#9432;</span></h3><div class="mv-ui"></div></section>};
         }
         unless($manager){
             $button=~s/\@\@c850\@\@/\@\@c1146\@\@/g;
@@ -3240,7 +3271,7 @@ DEVHTML
         }
     }
     my $undo_on=MSwitch_UndoEnabled()?'on':'off';
-    my $undo_switch=q{<select id="msw-undo-switch" aria-label="Undo-Funktion" onchange="MSwitch_UndoToggle(this)" data-current="UNDO_STATE"><option value="on"UNDO_ON>An</option><option value="off"UNDO_OFF>Aus</option></select><small id="msw-undo-toggle-status" role="status">Beim Abschalten werden alle Undo- und Redo-Kopien aller Geräte gelöscht.</small>
+    my $undo_switch=q{<select id="msw-undo-switch" aria-label="Undo-Funktion" onchange="MSwitch_UndoToggle(this)" data-current="UNDO_STATE"><option value="on"UNDO_ON>on</option><option value="off"UNDO_OFF>off</option></select><small id="msw-undo-toggle-status" role="status">Beim Abschalten werden alle Undo- und Redo-Kopien aller Geräte gelöscht.</small>
 <script>window.MSwitch_UndoToggle=async function(sel){const old=sel.dataset.current,wanted=sel.value,note=document.getElementById('msw-undo-toggle-status');if(old===wanted||sel.disabled)return;sel.disabled=true;const msg='Undo wirklich abschalten? Alle gespeicherten Undo- und Redo-Kopien ALLER Geräte werden endgültig gelöscht. Normale Backups bleiben erhalten.';try{if(wanted==='off'){const yes=window.MSwitch_Dialog&&MSwitch_Dialog.ask?await MSwitch_Dialog.ask(msg,{titleKey:'dialog_undo',actionKey:'dialog_delete',tone:'danger'}):window.confirm(msg);if(!yes){sel.value=old;return;}}await window.MSwitch_AjaxWrite('set MSwitch_Config MSwitch_Undo '+wanted+(wanted==='off'?' confirm':''),'undo');sel.dataset.current=wanted;note.textContent=wanted==='off'?'Undo deaktiviert. Alle Undo-Kopien gelöscht. FHEM-Konfiguration speichern.':'Undo aktiviert. Neue Änderungen werden gespeichert.';}catch(e){sel.value=old;note.textContent='Änderung nicht bestätigt: '+String(e.message).slice(0,200);}finally{sel.disabled=false;}};</script>};
     $undo_switch=~s/UNDO_STATE/$undo_on/g;
     $undo_switch=~s/UNDO_ON/$undo_on eq 'on'?' selected':''/ge;
@@ -3250,7 +3281,27 @@ DEVHTML
     for my $i (1..50){$settings.="<option value='$i'".($i==$limit?' selected':'').">$i</option>"}
     $settings.='</select><input type="button" value="Speichern" onclick="MSwitch_ConfigUndoLimitSave(this)"></div><small id="msw-undo-limit-info" class="msw-undo-setting-note" role="status">Standard: 5 Schritte · 1 bis 50 einstellbar</small></div>';
     $settings.=q{<script>window.MSwitch_ConfigUndoLimitSave=async function(button){const select=document.getElementById('msw-undo-limit'),note=document.getElementById('msw-undo-limit-info');if(!select||!note||button.disabled)return;const value=Number(select.value);if(!Number.isInteger(value)||value<1||value>50)return;button.disabled=true;try{const message='Maximal '+value+' Undo-Schritte je Gerät speichern? Ältere überschüssige Schritte werden entfernt.';const yes=window.MSwitch_Dialog&&MSwitch_Dialog.ask?await MSwitch_Dialog.ask(message,{titleKey:'dialog_undo',actionKey:'dialog_apply'}):window.confirm(message);if(!yes)return;await window.MSwitch_AjaxWrite('set MSwitch_Config undoLimit '+value,'undo');note.textContent='Gespeichert: '+value+' Schritte pro Gerät. FHEM-Konfiguration speichern.';}catch(e){note.textContent='Speicherung konnte nicht bestätigt werden.';}finally{button.disabled=false;}};</script>};
-    my $undo_card='<div class="msw-service-field msw-service-span msw-undo-settings"><h3>MSwitch Undo</h3><div class="msw-undo-settings-grid"><div class="msw-undo-setting"><label class="msw-service-label" for="msw-undo-switch">Undo-Funktion</label>'.$undo_switch.'</div>'.$settings.'</div></div>';
+    my $undo_card='<div class="msw-service-field msw-service-span msw-undo-settings"><div class="msw-undo-settings-grid"><div class="msw-undo-setting"><label class="msw-service-label" for="msw-undo-switch">Undo-Funktion</label>'.$undo_switch.'</div>'.$settings.'</div></div>';
+    my $activeFix=ReadingsVal('MSwitch_Config','MSwitch_ActiveCorrection','off') eq 'on' ? 'on':'off';
+    my ($fixLabel,$fixSaved,$fixFailed)=map { MSwitch_Modern_Escape(MSwitch_Config_String($_)) } qw(c1166 c1167 c1168);
+    $undo_card.=qq{<div class="msw-service-field msw-service-span msw-undo-settings"><div class="msw-undo-settings-grid"><div class="msw-undo-setting"><label class="msw-service-label" for="msw-active-correction">$fixLabel</label><select id="msw-active-correction" data-current="$activeFix" data-ok="$fixSaved" data-error="$fixFailed" onchange="MSwitch_ActiveCorrectionSave(this)">};
+    for my $value (qw(off on)) { $undo_card.="<option value='$value'".($value eq $activeFix?' selected':'').">$value</option>"; }
+    $undo_card.=q{</select><small role="status" hidden></small></div></div></div>
+<script>window.MSwitch_ActiveCorrectionSave=async function(sel){
+ const old=sel.dataset.current,value=sel.value,note=sel.nextElementSibling;
+ if(sel.disabled||value===old)return;
+ sel.disabled=true;
+ try{
+  await window.MSwitch_AjaxWrite('set MSwitch_Config MSwitch_ActiveCorrection '+value,'config');
+  sel.dataset.current=value;note.textContent=sel.dataset.ok;
+ }catch(e){sel.value=old;note.textContent=sel.dataset.error}
+ finally{note.hidden=false;sel.disabled=false}
+};</script>};
+    my ($roomLabel,$renameLabel,$historyLabel,$limitLabel)=map {MSwitch_Modern_Escape(MSwitch_Config_String($_))} qw(c1177 c1178 c1179 c1180);
+    $ui=~s{>MSwitch Inforoom</span>}{>$roomLabel</span>}g;
+    $ui=~s{>MSwitch Rename</span>}{>$renameLabel</span>}g;
+    $undo_card=~s/Undo-Funktion/$historyLabel/g;
+    $undo_card=~s/Undo-Schritte pro Gerät/$limitLabel/g;
     # Beide Optionen am vorhandenen Undo-Platz in den Hilfseinstellungen einfügen.
     # Keinesfalls unter den allgemeinen Geräte-Grundeinstellungen ergänzen.
     $ui =~ s{<div class="msw-service-field">\s*<span class="msw-service-label">MSwitch Undo</span>\s*\[Widget:MSwitch_Undo\]\s*</div>}{$undo_card}s
@@ -3276,7 +3327,7 @@ if(dp){
  if(data==='msw-developer'){
   var vp=dp.querySelector('[data-msw-viewer]');
   vp.open=true;
-  import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228ze').then(function(m){return m.openViewerPanel(vp)}).then(function(){
+  import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229c').then(function(m){return m.openViewerPanel(vp)}).then(function(){
    if(vp.dataset.viewerAllowed==='0'){
     var tile=document.querySelector('[data-msw-screen="msw-developer"]');
     if(tile)tile.remove();
@@ -3635,7 +3686,7 @@ sub MSwitch_Get($$@) {
     return MSwitch_UI_JSON(MSwitch_Runtime_Snapshot($hash)) if defined($opt) && $opt eq 'uiRuntimeTiles' && !@args;
     # Lesender Abgleich nur bei zeitgleichen UI-Speichervorgaengen.
     if (($opt//'') eq 'regressionEnvironment' && $name eq 'MSwitch_Config' && ReadingsVal($name,'.msconfig',0) eq '1') {
-        return MSwitch_UI_JSON({perl=>"$^V",module=>$version,protocol=>2,build=>'20261228ze',echo=>$FW_webArgs{mswProbe} // ''});
+        return MSwitch_UI_JSON({perl=>"$^V",module=>$version,protocol=>2,build=>'20261229c',echo=>$FW_webArgs{mswProbe} // ''});
     }
     if (defined($opt) && $opt eq 'uiSaveCheck') {
         return AttrVal($name,'MSwitch_Help','0') eq '1' ? 'MSW_WRITE_OK':'MSW_HELP_MISMATCH' if @args==1 && $args[0] eq 'help';
@@ -5327,6 +5378,7 @@ sub MSwitch_Set_DetailsRaw($@) {
 
 # ======================================================================
 
+our $MSwitch_PreviewOnly;
 sub MSwitch_Set_Details($@) {
     # Vorher: MSwitch_Set_Details
     my ( $hash, $name, $cmd, @args ) = @_;
@@ -5359,7 +5411,7 @@ sub MSwitch_Set_Details($@) {
     }
 
 
-    delete $hash->{helper}{config};
+    delete $hash->{helper}{config} unless $MSwitch_PreviewOnly;
 
     # setze devices details
 	$args[0] = MSwitch_Asc($args[0]);
@@ -5506,8 +5558,7 @@ sub MSwitch_Set_Details($@) {
 
     $savedetails =~ s/\n/#[nl]/g;
 
-	delete $data{MSwitch}{$name}{Device_Affected_Details};
-	delete $data{MSwitch}{$name}{TCond};
+	unless($MSwitch_PreviewOnly){delete $data{MSwitch}{$name}{Device_Affected_Details};delete $data{MSwitch}{$name}{TCond}}
 	if ($single) {
         @original = map { ((split /#\[NF\]/, $_, 2)[0] // "") eq $target ? $savedetails : $_ } @original;
         $savedetails = join("#[ND]", @original);
@@ -5515,6 +5566,7 @@ sub MSwitch_Set_Details($@) {
 	my ($complete,undef,$rowError)=MSwitch_Structure_Rows($savedetails,1);
 	return "MSW_SAVE_ERROR: $rowError" if $rowError;
 	$savedetails=$complete;
+	return {raw=>$complete} if $MSwitch_PreviewOnly;
 	MSwitch_Save_Details($hash,$savedetails);
 	
 	MSwitch_UpdateAssociations($hash);
@@ -6083,7 +6135,7 @@ MSW_ADAPTER
 # Gemeinsame, bestaetigte Schreibschnittstelle auch in normalen Geraeteansichten.
 sub MSwitch_UI_DeviceClientJS {
     my ($language,$page_texts)=@_;
-    return '<script type="text/javascript">'.MSwitch_UI_SaveAdapter($language).'window.MSwitch_SaveProtocol=2;window.MSwitch_ServerBuild="20261228ze";window.MSwitch_UI_Texts = '
+    return '<script type="text/javascript">'.MSwitch_UI_SaveAdapter($language).'window.MSwitch_SaveProtocol=2;window.MSwitch_ServerBuild="20261229c";window.MSwitch_UI_Texts = '
         . MSwitch_UI_Text_JSON($page_texts) . ";</script>";
 }
 sub MSwitch_UI_Receipt {
@@ -6137,6 +6189,13 @@ sub MSwitch_Set($@) {
         readingsSingleUpdate($h,'MSwitch_Undo',$args[0],1);
         return MSwitch_UI_Receipt($h,'MSW_WRITE_OK');
     }
+    if($cmd eq 'MSwitch_ActiveCorrection' && $name eq 'MSwitch_Config'){
+        return 'Nur Config-Service' unless ReadingsVal($name,'.msconfig',0) eq '1';
+        return 'MSwitch_ActiveCorrection on|off' unless @args==1 && $args[0]=~/\A(?:on|off)\z/;
+        return 'Diagnose oder Regressionstest aktiv' if MSwitch_Undo_Blocked();
+        readingsSingleUpdate($h,$cmd,$args[0],0);
+        return MSwitch_UI_Receipt($h,'MSW_WRITE_OK');
+    }
     if($cmd eq 'undoLimit'){
         return 'Nur MSwitch_Config; Anzahl 1 bis 50' unless $name eq 'MSwitch_Config' && ReadingsVal($name,'.msconfig',0) eq '1' && @args==1 && $args[0]=~/\A(?:[1-9]|[1-4]\d|50)\z/;
         return 'Diagnose oder Regressionstest aktiv' if MSwitch_Undo_Blocked();
@@ -6145,6 +6204,24 @@ sub MSwitch_Set($@) {
         readingsSingleUpdate($h,'MSwitch_UndoLimit',$args[0],0);return MSwitch_UI_Receipt($h,'MSW_WRITE_OK');
     }
     return MSwitch_Undo_Command($h,$cmd,@args) if $cmd=~/\A(?:undo|redo|undoReset|undoGoto)\z/;
+    if($FW_webArgs{mswReview} && $FW_webArgs{mswRequest} && $name ne 'MSwitch_Config'
+       && $cmd=~/\A(?:detailsrawsingle|detailsrawall|trigger|set_trigger_ajax|devices|setbridge)\z/){
+        my $reply=$FW_webArgs{mswDecision}//'';
+        if(ReadingsVal('MSwitch_Config','MSwitch_ActiveCorrection','off') eq 'on'){
+            return 'MSW_SAVE_ERROR: Diagnose aktiv' if MSwitch_Undo_Blocked();
+            my $api=MSwitch_Diag_Load();
+            my $result=eval {$api->{ReviewSave}->($h,$cmd,\@args,$reply)};
+            return 'MSW_SAVE_ERROR: Prüfung fehlgeschlagen' unless ref($result) eq 'HASH';
+            return $result->{stop} if exists $result->{stop};
+            if(my $finish=$result->{finish}){
+                my $write=sub { MSwitch_Set_Core($h,$name,$cmd,@args) };
+                my $ok=sub { MSwitch_Undo_ResultOK($_[0],$cmd) };
+                my $v=MSwitch_Undo_Eligible($h)?MSwitch_Undo_Wrap($h,$MSwitch_UndoTracked{$cmd},0,$write,$ok):$write->();
+                eval {$finish->()} if $ok->($v);
+                return $v;
+            }
+        }elsif(length $reply){return 'MSW_SAVE_ERROR: Einstellung geändert'}
+    }
     if($MSwitch_UndoTracked{$cmd} && MSwitch_Undo_Eligible($h)){
         my $events=$cmd=~/\A(?:addevent|del_trigger|mswEventList)\z/?1:0;
         return MSwitch_Undo_Wrap($h,$MSwitch_UndoTracked{$cmd},$events,sub {MSwitch_Set_Core($h,$name,$cmd,@args)},sub {MSwitch_Undo_ResultOK($_[0],$cmd)});
@@ -13293,7 +13370,7 @@ MS-cellhigh=30;
 	\$(document).ready(function() {
     \$(window).load(function() {
     loadScript(\"pgm2/MSwitch_Web.js?v=" . $fileend
-      . "\", function(){teststart();if(window.MSwitch_SaveClient!==2||window.MSwitch_ClientBuild!==window.MSwitch_ServerBuild){var w=document.createElement(\"p\");w.textContent=window.MSwitch_UI_Texts.js_save_version||\"MSwitch JS/Perl mismatch - Ctrl+F5\";document.body.prepend(w)}});
+      . "\", function(){teststart();if(document.getElementById('msw-modern-root') && typeof window.MSwitch_Modern_Init==='function')window.MSwitch_Modern_Init();if(window.MSwitch_SaveClient!==2||window.MSwitch_ClientBuild!==window.MSwitch_ServerBuild){var w=document.createElement(\"p\");w.textContent=window.MSwitch_UI_Texts.js_save_version||\"MSwitch JS/Perl mismatch - Ctrl+F5\";document.body.prepend(w)}});
 	return;
 	}); 
 	});
@@ -13349,7 +13426,7 @@ MS-cellhigh=30;
     formsubmit.busy=true;
     if(status) status.textContent='...';
     if(typeof MSwitch_SaveBranch!=='function'){formsubmit.busy=false;if(status)status.textContent=window.MSwitch_UI_Texts.js_save_version;return;}
-    MSwitch_SaveBranch(nm,(singleBranch?'detailsrawsingle ':'detailsrawall ')+devices).then(function(response){
+    MSwitch_SaveBranch(nm,(singleBranch?'detailsrawsingle ':'detailsrawall ')+devices,snapshots).then(function(response){
         formsubmit.busy=false;
         if(String(response||\"\").trim()!==\"MSW_SAVE_OK\"){
             var blocked=typeof MSwitch_Diag_BlockText==='function' && MSwitch_Diag_BlockText(response);
@@ -13679,7 +13756,6 @@ treffer='<table>'+treffer+'</table>';
         }
         $system = '';
         # Erst den Formularinitialisierer ausfuehren, anschliessend die Tabs aktivieren.
-        $j1 =~ s{function\(\)\{teststart\(\)\}}{function(){teststart(); if (window.MSwitch_Modern_Init) window.MSwitch_Modern_Init();}};
         $j1 =~ s{(var  def = nm\+" detailsraw "\+devices\+" ";)}{$1\n\tif (window.MSwitch_Modern_Remember_View) window.MSwitch_Modern_Remember_View();};
     }
     my $native_settings_end = $modmode =~ /id='msw-modern-root'/
@@ -17362,8 +17438,8 @@ sub MSwitch_Modern_Debug_Log {
         my $scanConfirm=MSwitch_Modern_Section_Text($texts,'diag_scan_confirm','Check configuration without observation?');
         my $runtimeLabel=MSwitch_Modern_Section_Text($texts,'diag_runtime','Observation');
         my $supportTitle=MSwitch_Modern_Escape(MSwitch_Config_String('c1050'));
-        my $supportHint=MSwitch_Modern_Escape(MSwitch_Config_String('c1101'));
-        my $supportLocked=$name eq 'MSwitch_Config' ? '' : qq{<span data-msw-support-locked style="display:inline-flex;align-items:center;gap:4px 8px;flex-wrap:wrap;max-width:100%"><button type="button" disabled aria-disabled="true" title="$supportHint" style="opacity:.62;cursor:not-allowed;color:#555;background:#e6e6de;border:1px solid #999;border-radius:6px;padding:8px 12px">$supportTitle</button><small style="font-size:12px;color:#805500;overflow-wrap:anywhere">$supportHint</small></span>};
+        my $supportHint=MSwitch_Modern_Escape(MSwitch_Config_String('c960'));
+        my $supportLocked=$name eq 'MSwitch_Config' ? '' : qq{<span data-msw-support-locked style="display:inline-flex;align-items:center;gap:4px 8px;flex-wrap:wrap;max-width:100%"><button type="button" disabled aria-disabled="true" title="$supportHint" style="opacity:.62;cursor:not-allowed;color:#555;background:#e6e6de;border:1px solid #999;border-radius:6px;padding:8px 12px">$supportTitle</button><span class="msw-restriction-icon" role="img" tabindex="0" aria-label="$supportHint" title="$supportHint">&#9432;</span></span>};
         $buttons = qq{<label class="msw-scan-toggle"><input data-msw-scan-only type="checkbox" data-ask="$scanConfirm"> $scanLabel</label><span class="msw-diag-pair"><label data-caption="$runtimeLabel"><input type="number" data-msw-duration min="60" max="86400" step="1" required value="$seconds" title="60 – 86400 s" aria-label="$runtimeLabel (s)" style="width:6em"> s</label><input type="button" data-msw-diag8-start value="$label"><input name='info' type='button' value='&#9432;' class='msw-context-help' aria-label='$tip' title='$tip' onclick="hilfe('diaglevel')"></span>} . $supportLocked . qq{<input type="button" data-msw-diag8-download hidden disabled value="$download"><input type="button" data-msw-diag8-fix hidden value="$repair">};
         $result = qq{<div data-msw-diag8-status role="status" aria-live="polite"></div>};
     }
@@ -17982,7 +18058,9 @@ dialog.msw-report-reader [role=status]:empty {display:none}
  #msw-modern-root .msw-modern-debug-panel .msw-debug-actions :is(input[type="button"]:not(.msw-context-help),button.msw-live-tree) {height:44px!important;min-height:44px!important;max-height:none!important}
 }
 #msw-modern-root .msw-debug-actions button.msw-live-tree:disabled {opacity:.55;cursor:not-allowed}
-#msw-modern-root .msw-live-tree-warning{display:block;color:#987023;font-size:.88em;line-height:1.35;margin:5px 0;overflow-wrap:anywhere}
+.msw-restriction-icon{display:inline-block;position:relative;margin-inline-start:.35em;color:inherit;font-size:.95em;font-weight:600;line-height:1;vertical-align:middle;white-space:nowrap;cursor:help;flex:none}
+.msw-restriction-icon:not(.msw-restriction-dynamic)[tabindex]:focus::after{content:attr(title);position:absolute;z-index:100;inset-inline-end:0;top:calc(100% + 4px);padding:5px 8px;border-radius:4px;background:#33433a;color:#fff;font:12px/1.3 system-ui,sans-serif;white-space:nowrap;box-shadow:0 2px 6px #0002;pointer-events:none}
+.msw-restriction-icon:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:50%}
 #msw-modern-root .msw-debug-actions button.msw-live-tree[aria-expanded="true"] {background:var(--msw-soft);background:color-mix(in srgb,var(--msw-card) 84%,var(--msw-accent));border-color:var(--msw-accent)}
 #msw-modern-root .msw-live-tree:focus-visible {outline:2px solid var(--msw-accent);outline-offset:2px}
 #msw-modern-root .msw-debug-actions :is(input[type="button"],button.msw-live-tree) {min-height:34px;padding:6px 10px;max-width:100%;white-space:normal}
@@ -19194,7 +19272,7 @@ MSW_MODERN_CSS
     $html .= "<script type='text/javascript'>(function () {\n";
     $html .= "var texts = window.MSwitch_UI_Texts;\n";
     if (-f 'www/pgm2/MSwitch_Diagnose.js') {
-        $html .= 'var mswReportStrings=' . MSwitch_UI_Text_JSON({flow=>MSwitch_Config_String('c927',$language),log=>MSwitch_Config_String('c851',$language),experimental=>MSwitch_Config_String('c970',$language),locked=>MSwitch_Config_String('c971',$language),allowed=>MSwitch_Config_String('c972',$language),mode=>MSwitch_Config_String('c973',$language),warning=>MSwitch_Config_String('c974',$language),risk=>MSwitch_Config_String('c975',$language)}) . ';';
+        $html .= 'var mswReportStrings=' . MSwitch_UI_Text_JSON({flow=>MSwitch_Config_String('c927',$language),log=>MSwitch_Config_String('c851',$language),restriction=>MSwitch_Config_String('c960',$language),locked=>MSwitch_Config_String('c971',$language)}) . ';';
     }
     $html .= <<'MSW_MODERN_JS';
     var root = document.getElementById('msw-modern-root');
@@ -19242,9 +19320,29 @@ MSW_MODERN_CSS
         var start = root.querySelector('[data-msw-diag8-start]');
         const knownButton=root.querySelector('#msw-known');
         if(knownButton)mswListen(knownButton,'click',function(){
-            root.querySelector('[data-msw-tab="diagnosis"]')?.click();
             const log=root.querySelector('.msw-modern-debug-details');
-            if(log){log.open=true;requestAnimationFrame(()=>log.scrollIntoView({block:'start'}));}
+            const moduleView=root.getAttribute('data-msw-module-view')==='1';
+            if(!log || !start || (!moduleView && !availableTabs().includes('diagnosis'))){
+                // Der Befund kann erst nach dem Aufbau der Seite eingetroffen sein.
+                const url=new URL(location.pathname,location.href);
+                url.searchParams.set('detail',device);
+                url.searchParams.set('mswDiag7','1');
+                window.open(url.href,'_blank','noopener');
+                return;
+            }
+            if(!moduleView){
+                activate('diagnosis');
+                if(statisticsDetails && !respectDisclosureState)statisticsDetails.open=true;
+                refreshStatistics();
+            }
+            root.setAttribute('data-msw-diag-view','');
+            log.open=true;
+            initSupport();
+            requestAnimationFrame(()=>{
+                if(!log.isConnected || !root.hasAttribute('data-msw-diag-view'))return;
+                const controls=log.querySelector('.msw-diag-actions');
+                (controls || log).scrollIntoView({block:'center',behavior:'instant'});
+            });
         });
         function syncKnown(v){
             if(!v||!knownButton)return;
@@ -19347,7 +19445,7 @@ MSW_MODERN_CSS
                     if(syncLive){syncLive();return}
                     if(loadingLive||liveLoadFailed||logArea.dataset.mswLevel!=='7'||logArea.dataset.mswTreeEligible!=='1')return;
                     loadingLive=true;
-                    import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228ze').then(ui=>{
+                    import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229c').then(ui=>{
                         if(!logArea.isConnected)return;
                         syncLive=ui.bindLive(toolbar,logArea,liveBox,mswReportStrings);
                         syncLive();
@@ -19568,7 +19666,7 @@ MSW_MODERN_CSS
                 },5000);
             }
             root.addEventListener('click',function (e) {
-                if (e.target.closest('[data-msw-tab="diagnosis"]')) setTimeout(updateExtensions,0);
+                if (e.target.closest('[data-msw-tab="diagnosis"],#msw-known')) setTimeout(updateExtensions,0);
             });
             mswListen(window,'pagehide',function () {clearInterval(extTimer);});
             mswListen(window,'pageshow',trackExtensions);
@@ -19731,7 +19829,7 @@ MSW_MODERN_CSS
             try{
                 const gate=await request('get MSwitch_Config developerAccess');
                 if(+gate.supportAllowed!==1)return;
-                const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228ze');
+                const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229c');
                 const info=await request('get '+device+' diag8Support info');
                 if(+info.ok!==1||!root.isConnected)return;
                 supportUI=m.mountSupport({root,start,device,request,stopTest:(expected,mode)=>{if(!expected || expected!==runId)return false;return finish(mode)},labels:info.labels,begin:async(seconds)=>{
@@ -19961,20 +20059,19 @@ MSW_MODERN_CSS
             var guided=fieldKind==='guided';
             var group=fieldKind==='group';
             var target=fieldKind==='target'||group;
-            const other=!storage&&!target&&fieldKind!=='condition'&&fieldKind!=='delay';
-            var fieldPrefix=fieldKind==='delay'?(Number(plan.cmd)===1?'timeseton':'timesetoff'):(Number(plan.cmd)===1?'conditionon':'conditionoff');
-            var field=(storage||target||other)?null:document.getElementsByName(fieldPrefix+plan.branch)[0];
-            var base=(storage||target||other)?null:document.getElementById(plan.branch+'-SAVE');
+            // Die Reparaturspalte ist serverseitig Teil der signierten Konfiguration.
+            // CMD allein identifiziert das Feld nicht (z.B. Wiederholungsanzahl/-abstand).
+            // Nach Bestätigung die gespeicherten Editoren abrufen, statt Rohwerte im DOM zu vergleichen.
+            const refreshBranch = !storage && !group && (!guided || plan.editKey==='.Device_Affected_Details_new'||plan.editKey==='.Device_Affected');
             function conflict() {
                 if(storage && typeof mswEventSaveBusy!=='undefined' && mswEventSaveBusy)return true;
-                return (root.getAttribute('data-msw-module-view')!=='1' && dirtyGroups().length) || (window.MSwitch_Section_Conflict && window.MSwitch_Section_Conflict()) ||
-                    (field && field.value!==plan.before);
+                return !root.isConnected || (root.getAttribute('data-msw-module-view')!=='1' && dirtyGroups().length) || (window.MSwitch_Section_Conflict && window.MSwitch_Section_Conflict());
             }
             if (conflict()) {status.textContent=lang.diag_unsaved || 'Check unsaved changes.'; return;}
             var reviewedReport=report, accepted=answer.op;
             if (!accepted) return;
             // Nach dem asynchronen Dialog Zustand erneut pruefen; Servervalidierung bleibt zusaetzlich bestehen.
-            if (!root.isConnected || active || busy || report!==reviewedReport || report.repair!==plan || (field && !field.isConnected) || conflict()) {
+            if (!root.isConnected || active || busy || report!==reviewedReport || report.repair!==plan || conflict()) {
                 status.textContent=lang.diag_stale || 'Check configuration and run level 8 again.'; return;
             }
             busy=true; fix.disabled=true;
@@ -19989,40 +20086,34 @@ MSW_MODERN_CSS
                     else logArea.value=(logArea.value+'\n\n'+res.entry+'\n').slice(-131072);
                     if (followLog && followLog.checked) logArea.scrollTop=logArea.scrollHeight;
                 }
-                if (field && !conflict()) {
-                    field.value=plan.after;
-                    if (base && typeof generatesaved==='function') base.value=generatesaved(plan.branch);
-                    if (base && base.mswLiveSnapshot) base.mswLiveBaseline=base.mswLiveSnapshot();
-                    if (base && base.mswLiveUpdate) base.mswLiveUpdate();
-                    if (window.MSwitch_Modern_DirtySaved) window.MSwitch_Modern_DirtySaved(['branches']);
-                }
                 if(storage){
                     if(typeof MSwitch_LiveEventInvalidate==='function')MSwitch_LiveEventInvalidate();
                     if(typeof MSwitch_EventSave_Sync==='function')MSwitch_EventSave_Sync('off');
                 }
-                if((group||guided)&&Array.isArray(res.findings)){findings=res.findings;report.findings=findings}
-                else findings=findings.filter(f=>!(plan.branch && f.where.startsWith('Zweig '+plan.branch+' (ID ') && (target || (f.code===plan.code && f.where.includes(' CMD'+plan.cmd)))));
+                if(res.rechecked && Array.isArray(res.findings)){findings=res.findings;report.findings=findings}
                 drawLinks(links);paint();
                 nextRepair=res.repair || null;
                 status.textContent=nextRepair ? (lang.diag_more || 'Saved. Further corrections available')+' ('+nextRepair.remaining+')' :
                     lang.diag_saved || 'Saved. Run level 8 again.';
-                if(target && !nextRepair)status.textContent='Gespeichert und erneut geprüft. Ergebnis im Bericht.';
+                if(!res.rechecked)status.textContent=lang.diag_recheck_failed||'Saved. Recheck failed.';
                 if(guided&&res.updatedField){
                     const match=/^\.Trigger_time_([1-5])$/.exec(plan.editKey);
                     const input=match?root.querySelector('#'+['','timeon','timeoff','timeononly','timeoffonly','timeonoffonly'][Number(match[1])]):null;
                     if(input)input.value=res.updatedField.replaceAll('#[dp]',':').replaceAll('[NEXTTIMER]','␔');
                 }
                 if(group||guided)status.textContent+=' '+(lang.diag_group||'').split('~')[13];
-                if(!group && (!guided||plan.editKey==='.Device_Affected_Details_new'||plan.editKey==='.Device_Affected') && (target||other) && root.getAttribute('data-msw-module-view')!=='1'){
+                if(refreshBranch && root.getAttribute('data-msw-module-view')!=='1'){
                     try {
+                        if(conflict())throw Error();
                         if(fieldKind==='timer'){
                             const timerField=root.querySelector('#'+['','timeon','timeoff','timeononly','timeoffonly','timeonoffonly'][Number(plan.branch.slice(-1))]);
                             if(timerField)timerField.value=plan.after.replaceAll('#[dp]',':').replaceAll('[NEXTTIMER]','␔');
                             if(window.MSwitch_Modern_DirtySaved)window.MSwitch_Modern_DirtySaved(['trigger-0']);
                         }else await refreshTargetPanels(conflict);
-                    }catch(e){status.textContent='Gespeichert. Ansicht bitte neu laden.';return;}
+                        paint();
+                    }catch(e){status.textContent=lang.diag_refresh_failed||'Saved. Refresh view.';return;}
                 }
-                if (typeof MSwitch_UI_Feedback==='function') MSwitch_UI_Feedback('msw-diag-repair-feedback',status.textContent,'success',8000);
+                if (typeof MSwitch_UI_Feedback==='function') MSwitch_UI_Feedback('msw-diag-repair-feedback',status.textContent,res.rechecked?'success':'warning',8000);
             }).catch(function () {
                 status.textContent=lang.diag_stale || 'Check configuration and run level 8 again.';
             }).finally(function () {if(report)report.repair=nextRepair;updateRepairButton(nextRepair && nextRepair.remaining, false);busy=false;});
@@ -20087,12 +20178,12 @@ MSW_MODERN_CSS
             if(typeof mswReportStrings!=='undefined' && field.value.trim()){
                 const flowText=mswReportStrings.flow.split('~');
                 let viewerAllowed=false;
-                const openViewer=button(flowText[0]+' · '+mswReportStrings.experimental,async function(){
+                const openViewer=button(flowText[0],async function(){
                     if(!viewerAllowed)return;
                     openViewer.disabled=true;
                     note.textContent='';
                     try{
-                        const viewer=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228ze');
+                        const viewer=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229c');
                         await viewer.openReport(field.value,mswReportStrings,()=>panel.open);
                     }catch(e){
                         if(e.message==='developer-access'){setViewerAccess(false);note.textContent=mswReportStrings.locked;}
@@ -20103,17 +20194,17 @@ MSW_MODERN_CSS
                 function setViewerAccess(allowed){
                     viewerAllowed=!!allowed;
                     openViewer.disabled=!viewerAllowed;
-                    openViewer.title=mswReportStrings.experimental+' · '+(viewerAllowed?mswReportStrings.allowed:mswReportStrings.locked)+' · '+mswReportStrings.warning;
+                    openViewer.title=mswReportStrings.restriction;
                     openViewer.style.cssText=viewerAllowed?'background:#196240;color:white;border-color:#196240;font-weight:600':'opacity:.6;cursor:not-allowed;font-weight:600';
                 }
-                const viewerWarning=document.createElement('small');
-                viewerWarning.textContent=mswReportStrings.warning;
-                viewerWarning.style.cssText='display:block;color:#987023;margin:5px 0 8px;line-height:1.35';
-                openViewer.after(viewerWarning);
+                const viewerMark=document.createElement('span');
+                viewerMark.className='msw-restriction-icon';
+                viewerMark.textContent='ⓘ';viewerMark.title=mswReportStrings.restriction;
+                viewerMark.tabIndex=0;viewerMark.setAttribute('role','img');viewerMark.setAttribute('aria-label',mswReportStrings.restriction);
+                openViewer.after(viewerMark);
                 setViewerAccess(false);
-                import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228ze').then(m=>m.featureAccess()).then(g=>{
+                import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229c').then(m=>m.featureAccess()).then(g=>{
                     setViewerAccess(+g?.allowed===1);
-                    if(+g?.viewerPublic){openViewer.textContent=flowText[0];openViewer.title=flowText[0];viewerWarning.hidden=true;}
                 }).catch(()=>setViewerAccess(false));
             }
             if(window.isSecureContext)button(labels.report_file||t('Als Datei speichern','Save file'),function(){
@@ -30565,6 +30656,7 @@ sub MSwitch_Test_Observe {
 # .wrong_version                      | Versionswarnung
 # MSwitch_Mode / MSwitch_Komment      | Modus / Kommentar
 # MSwitch_Undo                        | Persistente Undo-/Redo-Historie pro Gerät
+# set MSwitch_Config MSwitch_ActiveCorrection on|off | Hilfseinstellungen, Standard off. Vor dem Speichern im Web prüfen. Nur bestätigte Änderungen übernehmen.
 # set MSwitch_Config undoLimit 1..50  | Standard 5 Schritte, Config-Reiter Hilfseinstellungen bei MSwitch Undo.
 # set <Gerät> undo confirm / redo confirm | Geprüfte Konfiguration; keine Schaltbefehle.
 # set <Gerät> undoGoto <Stand 0..N> <aktueller Token> | Direkter, atomarer Historienwechsel.
@@ -30816,15 +30908,16 @@ sub MSwitch_Test_Observe {
 # Letzter Bericht und Korrekturdaten bleiben im RAM, erneuter Zugriff laedt
 # bei Bedarf nach. Perl kann freigegebenen Speicher intern wiederverwenden.
 # set <Device> diag8Start [Sekunden|scan] - temporaer 8 (bzw. 6+8) fuer dieses Device
-# Die eigene Kachel Entwicklerfunktion erscheint nur mit Entwicklerfreigabe. Supportbericht in MSwitch_Config unter Entwicklerfunktion > Supportbericht auswerten als TXT laden oder einfügen. Der Level-8-Originalbericht öffnet sich direkt im Ablauf-Viewer. Vorschau und Original bleiben beim Umschalten bis zum Entfernen oder Verlassen der Seite erhalten. Die markierten Installationsblöcke werden unverändert in ihrer Reihenfolge zu einem einzigen kopierbaren FHEM-Definitionsblock zusammengefasst. Keine automatische Geräteanlage, keine Befehlsausführung und kein automatisches save. Es wird nur die Blockstruktur geprüft, keine fachliche Sicherheitsprüfung des Codes behauptet. Definitionen ausschließlich nach Prüfung in einer isolierten FHEM-Testinstanz manuell übernehmen; keine vorhandenen Namen überschreiben. Dummys und deaktivierte MSwitch-Kopie in 00_Usertest vor Aktivierung auf Fremdziele und Befehle prüfen.
+# Die eigene Kachel Entwicklerfunktion erscheint nur bei zugänglicher Auswertungsfunktion oder Hardwarefreigabe. Supportbericht in MSwitch_Config unter Entwicklerfunktion > Supportbericht auswerten als TXT laden oder einfügen. Der Level-8-Originalbericht öffnet sich direkt im Ablauf-Viewer. Vorschau und Original bleiben beim Umschalten bis zum Entfernen oder Verlassen der Seite erhalten. Die markierten Installationsblöcke werden unverändert in ihrer Reihenfolge zu einem einzigen kopierbaren FHEM-Definitionsblock zusammengefasst. Keine automatische Geräteanlage, keine Befehlsausführung und kein automatisches save. Es wird nur die Blockstruktur geprüft, keine fachliche Sicherheitsprüfung des Codes behauptet. Definitionen ausschließlich nach Prüfung in einer isolierten FHEM-Testinstanz manuell übernehmen; keine vorhandenen Namen überschreiben. Dummys und deaktivierte MSwitch-Kopie in 00_Usertest vor Aktivierung auf Fremdziele und Befehle prüfen.
 # „Text kopieren“ markiert den vollständigen Supportbericht einschließlich Installationsblöcken und Level-8-Protokoll und kopiert ihn direkt in die Zwischenablage (auch bei HTTP, soweit der Browser dies erlaubt). Keine Checkbox zum Kopieren erforderlich; vor Weitergabe den Inhalt auf private Daten prüfen. Falls der Browser die Zwischenablage sperrt, bleibt der Text zur manuellen Übernahme markiert. Dieselbe Kopierfunktion gilt für den gemeinsamen FHEM-Definitionsblock. Der TXT-Download bleibt von der Inhaltsbestätigung abhängig.
 # „Schließen“ behält die Supportanfrage. „Anfrage verwerfen“ setzt nach Bestätigung den Dialog zurück und beendet bei Bedarf den zugehörigen Supporttest. Separate Level-8-Protokolle und Downloads bleiben erhalten.
 # Bei verfügbarer Einzelprüfung Level 8 ist „Supportanfrage“ bei öffentlicher Funktionsfreigabe für alle Anwender verfügbar; im Entwicklungsstatus ohne Hardwarefreigabe sichtbar und ausgegraut. Die Kachel Entwicklerfunktion im Config-Gerät benötigt weiterhin die entsprechende Freigabe für Viewer oder Import.
 # Supportberichte enthalten eine separate Gerätediagnose mit Laufstatistik, Systemversionen, Einstellungen, Auslösern, Zielgeräten und ausgewählten Readings beim Export. Werte können älter als der Test sein. Vor Weitergabe auf private Inhalte prüfen. Die Auswertung zeigt die Momentaufnahme getrennt an und übergibt nur das Level-8-Protokoll an den Viewer. Ältere Berichte bleiben lesbar.
-# Freigaben werden ausschließlich bei optionalen Funktionszugriffen geprüft. Die Hardware- und Statusdatei werden bei Änderungen, Austausch oder Löschen erneut ausgewertet. Fehlende oder ungültige Statusdatei: alle experimentellen Funktionen wieder hardwaregebunden. Ohne passende Hardware bleibt die Verwaltung gesperrt. Freigegebene Funktionen bleiben nutzbar, soweit die benötigten Funktionsdateien installiert und ihre fachlichen Voraussetzungen erfüllt sind. Kein Abfrage-Timer, keine zusätzlichen Prüfungen im normalen Notify- oder Aktionspfad. Bereits geöffnete Browserseiten nach Freigabeänderung aktualisieren.
-# MSW_RELEASE_TEMP · Der Reiter Funktionsstatus benötigt die private Verwaltung und die Hardwarefreigabe. Haken ändern ausschließlich den lokalen Entwurf. Die Freigabedatei FHEM/MSwitch/MSwitch_Features.json (Schema 1, dev/public) wird beim regulären Beta-Upload zusammen mit dem Modul und der Update-Liste veröffentlicht und erst durch das jeweilige Modulupdate beim Anwender wirksam. Kein automatischer GitHub-Abruf, kein Fernupdate und keine separate Veröffentlichung. Ohne gültige installierte Datei bleiben experimentelle Funktionen hardwaregebunden. Alte Installationen behalten ihren Stand bis zum nächsten Update. Zum Rückbau: MSW_RELEASE_TEMP markierte Verwaltung, private Entwurfsdatei und lokale Statusdatei prüfen.
+# Freigaben werden ausschließlich bei optionalen Funktionszugriffen geprüft. Die Hardware- und Statusdatei werden bei Änderungen, Austausch oder Löschen erneut ausgewertet. Fehlende oder ungültige Statusdatei: alle beschränkbaren Funktionen wieder hardwaregebunden. Ohne passende Hardware bleibt die Verwaltung gesperrt. Freigegebene Funktionen bleiben nutzbar, soweit die benötigten Funktionsdateien installiert und ihre fachlichen Voraussetzungen erfüllt sind. Kein Abfrage-Timer, keine zusätzlichen Prüfungen im normalen Notify- oder Aktionspfad. Bereits geöffnete Browserseiten nach Freigabeänderung aktualisieren.
+# MSW_RELEASE_TEMP · Der Reiter Funktionsstatus benötigt die private Verwaltung und die Hardwarefreigabe. Haken ändern ausschließlich den lokalen Entwurf. Die Freigabedatei FHEM/MSwitch/MSwitch_Features.json (Schema 1, dev/public) wird beim regulären Beta-Upload zusammen mit dem Modul und der Update-Liste veröffentlicht und erst durch das jeweilige Modulupdate beim Anwender wirksam. Kein automatischer GitHub-Abruf, kein Fernupdate und keine separate Veröffentlichung. Ohne gültige installierte Datei bleiben beschränkbare Funktionen hardwaregebunden. Alte Installationen behalten ihren Stand bis zum nächsten Update. Zum Rückbau: MSW_RELEASE_TEMP markierte Verwaltung, private Entwurfsdatei und lokale Statusdatei prüfen.
+# Hinweiszeichen: Alle sichtbaren beschränkbaren Bereiche tragen ein dezentes Informationssymbol mit dem Sprachtext „Gesperrter Bereich“, auch bei öffentlicher Freigabe. Die Bedienbarkeit und serverseitige Prüfung hängen weiterhin vom tatsächlichen Freigabestand ab. Private Verwaltung und vollständig nicht freigegebene Config-Kachel bleiben verborgen.
 # Supportanfrage: Während der Beobachtung zeigt ein verschiebbares Fenster die Restzeit. „Test beenden & Bericht erstellen“ beendet nach Bestätigung regulär mit den bisher erfassten Daten, auch vor 100 Sekunden, jedoch erst nach mindestens einem empfangenen Auslöser. Der Bericht weist die tatsächliche Beobachtungszeit und den vorzeitigen Abschluss aus; kurze manuelle Läufe gelten nicht als vollständiger Lernlauf. „Test abbrechen“ beendet ohne Supportbericht. Nach Abbruch können Sie das Teilprotokoll prüfen, die Angaben bearbeiten oder erneut starten. Der Entwurf bleibt bis zum Verlassen oder Neuladen der Geräteseite erhalten.
-# Supportanfrage (experimentell; Freigabe über MSwitch_Features.json): In der Logausgabe Problem und Auslöser eingeben, Laufzeit in ganzen Sekunden von 100 bis 3600 (Standard 101) wählen und den Vorfall während der Beobachtung nachstellen. Nach der Konfigurationsprüfung wartet die Supportanfrage bis zu einer Stunde auf einen neuen Eingang. Der Countdown beginnt erst mit dem ersten von FHEM übergebenen Event, direkten Set-Befehl oder Zeittimer, vor Filter- und Bedingungsprüfung. Interne Folgeaufrufe zählen nicht als neue Auslöser; Verzögerungen und Wiederholungen ohne nachweisbare Herkunft aus dem aktuellen Lauf werden aus dem Supportprotokoll ausgeschlossen. Die letzten 50 empfangenen Auslöser samt Uhrzeit, Typ und Inhalt sind live sichtbar; der Gesamtzähler und das begrenzte Level-8-Protokoll erfassen auch ausgefilterte Eingänge. Keine automatische Aussage über eine Befehlsausführung. Die Supportfenster weisen auf die freiwillige Bearbeitung ohne feste Antwortzeit hin. Vor dem ersten Auslöser ist reguläres Beenden gesperrt; Abbrechen und Verwerfen bleiben möglich. Der Bericht kann bei hoher Ereignislast wie bisher begrenzt sein. Nach Ablauf der Laufzeit oder bewusstem regulärem vorzeitigem Abschluss lokal als TXT speichern. Der Bericht enthält den Level-8-Bericht und einzeln kopierbare CFG-Blöcke für die deaktivierte MSwitch-Testkopie und Dummys im Raum 00_Usertest. Vor Weitergabe auf private Inhalte prüfen. Nur in einer isolierten Testinstanz verwenden. Dynamische Referenzen und Hardwareverhalten sind nicht vollständig simulierbar.
+# Supportanfrage (Freigabe über MSwitch_Features.json): In der Logausgabe Problem und Auslöser eingeben, Laufzeit in ganzen Sekunden von 100 bis 3600 (Standard 101) wählen und den Vorfall während der Beobachtung nachstellen. Nach der Konfigurationsprüfung wartet die Supportanfrage bis zu einer Stunde auf einen neuen Eingang. Der Countdown beginnt erst mit dem ersten von FHEM übergebenen Event, direkten Set-Befehl oder Zeittimer, vor Filter- und Bedingungsprüfung. Interne Folgeaufrufe zählen nicht als neue Auslöser; Verzögerungen und Wiederholungen ohne nachweisbare Herkunft aus dem aktuellen Lauf werden aus dem Supportprotokoll ausgeschlossen. Die letzten 50 empfangenen Auslöser samt Uhrzeit, Typ und Inhalt sind live sichtbar; der Gesamtzähler und das begrenzte Level-8-Protokoll erfassen auch ausgefilterte Eingänge. Keine automatische Aussage über eine Befehlsausführung. Die Supportfenster weisen auf die freiwillige Bearbeitung ohne feste Antwortzeit hin. Vor dem ersten Auslöser ist reguläres Beenden gesperrt; Abbrechen und Verwerfen bleiben möglich. Der Bericht kann bei hoher Ereignislast wie bisher begrenzt sein. Nach Ablauf der Laufzeit oder bewusstem regulärem vorzeitigem Abschluss lokal als TXT speichern. Der Bericht enthält den Level-8-Bericht und einzeln kopierbare CFG-Blöcke für die deaktivierte MSwitch-Testkopie und Dummys im Raum 00_Usertest. Vor Weitergabe auf private Inhalte prüfen. Nur in einer isolierten Testinstanz verwenden. Dynamische Referenzen und Hardwareverhalten sind nicht vollständig simulierbar.
 # get <Device> diag8Status [runId]   - Status und zuletzt abgeschlossener Bericht
 # set <Device> diag8Apply <Kennung>  - nur die aktuelle Vorschau nach Abschluss
 # Nur eine fehlende aeussere Klammer bei numerischen Reading-Vergleichen
@@ -30850,6 +30943,12 @@ sub MSwitch_Test_Observe {
 # Heuristiken aus Typ, Namen, Alias und Readings. Keine automatische Zuordnung.
 # Einzeltest: Laufzeitfehler mit Uhrzeit, Sekunden seit Start und Ausloeser
 # vor den Loesungsvorschlaegen in Device-Log und Bericht (erste und neun neueste).
+# Diagnosebefund aktiviert die Diagnose direkt, auch bei angeheftetem Reiter.
+# Level 8: ungueltige Wiederholungswerte, immer falsche Bedingungen und Timer
+# ohne ausfuehrbare Zeit sind Fehler. Die Korrektur erfordert weiter Bestaetigung.
+# Autokorrektur: nach verifiziertem Schreiben statische Nachprüfung für jeden Typ;
+# aktuelle Warnungen und Editoren aus den Serverdaten, historische Logzeilen bleiben.
+# Ungespeicherte Browseränderungen verhindern die Übernahme bzw. das Ersetzen der Editoren.
 # Beobachtungsdauer Einzeltest: $MSwitch_Diag_OnceSeconds = 100 (60..86400 Sekunden, Quellcode).
 # Beobachtungsdauer ab Ende des Scans. Nur beim Scan ist die MSwitch-Bedienung gesperrt.
 # Danach normale SET-Bedienung, MSwitch-Konfiguration bleibt gesperrt.

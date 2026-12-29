@@ -1,4 +1,4 @@
-// MSwitch_AssetBuild='20261228ze'; optional diagnosis UI, scoped submodules.
+// MSwitch_AssetBuild='20261229c'; optional diagnosis UI, scoped submodules.
 
 // Copy from the actual visible text field, including on insecure FHEMWEB HTTP.
 async function mswCopySelectedText(field){
@@ -17,6 +17,28 @@ async function mswCopySelectedText(field){
  }catch{}
  selectAll()
  return false
+}
+
+// Compact restriction indicator is independent of permission, even on disabled controls.
+function mswRestrictionMark(parent,label='Gesperrter Bereich'){
+ const mark=document.createElement('span');mark.className='msw-restriction-icon msw-restriction-dynamic'
+ mark.textContent='ⓘ';mark.title=label;mark.tabIndex=0
+ mark.setAttribute('role','img');mark.setAttribute('aria-label',label)
+ mark.style.cssText='position:relative;display:inline-block;flex:none;margin-inline-start:.35em;font-size:.95em;font-weight:600;line-height:1;vertical-align:middle;white-space:nowrap;cursor:help;color:inherit'
+ const tip=document.createElement('span');tip.textContent=label;tip.setAttribute('aria-hidden','true')
+ tip.style.cssText='display:none;position:absolute;z-index:100;inset-inline-end:0;top:calc(100% + 4px);padding:5px 8px;border-radius:4px;background:#33433a;color:#fff;font:12px/1.3 system-ui,sans-serif;white-space:nowrap;box-shadow:0 2px 6px #0002;pointer-events:none'
+ mark.append(tip);parent.append(mark)
+ const show=()=>{tip.style.display='block'},hide=()=>{tip.style.display='none'}
+ mark.addEventListener('focus',show);mark.addEventListener('blur',hide)
+ mark.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();mark.focus();show()})
+ mark.addEventListener('keydown',e=>{if(e.key==='Escape'){hide();mark.blur();e.stopPropagation()}else if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();show()}})
+ return mark
+}
+function mswMarkControl(button,label){
+ const group=document.createElement('span')
+ group.style.cssText='display:inline-flex;align-items:center;gap:3px;min-width:0;max-width:100%'
+ button.before(group);group.append(button);mswRestrictionMark(group,label)
+ button.title=label||'Gesperrter Bereich';return group
 }
 
 // ---- Ablauf ----
@@ -117,7 +139,7 @@ function openFlow(rows,t,focus,mountLog,labels,text,warning){
   for(const part of node.childNodes)if(part.nodeType===3)part.nodeValue=trans(part.nodeValue)
   for(const attr of ['aria-label','placeholder'])if(node.hasAttribute(attr))node.setAttribute(attr,trans(node.getAttribute(attr)))
  }
- if(warning){const notice=document.createElement('p');notice.textContent=warning;notice.style.cssText='padding:7px 16px;background:#fff2cd;color:#754b09;font-weight:600;line-height:1.35';modal.querySelector('header').after(notice)}
+ mswRestrictionMark(modal.querySelector('header .flex'),warning||undefined)
  const $=id=>root.getElementById(id),win=$('win'),filters=['device','branch','cmd','state'],marks={ok:'✓',error:'!',warn:'–',info:'i',neutral:'•'}
  let selected=calls.find(c=>focus&&c.steps.some(s=>s.cid===focus.call&&s.raw===focus.raw)&&c.device===focus.device)||calls.find(c=>c.id)||calls[0],visible=calls,raw=false
  function el(parent,tag,text,cls=''){let e=document.createElement(tag);e.className=cls;e.textContent=text;parent.append(e);return e}
@@ -726,7 +748,9 @@ function supportPane(root,panel,g){
  const a=button(nav,t[0],()=>show(0)),b=button(nav,t[1],()=>show(1))
  const logs=el(root,'div'),s=el(root,'div')
  
- a.hidden=!+g.allowed;b.hidden=!+g.importAllowed
+ const restriction=panel.querySelector('[data-restriction-label]').textContent
+ a.disabled=!+g.allowed;b.disabled=!+g.importAllowed
+ mswMarkControl(a,restriction);mswMarkControl(b,restriction)
  function show(i){
   logs.hidden=i!==0;s.hidden=i!==1
   
@@ -734,7 +758,6 @@ function supportPane(root,panel,g){
  }
  show(+g.allowed?0:+g.importAllowed?1:2)
  if(!+g.importAllowed)return logs
- if(+g.importPublic)t[15]=panel.querySelector('[data-public-import]').textContent
  el(s,'p',t[15])
  const lab=el(s,'label',t[2]+' '),file=el(lab,'input');file.type='file';file.accept='.txt,text/plain'
  const input=el(s,'textarea');input.placeholder=t[3];input.setAttribute('aria-label',t[3]);input.style.cssText='display:block;width:100%;margin:10px 0';input.rows=5
@@ -762,14 +785,14 @@ function supportPane(root,panel,g){
    el(box,'pre',lines.slice(2).join('\n')).style.cssText='max-height:42vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 monospace;padding:12px;background:var(--paper)'
   }
   const ticket=seq
-  if(!+g.allowed){/* Bericht bleibt als Text verfügbar. */}else if(!report.includes('\0')&&/^.*\[8\] .* \| /m.test(report)){
+  if(!report.includes('\0')&&/^.*\[8\] .* \| /m.test(report)){
    const launch=button(result,t[23],async()=>{
     launch.disabled=true
-    try{await openReport(report,{log:panel.querySelector('[data-labels]').textContent,flow:panel.querySelector('[data-flow-labels]').textContent,warning:panel.querySelector('[data-viewer-warning]')?.textContent},()=>seq===ticket&&s.isConnected&&!s.hidden&&panel.open)}
+    try{await openReport(report,{log:panel.querySelector('[data-labels]').textContent,flow:panel.querySelector('[data-flow-labels]').textContent,warning:panel.querySelector('[data-restriction-label]')?.textContent},()=>seq===ticket&&s.isConnected&&!s.hidden&&panel.open)}
     catch{if(seq===ticket)notice.textContent=t[24]}
     finally{launch.disabled=false}
    })
-   launch.click()
+   mswMarkControl(launch,restriction);launch.disabled=!+g.allowed;if(!launch.disabled)launch.click()
   }else notice.textContent=t[24]
   const extracted=splitSupportDefinitions(config)
   if(!extracted||x.includes('\0')){notice.textContent=t[8];return}
@@ -801,15 +824,10 @@ async function openPanel(panel){
  setAccess(panel,true)
  const labels=panel.querySelector('[data-labels]').textContent.split('~')
  const flowLabels=panel.querySelector('[data-flow-labels]')?.textContent.split('~')||[]
- const developerWarning=panel.querySelector('[data-viewer-warning]')?.textContent||''
+ const developerWarning=panel.querySelector('[data-restriction-label]')?.textContent||''
  const root=panel.lastElementChild
  root.replaceChildren()
  root.classList.add('mv-ui')
- if(!+g.manager){
-  for(const node of panel.querySelector('summary').childNodes)if(node.nodeType===3)node.textContent=''
-  for(const node of panel.querySelectorAll('summary > span'))node.hidden=true
-  const state=panel.querySelector('[data-viewer-state]');state.hidden=false;state.textContent=panel.querySelector('[data-public-label]').textContent
- }
  const host=supportPane(root,panel,g)
  const style=el(root,'style')
  style.textContent=logStyle
@@ -976,6 +994,7 @@ async function openPanel(panel){
   }
   const launcher=el(body,'div');launcher.className='mv-tools'
   const launch=button(launcher,flowLabels[0]||'Ablauf-Viewer',()=>openFlow())
+  mswMarkControl(launch,developerWarning)
   launch.style.cssText='background:#196240;color:white;font-weight:600;padding:9px 16px'
   const hint=el(launcher,'small','')
   button(launcher,labels[27],clear)
@@ -1019,12 +1038,11 @@ async function openReport(text,strings,ready){
  if(!await viewerAccess())throw Error('developer-access')
  const rows=parse(text)
  if(!rows.some(r=>r.time))throw Error()
- return displayReport(rows,text,strings.log.split('~'),strings.flow.split('~'),ready,strings.warning)
+ return displayReport(rows,text,strings.log.split('~'),strings.flow.split('~'),ready,strings.restriction)
 }
 async function displayReport(rows,text,labels,flowLabels,ready,warning){
  const access=await featureAccess()
  if(!+access?.allowed)throw Error('developer-access')
- if(+access.viewerPublic)warning=''
  const m=await Promise.resolve(__mswAblauf)
  if(ready())m.openFlow(rows,flowLabels,null,mountLog,labels,text,warning)
   function mountLog(wrapper,openFlow){
@@ -1187,20 +1205,19 @@ async function liveAccess(){
 }
 function bindLive(toolbar,area,liveBox,strings){
  const words=strings.flow.split('~'),button=document.createElement('button'),host=document.createElement('div')
- const warning=document.createElement('small')
- warning.className='msw-live-tree-warning'
- warning.textContent=strings.warning
+ const group=document.createElement('span')
+ group.style.cssText='display:inline-flex;align-items:center;gap:3px;min-width:0;max-width:100%'
  button.type='button';button.className='msw-modern-control msw-live-tree'
  button.innerHTML='<svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M7 2h4v4H7zM9 6v3M4 12V9h10v3M2 12h4v4H2zM12 12h4v4h-4z"/></svg>'
  const label=document.createElement('span')
- label.textContent=words[137]+' · '+strings.risk
- button.append(label);button.setAttribute('aria-expanded','false')
+ label.textContent=words[137]
+ button.append(label);button.setAttribute('aria-expanded','false');group.append(button);mswRestrictionMark(group,strings.restriction)
  let active=false,permission=null,pending=false,epoch=0,opening=false,mountEpoch=0,disposeTree
  const eligible=()=>area.isConnected&&area.dataset.mswLevel==='7'&&area.dataset.mswTreeEligible==='1'
  const paint=()=>{
   button.disabled=permission!==true||opening
   button.setAttribute('aria-disabled',button.disabled?'true':'false')
-  button.title=strings.experimental+' · '+(permission===true?strings.allowed:strings.locked)+' · '+strings.warning
+  button.title=strings.restriction
  }
  const closeTree=()=>{
   mountEpoch++;opening=false
@@ -1213,21 +1230,16 @@ function bindLive(toolbar,area,liveBox,strings){
   const gate=await __mswViewer.featureAccess(),ok=!!+gate?.liveAllowed
   if(stamp!==epoch||!eligible())return
   pending=false;permission=ok
-  if(+gate?.livePublic){
-   label.textContent=words[137];warning.hidden=true
-   strings={...strings,experimental:words[137],warning:'',allowed:words[137]}
-  }
   if(!ok)closeTree()
   paint()
  }
  function sync(){
   if(!eligible()){
    if(active){active=false;epoch++;permission=null;pending=false;closeTree()}
-   button.remove();warning.remove();return
+   group.remove();return
   }
   if(!active){active=true;permission=null}
-  if(!button.isConnected)toolbar.append(button)
-  if(!warning.isConnected)toolbar.after(warning)
+  if(!group.isConnected)toolbar.append(group)
   paint()
   if(permission===null&&!pending)check()
  }
@@ -1259,9 +1271,9 @@ async function live(host,area,liveBox,strings,onRevoked){
  el(root,'style',':host{display:block;color:#203a30;background:#fffffa;padding:12px;border:1px solid #bccbb1;border-radius:8px;margin:10px 0;font:14px/1.5 system-ui}*{box-sizing:border-box}button,select{cursor:pointer;color:inherit;background:#fffffa;border:1px solid #adc1a6;border-radius:6px;padding:7px}button:hover{background:#edf6e3}.main{background:#22663c;color:white}label{margin-right:15px;display:inline-block}small{color:#526751}input{accent-color:#21683d}summary{cursor:pointer}')
  const check=(name,on)=>{const label=el(root,'label','');const x=el(label,'input','');x.type='checkbox';x.checked=on;label.append(name);return x}
  const trigger=area.closest('details')?.querySelector('.msw-live-tree')
- const notice=el(root,'p',strings.warning);notice.style.cssText='color:#987023;margin:0 0 8px;font-weight:600'
  const toolbar=el(root,'div','')
  toolbar.style.cssText='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px'
+ mswRestrictionMark(toolbar,strings.restriction)
  let refresh
  const view=__mswBaum.viewControls(toolbar,el,()=>refresh?.())
  const control=(name,fn)=>{const b=el(toolbar,'button',name);b.type='button';b.onclick=fn;return b}
@@ -1359,7 +1371,7 @@ return {download,bindLive,live};
 
 // ---- Learning ----
 const __mswLearning=(()=>{
-// MSwitch_AssetBuild='20261228ze'
+// MSwitch_AssetBuild='20261229c'
 // Optional MSwitch_Config panel. Use textContent even for locally learned values.
 function attach(root) {
  if(root.learningReady)return;
@@ -1539,14 +1551,13 @@ function attach(root) {
    const label=make(section,'label',null,'display:flex;align-items:center;gap:10px;font-weight:bold;cursor:pointer');
    const toggle=make(label,'input',null,'width:21px;height:21px;accent-color:var(--msw-accent,#22673b)');
    toggle.type='checkbox';toggle.checked=!!+state.perlMode;toggle.disabled=!+state.devPerlAvailable;
-   label.append(l[0]);
-   if(!+state.perlPublic)make(section,'strong','⚗ '+dl(0,'Entwicklermodus · Hochexperimentell. Allgemeine Freigabe erst zu gegebener Zeit und nach gewährleisteter Funktions- und Betriebssicherheit.'),'display:block;margin-top:8px;color:#865b11');
-   make(section,'p',+state.perlPublic&&+state.devPerlAvailable?state.publicLabel:+state.devHardware?(+state.devPerlAvailable?'✓ '+dl(1,'Dieser Rechner ist für Entwicklerfunktionen freigegeben.'):'⚠ '+dl(3,'Optionale Dateien fehlen – Funktion nicht verfügbar.')):'🔒 '+dl(2,'Dieser Rechner ist nicht freigegeben.'),'margin:7px 0;font-weight:bold');
+   label.append(l[0]);mswRestrictionMark(label,dl(0,'Gesperrter Bereich'));
+   if((+state.perlPublic||+state.devHardware)&&!+state.devPerlAvailable)make(section,'small',dl(3,'Optionale Dateien fehlen – Funktion nicht verfügbar.'),'display:block;margin-top:5px');
    make(section,'div',toggle.checked?l[1]:l[2],'margin-top:8px;line-height:1.45');
    toggle.onchange=()=>{
      const on=toggle.checked;toggle.checked=!on;
      run(async()=>{
-       if(!await MSwitch_Dialog.ask(on?dl(0,'Entwicklermodus · Hochexperimentell. Allgemeine Freigabe erst zu gegebener Zeit und nach gewährleisteter Funktions- und Betriebssicherheit.')+'\n'+l[3]:l[4]))return;
+       if(!await MSwitch_Dialog.ask(on?l[3]:l[4]))return;
        await call('perlmode '+(on?'on':'off'));result.replaceChildren();
        await reload();
      });
@@ -1565,9 +1576,8 @@ function attach(root) {
  const intelHost=make(intelWrap,'div');
  host.insertBefore(intelWrap,cards);
  function lockSection(w,title,body,available,label){
-   title.textContent=(available?'⚗ ':'🔒 ')+label+(available?' · '+dl(1,'freigegeben'):' · '+dl(2,'nicht freigegeben'));
-   make(title,'small',dl(0,'Hochexperimentell. Allgemeine Freigabe erst nach gewährleisteter Funktions- und Betriebssicherheit.'),'display:block;color:#987023;font-weight:400;margin-top:3px');
-   if(available&&+(w===demoWrap?state.demoPublic:state.perlPublic))title.textContent=label+' · '+state.publicLabel
+   title.textContent=label;
+   mswRestrictionMark(title,dl(0,'Gesperrter Bereich'));
    title.style.opacity=available?'1':'.65';
    title.style.cursor=available?'pointer':'not-allowed';
    title.setAttribute('aria-disabled',available?'false':'true');
@@ -1591,7 +1601,7 @@ function attach(root) {
    const stages={recognized:'Erkannt · Prüfung ausstehend',verified:'Geprüft · Freigabe ausstehend',approved:'Freigegeben',failed:'Prüfung fehlgeschlagen',disabled:'Gesperrt',withdrawn:'Belege entfallen'};
    for(const r of data.cards){
      const c=make(h,'details',null,panel+';border-inline-start:4px solid '+(r.testLabel?'#b78a24':'#487746'));c.open=true;
-     make(c,'summary',(r.testLabel|| (r.spec.family==='comparison'?'Text-/Zahlenvergleich':'Kombinierte Zeitkorrektur'))+' · '+(stages[r.stage]||r.stage),'cursor:pointer;font-weight:bold');
+     make(c,'summary',(r.number?r.number+' · ':'')+(r.testLabel|| (r.spec.family==='comparison'?'Text-/Zahlenvergleich':'Kombinierte Zeitkorrektur'))+' · '+(stages[r.stage]||r.stage),'cursor:pointer;font-weight:bold');
      make(c,'p',r.id+' · Revision '+r.revisionCount+' · '+r.version.slice(0,12));
      if(r.testLabel)make(c,'p','TESTREGEL · Nur simulierte Belege. Einzeln löschbar.');
      make(c,'p',r.spec.family==='comparison'?'Kontext: '+r.spec.context.type+' · '+r.spec.context.reading+' · '+r.spec.types.join(' / '):'Gelernte Zeitfelder: '+r.spec.positions.map(x=>['Stunden','Minuten','Sekunden'][x]).join(', '));
@@ -1644,7 +1654,7 @@ function attach(root) {
      const card=make(demoHost,'details',null,panel+';border-inline-start:4px solid #b78a24;background:rgba(195,155,50,.08)');
      card.open=keep===r.key||(!keep&&data.cards[0]===r);
      make(card,'summary','TESTREGEL · '+(isPerl?'Neue Perl-Regel':'Bedingung')+' · '+(states[r.stage]||r.stage),'cursor:pointer;font-weight:bold');
-     make(card,'p',r.id+' · Simulierte Erkennung');
+     make(card,'p',(live?.number?live.number+' · ':'')+r.id+' · Simulierte Erkennung');
      make(card,'p',isPerl?'Zwei angenommene, manuell korrigierte Beispiele bilden das Muster. Der echte Perl-Generator erzeugt aus ihnen den Quelltext; die Prüfung läuft im isolierten Worker.':'Beispiel einer frei angenommenen Regel. Beide Ausdrücke sind wahr. Die Ausgangsbedingung ist gültig; hier wird absichtlich eine gewünschte Umformung demonstriert.');
      if(isPerl){
         for(const h of r.history){make(card,'strong',h.device+' · CMD'+h.cmd+' · simuliert');pair(card,h.input,h.output)}
@@ -1703,8 +1713,8 @@ function attach(root) {
    intelDemoHost.replaceChildren();
    lockSection(intelWrap,intelTitle,intelHost,!!+state.perlMode,dl(5,'Intelligente Perl-Regeln'));
    if(+state.devPerlAvailable&&!+state.perlMode){
-     intelTitle.textContent='⚗ '+dl(5,'Intelligente Perl-Regeln')+' · Perl-Lernmodus ausgeschaltet';
-     if(!+state.perlPublic)make(intelTitle,'small',dl(0,'Hochexperimentell. Allgemeine Freigabe erst nach gewährleisteter Funktions- und Betriebssicherheit.'),'display:block;color:#987023;font-weight:400;margin-top:3px');
+     intelTitle.textContent=dl(5,'Intelligente Perl-Regeln')+' · Perl-Lernmodus ausgeschaltet';
+     mswRestrictionMark(intelTitle,dl(0,'Gesperrter Bereich'));
    }
    if(demoWrap.open&&+state.devDemoAvailable)try{await demoRules();if(+state.devPerlAvailable)await intelRules(true)}catch(e){demoHost.replaceChildren();make(demoHost,'p','Testregel-Simulation nicht verfügbar.')}
    if(intelWrap.open&&+state.perlMode)await intelRules(false);
@@ -1715,7 +1725,7 @@ function attach(root) {
    for(const r of state.cards){
      const card=make(cards,'details',null,panel);card.open=r.id===keep;
      const desc=+r.disabled?36:+r.parent?37:+r.count<2?32:+r.base?34:r.score>=95?35:r.score>=75?34:r.score>=50?33:32;
-     make(card,'summary',(r.testLabel?r.testLabel+' · Simulierte Belege · ':r.code+' · ')+r.score+' % · '+t[desc],'cursor:pointer;font-weight:bold');
+     make(card,'summary',(r.number?r.number+' · ':'')+(r.testLabel?r.testLabel+' · Simulierte Belege · ':r.code+' · ')+r.score+' % · '+t[desc],'cursor:pointer;font-weight:bold');
      make(card,'p',r.id+' · '+t[15]+' '+r.count);
      if(r.testLabel)make(card,'p','TESTREGEL – Belege simuliert. Produktiver Vorschlag nach Freigabe und Diagnose. Löschen stoppt künftige Vorschläge; bereits bestätigte Gerätekorrekturen bleiben bestehen.');
      describe(card,r.id,r.field);
@@ -1762,7 +1772,7 @@ return {attach};
 
 // ---- Regression ----
 const __mswRegression=(()=>{
-// MSwitch_AssetBuild='20261228ze'
+// MSwitch_AssetBuild='20261229c'
 // Loaded on the first expansion of the regression panel.
 function openPanel(panel) {
   if (!panel.isConnected || !panel.open) return;
@@ -1840,7 +1850,7 @@ function openPanel(panel) {
     function add(ok,label,optional=false){
       lines.push([ok===null?'SKIP':ok?'PASS':optional?'WARN':'FAIL',label]);
     }
-    const build='20261228ze';
+    const build='20261229c';
     try{
       add(true,'JavaScript · '+navigator.userAgent);
       add(window.MSwitch_ClientBuild===build && window.MSwitch_ServerBuild===build && window.MSwitch_SaveProtocol===2,
@@ -2096,16 +2106,13 @@ export function mountSupport({root,start,device,request,begin,stopTest,labels:t}
  const btn=(p,label,fn)=>{const b=el(p,'button',label,'padding:8px 12px;cursor:pointer;border:1px solid var(--msw-border,#abb29e);border-radius:6px;color:var(--msw-accent,#246539);background:var(--msw-card,#ffffee)');b.type='button';b.onclick=fn;return b};
  const wrap=start.closest('.msw-diag-pair')||start;
  const link=btn(wrap.parentNode,t[0],open);link.dataset.mswSupport='1';wrap.after(link);
- const badge=el(wrap.parentNode,'small',t[51],'font-size:12px;line-height:1.35;color:#805500;white-space:normal;overflow-wrap:anywhere;max-width:100%');
- badge.id='msw-support-permit';link.setAttribute('aria-describedby',badge.id);
- const group=el(wrap.parentNode,'span',null,'display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 8px;max-width:100%;min-width:0');
- link.after(group);group.append(link,badge);
+ const group=mswMarkControl(link,t[51]);group.style.flexWrap='wrap'
  const note=el(wrap.parentNode,'span','','font-size:13px;flex-basis:100%;overflow-wrap:anywhere');note.setAttribute('role','status');
  const dl=el(root,'dialog',null,'box-sizing:border-box;width:min(680px,94vw);max-height:90dvh;overflow:auto;padding:20px;border:1px solid #abb29e;border-radius:12px;background:var(--msw-card,#ffffee);color:inherit;box-shadow:0 12px 48px #0003');
  let draft='',event='',id='',result=null,loading=false,seconds=101;
  const normal=dl.style.cssText;
  let interrupted=null,watching=false,ui=null;
- function title(txt){if(dl.open)dl.close();dl.style.cssText=normal;dl.replaceChildren();el(dl,'h2',txt+' · '+device,'font-size:19px;color:var(--msw-accent,#246539);margin:0 0 14px');if(!dl.open)dl.showModal()}
+ function title(txt){if(dl.open)dl.close();dl.style.cssText=normal;dl.replaceChildren();const heading=el(dl,'h2',txt+' · '+device,'font-size:19px;color:var(--msw-accent,#246539);margin:0 0 14px');mswRestrictionMark(heading,t[51]);if(!dl.open)dl.showModal()}
  function field(label,val,rows,limit){
    const l=el(dl,'label',label,'display:block;font-weight:600;margin:12px 0');
    const a=el(l,'textarea',null,'display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:9px;resize:vertical;font:inherit;font-weight:normal');
@@ -2299,4 +2306,47 @@ export function mountSupport({root,start,device,request,begin,stopTest,labels:t}
     }else stopped(d);
   }
  };
+}
+
+export function reviewSave(data){
+ return new Promise(resolve=>{
+  const l=data.labels,d=document.createElement('dialog');
+  d.style.cssText='box-sizing:border-box;width:min(560px,94vw);max-height:85vh;overflow:auto;background:var(--msw-bg,#ffffed);color:var(--msw-fg,#24251c);border:1px solid #979b84;border-radius:10px;padding:18px;box-shadow:0 12px 50px #0003;font:14px/1.45 system-ui;overflow-wrap:anywhere';
+  function add(host,tag,text,css=''){const e=document.createElement(tag);e.textContent=text;e.style.cssText=css;host.append(e);return e}
+  d.setAttribute('aria-label',l[0]);add(d,'strong',l[0],'font-size:17px');
+  function badge(parent,id,color){
+   if(/^R\d{3,}$/.test(id))add(parent,'span',id,'display:inline-block;white-space:nowrap;letter-spacing:.03em;font:700 13px/1.5 system-ui;font-variant-numeric:tabular-nums;padding:1px 7px;border-radius:4px;background:'+color+';color:white');
+  }
+  const numbers=new Map();
+  for(const line of data.lines){
+   const [level,code,where,...msg]=line.split(' | ');
+   const color=level==='FEHLER'?'#a42222':'#865400';
+   const card=add(d,'div','','margin:12px 0;padding:8px 12px;border-left:3px solid '+color+';background:#00000006');
+   const head=add(card,'div','','display:flex;align-items:center;gap:7px;margin-bottom:4px');
+   const body=msg.join(' | '),match=/^(R\d{3,})\s*·\s*/.exec(body);
+   if(match){
+    badge(head,match[1],color);
+    if(!numbers.has(code))numbers.set(code,new Set());
+    numbers.get(code).add(match[1]);
+   }
+   add(head,'strong',level+' · '+where,'min-width:0;color:'+color);
+   add(card,'div',match?body.slice(match[0].length):body);
+  }
+  const boxes=data.fixes.map(f=>{
+   const label=add(d,'label','','display:block;margin:10px 0;padding:10px;background:#35763210;border:1px solid #779b67;border-radius:5px');
+   const head=add(label,'div','','display:flex;align-items:center;gap:7px;margin-bottom:4px');
+   const box=add(head,'input','','flex:none;margin:0');box.type='checkbox';box.checked=true;
+   const ids=numbers.get(f.code);
+   badge(head,f.number||(ids?.size===1?[...ids][0]:''),'#205d23');
+   add(head,'strong',f.branch+' · '+f.code,'min-width:0');
+   const show=v=>String(v).replaceAll('#[sp]',' ').replaceAll('#[dp]',':').replaceAll('#[EK1]','(').replaceAll('#[EK2]',')');
+   add(label,'div',l[1]+' '+show(f.before));add(label,'div',l[2]+' '+show(f.after),'font-weight:bold;color:#205d23');return box
+  });
+  const bar=add(d,'div','','display:flex;flex-wrap:wrap;gap:8px;margin-top:16px');
+  let result=null;
+  function button(text,fn,primary){const b=add(bar,'button',text,'border:1px solid #979b84;border-radius:5px;padding:8px;cursor:pointer;'+(primary?'background:#20642c;color:white':'background:inherit;color:inherit'));b.type='button';b.onclick=()=>{result=fn();d.close()};return b}
+  const back=button(l[3],()=>null);button(l[4],()=>[]);
+  if(boxes.length){const apply=button(l[5],()=>boxes.flatMap((b,i)=>b.checked?[i]:[]),true);for(const box of boxes)box.onchange=()=>apply.disabled=!boxes.some(b=>b.checked)}
+  d.onclose=()=>{d.remove();resolve(result)};document.body.append(d);d.showModal();back.focus();
+ });
 }

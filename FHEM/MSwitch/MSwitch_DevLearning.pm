@@ -122,6 +122,19 @@ my $version=sub {
     my $r=shift;
     $hash->($json->([2,$r->{spec},$r->{examples},$r->{sources},$r->{except}||[],$r->{testLabel}//'']));
 };
+my $intelNumbers=sub {
+    my ($file,$d)=@_;
+    my $base=$file=~/(?:_Demo|\.demo)\.json$/?300000:200000;
+    my $n=$d->{lastRuleNumber}//$base;my %used;
+    die 'counter' unless $n=~/^\d+$/ && $n>=$base && $n<$base+100000;
+    for my $r(values %{$d->{rules}}){
+        next unless defined $r->{number};
+        die 'number' unless $r->{number}=~/^R(\d+)$/ && $1>$base && $1<=$n && !$used{$1}++;
+    }
+    for my $id(sort keys %{$d->{rules}}){$d->{rules}{$id}{number}//='R'.(++$n)}
+    die 'number limit' if $n>=$base+100000;
+    $d->{lastRuleNumber}=$n;
+};
 my $read=sub {
     my $file=shift;
     return $empty->() unless -e $file || -l $file;
@@ -138,10 +151,12 @@ my $read=sub {
             && ref($r->{sources}) eq 'ARRAY' && @{$r->{sources}}<=12 && ref($r->{except}) eq 'ARRAY' && @{$r->{except}}<=3
             && ($r->{stage}//'')=~/\A(?:recognized|verified|failed|approved|disabled|withdrawn)\z/;
     }
+    $intelNumbers->($file,$d);
     return $d;
 };
 my $write=sub {
     my ($file,$d)=@_;
+    $intelNumbers->($file,$d);
     my $payload=$json->($d);die 'intelligence size' if length($payload)>131072;
     my ($vol,$dir)=File::Spec->splitpath($file);
     my $fh=File::Temp->new(DIR=>File::Spec->catpath($vol,$dir,''),TEMPLATE=>'MSwitch_Intelligence_XXXXXX',UNLINK=>1);
@@ -298,6 +313,7 @@ my $merge=sub {
                 next;
             }
             @$r{qw(accepted rejected)}=@$prior{qw(accepted rejected)};
+            $r->{number}=$prior->{number};
             $r->{revisionCount}=($prior->{revisionCount}||1)+1;
             $r->{previousVersion}=$prior->{version};
         }
@@ -471,7 +487,7 @@ use warnings;
                 die 'mode locked' unless $allowed->(0);
                 my $live=$intel->{read}->($liveFile);
                 die 'already present' if exists $live->{rules}{$id} || keys(%{$live->{rules}})>=24;
-                $live->{rules}{$id}={%$r,stage=>'approved',test=>$test};delete $live->{dismissed}{$id};
+                $live->{rules}{$id}={%$r,stage=>'approved',test=>$test};delete $live->{rules}{$id}{number};delete $live->{dismissed}{$id};
                 $intel->{write}->($liveFile,$live);
             }else{
                 $r->{test}=$test;

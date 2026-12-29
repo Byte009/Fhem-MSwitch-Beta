@@ -1,5 +1,9 @@
 MSwitch 8.0.30 Beta – Hochexperimentelle Testversion – möglicherweise instabil
-28.12.2026
+29.12.2026
+
+- Aktive Fehlerkorrektur vor dem Speichern optional in den Hilfseinstellungen einschalten. Standard aus.
+- 101 nummerierte Regeln, Suche nach Nummer oder Name und Regelnummern im Prüfdialog.
+- Einzelnes Speichern in der modernen Zweigansicht wiederhergestellt.
 
 - Nur Deutsch. Diagnose und Regression sind zusammengefasst bzw. umbenannt. Optionale Komponenten werden bei Bedarf geladen. Dateistatus im Config-Gerät.
 - Undo mit dauerhaftem Verlauf, direkter Auswahl und Löschfunktion. Einstellungen unter Hilfseinstellungen.

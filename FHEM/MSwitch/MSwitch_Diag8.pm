@@ -7,6 +7,50 @@ my ($vupdate)=MSwitch_Test_ModuleDefaults();
 my $MSwitch_Diag_OnceLimit=524288;
 our ($MSwitch_Diag_Repair,$MSwitch_Diag_Cause);
 my $api={version=>2};
+# Dauerhafte Regelnummern. Nur anhaengen, entfernte Positionen als _ reservieren.
+my @catalog=qw(
+ argument command condition delay reading reference storage target timer
+ cmp_decimal_point cmp_literal_mixed cmp_literal_num cmp_literal_text cmp_num cmp_number_quotes cmp_order_sign cmp_quoted_num cmp_smart_quotes cmp_split_sign cmp_state_case cmp_state_close cmp_state_op cmp_state_open cmp_state_quotes cmp_state_sql cmp_strict_sign cmp_text cmp_time_window cmp_unit_text cmp_unquoted_text cmp_window_brackets
+ clock_pad clock_short clock_space
+ dur_colon dur_fraction dur_h dur_min dur_mixed dur_ms dur_pad dur_plus dur_s dur_space
+ rep_count rep_decimal rep_space rep_time rep_unit
+ delay_comma delay_pad_hour delay_pad_minute delay_pad_second delay_seconds_long_hour delay_seconds_short_hour delay_trim
+ cmp_or_text cmp_and_text cmp_or_num cmp_and_num cmp_range_rhs cmp_empty cmp_sort_num cmp_state_list cmp_state_pair cmp_range_chain
+ evt_quote evt_text evt_wrap evt_decimal evt_number evt_regex_op evt_regex_text clock_join clock_logic perl_read_name evt_alternative evt_range evt_num_list clock_read_join
+ mix_precedence day_outside day_csv day_word state_tail state_head time_equal time_disjoint time_subset days_disjoint self_order self_equal self_unequal text_as_number regex_star regex_partial event_value event_missing reading_default doif_quoted
+ invalid_numeric_suffix
+);
+my %ruleNo=map {$catalog[$_]=>sprintf('R%03d',$_+1)} grep {$catalog[$_] ne '_'} 0..$#catalog;
+my $assignNumbers=sub {
+ my $db=shift; my $all=$db->{patterns}||{};my %used;
+ my $last=$db->{lastRuleNumber}//100000;
+ die 'rule counter' unless $last=~/^\d{6,10}$/ && $last>=100000;
+ for my $e(values %$all){
+  next unless defined $e->{localNumber};
+  my $v=$e->{localNumber};die 'rule number' unless $v=~/^\d{6,10}$/ && $v>100000 && !$used{$v}++;
+  $last=$v if $v>$last;
+ }
+ for my $id(sort keys %$all){$all->{$id}{localNumber}//=++$last}
+ $db->{lastRuleNumber}=$last;
+};
+my $numberFor=sub {
+ my ($k,$db,$code)=@_;$k//='';$code//='';
+ return $ruleNo{$k} if exists $ruleNo{$k};
+ my $local=(($db->{patterns}||{})->{$k}||{})->{localNumber};
+ return "R$local" if $local;
+ return 'R009' if $code=~/^(?:TIMER_|ZEIT)/;
+ return 'R007' if $code=~/^(?:EVENTLISTE_|CONFIG_IMPORT)/;
+ return 'R008' if $code=~/^(?:DEVICE_|GRUPPE_|ZWEIG_)/ || $k eq 'group';
+ return 'R001' if $code=~/^ARGUMENT_/;
+ return 'R002' if $code=~/^COMMAND_/;
+ return 'R005' if $code=~/^READING_/;
+ return 'R004' if $code=~/^(?:DELAY_|AT_|REPEAT_)/;
+ return 'R003' if $code=~/^(?:BEDINGUNG_|VERGLEICH_|MSW_INPUT_|TESTREGEL_|PERL_)/;
+ return 'R006' if $k eq 'guided'||$code=~/^(?:SNIPPET_|DISTRIBUTOR_|REFERENCE_)/;
+ return '';
+};
+
+
 
 $api->{SetBlocked}=sub {
     # Vorher: MSwitch_Diag_OnceSetBlocked
@@ -469,18 +513,23 @@ $api->{Apply}=sub {
         delete $data{MSwitch}{$n}{Device_Affected_Details};
         delete $data{MSwitch}{$n}{TCond};
         delete $h->{helper}{mswConfigDiag};
-        my $scan='';
         if($guidedEdit){
             delete $h->{helper}{config};
             eval {MSwitch_UpdateAssociations($h)};
-            ($scan)=eval {my ($rr,$aa)=MSwitch_Diag_ConfigSnapshot($h);MSwitch_Diag_ConfigScan($h,$rr,$aa)};
-            $scan||='Nachprüfung fehlgeschlagen';
         }
         if($target){
             delete $h->{helper}{$_} for qw(config eventtoid);
             eval {MSwitch_UpdateAssociations($h)};
-            ($scan)=eval {my ($rr,$aa)=MSwitch_Diag_ConfigSnapshot($h);MSwitch_Diag_ConfigScan($h,$rr,$aa)};
-            $scan||='Nachprüfung fehlgeschlagen';
+        }
+        # Für jede gespeicherte Reparatur dieselbe rein lesende Nachprüfung.
+        # Nicht anhand von CMD/Text im Browser raten, welche Warnung entfallen ist.
+        my ($scan,$scanLines)=eval {my ($rr,$aa)=MSwitch_Diag_ConfigSnapshot($h);MSwitch_Diag_ConfigScan($h,$rr,$aa)};
+        my $rechecked=defined($scan) && ref($scanLines) eq 'ARRAY' && $scan =~ /FEHLER [0-9]+ . WARNUNG [0-9]+/ ? 1 : 0;
+        if($rechecked){
+            $last->{findings}=[map {my ($severity,$code,$where,$message)=split / \| /,$_,4;
+                +{severity=>$severity,code=>$code,where=>$where,message=>substr($message//'',0,320)}} grep {/^(FEHLER|WARNUNG) \| /} @$scanLines];
+        } else {
+            $scan='Nachprüfung fehlgeschlagen; bisherige Befunde bleiben erhalten.';
         }
         # Jeder Schritt bekommt eine eigene Kennung. Alte Klicks bleiben wirkungslos.
         my $next=eval {
@@ -510,15 +559,14 @@ $api->{Apply}=sub {
         my $where=$guidedEdit?"$key | $plan->{branch} | $plan->{code}":$group?"Gruppe $plan->{branch} | $op":$timer?$key:$target?"Zweig $plan->{branch} (ID $plan->{id})":$storage?'Permanente Eventspeicherung (.Trigger_log), Liste und Trigger unveraendert':"Zweig $plan->{branch} (ID $plan->{id}) CMD$plan->{cmd} | $plan->{field}";
         my $shownBefore=$target && !$group ? $plan->{branch} : $plan->{before};
         my $shownAfter=($plan->{code}//'') eq 'GRUPPE_UNGENUTZT' ? 'Gruppe entfernt' : $plan->{after};
-        my $entry="$stamp [8] AUTOKORREKTUR $step | $n | $last->{runId} | $where | gespeichert".
+        my $entry="$stamp [8] AUTOKORREKTUR $step $plan->{number} | $n | $last->{runId} | $where | gespeichert".
             "\n  Vorher: $shownBefore\n  Nachher: $shownAfter\n  Weitere Korrekturvorschläge: ".($next ? $next->{preview}{remaining} : 0);
         $entry.="\n  Testregel aus simulierten Belegen: $plan->{testLabel}" if $plan->{testLabel};
         $entry.="\n  Erlernte Regel: $plan->{rule} | verifizierte Beispiele: ".($plan->{evidence}//0) if ($plan->{source}//'') eq 'learned' && !$plan->{testLabel};
         if ($next && ($next->{preview}{source}//'') eq 'learned') {
-            $entry.="\n  Naechster Vorschlag: ".($next->{preview}{testLabel}||$next->{preview}{rule})." | Bestaetigung erforderlich.";
+            $entry.="\n  Naechster Vorschlag: $next->{preview}{number} ".($next->{preview}{testLabel}||$next->{preview}{rule})." | Bestaetigung erforderlich.";
         }
-        $entry.="\n  Rücksetzpunkt: $pending->{backup}\n  Nachprüfung: $scan" if $target || $guidedEdit;
-        $entry.="\n  Rücksetzpunkt: $pending->{backup}" if !$target && !$guidedEdit;
+        $entry.="\n  Rücksetzpunkt: $pending->{backup}\n  Nachprüfung: $scan";
         $entry.="\n  WARNUNG: Lernstatistik nicht gespeichert." unless $learnOK;
         my $logged=eval {
             local $data{MSwitch}{Log}=$n;
@@ -526,29 +574,23 @@ $api->{Apply}=sub {
             MSwitch_Log_WriteDevice($h,$entry,$last->{central} || ($target && $last->{jumpOnce}));
         };
         $entry.="\n  WARNUNG: Schreiben ins Device-Log fehlgeschlagen." unless $logged;
-        if($group||$guidedEdit){
-            my ($rr,$aa)=MSwitch_Diag_ConfigSnapshot($h);
-            my ($result,$lines)=MSwitch_Diag_ConfigScan($h,$rr,$aa);
-            $last->{findings}=[map {my ($severity,$code,$where,$message)=split / \| /,$_,4;
-                +{severity=>$severity,code=>$code,where=>$where,message=>$message}} grep {/^(FEHLER|WARNUNG) \| /} @$lines];
-            $entry.="\n  ".join("\n  ",@$lines) if @$lines;
-        }
+        $entry.="\n  ".join("\n  ",@$scanLines) if $rechecked && @$scanLines;
         $last->{report}.="\n$entry\n";
-        ($scan)=eval {my ($rr,$aa)=MSwitch_Diag_ConfigSnapshot($h);MSwitch_Diag_ConfigScan($h,$rr,$aa)} unless $target;
-        if (($scan//'') =~ /FEHLER ([0-9]+) . WARNUNG ([0-9]+)/) {
+        if ($rechecked && $scan =~ /FEHLER ([0-9]+) . WARNUNG ([0-9]+)/) {
             my ($e,$w)=($1,$2);
             my $rt=$last->{runtimeState}||'';
             MSwitch_Diag_Known($n,$e || $rt eq 'error'?'error':$w || $rt?'warning':'ok');
         }
-        return MSwitch_UI_JSON({device=>$n,view=>MSwitch_Diag_View($n),status=>'applied',updatedField=>($guidedEdit && $timer?$new:''),findings=>$last->{findings},repair=>$last->{repair},entry=>$entry,report=>$last->{report}});
+        return MSwitch_UI_JSON({device=>$n,view=>MSwitch_Diag_View($n),status=>'applied',rechecked=>$rechecked,updatedField=>($guidedEdit && $timer?$new:''),findings=>$last->{findings},repair=>$last->{repair},entry=>$entry,report=>$last->{report}});
 };
 
 # Lokale Muster enthalten begrenzte Feldbeispiele. Standardexport nur mit Basisregeln und Hashwerten.
 # Neue IDs werden erst nach zwei verschiedenen, verifizierten Beispielen aktiv.
 my %ruleIds=map {$_=>1} qw(delay_pad_hour delay_seconds_short_hour delay_seconds_long_hour delay_trim delay_comma delay_pad_minute delay_pad_second);
 my $intensive=sub { !$mswIsolatedLearningTest && ReadingsVal('MSwitch_Config','MSwitch_LearningProfile','standard') eq 'aggressive' };
-my %baseNames=(
- cmp_text=>1000,cmp_num=>1001,
+my %baseNames=(invalid_numeric_suffix=>1540,
+ mix_precedence=>1500,day_outside=>1501,day_csv=>1502,day_word=>1503,state_tail=>1504,state_head=>1505,time_equal=>1506,time_disjoint=>1507,time_subset=>1508,days_disjoint=>1509,self_order=>1510,self_equal=>1511,self_unequal=>1512,text_as_number=>1513,regex_star=>1514,regex_partial=>1515,event_value=>1516,event_missing=>1517,reading_default=>1518,doif_quoted=>1519,
+ cmp_text=>1000,cmp_num=>1001,cmp_literal_num=>1184,cmp_literal_text=>1185,cmp_quoted_num=>1191,cmp_unquoted_text=>1192,cmp_state_quotes=>1220,cmp_state_op=>1221,cmp_decimal_point=>1222,cmp_time_window=>1223,cmp_smart_quotes=>1224,cmp_number_quotes=>1225,cmp_state_case=>1226,cmp_literal_mixed=>1260,cmp_order_sign=>1261,cmp_strict_sign=>1262,cmp_split_sign=>1263,cmp_state_close=>1264,cmp_state_open=>1265,cmp_unit_text=>1266,cmp_state_sql=>1267,cmp_window_brackets=>1268,cmp_or_text=>1300,cmp_and_text=>1301,cmp_or_num=>1302,cmp_and_num=>1303,cmp_range_rhs=>1304,cmp_empty=>1305,cmp_sort_num=>1306,cmp_state_list=>1307,cmp_state_pair=>1308,cmp_range_chain=>1309,evt_quote=>1340,evt_text=>1341,evt_wrap=>1342,evt_decimal=>1343,evt_number=>1344,evt_regex_op=>1345,evt_regex_text=>1346,clock_join=>1347,clock_logic=>1348,perl_read_name=>1349,evt_alternative=>1380,evt_range=>1381,evt_num_list=>1382,clock_read_join=>1383,
  clock_short=>1002,clock_pad=>1003,clock_space=>1004,
  dur_pad=>1005,dur_space=>1006,dur_fraction=>1007,
  dur_s=>1008,dur_min=>1009,dur_h=>1010,dur_ms=>1011,
@@ -582,6 +624,7 @@ my $baseFix=sub {
  return [$id,$y];
 };
 my %kinds=(%baseNames,%ruleIds,map {$_=>1} qw(target condition reading reference command argument timer delay storage));
+die 'MSwitch rule registry mismatch' if keys(%kinds)!=keys(%ruleNo) || grep {!exists $ruleNo{$_}} keys %kinds;
 my $ruleOptions=sub {
     my ($x,$mode)=@_;
     return () unless $mode =~ /\Adelay[012]\z/ && length($x)<=32;
@@ -660,12 +703,312 @@ my $unquote=sub {
     return $v;
 };
 # Nur geschlossene, typisierte Vergleiche. Keine Auswertung von Anwendercode.
+# Nur abgeschlossene Vergleiche. Keine Ersetzung innerhalb von Text, Perl oder Readingnamen.
+my $fixedNumber=qr/[+-]?(?:0|[1-9][0-9]{0,7})(?:\.[0-9]{1,6})?/;
+my $fixedString=qr/"[a-zA-Z0-9_.: =-]{0,80}"|'[a-zA-Z0-9_.: =-]{0,80}'/;
+my $literalEqual=sub {
+ my $x=$unquote->(shift);return if length($x)>240;
+ $x=~s/^\s+|\s+$//g;
+ my $depth=0;
+ while($x=~/^\(\s*(.*?)\s*\)$/){$x=$1;return if ++$depth>12}
+ my ($kind,$op,$left,$right,$truth);
+ if($x=~/\A($fixedNumber)\s*=\s*($fixedNumber)\z/){
+  ($left,$right)=($1,$2);$truth=$left==$right;($kind,$op)=('cmp_literal_num','==');
+ }elsif($x=~/\A($fixedString)\s*=\s*($fixedString)\z/){
+  ($left,$right)=($1,$2);$truth=substr($left,1,-1) eq substr($right,1,-1);($kind,$op)=('cmp_literal_text','eq');
+ }else{return}
+ return [$truth?1:0,('(' x $depth)."$left $op $right".(')' x $depth),$kind];
+};
+# Nur konstante Operanden. Bei Formatwechsel niemals den Operator wechseln.
+my $mixedLiteral=sub {
+ my $x=$unquote->(shift);return if length($x)>240;
+ $x=~s/^\s+|\s+$//g;my $d=0;
+ while($x=~/^\(\s*(.*?)\s*\)$/){$x=$1;return if ++$d>12}
+ return unless $x=~/\A($fixedString|$fixedNumber)\s*(==|!=|>=|<=|>|<|eq|ne)\s*($fixedString|$fixedNumber)\z/;
+ my ($a,$op,$b)=($1,$2,$3);
+ my $qa=$a=~/^['"]/;my $qb=$b=~/^['"]/;
+ my $text=$op eq 'eq'||$op eq 'ne';
+ return if $text ? ($qa && $qb) : (!$qa && !$qb);
+ my $l=$qa?substr($a,1,-1):$a;my $r=$qb?substr($b,1,-1):$b;
+ my $kind=$text?'cmp_unquoted_text':'cmp_quoted_num';
+ if(!$text && ($l!~/\A$fixedNumber\z/ || $r!~/\A$fixedNumber\z/)){
+  my $plain=qr/[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/;
+  return {key=>($l=~/\A$plain\z/ && $r=~/\A$plain\z/?1195:1196)};
+ }
+ if($text){
+  return {key=>1194} if (!$qa && $a!~/\A-?(?:0|[1-9]\d*)\z/) || (!$qb && $b!~/\A-?(?:0|[1-9]\d*)\z/) || $a eq '-0'||$b eq '-0';
+  $l=qq{"$l"};$r=qq{"$r"};
+ }
+ my $plain="$l $op $r";
+ return {kind=>$kind,key=>$text?1194:1193,plain=>$plain,out=>('(' x $d).$plain.(')' x $d)};
+};
+# Statische Prüfung einfacher MSwitch-Ausdrücke. Keine Anwenderfunktionen ausführen.
+my @extraIds=qw(mix_precedence day_outside day_csv day_word state_tail state_head time_equal time_disjoint time_subset days_disjoint self_order self_equal self_unequal text_as_number regex_star regex_partial event_value event_missing reading_default doif_quoted invalid_numeric_suffix);
+# Statische Prüfung mit letztem Readingstand, kein eval.
+my $extraCondition=sub {
+ my ($raw,$h)=@_;my $x=$unquote->($raw//'');return if length($x)>768||$x=~/[{}\\\n;]/;
+ $x=~s/^\s+|\s+$//g;
+ my $hit=sub {my ($i,$sev,$out)=@_;return {rule=>$extraIds[$i],code=>'MSW_INPUT_'.$baseNames{$extraIds[$i]},sev=>$sev||'WARNUNG',out=>$out,help=>'c'.(20+$baseNames{$extraIds[$i]})}};
+ my $rd=qr/\[[\w.-]+:[\w.-]+(?::d)?\]/;
+ my $tm=qr/(?:[01]\d|2[0-3]):[0-5]\d/;
+ my $win=qr/\[$tm-$tm(?:\|[1-7]+)?\]/;
+ my $ev=qr/\$(?:EVENT|EVTFULL|EVTPART[123])/;
+ my $op=qr/(?:==|!=|[<>]=?)/;
+ my $val=qr/(?:$fixedNumber|$fixedString)/;
+ # Ungueltiger Zahlenrest. Gültige Perl-Zahlen und Operatoren ausnehmen.
+ my $plain=$x;
+ $plain=~s/$fixedString/""/g;
+ while($plain=~/(?:\A|\(|\s+(?i:AND|OR)\s+|&&|\|\|)\s*(?:$rd|$ev|$fixedNumber)\s*(?:$op|=|eq|ne)\s*([+-]?\d+(?:\.\d+)?[A-Za-z_][A-Za-z_0-9]*)(?=\s*(?:\z|\)|(?i:AND|OR)\b|&&|\|\|))/g){
+  my $v=$1;
+  return $hit->(20,'FEHLER') unless $v=~/\A[+-]?(?:0[xX][a-fA-F0-9_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE]\d[\d_]*)?|\d+(?:x|eq|ne|lt|gt|le|ge)\d+)\z/;
+ }
+ my $atom=qr/(?:$win|(?:$rd|$ev)\s*(?:eq|ne|$op)\s*$val)/;
+ if($x=~/\A$atom(?:\s+(?i:AND|OR|&&|\|\|)\s+$atom){2,12}\z/){
+  my $t=$x;$t=~s/$atom/ X /g;return $hit->(0) if $t=~/(?:AND|&&)/i && $t=~/(?:OR|\|\|)/i;
+ }
+ if($x=~/\A\[($tm-$tm)\]\|([1-7]{1,7})\z/){return $hit->(1,'FEHLER',"[$1|$2]")}
+ if($x=~/\A\[($tm-$tm)\|([1-7](?:\s*,\s*[1-7]){1,6})\]\z/){
+  my ($w,$d)=($1,$2);$d=~s/[,\s]//g;return $hit->(2,'WARNUNG',"[$w|$d]");
+ }
+ return $hit->(3) if $x=~/\A\[$tm-$tm\|[A-Za-z]{1,16}\]\z/;
+ if($x=~/\A($rd|$ev)\s*(eq|ne)\s*(["'])( *)((?i:on|off|open|closed|active|inactive|present|absent))( *)\3\z/){
+  my ($a,$o,$q,$pre,$v,$post)=($1,$2,$3,$4,$5,$6);
+  return $hit->($pre?5:4,'WARNUNG',"$a $o $q$v$q") if $pre||$post;
+ }
+ return $hit->(6) if $x=~/\A\[($tm)-\1(?:\|[1-7]+)?\]\z/;
+ if($x=~/\A($win)\s+(AND|OR|&&|\|\|)\s+($win)\z/i){
+  my ($a,$j,$b)=($1,uc($2),$3);
+  my ($l,$u,$days)=$a=~/\[($tm)-($tm)(?:\|(\d+))?\]/;
+  my ($p,$q,$other)=$b=~/\[($tm)-($tm)(?:\|(\d+))?\]/;
+  return if $l eq $u || $p eq $q;
+  if($j eq 'AND'||$j eq '&&'){
+   if($l lt $u && $p lt $q && defined $days && defined $other){
+    return $hit->(9,'FEHLER') unless grep {index($other,$_)>=0} split //,$days;
+   }
+   my $ranges=sub {my ($s,$e)=@_;return $s lt $e?([$s,$e]):([$s,'24:00'],['00:00',$e])};
+   for my $one($ranges->($l,$u)){for my $two($ranges->($p,$q)){
+    return unless $one->[1] lt $two->[0] || $two->[1] lt $one->[0];
+   }}
+   return $hit->(7,'FEHLER');
+  }
+  if(($days//'') eq ($other//'') && $l lt $u && $p lt $q){
+   return $hit->(8,'HINWEIS',$a) if $l le $p && $u ge $q;
+   return $hit->(8,'HINWEIS',$b) if $l ge $p && $u le $q;
+  }
+ }
+ if($x=~/\A($rd)\s*($op|eq|ne|gt|lt|ge|le)\s*\1\z/){
+  my $o=$2;return $hit->(12,'FEHLER') if $o eq 'ne'||$o eq '!=';
+  return $hit->(10,'FEHLER') if $o=~/^(?:gt|lt|>|<)$/;
+  return $hit->(11);
+ }
+ if($x=~/\A\[([\w.-]+):([\w.-]+)\]\s*$op\s*$fixedNumber\z/){
+  my $v=ReadingsVal($1,$2,'')//'';
+  return $hit->(13) if $v=~/\A(?:on|off|open|closed|active|inactive|present|absent|locked|unlocked)\z/i;
+ }
+ if($x=~m{\A(?:$ev|$rd)\s*(?:=~|!~)\s*m?/([A-Za-z0-9_:-]{2,50})(\*?)/i?\z}){
+  return $hit->($2?14:15,$2?'WARNUNG':'HINWEIS');
+ }
+ my $get=sub {return (($h->{READINGS}||{})->{$_[0]}||{})->{VAL}//''};
+ if($x=~/\A\$EVENT\s*(eq|ne)\s*($fixedString)\z/){
+  my ($o,$v)=($1,$2);my $part=$get->('EVTPART3');
+  return $hit->(16,'WARNUNG',"\$EVTPART3 $o $v") if length($part)&&substr($v,1,-1) eq $part && $get->('EVENT') eq $get->('EVTPART2').':'.$part;
+ }
+ if($x=~/\A\$EVTPART3\s*(?:eq|ne|$op)\s*$val\z/){
+  return $hit->(17) if $get->('EVTFULL')=~/\A[^:]+:[^:]+\z/ && !length($get->('EVTPART3'));
+ }
+ return $hit->(18) if $x=~/\AReadingsVal\(\s*$fixedString\s*,\s*$fixedString\s*,\s*(?:""|'')\s*\)\s*$op\s*$fixedNumber\z/;
+ if($x=~/\A\[(["'])([\w.-]+):([\w.-]+)\1\](\s*(?:eq|ne|$op)\s*$val)\z/){
+  my ($d,$r,$tail)=($2,$3,$4);my $known=defined ReadingsVal($d,$r,undef);
+  return $hit->(19,'WARNUNG',$known?"[$d:$r]$tail":undef);
+ }
+ return;
+};
+
+my $fieldMistake=sub {
+ my $x=$unquote->(shift);return if length($x)>512 || $x=~/[{}\\\n;]/;
+ $x=~s/^\s+|\s+$//g;my $depth=0;
+ while($x=~/^\(\s*(.*?)\s*\)$/){$x=$1;return if ++$depth>12}
+ my $issue=sub {my ($key,$rule,$out,$sev)=@_;return {key=>$key,rule=>$rule,code=>'MSW_INPUT_'.$key,sev=>$sev||'FEHLER',out=>defined($out)?('(' x $depth).$out.(')' x $depth):undef}};
+ my $rd=qr/\[[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+\]/;
+ my $nr=qr/\[[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+(?::d)?\]/;
+ my $state=qr/(?:on|off|open|closed|present|absent|active|inactive|true|false|locked|unlocked)/i;
+ # Nur statische Muster. Keine Events, Funktionen oder Regex des Anwenders ausführen.
+ my $ev=qr/\$(?:EVENT|EVTFULL|EVTPART[123])/i;
+ if($x=~/\A($ev)\s*(eq|ne|==|!=|=)\s*($state)\z/){
+  my ($e,$o,$v)=($1,$2,$3);my $op=$o eq 'ne'||$o eq '!='?'ne':'eq';
+  return $issue->(1340,'evt_quote',qq{$e $op "$v"});
+ }
+ if($x=~/\A($ev)\s*(==|!=|=|EQ|NE)\s*(["'])($state)\3\z/){
+  my ($e,$op,$v)=($1,$2 eq '!='||$2 eq 'NE'?'ne':'eq',$4);
+  return $issue->(1341,'evt_text',qq{$e $op "$v"});
+ }
+ if($x=~/\A"($ev)"\s*(eq|ne)\s*($fixedString)\z/){
+  return $issue->(1342,'evt_wrap',"$1 $2 $3");
+ }
+ if($x=~/\A($ev)\s*(==|!=|<=|>=|<|>)\s*([+-]?(?:0|[1-9]\d{0,7})),(\d{1,6})\z/){
+  return $issue->(1343,'evt_decimal',"$1 $2 $3.$4");
+ }
+ if($x=~/\A($ev)\s*=\s*($fixedNumber)\z/){
+  my $v="$1 == $2";
+  return $issue->(1344,'evt_number',$v,$x=~/ = /?'WARNUNG':'FEHLER');
+ }
+ if($x=~m{\A($ev|$rd)\s*(~=|~!)\s*(m?/\^?[a-zA-Z0-9_: -]{1,60}(?:\.\*)?\$?/i?)\z}){
+  my ($e,$op,$v)=($1,$2 eq '~='?'=~':'!~',$3);return $issue->(1345,'evt_regex_op',"$e $op $v");
+ }
+ if($x=~/\A($ev|$rd)\s*(eq|ne)\s*(["'])([a-zA-Z0-9_:-]{1,60})\.\*\3\z/){
+  my ($e,$op,$v)=($1,$2 eq 'eq'?'=~':'!~',$4);return $issue->(1346,'evt_regex_text',"$e $op /^$v/",'WARNUNG');
+ }
+ return $issue->(1350,undef,undef,'WARNUNG') if $x=~/\A\$EVTPART(?:0|[4-9]|\d{2,})\b/i;
+ if($x=~/\A($ev)\s*(eq|ne)\s*($fixedString)\s+(OR|AND)\s+($fixedString)\z/i){
+  my ($e,$op,$v,$j,$w)=($1,lc($2),$3,uc($4),$5);
+  return $issue->(1310) if ($op eq 'eq')!=($j eq 'OR');
+  return $issue->(1380,'evt_alternative',"$e $op $v $j $e $op $w");
+ }
+ if($x=~/\A($ev)\s*([<>]=?)\s*($fixedNumber)\s+(AND|OR)\s*([<>]=?)\s*($fixedNumber)\z/i){
+  return $issue->(1381,'evt_range',"$1 $2 $3 ".uc($4)." $1 $5 $6");
+ }
+ if($x=~/\A($ev)\s*(==|!=)\s*($fixedNumber)\s+(OR|AND)\s+($fixedNumber)\z/i){
+  my ($e,$op,$v,$j,$w)=($1,$2,$3,uc($4),$5);
+  return $issue->(1310) if ($op eq '==')!=($j eq 'OR');
+  return $issue->(1382,'evt_num_list',"$e $op $v $j $e $op $w");
+ }
+ return if $x=~/\$/;
+ my $tm=qr/(?:[01]\d|2[0-3]):[0-5]\d/;
+ return $issue->(1384,undef,undef,'WARNUNG') if $x=~/\A\[$tm(?:\||\(DAYS\))[0-7]{1,7}\]\z/;
+ my $window=qr/\[$tm-$tm\]/;
+ my $check=qr/$rd\s*(?:(?:eq|ne)\s*$fixedString|(?:==|!=|[<>]=?)\s*$fixedNumber)/;
+ if($x=~/\A($window|$check)\s*(AND|OR)\s*($window|$check)\z/i){
+  my ($a,$j,$b)=($1,uc($2),$3);
+  if(($a=~/^$window$/)!=($b=~/^$window$/) && $x!~/ (?:AND|OR) /i){
+   return $issue->(1383,'clock_read_join',"$a $j $b");
+  }
+ }
+ if($x=~/\A\[($tm)\]\s*-\s*\[($tm)\]\z/){
+  return $issue->(1347,'clock_join',"[$1-$2]");
+ }
+ if($x=~/\A(\[$tm-$tm\])\s*(AND|OR)\s*(\[$tm-$tm\])\z/i){
+  my $v="$1 ".uc($2)." $3";return $issue->(1348,'clock_logic',$v) unless $x=~/\] (?:AND|OR) \[/i;
+ }
+ if($x=~/\A(readingval|readingsval|readingnum|readingsnum)(\(\s*["][\w.-]+["]\s*,\s*["][\w.-]+["]\s*,\s*(?:$fixedNumber|$fixedString)\s*\)\s*(?:eq|ne|==|!=|<|>|<=|>=)\s*(?:$fixedString|$fixedNumber))\z/i){
+  my ($fn,$args)=($1,$2);my $want=$fn=~/num\z/i?'ReadingsNum':'ReadingsVal';
+  return $issue->(1349,'perl_read_name',$want.$args) if $fn ne $want && !exists $main::{$fn};
+ }
+ return $issue->(1351) if $x=~/\A(?:ReadingsVal|ReadingsNum)\(\s*$fixedString\s*,\s*$fixedString\s*\)\s*(?:eq|ne|==|!=|<|>|<=|>=)\s*(?:$fixedString|$fixedNumber)\z/;
+ # Kurze, vollständig erkannte Verknüpfungen vor dem Zerlegen prüfen.
+ my $word=qr/["'][a-zA-Z0-9_.:-]{1,48}["']/;
+ if($x=~/\A($rd)\s*(eq|ne)\s*($word)\s+(OR|AND|\|\||&&)\s+($word)((?:\s+(?:OR|AND|\|\||&&)\s+$word){0,6})\z/i){
+  my ($r,$op,$v,$join,$w,$tail)=($1,lc($2),$3,uc($4),$5,$6);
+  my $or=$join eq 'OR'||$join eq '||';
+  my @vals=($v,$w);
+  while($tail=~/\s+(\S+)\s+($word)/ig){return if uc($1) ne $join;push @vals,$2}
+  return if grep {substr($_,0,1) ne substr($_,-1)} @vals;
+  return $issue->(1310) if ($op eq 'eq')!=$or;
+  return $issue->($or?1300:1301,$or?'cmp_or_text':'cmp_and_text',join(" $join ",map {"$r $op $_"} @vals));
+ }
+ if($x=~/\A($nr)\s*(==|!=)\s*($fixedNumber)\s+(OR|AND|\|\||&&)\s+($fixedNumber)\z/i){
+  my ($r,$op,$v,$join,$w)=($1,$2,$3,uc($4),$5);
+  my $or=$join eq 'OR'||$join eq '||';
+  return $issue->(1310) if ($op eq '==')!=$or;
+  return $issue->($or?1302:1303,$or?'cmp_or_num':'cmp_and_num',"$r $op $v $join $r $op $w");
+ }
+ if($x=~/\A($nr)\s*([<>]=?)\s*($fixedNumber)\s+(AND|OR|&&|\|\|)\s*([<>]=?)\s*($fixedNumber)\z/i){
+  return $issue->(1304,'cmp_range_rhs',"$1 $2 $3 ".uc($4)." $1 $5 $6");
+ }
+ if($x=~/\A($rd)\s*(==|!=)\s*(""|'')\z/){
+  my ($r,$op)=($1,$2 eq '=='?'eq':'ne');return $issue->(1305,'cmp_empty',qq{$r $op ""});
+ }
+ if($x=~/\A($nr)\s+(lt|le|gt|ge)\s+($fixedNumber)\z/i){
+  my ($r,$op,$n)=($1,$2,$3);my %sym=(lt=>'<',le=>'<=',gt=>'>',ge=>'>=');
+  return $issue->(1306,'cmp_sort_num',"$r ".$sym{lc $op}." $n",$op eq lc($op)?'WARNUNG':'FEHLER');
+ }
+ if($x=~/\A($rd)\s*(eq|ne)\s*(['"])($state)\|($state)\3\z/){
+  my ($r,$op,$a,$b)=($1,$2,$4,$5);my $j=$op eq 'eq'?'OR':'AND';
+  return $issue->(1307,'cmp_state_list',qq{$r $op "$a" $j $r $op "$b"},'WARNUNG');
+ }
+ if($x=~/\A($rd)\s*(eq|ne)\s*($state)\s+(OR|AND)\s+($rd)\s*(eq|ne)\s*($state)\z/){
+  return $issue->(1308,'cmp_state_pair',qq{$1 $2 "$3" $4 $5 $6 "$7"});
+ }
+ if($x=~/\A($fixedNumber)\s*([<>]=?)\s*($nr)\s*([<>]=?)\s*($fixedNumber)\z/){
+  my ($a,$l,$r,$o,$b)=($1,$2,$3,$4,$5);my %flip=('<'=>'>','>'=>'<','<='=>'>=','>='=>'<=');
+  return $issue->(1309,'cmp_range_chain',"$r $flip{$l} $a AND $r $o $b",'WARNUNG');
+ }
+ if($x=~/\A($fixedNumber|$fixedString)\s*=\s*($fixedNumber|$fixedString)\z/){
+  my ($a,$b)=($1,$2);
+  if(($a=~/^['"]/ ? 1:0) != ($b=~/^['"]/ ? 1:0)){
+   for($a,$b){s/^['"]|['"]$//g}
+   return $issue->(1269) unless $a=~/\A$fixedNumber\z/ && $b=~/\A$fixedNumber\z/;
+   return $issue->(1260,'cmp_literal_mixed',"$a == $b") if $a==$b;
+   return $issue->(1270);
+  }
+ }
+ if($x=~/\A($nr)\s*(=>|=<|===|!==|<>|[=!<>]\s+=)\s*($fixedNumber)\z/){
+  my ($r,$op,$v)=($1,$2,$3);
+  my %map=('=>'=>'>=','=<'=>'<=','==='=>'==','!=='=>'!=','<>'=>'!=');
+  my ($id,$rule)=$op=~/\s/?(1263,'cmp_split_sign'):length($op)==3?(1262,'cmp_strict_sign'):(1261,'cmp_order_sign');
+  $op=$map{$op}//$op;$op=~s/\s+//g;
+  return $issue->($id,$rule,"$r $op $v");
+ }
+ if($x=~/\A($rd)\s*(eq|ne)\s*['"]($state)\z/){
+  return $issue->(1264,'cmp_state_close',qq{$1 $2 "$3"});
+ }
+ if($x=~/\A($rd)\s*(eq|ne)\s*($state)['"]\z/){
+  return $issue->(1265,'cmp_state_open',qq{$1 $2 "$3"});
+ }
+ if($x=~/\A($rd)\s*(==|!=)\s*(['"])([+-]?\d+(?:\.\d+)?\s*(?:%|W|kW|Wh|kWh|V|A|mA|Hz|lx|hPa))\3\z/){
+  my ($r,$op,$v)=($1,$2 eq '=='?'eq':'ne',$4);
+  return $issue->(1266,'cmp_unit_text',qq{$r $op "$v"},'WARNUNG');
+ }
+ if($x=~/\A($rd)\s*(===|!==|<>|[=!]\s+=)\s*(['"])($state)\3\z/){
+  my ($r,$op,$v)=($1,$2=~/^=/?'eq':'ne',$4);
+  return $issue->(1267,'cmp_state_sql',qq{$r $op "$v"});
+ }
+ if($x=~/\A([01]\d|2[0-3]):([0-5]\d)\s*-\s*([01]\d|2[0-3]):([0-5]\d)\z/){
+  return $issue->(1268,'cmp_window_brackets',"[$1:$2-$3:$4]");
+ }
+ if($x=~/\A($rd)\s*(eq|ne|==|!=|=)\s*($state)\z/){
+  my ($r,$o,$v)=($1,$2,$3);my $op=$o eq '!='||$o eq 'ne'?'ne':'eq';
+  return $issue->(1220,'cmp_state_quotes',qq{$r $op "$v"});
+ }
+ if($x=~/\A($rd)\s*(==|!=)\s*(['"])($state)\3\z/){
+  my ($r,$op,$v)=($1,$2 eq '=='?'eq':'ne',$4);
+  return $issue->(1221,'cmp_state_op',qq{$r $op "$v"});
+ }
+ if($x=~/\A($rd)\s*(EQ|NE)\s*(['"])($state)\3\z/){
+  my ($r,$op,$v)=($1,lc($2),$4);return $issue->(1226,'cmp_state_case',qq{$r $op "$v"});
+ }
+ if($x=~/\A($nr)\s*(==|!=|<=|>=|<|>)\s*([+-]?(?:0|[1-9]\d{0,7})),(\d{1,6})\z/){
+  return $issue->(1222,'cmp_decimal_point',"$1 $2 $3.$4");
+ }
+ if($x=~/\A($nr)\s*(==|!=|<=|>=|<|>)\s*(['"])($fixedNumber)\3\z/){
+  return $issue->(1225,'cmp_number_quotes',"$1 $2 $4",'WARNUNG');
+ }
+ if($x=~/\A($rd)\s*(eq|ne)\s*(?:\xE2\x80[\x9C\x9E\x98\x9A]|[\x{201c}\x{201e}\x{2018}\x{201a}])($state)(?:\xE2\x80[\x9C\x9D\x99\x98]|[\x{201c}\x{201d}\x{2019}\x{2018}])\z/){
+  return $issue->(1224,'cmp_smart_quotes',qq{$1 $2 "$3"});
+ }
+ if($x=~/\A\[(!?)(\d{1,2})[:.](\d{1,2})\s*-\s*(\d{1,2})[:.](\d{1,2})((?:\||\(DAYS\))[!0-7]+)?\]\z/){
+  my ($neg,$h,$m,$hh,$mm,$days)=($1,$2,$3,$4,$5,$6//'');
+  return $issue->(1227) if $h>24||$hh>24||$m>59||$mm>59;
+  my $v=sprintf('[%s%02d:%02d-%02d:%02d%s]',$neg,$h,$m,$hh,$mm,$days);
+  return $issue->(1223,'cmp_time_window',$v) if $v ne $x;
+  return;
+ }
+ return $issue->(1228) if $x=~/\A[A-Za-z_][A-Za-z_0-9]*\z/ && $x!~/\A(?:undef|time|localtime|gmtime|rand|length|defined|wantarray|caller|shift|pop|__FILE__|__LINE__|__PACKAGE__)\z/ && !exists $main::{$x};
+ return $issue->(1229) if $x=~/\A($rd)\s*(?:eq|ne)\s*[A-Za-z_]\w*\z/;
+ return $issue->(1230) if $x=~/\A$nr\s*(?:==|!=|>=|<=|>|<)\s*["'][A-Za-z_][\w .-]*["']\z/;
+ return $issue->(1231) if $x=~/\A$rd\s*(?:eq|ne)\s*(?:"[^"]*|'[^']*)\z/;
+ return $issue->(1232) if $x=~/\A\[!?\d{1,2}:\d\d-\d{1,2}:\d\d(?:\||\(DAYS\))\d*[89]\d*\]\z/;
+ return;
+};
 my $logic=sub {
- my $x=$unquote->(shift);return [] if length($x)>2048 || $x=~/[{}\\\$\n;]/;
+ my $x=$unquote->(shift);return [] if length($x)>2048 || $x=~/[{}\\\n;]/;
+ if($x=~/\$/){
+  my $i=$fieldMistake->($x) or return [];
+  return [[$i->{sev},$i->{code},MSwitch_Config_String('c'.($i->{key}+20)),$x]];
+ }
  my @notes;
- my $num=qr/-?(?:0|[1-9][0-9]{0,7})(?:\.[0-9]{1,6})?/;
+ my $num=$fixedNumber;
  my $rd=qr/\[[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+(?::d)?\]/;
- my $str=qr/"[a-zA-Z0-9_.:-]*"|'[a-zA-Z0-9_.:-]*'/;
+ my $str=$fixedString;
  my $cmp=sub {
    my ($a,$op,$b)=@_;
    return $op eq '=='?$a==$b:$op eq '!='?$a!=$b:$op eq '>'?$a>$b:$op eq '<'?$a<$b:$op eq '>='?$a>=$b:$a<=$b;
@@ -675,6 +1018,9 @@ my $logic=sub {
   my ($s,$depth)=@_;return if $depth>12;
   $s=~s/^\s+|\s+$//g;
   while($s=~/^\(([^()]*)\)$/){$s=$1;$s=~s/^\s+|\s+$//g}
+  if(my $i=$fieldMistake->($s)){
+   push @notes,[$i->{sev},$i->{code},MSwitch_Config_String('c'.($i->{key}+20)),$s];return {};
+  }
   my $level=0;my (@or,@and);
   while($s=~/($str|$rd|\(|\)|\bAND\b|\bOR\b|&&|\|\|)/ig){
    my ($t,$pos)=($1,$-[0]);next if $t=~/^["'\[]/;
@@ -718,6 +1064,22 @@ my $logic=sub {
    return $dynamic[0] if @dynamic==1;
    return {};
   }
+  if(my $mix=$mixedLiteral->($s)){
+   push @notes,['WARNUNG','VERGLEICH_TYP',MSwitch_Config_String('c'.$mix->{key}),$s];
+   return {} unless defined $mix->{plain};
+   $s=$mix->{plain};
+  }
+  if(my $bad=$literalEqual->($s)){
+   my $key=$bad->[2] eq 'cmp_literal_text' ? ($bad->[0]?'c1186':'c1187') : ($bad->[0]?'c1181':'c1182');
+   push @notes,['FEHLER','VERGLEICH_FORMAT',MSwitch_Config_String($key),$s];
+   return {};
+  }
+  if($s=~/\A(?:$num|$rd|$str)\s*(?:===|!==|=>|=<|<>|= =)\s*(?:$num|$rd|$str)\z/){
+   push @notes,['FEHLER','VERGLEICH_OPERATOR',MSwitch_Config_String('c1188'),$s];return {};
+  }
+  if($s=~/\A(?:$num|$rd|$str)\s*(?:==|!=|>=|<=|=|<|>|eq|ne)\z/){
+   push @notes,['FEHLER','BEDINGUNG_OPERAND',MSwitch_Config_String('c1189'),$s] unless $s=~/\A\[.+:d\]\s*(?:==|!=|>=|<=|<|>)\z/;return {};
+  }
   if($s=~/\A($rd|$num)\s*(==|!=|>=|<=|>|<)\s*($num)\z/){
    my ($a,$o,$b)=($1,$2,0+$3);
    return {rd=>$a,type=>'n',op=>$o,value=>$b,raw=>$s} if $a=~/^\[/;
@@ -732,7 +1094,7 @@ my $logic=sub {
  };
  my $v=$walk->($x,0);undef $walk;
  return [] unless $v;
- if(defined $v->{truth}){push @notes,[$v->{truth}?'HINWEIS':'WARNUNG',$v->{truth}?'BEDINGUNG_IMMER_WAHR':'BEDINGUNG_IMMER_FALSCH',$v->{truth}?MSwitch_Config_String('c989'):MSwitch_Config_String('c990'),$v->{why}]}
+ if(defined $v->{truth}){push @notes,[$v->{truth}?'WARNUNG':'FEHLER',$v->{truth}?'BEDINGUNG_IMMER_WAHR':'BEDINGUNG_IMMER_FALSCH',$v->{truth}?MSwitch_Config_String('c989'):MSwitch_Config_String('c990'),$v->{why}]}
  return \@notes;
 };
 my $parse=sub {
@@ -814,7 +1176,7 @@ my $devPath=sub {
     my $p=File::Spec->rel2abs(__FILE__);$p=~s/MSwitch_Diag8[.]pm\z/$_[0]/ or die 'path';
     return $p;
 };
-# Neue experimentelle Funktionen hier mit eigener Sprach-ID und Zugriffskontrolle registrieren.
+# Neue beschränkbare Funktionen hier mit eigener Sprach-ID und Zugriffskontrolle registrieren.
 my @features=([support=>1130],[live=>1131],[viewer=>1132],[import=>1133],[perl=>1134],[demo=>1135]);
 my %knownFeature=map {$_->[0]=>1} @features;
 # MSW_RELEASE_TEMP: nur lokale, mit dem Modul-Update ausgelieferte Statusdatei.
@@ -970,10 +1332,8 @@ $api->{Support}=sub {
  return {ok=>0} unless $featureAllowed->('support') && $n ne 'MSwitch_Config' && $n=~/\A[a-zA-Z0-9._-]+\z/;
  my @t=map {MSwitch_Config_String('c'.$_)} 1050..1101;
  push @t,map {MSwitch_Config_String('c'.$_)} 1103..1108,1110..1125,1150..1165;
- if($featureMode->('support') eq 'local'){
-  $t[51]=MSwitch_Config_String('c1147');
-  $t[5]=MSwitch_Config_String('c1149');
- }
+ # Die Kennzeichnung bleibt unabhängig von der aktuellen Freigabe sichtbar.
+ $t[51]=MSwitch_Config_String('c960');
  return {ok=>1,labels=>\@t} if $run eq 'info';
  if($run eq 'start'){
   $seconds=101 unless defined $seconds; # kompatibel zu älteren Browserseiten
@@ -1206,6 +1566,8 @@ my $ruleRead=sub {
     my $old=JSON::PP->new->utf8->max_depth(10)->decode($buf);
     die 'Regelspeicher: falsches Format' unless ref($old) eq 'HASH' && ($old->{version}//0)==1 && ref($old->{rules}) eq 'HASH' && ref($old->{pending}) eq 'HASH';
     $empty->{patterns}=$old->{patterns}||{};
+    $empty->{lastRuleNumber}=$old->{lastRuleNumber}//100000;
+    $assignNumbers->($empty);
     $empty->{delayHistory}=$old->{delayHistory}||{};
     $empty->{samples}=$old->{samples}||{};
     $checkAdaptive->($empty);
@@ -1242,6 +1604,7 @@ my $ruleWrite=sub {
     require IO::Handle;
     my @keys=sort {$store->{pending}{$b}{at}<=>$store->{pending}{$a}{at} || $a cmp $b} keys %{$store->{pending}};
     if (@keys>64) { delete $store->{pending}{$_} for @keys[64..$#keys]; }
+    $assignNumbers->($store);
     $checkAdaptive->($store);
     my $payload=JSON::PP->new->canonical->utf8->max_depth(10)->encode($store);
     if(length($payload)>131072){
@@ -1463,7 +1826,7 @@ my $intelPlans=sub {
             next if grep {($_->{branch}//'') eq $f->[0] && ($_->{col}//-1)==$j && ($_->{after}//'') eq $out} @$list;
             next unless defined $proofValue->($job,$k,$p,$out,$h->{NAME});
             push @$list,{field=>$k,code=>$code,branch=>$f->[0],id=>$f->[14],cmd=>$c,before=>$unquote->($f->[$j]),after=>$out,row=>$i,col=>$j,
-                rule=>$e->{id},source=>'learned',perlProof=>$job->{digest},confidence=>85,evidence=>scalar @{$e->{examples}},testLabel=>$e->{testLabel}//''};
+                number=>$e->{number},rule=>$e->{id},source=>'learned',perlProof=>$job->{digest},confidence=>85,evidence=>scalar @{$e->{examples}},testLabel=>$e->{testLabel}//''};
         }
     },1);
 };
@@ -1492,7 +1855,7 @@ my $record=sub {
         if($s && $s->{watch}){
             my $e=$db->{patterns}{$s->{watch}};
             if(!$e || $sig ne $s->{sig}){
-                if($e && !$e->{disabled} && $s->{old} eq $f->[$j]){$e->{returned}++;push @notes,"LERNREGEL | $s->{watch} | Rücknahme"}
+                if($e && !$e->{disabled} && $s->{old} eq $f->[$j]){$e->{returned}++;push @notes,"LERNREGEL | R$e->{localNumber} | $s->{watch} | Rücknahme"}
                 delete $samples->{$slot};$s=undef;
             }else{return}
         }
@@ -1538,13 +1901,14 @@ my $record=sub {
         my $id=$aid->($ex);
         return if !$db->{patterns}{$id} && keys(%{$db->{patterns}})>=48;
         my $e=$db->{patterns}{$id}//=$ex;
+        $assignNumbers->($db) unless defined $e->{localNumber};
         return if $e->{disabled};
         my $proof=$aKey->($who,$f->[0],$c,$s->{old},$out);
         if(!exists($e->{proof}{$proof}) && keys(%{$e->{proof}})<6){
             $e->{proof}{$proof}=$who;
             push @{$e->{history}}, {device=>$h->{NAME},branch=>$f->[0],cmd=>$c,at=>time,input=>$render->($k,$old),output=>$out};
             $testNewRule->($id,$e) unless ($db->{memory}{$k}||{})->{disabled};
-            push @notes,"LERNREGEL | $id | $k | ".$rank->($e).'%';
+            push @notes,"LERNREGEL | R$e->{localNumber} | $id | $k | ".$rank->($e).'%';
         }
         my $expect=join(' ','set',$dev,$f->[$c],length($f->[2+$c])?($f->[2+$c]):());
         my $duplicates=grep {my @row=split /#\[NF\]/,$_,-1;@row>=19 && @row<=23 && $row[14] eq $f->[14] && $row[$c] eq $f->[$c] && $row[2+$c] eq $f->[2+$c] && $row[0]=~/^\Q$dev\E-AbsCmd/} @$rows;
@@ -1587,7 +1951,7 @@ my $patternsFor=sub {
                 $out=$externalValue->($id,$e,$p,$out,$h->{NAME});
                 next unless defined $out;
             }elsif($e->{testLabel}){next}
-            if($notes){push @$notes,"LERNREGEL | $id | $f->[0] CMD$c | $score% | $out" if @$notes<12;next}
+            if($notes){push @$notes,"LERNREGEL | R$e->{localNumber} | $id | $f->[0] CMD$c | $score% | $out" if @$notes<12;next}
             next if $score<75;
             next if grep {($_->{branch}//'') eq $f->[0] && ($_->{col}//-1)==$j && ($_->{after}//'') eq $out} @$list;
             push @$list,{field=>$k,code=>$code,branch=>$f->[0],id=>$f->[14],cmd=>$c,before=>$unquote->($f->[$j]),after=>$out,row=>$i,col=>$j,rule=>$id,source=>'learned',perlProof=>($perlMode->() && ($e->{perlCheck}||{})->{active}?$e->{perlCheck}{digest}:''),confidence=>$score,evidence=>scalar keys %{$e->{proof}},testLabel=>$e->{testLabel}//''};
@@ -1968,6 +2332,7 @@ my $manage=$api->{Manage}=sub {
                 history=>$history,base=>1,preview=>($count>=2&&!$e->{disabled})?1:0,
                 map {$_=>$e->{$_}//0} qw(disabled accepted rejected returned)};
         }
+        for my $card(@cards){$card->{number}=$numberFor->($card->{id},$db,$card->{code})}
         my $dev=$devStatus->();
         return MSwitch_UI_JSON({ok=>1,devHardware=>$dev->{hardware},publicLabel=>MSwitch_Config_String("c1147"),perlPublic=>$featureMode->("perl") eq "local"?1:0,demoPublic=>$featureMode->("demo") eq "local"?1:0,devPerlAvailable=>$dev->{perl},devDemoAvailable=>$dev->{demo},devReason=>$dev->{reason},
             devLabels=>[map {MSwitch_Config_String('c'.$_)} 960..969],perlMode=>$perlMode->()?1:0,perlLabels=>[map {MSwitch_Config_String("c".$_)} 821..849],cards=>\@cards,revision=>$rev,labels=>[map {MSwitch_Config_String('c'.$_)} 760..820],helpKeys=>[qw(argument command condition delay delay_comma delay_pad_hour delay_pad_minute delay_pad_second delay_seconds_long_hour delay_seconds_short_hour delay_trim reading reference storage target timer)]});
@@ -2049,14 +2414,15 @@ my $manage=$api->{Manage}=sub {
     for my $id(sort keys %{$db->{patterns}||{}}){
         my $e=$db->{patterns}{$id};
         my $score=$rank->($e);
-        push @rows,{id=>$id."/".$e->{field}."/".$score."pct/OK".$e->{checked}."/ERR".$e->{errors},learnable=>1,examples=>scalar(keys %{$e->{proof}}),pending=>0,score=>$score,field=>$e->{field},map {$_=>$e->{$_}} qw(accepted rejected returned disabled checked errors)};
+        push @rows,{number=>$numberFor->($id,$db),id=>$id."/".$e->{field}."/".$score."pct/OK".$e->{checked}."/ERR".$e->{errors},learnable=>1,examples=>scalar(keys %{$e->{proof}}),pending=>0,score=>$score,field=>$e->{field},map {$_=>$e->{$_}} qw(accepted rejected returned disabled checked errors)};
     }
     for my $k(sort keys %kinds){
         my $e=$db->{memory}{$k}||{};
         my $ex=scalar @{($db->{rules}{$k}||{})->{examples}||[]};
         my $pend=grep {my $row=$_;grep {$_->{rule} eq $k} @{$row->{items}}} values %{$db->{pending}};
-        push @rows,{id=>$k,label=>($baseNames{$k}?MSwitch_Config_String('c'.$baseNames{$k}):$k),help=>($baseNames{$k}?MSwitch_Config_String('c'.($baseNames{$k}+20)):''),examples=>$ex,pending=>$pend,learnable=>$ruleIds{$k}||0,map {$_=>$e->{$_}//0} qw(disabled accepted rejected checked returned)};
+        push @rows,{number=>$ruleNo{$k},id=>$k,label=>($baseNames{$k}?MSwitch_Config_String('c'.$baseNames{$k}):$k),help=>($baseNames{$k}?MSwitch_Config_String('c'.($baseNames{$k}+20)):''),examples=>$ex,pending=>$pend,learnable=>$ruleIds{$k}||0,map {$_=>$e->{$_}//0} qw(disabled accepted rejected checked returned)};
     }
+    @rows=sort {substr($main::a->{number},1)<=>substr($main::b->{number},1)} @rows;
     return MSwitch_UI_JSON({ok=>1,profileLabels=>[map {MSwitch_Config_String('c'.$_)} 980..985],profile=>($intensive->()?"aggressive":"standard"),rows=>\@rows,revision=>$revision->(),bytes=>(-s $file)||0});
 };
 
@@ -2159,7 +2525,7 @@ my $ruleObserve=sub {
         my ($kind,$id)=@$pair;
         next unless delete $store->{memory}{$kind}{watch}{$id};
         ++$store->{memory}{$kind}{returned};
-        push @messages,"HINWEIS | KORREKTUR_WIEDERHOLT | $kind: Korrigierter Wert erneut gefunden. Ursache vor erneuter Übernahme prüfen.";
+        push @messages,"HINWEIS | KORREKTUR_WIEDERHOLT | ".$numberFor->($kind,$store)." $kind: Korrigierter Wert erneut gefunden. Ursache vor erneuter Übernahme prüfen.";
     }
     my $actual=$ruleSignature->($r,$a);
     if (my $previous=delete $store->{pending}{$key}) {
@@ -2182,7 +2548,7 @@ my $ruleObserve=sub {
                 push @$history,{%$info,device=>$h->{NAME},at=>time} if @$history<4;
             }
             my $n=scalar @{$e->{examples}};
-            push @messages,"LERNREGEL | $sample->{rule} | $n verschiedene verifizierte Beispiele".($n>=2?' | Vorschlaege freigegeben, nur nach Bestaetigung':' | weiteres Beispiel erforderlich');
+            push @messages,"LERNREGEL | $ruleNo{$sample->{rule}} | $sample->{rule} | $n verschiedene verifizierte Beispiele".($n>=2?' | Vorschlaege freigegeben, nur nach Bestaetigung':' | weiteres Beispiel erforderlich');
         }
     }
     if (@$possible) {
@@ -2512,6 +2878,22 @@ my $discover=sub {
             }
             my $cond=$f[8+$cmd];
             if($f[$cmd] ne '' && $f[$cmd] ne 'no_action'){
+                if(!$mswLearningLabPath){
+                    my $extra=$extraCondition->($cond,$h);
+                    $base->(8+$cmd,'condition',$extra->{code},[$extra->{rule},$extra->{out}]) if $extra && defined $extra->{out};
+                }
+                my $issue=$fieldMistake->($cond);
+                if(!$mswLearningLabPath && $issue && defined $issue->{out}){
+                    $base->(8+$cmd,'condition',$issue->{code},[$issue->{rule},$issue->{out}]);
+                }
+                my $mix=$mixedLiteral->($cond);
+                if(!$mswLearningLabPath && $mix && defined $mix->{out}){
+                    $base->(8+$cmd,'condition','VERGLEICH_TYP',[$mix->{kind},$mix->{out}]);
+                }
+                my $eq=$literalEqual->($cond);
+                if(!$mswLearningLabPath && $eq && $eq->[0]){
+                    $base->(8+$cmd,'condition','VERGLEICH_FORMAT',[$eq->[2],$eq->[1]]);
+                }
                 my $p=$parse->('condition',$cond);
                 if(!$mswLearningLabPath && $p && $p->[4] eq '=' && length($p->[0])==length($p->[6])){
                     my $txt=$p->[5]=~/^"/;
@@ -2593,6 +2975,7 @@ my $discover=sub {
     for my $v(@list){
         my $k=$v->{rule}||$v->{field};
         my $e=$db->{memory}{$k}||{};
+        $v->{number}||=$numberFor->($k,$db,$v->{code});
         my $pendingValue=delete $v->{_value};
         my $id=$diagHash->(join("\0",$sig,$n,$h->{FUUID}//'',MSwitch_UI_JSON($v)));
         $v->{_value}=$pendingValue if defined $pendingValue;
@@ -2616,7 +2999,7 @@ $selectPlan=sub {
         my %seen;
         for my $v(@$list){
             next if $seen{$v->{pick}}++;
-            push @$menu,{map {$_=>$v->{$_}//''} qw(pick field branch cmd id code before after rule previous rejected confidence member testLabel)};
+            push @$menu,{map {$_=>$v->{$_}//''} qw(number pick field branch cmd id code before after rule previous rejected confidence member testLabel)};
         }
     }
     for my $v(@$list){
@@ -2673,11 +3056,16 @@ $selectPlan=sub {
             my %delta;
             for(@$lines){++$delta{$_}}
             for(@$other){--$delta{$_}}
+            if(($v->{rule}//'') eq 'cmp_literal_mixed' || (($v->{rule}//'') =~ /^cmp_literal_(?:num|text)$/ && $literalEqual->($v->{before}))){
+                # Nur die bekannte Tautologie des festen Vergleichs zulassen.
+                delete $delta{$_} for grep {/^WARNUNG \| BEDINGUNG_IMMER_WAHR \| / && $delta{$_}<0} keys %delta;
+            }
             my @changed=grep {$delta{$_}} keys %delta;
             next unless @changed && (grep {index($_," | $v->{code} | ")>=0} @changed);
             next if grep {$delta{$_}<0 || (index($_," | $v->{code} | ")<0 && !(($v->{rule}//'')=~/^(?:R_|I_)/ && / \| (?:VERGLEICH_FORMAT|BEDINGUNG_KLAMMERN|READING_FEHLT|DEVICE_FEHLT) \| /))} @changed;
             $plan={kind=>$timer?'timer':'branch',sig=>$sig,hex=>$next{$key},preview=>$v};
         }
+        $plan->{preview}{number}=$v->{number};
         $plan->{preview}{remaining}=scalar @$list;
         return $plan;
     }
@@ -2780,7 +3168,7 @@ my $batchOptions=sub {
     my $plan=$selectPlan->($h,$r,$a,$sig,'',\@menu) or return;
     my @short;
     for my $item (@menu) {
-        push @short,{map {my $v=$item->{$_}//'';$_=>(length($v)>120?substr($v,0,119).'…':$v)} qw(code field branch cmd member before after)};
+        push @short,{map {my $v=$item->{$_}//'';$_=>(length($v)>120?substr($v,0,119).'…':$v)} qw(number code field branch cmd member before after)};
         last if @short>=32;
     }
     $meta->{options}=\@short;
@@ -3401,7 +3789,7 @@ $api->{OnceFinish}=sub {
                         $meta->{repairs}=$count>0?$count:0;
                         if ($canStop->($v)!=$canStop->($base)) {
                             my @items=grep {$_->{field} ne 'storage'} @{$meta->{options}||[]};
-                            push @items,{field=>'storage',code=>'EVENTLISTE_GROSS',branch=>'.Trigger_log'} if $canStop->($v);
+                            push @items,{number=>'R007',field=>'storage',code=>'EVENTLISTE_GROSS',branch=>'.Trigger_log'} if $canStop->($v);
                             $meta->{options}=\@items;
                         }
                     }
@@ -3660,7 +4048,7 @@ $api->{ConfigScan}=sub {
     # Vorher: MSwitch_Diag_ConfigScan
     my ($h,$r,$a,$tips,$meta)=@_;
     my (%missing,%needs,%cmds,%context,%settings,@notes);
-    my ($literalChecked,$literalTestId,$literalTest);
+    my ($literalChecked,$literalTestId,$literalTest,$extraDb);
     my $refs=$referenceText->($r,$a);
     my $disabled=($a->{disable}//0) eq '1' || (defined(&IsDisabled) && IsDisabled($h->{NAME}));
     for my $item (split /\s+/,($a->{setList}//'')) {
@@ -3688,6 +4076,24 @@ $api->{ConfigScan}=sub {
     );
     my $add=sub {
         my ($sev,$code,$where,$msg,$value,$tip)=@_;
+        my $nr='';
+        if($code=~/^MSW_INPUT_(\d+)$/){
+            my $key=$1;
+            my ($k)=grep {$baseNames{$_}==$key} keys %baseNames;
+            $nr=$ruleNo{$k} if defined $k;
+        }elsif($code eq 'VERGLEICH_FORMAT' && defined $value){
+            my $lit=$literalEqual->($value);
+            $nr=$lit?$ruleNo{$lit->[2]}:($value=~/["']/?'R027':'R014');
+        }elsif($code eq 'VERGLEICH_TYP' && defined $value){
+            my $mix=$mixedLiteral->($value);
+            $nr=$ruleNo{$mix->{kind}} if $mix && $mix->{kind};
+        }elsif($code eq 'REPEAT_ANZAHL'){$nr='R045'}
+        elsif(defined $value && $code=~/^(AT_FORMAT|DELAY_FORMAT|REPEAT_ABSTAND_FORMAT)$/){
+            my $pair=$baseFix->($code eq 'AT_FORMAT'?'clock':$code eq 'DELAY_FORMAT'?'duration':'repeat',$value);
+            $nr=$ruleNo{$pair->[0]} if $pair;
+        }
+        $nr||=$numberFor->('',{},$code);
+        $msg="$nr · $msg" if $nr;
         my $line="$sev | $code | $where | $msg";
         $line .= " | Ausdruck: ".MSwitch_Condition_LogValue($value) if defined $value;
         return if $seen{$line}++;
@@ -3715,7 +4121,7 @@ $api->{ConfigScan}=sub {
                   'Betroffenes Feld im Einzeltest pruefen. Keine eindeutige Korrektur ableitbar.'))};
         }
         if ($tip && ref($tips) eq 'ARRAY' && @$tips<20) {
-            my $entry="$where | $code | $tip";
+            my $entry="$where | $code | $nr $tip";
             $entry =~ s/([\x00-\x1f\x7f])/sprintf("\\x%02X",ord($1))/ge;
             push @$tips,$entry;
         }
@@ -3786,6 +4192,14 @@ $api->{ConfigScan}=sub {
         $text =~ s/#\[dp\]/:/g; $text =~ s/#\[sp\]/ /g; $text =~ s/#\[nl\]/\n/g;
         # No compiling/eval of configured Perl: BEGIN could execute even in a syntax check.
         if ($perl || $text =~ /[{}]/) {
+            my $simple=$unquote->($text);$simple=~s/#\[se\]/;/g;
+            if(length($simple)<512){
+                if($simple=~/\A\s*\{\s*(?:my|our|state)\s+[a-zA-Z_]\w*\s*=\s*(?:$fixedNumber|$fixedString)\s*;?\s*\}\s*\z/){
+                    $add->('FEHLER','PERL_VARIABLENZEICHEN',$where,MSwitch_Config_String('c1254'),undef,MSwitch_Config_String('c1255'));
+                }elsif($simple=~/\A\s*\{\s*my\s+\$([a-zA-Z_]\w*)\s*=\s*(?:$fixedNumber|$fixedString)\s*;\s*(?:return\s+)?\$([a-zA-Z_]\w*)\s*;?\s*\}\s*\z/ && $1 ne $2){
+                    $add->('WARNUNG','PERL_VARIABLENNAME',$where,MSwitch_Config_String('c1256'),undef,MSwitch_Config_String('c1255'));
+                }
+            }
             # Nur vollstaendig erkannte, einfache Zuweisungen. Kein eval.
             my $term=qr/(?:\$[A-Za-z_]\w*|\d+(?:\.\d+)?)/;
             my $arith=qr/[-+*\/]/;
@@ -3798,7 +4212,13 @@ $api->{ConfigScan}=sub {
                 $add->('HINWEIS','PERL_LAUFZEIT',$where,'Perl/FreeCmd nicht ausgefuehrt oder kompiliert; Ergebnis und Fehler nur beim nativen Aufruf pruefbar');
             }
         } elsif ($condition) {
-            for my $note (@{$logic->($text)}){$add->($note->[0],$note->[1],$where,$note->[2],$note->[3],MSwitch_Config_String('c991'))}
+            if(my $ex=$extraCondition->($text,$h)){
+                $extraDb||=$storeNow->();
+                unless(($extraDb->{memory}{$ex->{rule}}||{})->{disabled}){
+                    $add->($ex->{sev},$ex->{code},$where,MSwitch_Config_String($ex->{help}),$text,MSwitch_Config_String('c1253'));
+                }
+            }
+            for my $note (@{$logic->($text)}){$add->($note->[0],$note->[1],$where,$note->[2],$note->[3],MSwitch_Config_String($note->[1]=~/^MSW_INPUT_/ ? 'c1253':$note->[1] eq 'VERGLEICH_TYP'?'c1197':$note->[1] eq 'VERGLEICH_FORMAT'?'c1190':'c991'))}
             my $testToken=$parse->('testliteral',$text);
             if($testToken && $testToken->[0] eq '1 == 1'){
                 if(!$literalChecked++) {($literalTestId,$literalTest)=$literalEntry->($storeNow->())}
@@ -3981,7 +4401,7 @@ $api->{ConfigScan}=sub {
                     join(', ',@modes).' einzeln anlegen und gemeinsame Filter uebernehmen.');
                 $add->('FEHLER','TIMER_KONFLIKT',$loc,join(' und ',@modes).' im selben Timer; dieser wird uebersprungen',$spec,$tip);
             } elsif (!keys %mode) {
-                $add->('WARNUNG','TIMER_OHNE_ZEIT',$loc,'Keine aktive TIME-, RANDOM- oder REPEAT-Angabe',$spec,
+                $add->('FEHLER','TIMER_OHNE_ZEIT',$loc,'Keine aktive TIME-, RANDOM- oder REPEAT-Angabe',$spec,
                     'Zeitvorgabe im Timereditor ergaenzen oder ungenutzten Timer entfernen.');
             }
             if (exists $mode{TIME} && $mode{TIME} !~ /\A(?:$clock|[0-9]:[0-5][0-9]|$clock:[0-5][0-9])\z/) {
@@ -4004,7 +4424,7 @@ $api->{ConfigScan}=sub {
                             'Kein 00:00-Intervall verwenden. Gewuenschten positiven Abstand bewusst festlegen.');
                     }
                     if ($from ge $to) {
-                        $add->('WARNUNG','TIMER_REPEAT_FENSTER',$loc,'Wiederholungsfenster leer oder umgekehrt; nativer Parser plant keine Wiederholung',$v,
+                        $add->('FEHLER','TIMER_REPEAT_FENSTER',$loc,'Wiederholungsfenster leer oder umgekehrt; nativer Parser plant keine Wiederholung',$v,
                             'Start vor Ende setzen; Zeitfenster ueber Mitternacht in getrennte Timer aufteilen.');
                     }
                 }
@@ -4163,13 +4583,18 @@ $api->{ConfigScan}=sub {
         }
         my ($repeats,$interval)=map { $_//'' } @f[11,12];
         $repeats='0' if $repeats eq 'undefined';
-        $add->('WARNUNG','REPEAT_ANZAHL',$where,'Wiederholungsanzahl ist keine nichtnegative Ganzzahl',$repeats) if $repeats ne '' && $repeats !~ /\A\d+\z/ && $repeats !~ /[\[\{\$]/;
-        if ($repeats =~ /\A\d+\z/ && $repeats>0 && $interval =~ /\A(?:|0+|00:00:00)\z/) {
+        $add->('FEHLER','REPEAT_ANZAHL',$where,'Wiederholungsanzahl ist keine nichtnegative Ganzzahl',$repeats) if $repeats ne '' && $repeats !~ /\A\d+\z/ && $repeats !~ /\A\s*\+?\d+(?:\.0+)?\s*\z/ && $repeats !~ /[\[\{\$]/;
+        if ($repeats =~ /\A\d+\z/ && $repeats>0 && $interval =~ /\A(?:|0+(?:\.0+)?)\z/) {
             $add->('WARNUNG','REPEAT_ABSTAND',$where,'Wiederholungen mit leerem/Null-Abstand; Zeitplanung kontrollieren',$interval);
         }
         if ($repeats =~ /\A\d+\z/ && $repeats>0 && $interval ne '' && $interval ne 'undefined' && $interval !~ /[\[\{\$]/ && $interval !~ /\A\d+(?:\.\d+)?\z/) {
-            $add->('WARNUNG','REPEAT_ABSTAND_FORMAT',$where,'Aktionswiederholung erwartet Sekunden als Zahl',$interval,
-                'Abstand in Sekunden umrechnen, sofern die urspruengliche Dauer eindeutig ist.');
+            # Numerisch gueltige Sonderformen bleiben ein Formathinweis.
+            my $numeric=$interval =~ /\A\s*\+?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\s*\z/;
+            my $comma=$interval =~ /\A([0-9]+),([0-9]+)\z/ ? $1 : undef;
+            my $msg=defined($comma) ? "Dezimalkomma im Wiederholungsabstand. Geplant werden $comma s pro Wiederholung." :
+                $numeric ? 'Unübliche Schreibweise des Wiederholungsabstands' : 'Ungültiger Wiederholungsabstand. Die Zeitplanung ist fehlerhaft.';
+            $add->($numeric?'HINWEIS':'FEHLER','REPEAT_ABSTAND_FORMAT',$where,$msg,$interval,
+                'Abstand in Sekunden mit Dezimalpunkt angeben, zum Beispiel 0.5 für eine halbe Sekunde.');
         }
         $expr->($interval,"$where Wiederholungsabstand",0,0) if $interval =~ /[\[\{\$]/;
         $add->('WARNUNG','ZWEIG_NICHT_GELISTET',$where,'Detailzweig fehlt in .Device_Affected') unless exists $listed{$branch};
@@ -4314,7 +4739,7 @@ $api->{ConfigMaybe}=sub {
                 $run->{footer}.=" Weitere Kandidaten werden nach dem naechsten Schritt geprueft (Arbeitslimit)." if $run->{candidate}{preview}{limited};
                 if (($run->{candidate}{preview}{source}//'') eq 'learned') {
                     my $p=$run->{candidate}{preview};
-                    $run->{footer}.=$p->{testLabel}?"\nTestregel (simulierte Belege): $p->{testLabel} | Vorschau und Bestaetigung erforderlich.":"\nErlernte Regel: $p->{rule} | $p->{evidence} verifizierte Beispiele. Vorschau und Bestaetigung erforderlich.";
+                    $run->{footer}.=$p->{testLabel}?"\nTestregel (simulierte Belege): $p->{number} $p->{testLabel} | Vorschau und Bestaetigung erforderlich.":"\nErlernte Regel: $p->{number} $p->{rule} | $p->{evidence} verifizierte Beispiele. Vorschau und Bestaetigung erforderlich.";
                 }
             }
         }
@@ -4441,5 +4866,94 @@ $api->{ReleaseOptional}=sub {
     $devControl=undef; $devEngine=undef; $perlEngine=undef; $devBundle=undef;
     $dispatcher=undef; $devGate=undef;
     return 1;
+};
+
+# Vorschau nur auf lokalen Kopien. Keine Timer, Logstufen oder Diagnoseberichte anfassen.
+$api->{ReviewSave}=sub {
+ my ($h,$cmd,$args,$reply)=@_;
+ my $n=$h->{NAME}; my ($r,$a,$sig)=MSwitch_Diag_ConfigSnapshot($h);
+ my %c=%$r; my $key='.Device_Affected_Details_new'; my $arg=$args->[0]//'';
+ my $branch=$cmd=~/^detailsraw/; my $timer=$cmd eq 'set_trigger_ajax';
+ my $dry=sub {our $MSwitch_PreviewOnly;local $MSwitch_PreviewOnly=1;my $x=MSwitch_Set_DetailsRaw($h,$n,$cmd,$_[0]);die 'row' unless ref $x;return MSwitch_Hex($x->{raw})};
+ my @t;
+ if($branch){$c{$key}=$dry->($arg)}
+ elsif($timer){
+  @t=MSwitch_UI_TriggerFields($arg);die 'wire' unless @t>=7;
+  $c{'.Trigger_device'}=$t[0];$c{".Trigger_time_$_"}=$t[$_] eq 'NoTimer'?'':$t[$_] for 1..5;
+  $c{'.Trigger_condition'}=$t[6] eq 'NoCondition'?'':MSwitch_Hex($t[6]);
+  $c{'.Trigger_Whitelist'}=$t[7]//'';
+ }elsif($cmd eq 'trigger'){
+  my @x=@$args[0,1,3,4];s/~/ /g for @x;@c{qw(.Trigger_on .Trigger_off .Trigger_cmd_on .Trigger_cmd_off)}=@x;
+ }elsif($cmd eq 'setbridge'){
+  $arg=~s/\[NL\]/\n/g;$arg=~s/\[SP\]/ /g;$c{'.Distributor'}=$arg;
+ }elsif($cmd eq 'devices'){
+  my %rows=map {my ($b)=split /#\[NF\]/;($b=>$_)} split /#\[ND\]/,MSwitch_Asc($r->{$key});
+  my @names;for my $dev(split /,/,$arg){push @names,"$dev-AbsCmd1",grep { /^\Q$dev\E-AbsCmd\d+$/ && $_ ne "$dev-AbsCmd1" } keys %rows}
+  $c{'.Device_Affected'}=$arg eq 'null'?'no_device':join(',',sort @names);
+  $c{$key}=MSwitch_Hex(join('#[ND]',map {$rows{$_}//MSwitch_Structure_BlankRow($_)} sort @names)) unless $arg eq 'null';
+ }else{die 'scope'}
+ my $scan=sub {my (undef,$l)=MSwitch_Diag_ConfigScan($h,$_[0],$a);die 'scan' unless ref $l eq 'ARRAY';return grep {/^(?:FEHLER|WARNUNG) \| / || /^HINWEIS \| MSW_INPUT_(?:1508|1515) \| /} @$l};
+ my %old=map {$_=>1} $scan->($r);
+ my @lines=sort grep {!$old{$_}} $scan->(\%c);
+ my $stale={stop=>'MSW_SAVE_ERROR: Stand geändert. Bitte erneut speichern.'};
+ return length($reply)?$stale:{} unless @lines;
+ my @out;my @plans;my %used;
+ if($branch||$timer){
+  my $db=$storeNow->();local $mswRepairStore=$db;
+  my ($list)=$discover->($h,\%c,$a,$sig,$db);
+  my $tries=0;
+  for my $v(@$list){
+   next unless ($timer && $v->{field} eq 'timer') || ($branch && defined $v->{col} && $v->{col}>=1 && $v->{col}<=12);
+   next unless grep {index($_," | $v->{code} | ")>=0 && index($_,$v->{branch})>=0} @lines;
+   last if ++$tries>10;
+   my $p=$selectPlan->($h,\%c,$a,$sig,$v->{pick});next unless $p && $p->{kind}=~/^(branch|timer)$/;
+   my $loc=join(':',$v->{branch},$v->{col}//0);next if $used{$loc}++;
+   my $value=$p->{hex};
+   if($branch){
+    my @rows=split /#\[ND\]/,MSwitch_Asc($value);my @f=split /#\[NF\]/,$rows[$v->{row}],-1;
+    $value=$f[$v->{col}];next if !defined($value)||$value=~/#\[(?:DN|NF|ND)\]/;
+   }
+   my %test=%c;$test{$timer?$v->{branch}:$key}=$p->{hex};
+   my %left=map {$_=>1} $scan->(\%test);
+   next unless grep {!$left{$_} && index($_," | $v->{code} | ")>=0} @lines;
+   push @plans,[$v,$value];
+  }
+ }
+ @plans=sort {$main::a->[0]{pick} cmp $main::b->[0]{pick}} @plans;
+ @out=map {my ($v,$value)=@$_;+{branch=>$v->{branch},col=>$v->{col}//0,before=>$v->{before},after=>$value,number=>$v->{number},code=>$v->{code}}} @plans;
+ my $token=$diagHash->(join("\0",$n,$sig,$cmd,@$args,@lines,map {join("\0",$_->[0]{pick},$_->[1])} @plans));
+ unless(length $reply){
+  return {stop=>'MSW_REVIEW '.MSwitch_UI_JSON({lines=>\@lines,fixes=>\@out,token=>$token,labels=>[map {MSwitch_Config_String("c$_")} 1169..1176]})};
+ }
+ my ($proof,$pick)=split /:/,$reply,2;
+ return $stale unless $proof eq $token && defined $pick && $pick=~/\A(?:\d+(?:,\d+)*)?\z/;
+ my %chosen=map {$_=>1} split /,/,$pick;
+ return $stale if grep {$_>=@plans} keys %chosen;
+ if(keys %chosen){
+  my @pairs=$branch?split(/#\[DN\]/,urlDecode($arg),-1):();
+  for my $j(keys %chosen){
+   my ($v,$value)=@{$plans[$j]};
+   if($timer){return $stale unless $v->{branch}=~/^\.Trigger_time_([1-5])$/;$t[$1]=$value;next}
+   my $col=$v->{col};$col=$col==7?8:$col==8?7:$col;
+   my $found=0;
+   for(my $i=0;$i+1<@pairs;$i+=2){
+    next unless $pairs[$i] eq $v->{branch};
+    my @f=split /#\[NF\]/,$pairs[$i+1],-1;return $stale unless $f[$col-1] eq $v->{before};
+    $f[$col-1]=$value;$pairs[$i+1]=join('#[NF]',@f);$found++;
+   }
+   return $stale unless $found==1;
+  }
+  if($branch){
+   my $wire=join('#[DN]',@pairs);$wire=~s/(.)/sprintf('%%%02X',ord($1))/ges;
+   $args->[0]=$wire;$c{$key}=$dry->($wire);
+  }else{
+   $t[7]//='';$args->[0]='v2.'.join('.',map {unpack('H*',$_)} @t);
+   $c{".Trigger_time_$_"}=$t[$_] eq 'NoTimer'?'':$t[$_] for 1..5;
+  }
+  my %allowed=map {$_=>1} @lines;
+  my @remain=grep {!$old{$_}} $scan->(\%c);
+  return $stale if grep {!$allowed{$_}} @remain;
+ }
+ return {finish=>sub {for my $i(0..$#plans){$feedback->($plans[$i][0],$n,$chosen{$i}?'accepted':'rejected',undef)}}};
 };
 return $api;

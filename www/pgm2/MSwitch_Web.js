@@ -3162,6 +3162,7 @@ function MSwitch_Section_Save(kind, command, expected) {
         return refresh();
     }).catch(function (error) {
         setLocked(false);
+        if(error.reviewStop){MSwitch_UI_Feedback('msw-section-status',error.message,'warning',8000);return;}
         if (MSwitch_Diag_ShowBlocked(error,'msw-section-status')) return;
         feedback('js_section_failed','Saving could not be confirmed. Check before retrying.','error',10000);
     }).finally(function () { mswSectionBusy = false; });
@@ -3173,7 +3174,7 @@ var mswTriggerDependencyBaseline, mswTriggerSavedSource, mswTriggerBusy = false;
 var mswTriggerPendingRefresh = null;
 // MSwitch AJAX v2. Exactly one write, then read-only reconciliation.
 window.MSwitch_SaveClient=2;
-window.MSwitch_ClientBuild='20261228ze';
+window.MSwitch_ClientBuild='20261229c';
 function MSwitch_SaveNotice(op,err,verified){
     if(MSwitch_Diag_BlockText(err)) return;
     var box=document.getElementById('msw-save-diagnostic')||document.createElement('div');
@@ -3203,12 +3204,33 @@ function MSwitch_SaveNotice(op,err,verified){
     [copy,close].forEach(function(btn){btn.style.cssText='font:inherit;font-weight:400;line-height:1.3;min-height:34px;padding:6px 10px;border:1px solid #aeb8a9;border-radius:5px;color:inherit;background:#f4f6ed;cursor:pointer';});
     box.append(' ',close,details);document.body.append(box);
 }
-async function MSwitch_SaveRequest(url,op,verify){
+async function MSwitch_SaveRequest(url,op,verify,snapshots){
+    const review=['branch','section','trigger'].includes(op);
+    let decision='',accepted=[],notice='';
+    function updateReview(){
+        if(notice)MSwitch_UI_Feedback('msw-review-status',notice,'warning',12000);
+        for(const f of accepted){
+            if(op==='trigger'){
+                const match=/^\.Trigger_time_([1-5])$/.exec(f.branch);
+                const input=match&&document.getElementById(['','timeon','timeoff','timeononly','timeoffonly','timeonoffonly'][+match[1]]);
+                if(input)input.value=f.after.replaceAll('#[dp]',':').replaceAll('[NEXTTIMER]','␔');
+                continue;
+            }
+            const s=snapshots?.find(x=>x[1]===f.branch);
+            if(!s||!s[0].isConnected||generatesaved(s[1])!==s[2]||(s[0].mswLiveSnapshot&&s[0].mswLiveSnapshot()!==s[3]))continue;
+            const key=['','cmdon','cmdoff','cmdonopt','cmdoffopt','onatdelay','offatdelay','timeseton','timesetoff','conditionon','conditionoff','repeatcount','repeattime'][+f.col];
+            const el=document.getElementsByName(key+f.branch)[0];
+            if(!el)continue;
+            el.value=String(f.after).replaceAll('#[sp]',' ').replaceAll('#[dp]',':').replaceAll('#[EK1]','(').replaceAll('#[EK2]',')').replaceAll('#[SR]','|').replaceAll('(DAYS)','|');
+            s[2]=generatesaved(s[1]);s[3]=s[0].mswLiveSnapshot?.();
+        }
+    }
     var cmd=url.searchParams.get('cmd'),name=cmd.split(' ')[1],id=Date.now().toString(36)+Math.random().toString(36).slice(2);
     async function post(command,write){
         var body=new URLSearchParams(url.searchParams);
         body.set('cmd',command);
         if(write)body.set('mswRequest',id);
+        if(write&&review){body.set('mswReview','1');if(decision)body.set('mswDecision',decision)}
         var ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),20000);
         try{
             var r=await window.MSwitchTransport.request(url.pathname,{method:'POST',body,signal:ctrl.signal,credentials:'same-origin',cache:'no-store'});
@@ -3227,10 +3249,25 @@ async function MSwitch_SaveRequest(url,op,verify){
     try{
         if(window.MSwitch_SaveProtocol!==2||window.MSwitch_ClientBuild!==window.MSwitch_ServerBuild)throw Error('JS/Perl version');
         var reply=await post(cmd,true);
+        if(review && reply.startsWith('MSW_REVIEW ')){
+            const data=JSON.parse(reply.slice(11));
+            let picks=[];
+            if(data.fixes.length||data.lines.some(x=>x.startsWith('FEHLER'))){
+                try{const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229c');picks=await m.reviewSave(data)}catch(e){throw Object.assign(Error(data.labels[6]),{reviewStop:true})}
+                if(picks===null)throw Object.assign(Error(data.labels[6]),{reviewStop:true});
+            }else notice=data.lines.join('\n');
+            if(snapshots?.some(s=>!s[0].isConnected||generatesaved(s[1])!==s[2]||(s[0].mswLiveSnapshot&&s[0].mswLiveSnapshot()!==s[3])))throw Object.assign(Error(data.labels[7]),{reviewStop:true});
+            accepted=picks.map(i=>data.fixes[i]);
+            decision=data.token+':'+picks.join(',');
+            reply=await post(cmd,true);
+        }
+        if(review&&reply.startsWith('MSW_SAVE_ERROR:'))throw Object.assign(Error(reply),{reviewStop:true});
         if(op==='help'&&!reply)reply=await post('get '+name+' uiSaveCheck help',false);
         if(!valid(reply))throw Error(reply||'empty response');
+        if(review)updateReview();
         return reply;
     }catch(error){
+        if(error.reviewStop)throw error;
         if(MSwitch_Diag_BlockText(error)){if(op==='branch')MSwitch_Diag_ShowBlocked(error,'msw-branch-save-status');throw error;}
         if(!/^(JS\/Perl version|HTTP 4|MSW_.*(?:INVALID|ERROR))/.test(error.message)){
             try{
@@ -3247,6 +3284,7 @@ async function MSwitch_SaveRequest(url,op,verify){
                     if(op==='help'&&!reply)reply=await post('get '+name+' uiSaveCheck help',false);
         if(!valid(reply))throw Error(reply||'empty response');
                 }
+                if(review)updateReview();
                 MSwitch_SaveNotice(op,error,true);
                 return reply;
             }catch(check){error=Error(error.message+' / '+check.message);}
@@ -3254,10 +3292,10 @@ async function MSwitch_SaveRequest(url,op,verify){
         MSwitch_SaveNotice(op,error,false);throw error;
     }
 }
-function MSwitch_SaveBranch(name,command){
+function MSwitch_SaveBranch(name,command,snapshots){
     var url=new URL(location.pathname,location.href);
     url.searchParams.set('cmd','set '+name+' '+command);url.searchParams.set('XHR','1');
-    return MSwitch_SaveRequest(url,'branch');
+    return MSwitch_SaveRequest(url,'branch',null,snapshots);
 }
 
 
@@ -3405,6 +3443,7 @@ async function MSwitch_Trigger_Save(transfer, selectedSource) {
         return refresh();
     }).catch(function (error) {
         setBusy(false,false);
+        if(error.reviewStop){status.textContent=error.message;return;}
         var blocked = MSwitch_Diag_BlockText(error);
         if (blocked) { status.textContent = blocked; MSwitch_Diag_ShowBlocked(error,'msw-trigger-blocked-status'); return; }
         status.textContent = MSwitch_Trigger_Text('trigger_save_failed','Saving could not be confirmed. Check the current values before trying again.');
@@ -4238,7 +4277,7 @@ function hext2str(arg) {
    };
    const open=()=>{
      if(!panel.open||panel.learningReady||!document.documentElement.classList.contains('msw-learning-enabled'))return;
-     import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261228ze').then(m=>m.attach(panel)).catch(e=>{panel.querySelector('summary').title=String(e)});
+     import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229c').then(m=>m.attach(panel)).catch(e=>{panel.querySelector('summary').title=String(e)});
    };
    panel.addEventListener('toggle',open);
  }
@@ -4249,8 +4288,8 @@ function hext2str(arg) {
 // Gemeinsame Vorschau für Einzel- und Gesamtdiagnose. Kein Schreiben im Dialog.
 window.MSwitch_CompactFix=async function(device,menu,load,batch){
  const lang=window.MSwitch_UI_Texts||{},t=lang.diag_steps.split('~'),g=lang.diag_group.split('~');
- const title=x=>x.code==='CONFIG_IMPORT_TEMPORAER'?lang.diag_import_title:t[({condition:16,delay:17,timer:18,storage:19,group:12,target:12})[x.field]||
- ({DISTRIBUTOR_DOPPELT:22,SNIPPET_DOPPELT:23,ZWEIG_DOPPELT:24,GRUPPE_UNGENUTZT:25,COMMAND_UNKNOWN:26,ARGUMENT_UNKNOWN:27,TIMER_FELD_DOPPELT:18})[x.code]||(x.code?.includes('_ID_')?21:28)];
+ const title=x=>(x.number?x.number+' · ':'')+(x.code==='CONFIG_IMPORT_TEMPORAER'?lang.diag_import_title:t[({condition:16,delay:17,timer:18,storage:19,group:12,target:12})[x.field]||
+ ({DISTRIBUTOR_DOPPELT:22,SNIPPET_DOPPELT:23,ZWEIG_DOPPELT:24,GRUPPE_UNGENUTZT:25,COMMAND_UNKNOWN:26,ARGUMENT_UNKNOWN:27,TIMER_FELD_DOPPELT:18})[x.code]||(x.code?.includes('_ID_')?21:28)]);
  const groups=new Map();
  for(const x of menu){
    const key=JSON.stringify([x.field,x.branch,x.member,x.cmd,x.code,x.id,x.before]);
@@ -4302,7 +4341,7 @@ window.MSwitch_CompactFix=async function(device,menu,load,batch){
   const search=el('input','',dlg,'box-sizing:border-box;width:100%;padding:8px');search.type='search';search.placeholder=lang.diag_findfix||t[1];search.hidden=entries.length<6;
   const list=el('div','',dlg,'max-height:40vh;overflow:auto');
   const rows=entries.map(a=>{
-    const x=a[0],name=x.field==='group'?[same?'':x.branch,x.member]:[branch(x),title(x)];
+    const x=a[0],name=x.field==='group'?[x.number,same?'':x.branch,x.member]:[branch(x),title(x)];
     return radio(list,name.filter(Boolean).join(' · '),picked===a,()=>{picked=a;current=a[0];forward.disabled=false});
   });
   const first=data?.plan;
@@ -4321,7 +4360,7 @@ window.MSwitch_CompactFix=async function(device,menu,load,batch){
  }
  function choose(){
   const p=data.plan,group=p.field==='group',target=group||p.field==='target',choices=data.choices||[];
-  page(2,group?p.branch+' · '+p.member:branch(p)||title(p));
+  page(2,[p.number,group?p.branch+' · '+p.member:branch(p)].filter(Boolean).join(' · ')||title(p));
   el('b',t[6]);const list=el('div');
   if(target){
    const empty=group&&p.members.length===p.missing.length;
@@ -4350,7 +4389,7 @@ window.MSwitch_CompactFix=async function(device,menu,load,batch){
  }
  function review(){
   const p=data.plan,group=p.field==='group',target=group||p.field==='target',c=action==='replace'?item:null;
-  page(3,t[5]);el('b',group?p.branch+' · '+p.member:branch(p)||title(p));
+  page(3,t[5]);el('b',[p.number,group?p.branch+' · '+p.member:branch(p)].filter(Boolean).join(' · ')||title(p));
   let before=p.before,after=p.after;
   if(group){
    const left=action==='purge'?p.members.filter(x=>!p.missing.includes(x)):p.members.flatMap(x=>x!==p.member?[x]:c?[c.name]:[]);
@@ -4370,7 +4409,7 @@ window.MSwitch_CompactFix=async function(device,menu,load,batch){
   if(data.refs?.length)el('p',t[14]+' · '+data.refs.join(', '));
   if(data.commands)el('p',t[38]+' · '+[0,1].map(i=>'CMD'+(i+1)+' '+data.commands[i]+' '+(data.commands[i+2]||'')).join(' · '));
   if(p.field==='storage')el('p',lang.diag_storage_effect);
-  const extra=[p.testLabel,p.code,p.rule&&t[39]+' '+p.rule,p.confidence!=null&&p.field!=='guided'?t[40]+' '+p.confidence+'/100':'',p.events&&p.events+' Events · '+p.bytes+' B'].filter(Boolean);
+  const extra=[p.number,p.testLabel,p.code,p.rule&&t[39]+' '+p.rule,p.confidence!=null&&p.field!=='guided'?t[40]+' '+p.confidence+'/100':'',p.events&&p.events+' Events · '+p.bytes+' B'].filter(Boolean);
   if(extra.length){const d=details(t[46],extra.join('\n'));if(!group&&p.field!=='guided'&&(batch||!target&&p.field!=='storage'))btn(d,t[31],()=>exit({data,reject:true}))}
   el('small',g[13],dlg,'display:block;margin-top:12px');
   nav(choose,g[9],()=>{
