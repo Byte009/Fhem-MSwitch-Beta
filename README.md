@@ -1,9 +1,9 @@
-# MSwitch für FHEM · 8.0.31 Beta
+# MSwitch für FHEM · 8.0.32 Beta
 
 Mit MSwitch verknüpfst du Geräteereignisse, Zeitpläne und Bedingungen mit Schaltbefehlen in FHEM. Ein MSwitch kann etwa auf einen Taster reagieren, nach Sonnenuntergang eine Lampe einschalten und sie mit Verzögerung wieder ausschalten.
 
 > **Stand der Dokumentation vom 29.12.2026**  
-> [Testversion 8.0.31 vom 29.12.2026](CHANGED) verwendet die Datenstruktur V6.3. **Beim Umstieg von einer Version vor 8.0.24** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
+> [Testversion 8.0.32 vom 29.12.2026](CHANGED) verwendet die Datenstruktur V6.3. **Beim Umstieg von einer Version vor 8.0.24** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
 
 | Was möchtest du tun? | Einstieg |
 |---|---|
@@ -46,6 +46,14 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 - **Bedienung.** Befehlszweige, Triggerdetails, Event-Verteiler und Geräteauswahl lassen sich in der modernen Ansicht ohne vollständigen Seitenaufbau speichern. Ungespeicherte Eingaben werden markiert. Der Eventmonitor lässt sich pausieren und leeren. Die mobile Config-Ansicht nutzt den verfügbaren Platz besser.
 - **Ausführung.** Verzögerte FreeCmd-Aufrufe und Wiederholungen behalten den benötigten Perl- und Eventkontext. Die Protokolle zeigen zusammengehörige Aufrufe, Bedingungswerte und Entscheidungen. Interne Benachrichtigungen werden für den Schleifenschutz von tatsächlichen Auslösern unterschieden.
 - **Einrichtung und Wartung.** Der Wizard bietet eine durchsuchbare Vorlagenhilfe, kopierbare Beispiele und den Dummy-Modus. Der frühere PRECONF-Import entfällt im Wizard, der separate Get-Befehl bleibt verfügbar. Der Config-Service prüft Updates und bietet bei Problemen einen kopierbaren Supportbericht. Die Versionshistorie steht in [CHANGED](CHANGED).
+
+### Neu in 8.0.32
+
+- Die Level-8-Gesamtliste zeigt Hinweise aus der Einzelprüfung. Blaue Hinweise können bei normalem Betrieb auftreten.
+- R102 prüft CMD1 und CMD2 getrennt. Bei Full und Toggle berücksichtigt sie on und off, im Expertenmodus für ID 0. Manuelle und externe Aufrufe bleiben möglich.
+- Nach dem Gesamttest lassen sich Geräte aktivieren und deaktivieren. Bei Fehlern, Warnungen oder deaktivierten Geräten ist das Löschen nach Bestätigung möglich. MSwitch-Undo kann gelöschte Geräte nicht wiederherstellen.
+- Die Diagnoseansicht unterstützt temporäres Debug 3. Die bisherigen define-Varianten mit wizard und wizard VORLAGE entfallen.
+- Nach dem Update die Geräteseite mit Strg + F5 neu laden.
 
 ### Neu in 8.0.31
 
@@ -115,7 +123,7 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 
 **Automatisierung, Schaltung und Verarbeitung von Ereignissen in FHEM**
 
-MSwitch 8.0.31 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
+MSwitch 8.0.32 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
 
 Dieses Handbuch richtet sich an Anwender von MSwitch – vom ersten Schaltvorgang bis zur umfangreichen Automatisierung. Es beschreibt die Bedienung und die verfügbaren Funktionen, einschließlich der nur über Attribute zugänglichen Möglichkeiten. Programmierkenntnisse sind für den Einstieg nicht erforderlich.
 

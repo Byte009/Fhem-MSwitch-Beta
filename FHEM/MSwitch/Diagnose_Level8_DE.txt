@@ -51,7 +51,7 @@ Level 8 vergleicht Eventlisten beim Start und zum Abschluss. Ab 1000 Einträgen,
 T3007 bis T3017 prüfen Grenzwerte, aktive und inaktive Listen, Vorschläge und Schreibschutz der Analyse.
 
 
-Logfilter im Einzelgerät (nur Log-Level 7, Debug 2/3, pausiert bei Level 8)
+Logfilter im Einzelgerät (Debug 2/3, pausiert während der Einmaldiagnose)
 Unter Logausgabe auf die lange Aufruf-ID beim Event, SET oder Timer klicken.
 „Ablauf verfolgen“ verbindet Eltern-Aufruf und Ursprungs-Aufruf mit ihren
 Folgeaufrufen, auch bei Delay und Wiederholung. „Nur dieser Aufruf“ grenzt
@@ -86,11 +86,7 @@ Bei aktiver Liveansicht aktualisieren neue Meldungen die Tasten ohne Reload.
 erscheinen gekürzt, der vollständige Eintrag bleibt im Log. Ein Eingang allein
 belegt keine Übergabe. Die Anzeige ist auf das begrenzte Logfenster beschränkt.
 
-Technisches Log (6, 6+7 und 6+8)
-Die Detailansicht trennt Aufrufgrenzen, Metadaten und Meldungen. Bekannte
-Schmucklinien werden nur in der Darstellung entfernt. Die Option „Originaltext
-anzeigen“ zeigt den Inhalt des aktuellen Puffers ohne diese Aufbereitung.
-Die ID-Filter sind weiterhin ausschließlich bei reinem Level 7 verfügbar.
+Level 8 ist fest eingestellt. MSwitch_Debug 2 simuliert, 3 führt aus. Bei 0/1 oder ohne Attribut bleibt die laufende Diagnose aus. [7] kennzeichnet Entscheidungen, [8] Diagnosen und Aufrufgrenzen. Der explizite Gesamttest überwacht auch Geräte ohne laufendes Log.
 
 Debugdateien und Rotation
 Die Grenze beträgt standardmäßig 5 MiB (5.242.880 Byte) je Datei. Attribut
@@ -118,8 +114,8 @@ Bei Delay und Wiederholung gelten für gemessene Ausführungszeiten bis 500 ms A
 MSwitch_Regression.pm verwendet den laufgebundenen Testtimer im 100-ms-Raster bei Wiederholungen mit erwarteten Befehlen. Keine zusätzliche dauerhafte Abfrage. Bei ausstehender Ausführung maximal 1,6 s Reserve ab Solltermin. WARN wird im Reading test_warnings separat gezählt. Planprüfung ±250 ms bleibt unabhängig.
 
 Gesamttest – Gerätesprung
-Bei Fehlern und Warnungen aus Einzel- oder Gesamtdiagnose öffnet der Infobutton im Kopf die Logausgabe. mswDiag7=1 öffnet die Ansicht direkt. Der Befund gilt auch bei normalem Aufruf. Solange er bekannt ist, gelten für die Protokollierung Debug 3 und Level 7. Level 8 ist wiederholt möglich. Die Simulation bleibt geschützt. Attribute bleiben unverändert.
-Eine erfolgreiche Nachprüfung ohne Befund stellt die Attributwerte wieder her. Abgebrochene Gesamttests löschen keine Befunde. Der Status liegt im Arbeitsspeicher bis zum FHEM-Neustart.
+Der Infobutton öffnet die Diagnose. Ein bekannter Befund aktiviert keine Protokollierung. Für den Einzeltest Debug 2 oder 3 wählen.
+Eine erfolgreiche Nachprüfung ohne Befund entfernt die Befundmarkierung. Abgebrochene Gesamttests löschen keine Befunde. Der Status liegt im Arbeitsspeicher bis zum FHEM-Neustart.
 
 Fehlende direkte Befehlsziele
 Der Gesamttest zählt je eindeutig gespeichertem fehlendem Zielzweig eine Korrektur. Erst beim Öffnen des Einzelvorschlags werden Setlisten geprüft. Beide aktiven Befehle müssen vorhanden sein. Freie Argumente sind manuell zu prüfen. Niemals automatische Auswahl. Geräteliste und Detaildaten werden gemeinsam aktualisiert, danach erfolgt eine neue Konfigurationsprüfung. Vor jeder bestätigten Zielkorrektur entsteht unter backupdir/MSwitch/Level8 ein eigenes Einzelbackup im Format MSwitch_Device_<Name>~JJJJ-MM-TT_hh-mm-ss.txt. Bei gleichen Zeitstempeln folgt eine laufende Nummer. MSwitch_Config zeigt auch frühere Dateien ohne Zeitstempel. Es erfolgt keine automatische Löschung. Das Einzelbackup umfasst alle Zweige des MSwitch-Geräts und ist unabhängig von Undo. Scheitert die Sicherung, entfällt die Änderung. Keine Bearbeitung von Gruppen, dynamischen Zielen oder anderen MSwitch-Geräten.
@@ -148,7 +144,7 @@ Nach Bestätigung entfernt set MSwitch_Config clearTestReports confirm die Beric
 
 Regressionstest: MSwitch_Test und die fünf Dummys In, Gate, A, B, Other werden temporär angelegt. Nach Abschluss oder Abbruch wird der letzte Bericht mit Einzelergebnissen in log/MSwitch_Regression_Last.json verifiziert und anschließend werden nur Geräte mit passendem Namen, Typ, Raum 00_Testlauf und Eigentümerkennung entfernt. Beim FHEM-Start prüft MSwitch_Config auf verbliebene Testgeräte. Bei Speicherfehlern bleiben Geräte zur Sicherung erhalten. Der zentrale Löschbutton entfernt auch diesen Bericht. Lernstatistik und Regeln sind getrennt.
 
-Lösche Log entfernt das aktuelle Gerätelog und den zugehörigen Einzelbericht samt Korrekturfreigabe. Befunde, temporäres Debug 3, Level 7, erneuter Level-8-Start, Gesamttest, Regression und Lernen bleiben erhalten. Lösche Fenster leert nur die Anzeige.
+Lösche Log entfernt das aktuelle Gerätelog und den zugehörigen Einzelbericht samt Korrekturfreigabe. Befunde, erneuter Level-8-Start, Gesamttest, Regression und Lernen bleiben erhalten. Lösche Fenster leert nur die Anzeige.
 
 Mobile Backup-Auswahl: Gruppenüberschriften werden bei verschachtelten Optionen und bei älteren Vorlagen mit nachfolgenden Optionen angezeigt. Die Suche blendet Gruppen ohne Treffer aus.
 
@@ -289,9 +285,9 @@ MSwitch_Diagnose.js · Nach dem Level-8-Gesamttest lädt Testbericht herunterlad
 
 Live-Baum blendet den Live-Monitor aus. „Live-Monitor zusätzlich anzeigen“ aktiviert beide Ansichten. Der Logpuffer läuft weiter. Diagnoseeinträge werden je Aufruf gebündelt. Optionale Zeitmessung je Gerät mit set <Device> mswTiming start, stop oder clear und get <Device> mswTiming. Automatisches Ende nach 600 Sekunden. Nur im Arbeitsspeicher, maximal 100 Timer. Dauer und Abweichung in ms, Start als Unix-Zeit. file, capture und notify sind Teilzeiten und dürfen nicht zur Gesamtdauer addiert werden.
 
-Live-Baum steht nur bei eingestelltem Log-Level 7 zur Verfügung, auch während der vorübergehenden Level-8-Diagnose.
+Der Live-Baum ist mit Debug 2 und 3 auch während der Einmaldiagnose verfügbar.
 
-Bei Log-Level 7 blendet „Live-Baum“ den Viewer ein und aus. Im Viewer wechseln „Diagnose anzeigen“ und „Klassisch anzeigen“ die Ansicht. Schließen beendet die Baumansicht. Die Diagnose zeigt die eingegangenen Auslöser des Logpuffers mit dem neuesten Aufruf zuerst. Auswahl pausiert die Ansicht. „Neuestem Aufruf folgen“ setzt die Live-Anzeige fort. Standard und Experte verändern die Detailtiefe.
+Bei Log-Level 8 blendet „Live-Baum“ den Viewer ein und aus. Im Viewer wechseln „Diagnose anzeigen“ und „Klassisch anzeigen“ die Ansicht. Schließen beendet die Baumansicht. Die Diagnose zeigt die eingegangenen Auslöser des Logpuffers mit dem neuesten Aufruf zuerst. Auswahl pausiert die Ansicht. „Neuestem Aufruf folgen“ setzt die Live-Anzeige fort. Standard und Experte verändern die Detailtiefe.
 
 TESTREGEL_DEMO (vorübergehende Demonstration) · Unter Debug → Lernfunktion und Korrekturregeln sind zwei ausdrücklich simulierte Testregeln sichtbar. Die konstante Bedingung 1 == 1 ist gültig; die gewünschte Umformung ist ein Demonstrationsbeispiel. Die Perl-Regel verwendet simulierte Belege und den vorhandenen Generator und isolierten Prüfworker. Freigabe und Anwendung betreffen ausschließlich das Testbeispiel. Beide Regeln können separat gelöscht werden. Keine Übernahme in die produktive Regeldatei.
 
@@ -345,8 +341,34 @@ Viewer: Einzelgerät und Bericht-Baum verwenden dieselbe Darstellung und dieselb
 Aktive Fehlerkorrektur · Hilfseinstellungen
 Standard off. Bei on prüft die moderne Webansicht beim Speichern von Zweigen, Auslösern, Zeitsteuerung, Geräteauswahl und Event-Verteiler die vorgesehene Konfiguration. Nur neue oder veränderte Befunde erscheinen. Fehler und passende, geprüfte Feldkorrekturen öffnen einen Dialog. Warnungen ohne Lösung erscheinen als Hinweis. Zurück und Escape speichern nichts. Bei unveränderter Übernahme bleiben die regulären Schutzprüfungen aktiv. Nur ein Speichervorgang inklusive gewählter Änderungen. Keine Laufzeitbeobachtung. Für komplexe Änderungen die vollständige Level-8-Diagnose verwenden.
 
+R102 – CMD ohne erkennbaren internen Auslöser
+Bei Full und Toggle zählt on als Auslöser für CMD1 und off für CMD2. Im Expertenmodus erreicht dieser Schaltweg nur ID 0. Notify wird auch ohne erkennbare interne Aufrufe geprüft. Die Diagnose prüft belegte CMD-Seiten getrennt auf Events, Timer, Verteiler und statische Selbstaufrufe. Im Expertenmodus muss die ID passen. Bei aktiver Fehlerkorrektur erscheint ein neuer Befund beim Speichern als Hinweis. Externe und dynamische Aufrufe bleiben möglich. Die Regel ändert keine Konfiguration und ist einzeln abschaltbar.
+
+Nach erfolgreichem Einzel- oder Gesamtspeichern von Befehlszweigen prüft MSwitch vorhandene Diagnosebefunde erneut. Die Feldmarkierungen beziehen sich auf den gespeicherten Stand. Laufzeitbefunde bleiben erhalten. Der Bericht dokumentiert weiterhin den ursprünglichen Test.
+
+Zentrale Autokorrektur nach dem Gesamttest
+Vorschau und bestätigte Übernahme sind unabhängig vom Debug-Attribut des Einzelgeräts. Voraussetzung sind ein abgeschlossener Gesamttest mit Vorschlägen und ein aktuell ermittelbarer Korrekturplan. Der Server prüft vor der Übernahme den Stand erneut. Die Vorschau schaltet das Gerätelog nicht ein.
+
+Gerät löschen im abgeschlossenen Gesamttest
+„Zum Device“ öffnet nach dem Test auch deaktivierte Geräte ohne Befund in einem neuen Tab. Bei Fehler, Warnung oder deaktiviertem Gerät kann ein einzelnes MSwitch nach einer Sicherheitsrückfrage mit angezeigtem Gerätenamen aus FHEM gelöscht werden. Die Freigabe gilt 90 Sekunden. Nach bestätigter Löschung aktualisieren sich Liste und Zähler. Verweise in anderen Geräten bleiben bestehen. Kein automatisches FHEM-save und kein MSwitch-Undo für Löschungen.
+
+„Gerät aktivieren“ setzt bei deaktivierten Geräten nach dem Gesamttest das Attribut disable auf 0. Die Markierung und der Zähler werden nach erfolgreicher Aktivierung aktualisiert. Zeitliche Sperren und Diagnosebefunde bleiben erhalten. Änderungen wie üblich in FHEM speichern.
+
+„Gerät deaktivieren“ setzt nach dem Gesamttest bei aktiven Geräten disable auf 1. Dabei werden ausstehende Verzögerungen und Timer gelöscht. Nach Bestätigung durch FHEM wechseln Schaltfläche, Kennzeichnung und Zähler sofort.
+
+R102 erscheint im Gesamttest als Hinweis mit Zweig, ID und CMD unter Details. Externe oder dynamische Aufrufe bleiben möglich.
+
+Die Gesamtliste übernimmt Konfigurationshinweise mit Fundstelle und vorhandener Regelnummer unter Details. Fehler und Warnungen behalten Vorrang. Der Gerätestatus „Deaktiviert“ wird separat angezeigt.
+
 8.0.31 – 29.12.2026
 - Die optionale Fehlerkorrektur prüft geänderte Eingaben vor dem Speichern. Aktivierung unter MSwitch_Config → Hilfseinstellungen. Standardmäßig ist sie ausgeschaltet.
 - Die Regelverwaltung enthält 101 nummerierte Regeln. Suche nach Nummer oder Name, etwa R012. Der Prüfdialog zeigt die Regelnummer beim Befund und beim passenden Vorschlag.
 - Die moderne Ansicht initialisiert den Speicherbutton für einzelne Befehlszweige wieder zuverlässig.
 - Nach dem Update die Geräteseite vollständig neu laden.
+
+8.0.32 – 29.12.2026
+- Die Level-8-Gesamtliste zeigt Hinweise aus der Einzelprüfung. Blaue Hinweise können bei normalem Betrieb auftreten.
+- R102 prüft CMD1 und CMD2 getrennt. Bei Full und Toggle berücksichtigt sie on und off, im Expertenmodus für ID 0. Manuelle und externe Aufrufe bleiben möglich.
+- Nach dem Gesamttest lassen sich Geräte aktivieren und deaktivieren. Bei Fehlern, Warnungen oder deaktivierten Geräten ist das Löschen nach Bestätigung möglich. MSwitch-Undo kann gelöschte Geräte nicht wiederherstellen.
+- Die Diagnoseansicht unterstützt temporäres Debug 3. Die bisherigen define-Varianten mit wizard und wizard VORLAGE entfallen.
+- Nach dem Update die Geräteseite mit Strg + F5 neu laden.

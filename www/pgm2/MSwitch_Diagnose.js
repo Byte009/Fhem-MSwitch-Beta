@@ -1,4 +1,4 @@
-// MSwitch_AssetBuild='20261229d'; optional diagnosis UI, scoped submodules.
+// MSwitch_AssetBuild='20261229f'; optional diagnosis UI, scoped submodules.
 
 // Copy from the actual visible text field, including on insecure FHEMWEB HTTP.
 async function mswCopySelectedText(field){
@@ -1213,7 +1213,7 @@ function bindLive(toolbar,area,liveBox,strings){
  label.textContent=words[137]
  button.append(label);button.setAttribute('aria-expanded','false');group.append(button);mswRestrictionMark(group,strings.restriction)
  let active=false,permission=null,pending=false,epoch=0,opening=false,mountEpoch=0,disposeTree
- const eligible=()=>area.isConnected&&area.dataset.mswLevel==='7'&&area.dataset.mswTreeEligible==='1'
+ const eligible=()=>area.isConnected&&area.dataset.mswLevel==='8'&&area.dataset.mswTreeEligible==='1'
  const paint=()=>{
   button.disabled=permission!==true||opening
   button.setAttribute('aria-disabled',button.disabled?'true':'false')
@@ -1262,9 +1262,9 @@ function bindLive(toolbar,area,liveBox,strings){
 }
 async function live(host,area,liveBox,strings,onRevoked){
  if(!await liveAccess())throw Error('developer-access')
- if(!host.isConnected||area.dataset.mswLevel!=='7'||area.dataset.mswTreeEligible!=='1')throw Error('viewer-closed')
+ if(!host.isConnected||area.dataset.mswLevel!=='8'||area.dataset.mswTreeEligible!=='1')throw Error('viewer-closed')
  const [{parse},{groupCalls},{mount}]=await Promise.all([Promise.resolve(__mswViewer),Promise.resolve(__mswAblauf),Promise.resolve(__mswBaum)])
- if(!host.isConnected||area.dataset.mswLevel!=='7'||area.dataset.mswTreeEligible!=='1')throw Error('viewer-closed')
+ if(!host.isConnected||area.dataset.mswLevel!=='8'||area.dataset.mswTreeEligible!=='1')throw Error('viewer-closed')
  const t=strings.flow.split('~'),u=t.slice(128)
  const root=host.shadowRoot||host.attachShadow({mode:'open'});root.replaceChildren()
  const el=(p,k,v,cls='')=>{const x=document.createElement(k);x.className=cls;x.textContent=v??'';p.append(x);return x}
@@ -1371,7 +1371,7 @@ return {download,bindLive,live};
 
 // ---- Learning ----
 const __mswLearning=(()=>{
-// MSwitch_AssetBuild='20261229d'
+// MSwitch_AssetBuild='20261229f'
 // Optional MSwitch_Config panel. Use textContent even for locally learned values.
 function attach(root) {
  if(root.learningReady)return;
@@ -1772,7 +1772,7 @@ return {attach};
 
 // ---- Regression ----
 const __mswRegression=(()=>{
-// MSwitch_AssetBuild='20261229d'
+// MSwitch_AssetBuild='20261229f'
 // Loaded on the first expansion of the regression panel.
 function openPanel(panel) {
   if (!panel.isConnected || !panel.open) return;
@@ -1850,7 +1850,7 @@ function openPanel(panel) {
     function add(ok,label,optional=false){
       lines.push([ok===null?'SKIP':ok?'PASS':optional?'WARN':'FAIL',label]);
     }
-    const build='20261229d';
+    const build='20261229f';
     try{
       add(true,'JavaScript · '+navigator.userAgent);
       add(window.MSwitch_ClientBuild===build && window.MSwitch_ServerBuild===build && window.MSwitch_SaveProtocol===2,
@@ -2320,7 +2320,7 @@ export function reviewSave(data){
   const numbers=new Map();
   for(const line of data.lines){
    const [level,code,where,...msg]=line.split(' | ');
-   const color=level==='FEHLER'?'#a42222':'#865400';
+   const color=level==='HINWEIS'?'#346885':level==='FEHLER'?'#a42222':'#865400';
    const card=add(d,'div','','margin:12px 0;padding:8px 12px;border-left:3px solid '+color+';background:#00000006');
    const head=add(card,'div','','display:flex;align-items:center;gap:7px;margin-bottom:4px');
    const body=msg.join(' | '),match=/^(R\d{3,})\s*·\s*/.exec(body);

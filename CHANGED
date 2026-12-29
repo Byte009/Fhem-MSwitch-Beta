@@ -1,3 +1,12 @@
+MSwitch 8.0.32 Beta
+29.12.2026
+
+- Die Level-8-Gesamtliste zeigt Hinweise aus der Einzelprüfung. Blaue Hinweise können bei normalem Betrieb auftreten.
+- R102 prüft CMD1 und CMD2 getrennt. Bei Full und Toggle berücksichtigt sie on und off, im Expertenmodus für ID 0. Manuelle und externe Aufrufe bleiben möglich.
+- Nach dem Gesamttest lassen sich Geräte aktivieren und deaktivieren. Bei Fehlern, Warnungen oder deaktivierten Geräten ist das Löschen nach Bestätigung möglich. MSwitch-Undo kann gelöschte Geräte nicht wiederherstellen.
+- Die Diagnoseansicht unterstützt temporäres Debug 3. Die bisherigen define-Varianten mit wizard und wizard VORLAGE entfallen.
+- Nach dem Update die Geräteseite mit Strg + F5 neu laden.
+
 MSwitch 8.0.31 Beta
 29.12.2026
 

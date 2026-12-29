@@ -130,7 +130,6 @@ function teststart() {
     if(logArea) {
         MSwitch_logBuffer(logArea);
         MSwitch_logFilter(logArea);
-        MSwitch_logTechnical(logArea);
     }
     // Startfunktionen der Detailansicht ausführen.
 
@@ -572,14 +571,13 @@ function MSwitch_logBuffer(area){
     }
     function sync(){
         if(area.mswTreeOnly)return;
-        area.value=area.mswTechnical?.original.checked?entries.map(e=>e.text).join('\n'):entries.map(e=>e.text.replace(/(AUFRUF ENDE [^\n]*)\n+\-{20,}\s*$/,'$1\n────────')).join('\n');
+        area.value=entries.map(e=>e.text.replace(/(AUFRUF ENDE [^\n]*)\n+\-{20,}\s*$/,'$1\n────────')).join('\n');
         note.textContent=limited?(window.MSwitch_UI_Texts?.trace_limit||'Live log limited to 500 entries / 131072 characters.'):'';
     }
     function flush(){
         frame=null;
         if(area.isConnected===false||area.mswTreeOnly)return;
         sync();
-        area.mswTechnical?.update();
         if(area.mswFilter && area.dataset.mswDiagnostic!=='1')area.mswFilter.update();
         else if(document.getElementById('autoscroll')?.checked)area.scrollTop=area.scrollHeight;
     }
@@ -593,115 +591,18 @@ function MSwitch_logBuffer(area){
         entries.length=0;size=0;limited=false;
         if(timer!==null)clearTimeout(timer);
         if(frame!==null)cancelAnimationFrame(frame);
-        timer=frame=null;sync();area.mswFilter?.clear();area.mswTechnical?.update();
+        timer=frame=null;sync();area.mswFilter?.clear();
     }
     for(const text of area.value.split(/\n(?=\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \[[\d+]+\] )/))push(text);
     sync();
     return area.mswBuffer={entries,append,clear,sync,resume:flush};
 }
 
-// Display adapter only. Keep the original text, payload lines and log file intact.
-function MSwitch_logTechnical(area){
-    if(!area || area.mswTechnical || !['6','6+7','6+8'].includes(area.dataset.mswLevel))return;
-    const buffer=MSwitch_logBuffer(area);
-    const box=document.createElement('div');
-    box.className='msw-technical';
-    const make=(parent,tag,cls,text)=>{
-        const el=document.createElement(tag);el.className=cls;
-        if(text!=null)el.textContent=text;
-        parent.append(el);return el;
-    };
-    make(box,'style','',`
-    .msw-technical{min-width:0;max-width:100%;margin:8px 0}
-    .msw-technical [hidden],.msw-technical[hidden]{display:none!important}
-    .msw-technical .original{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.92em;min-height:40px}
-    .msw-technical .original input{width:20px;height:20px;accent-color:var(--msw-accent,auto);margin:0}
-    .msw-technical .records{box-sizing:border-box;resize:vertical;overflow:auto;min-width:0;width:100%;height:clamp(280px,48vh,580px);border:1px solid var(--msw-border,#aaa);border-radius:6px;color:var(--msw-ink,inherit);background:var(--msw-bg,transparent);overflow-wrap:anywhere;line-height:1.45}
-    .msw-technical .record{padding:9px 11px;min-width:0}
-    .msw-technical .record+.record{border-top:1px solid var(--msw-border,#aaa)}
-    .msw-technical .mark{background:var(--msw-soft,transparent)}
-    .msw-technical .meta{display:flex;flex-wrap:wrap;gap:3px 12px;align-items:baseline;color:var(--msw-muted,inherit);font-size:13px;font-variant-numeric:tabular-nums}
-    .msw-technical .meta>*{min-width:0;max-width:100%}
-    .msw-technical .routine{font-weight:600;color:var(--msw-accent,inherit)}
-    .msw-technical .body{font:14px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;margin-top:3px}
-    `);
-    const label=make(box,'label','original');
-    const original=make(label,'input','');original.type='checkbox';
-    make(label,'span','',window.MSwitch_UI_Texts?.trace_raw||'Originaltext anzeigen');
-    const view=make(box,'div','records');view.tabIndex=0;
-    view.setAttribute('aria-label',area.getAttribute('aria-label')||'Log');
-    let prior=[];
-    function format(text){
-        const header=text.match(/^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) \[([\d+]+)\] (TECHNIK|ENTSCHEIDUNG|DIAGNOSE) \| ([^|\n]*) \| (?:ID (\d+\.\d+-\d+) \| )?(?:TEST ([^|\n]+) \| )?([^|\n]*) \| /);
-        const mark=!header && text.match(/^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) \[([\d+]+)\] [=!]+ AUFRUF (START|ENDE) \| ([^|\n]+) \| ([^|\n]+) \| ID (\d+\.\d+-\d+)(.*?) [=!]+(?:\n+[-]+)?\s*$/);
-        const row=make(view,'div',mark?'record mark':'record');
-        if(!mark&&!header){make(row,'div','body',text);return}
-        const meta=make(row,'div','meta'),h=header||mark;
-        make(meta,'span','',h[1]+' ['+h[2]+']');
-        if(mark){
-            make(meta,'strong','routine',mark[3]+' · '+mark[5].replace(/^>>> | <<<$/g,''));
-            make(meta,'span','',mark[4]+' · ID '+mark[6]);
-            if(mark[7])make(row,'div','body',mark[7].replace(/^ \| /,'').replaceAll(' | ',' · '));
-            return;
-        }
-        make(meta,'strong','routine',h[7]||h[3]);
-        make(meta,'span','',h[4]+(h[5]?' · ID '+h[5]:'')+(h[6]?' · TEST '+h[6]:''));
-        let body=text.slice(h[0].length);
-        if(h[3]==='TECHNIK'){
-            // Never strip symbols from arbitrary command lines or condition values.
-            const lines=body.split('\n');
-            const moduleEntry=lines.findIndex((line,i)=>i<2 && /^-{5,} (Moduleinstieg > |SUB )/.test(line));
-            if(moduleEntry>=0){
-                lines[moduleEntry]=lines[moduleEntry].replace(/^-+ | -+$/g,'');
-                for(let i=moduleEntry+1;i<lines.length;i++)
-                    lines[i]=lines[i].replace(/^(?:->|-) (?=[\wäöüÄÖÜ]+[\wäöüÄÖÜ ]*:)/,'');
-            }
-            lines[0]=lines[0].replace(/^\s*(?:->\s*)?[-_#]{3,}\s*(\d{3,})\s*$/,'L: $1')
-                .replace(/^\s*(?:->+\s*(?:--->\s*)?|### |----- > |----- |---- |\*{6} )(?=[\wäöüÄÖÜ])/,'')
-                .replace(/^->-{5,} COUNTDOWN/,'COUNTDOWN')
-                .replace(/^---(.+?)----(\d{3,})$/,'$1 · L: $2')
-                .replace(/^--- (Execute sub .+?) --- L:/,'$1 · L:')
-                .replace(/^ok bis hier \+{5}$/,'ok bis hier')
-                .replace(/^!!! bevorstehende DEEPRECURSION/,'bevorstehende DEEPRECURSION');
-            if(/^!{8,}$/.test(lines[0]) && /^ERROR /.test(lines[1]||'') && lines.at(-1)===lines[0]){
-                lines.pop();lines.shift();
-            }
-            body=lines.join('\n');
-        }
-        make(row,'div','body',body);
-    }
-    function update(){
-        if(area.mswTreeOnly)return;
-        const raw=original.checked || area.dataset.mswDiagnostic==='1';
-        view.hidden=raw;
-        if(raw){area.style.removeProperty('display');return}
-        area.style.setProperty('display','none','important');
-        const entries=buffer.entries;
-        const skip=entries.length?prior.indexOf(entries[0]):-1;
-        if(skip<0){prior=[];view.replaceChildren()}
-        else if(skip){
-            for(let i=0;i<skip;i++)view.firstChild.remove();
-            prior=prior.slice(skip);
-        }
-        for(let i=prior.length;i<entries.length;i++)format(entries[i].text);
-        prior=entries.slice();
-        if(document.getElementById('autoscroll')?.checked)view.scrollTop=view.scrollHeight;
-    }
-    original.onchange=()=>{
-        if(original.checked)area.value=buffer.entries.map(e=>e.text).join('\n');
-        update();
-        if(original.checked && document.getElementById('autoscroll')?.checked)area.scrollTop=area.scrollHeight;
-    };
-    area.mswTechnical={update,original};
-    area.before(box);
-    area.closest('details')?.addEventListener('toggle',update);
-    update();
-}
 
 // Device log: keep the original textarea for FHEMWEB and the diagnostic report.
 // Only parse the structured first line. User commands and continuations stay text.
 function MSwitch_logFilter(area) {
-    if (!area || area.dataset.mswLevel!=='7' || area.mswFilter) return;
+    if (!area || area.dataset.mswLevel!=='8' || area.mswFilter) return;
     const words = {
         lastdispatch:'Aktivität',incoming:'Letzter Eingang',checked:'Geprüft',sent:'Übergeben',multiple:'Mehrere Events im Aufruf',unknown:'Ursprung nicht im Log',nodispatch:'Keine Übergabe im Log',
         title:'Logfilter',reset:'Filter zurücksetzen',all:'Alle',none:'Keine Treffer',
@@ -3174,7 +3075,7 @@ var mswTriggerDependencyBaseline, mswTriggerSavedSource, mswTriggerBusy = false;
 var mswTriggerPendingRefresh = null;
 // MSwitch AJAX v2. Exactly one write, then read-only reconciliation.
 window.MSwitch_SaveClient=2;
-window.MSwitch_ClientBuild='20261229d';
+window.MSwitch_ClientBuild='20261229f';
 function MSwitch_SaveNotice(op,err,verified){
     if(MSwitch_Diag_BlockText(err)) return;
     var box=document.getElementById('msw-save-diagnostic')||document.createElement('div');
@@ -3208,7 +3109,7 @@ async function MSwitch_SaveRequest(url,op,verify,snapshots){
     const review=['branch','section','trigger'].includes(op);
     let decision='',accepted=[],notice='';
     function updateReview(){
-        if(notice)MSwitch_UI_Feedback('msw-review-status',notice,'warning',12000);
+        if(notice)MSwitch_UI_Feedback('msw-review-status',notice,notice.startsWith('HINWEIS')?'info':'warning',12000);
         for(const f of accepted){
             if(op==='trigger'){
                 const match=/^\.Trigger_time_([1-5])$/.exec(f.branch);
@@ -3253,9 +3154,9 @@ async function MSwitch_SaveRequest(url,op,verify,snapshots){
             const data=JSON.parse(reply.slice(11));
             let picks=[];
             if(data.fixes.length||data.lines.some(x=>x.startsWith('FEHLER'))){
-                try{const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229d');picks=await m.reviewSave(data)}catch(e){throw Object.assign(Error(data.labels[6]),{reviewStop:true})}
+                try{const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229f');picks=await m.reviewSave(data)}catch(e){throw Object.assign(Error(data.labels[6]),{reviewStop:true})}
                 if(picks===null)throw Object.assign(Error(data.labels[6]),{reviewStop:true});
-            }else notice=data.lines.join('\n');
+            }else notice=data.lines.map(x=>x.replace(' | MSW_INPUT_1542 | ',' · ')).join('\n');
             if(snapshots?.some(s=>!s[0].isConnected||generatesaved(s[1])!==s[2]||(s[0].mswLiveSnapshot&&s[0].mswLiveSnapshot()!==s[3])))throw Object.assign(Error(data.labels[7]),{reviewStop:true});
             accepted=picks.map(i=>data.fixes[i]);
             decision=data.token+':'+picks.join(',');
@@ -4277,7 +4178,7 @@ function hext2str(arg) {
    };
    const open=()=>{
      if(!panel.open||panel.learningReady||!document.documentElement.classList.contains('msw-learning-enabled'))return;
-     import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229d').then(m=>m.attach(panel)).catch(e=>{panel.querySelector('summary').title=String(e)});
+     import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229f').then(m=>m.attach(panel)).catch(e=>{panel.querySelector('summary').title=String(e)});
    };
    panel.addEventListener('toggle',open);
  }

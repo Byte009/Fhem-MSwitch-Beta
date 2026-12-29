@@ -18,7 +18,7 @@ my @catalog=qw(
  cmp_or_text cmp_and_text cmp_or_num cmp_and_num cmp_range_rhs cmp_empty cmp_sort_num cmp_state_list cmp_state_pair cmp_range_chain
  evt_quote evt_text evt_wrap evt_decimal evt_number evt_regex_op evt_regex_text clock_join clock_logic perl_read_name evt_alternative evt_range evt_num_list clock_read_join
  mix_precedence day_outside day_csv day_word state_tail state_head time_equal time_disjoint time_subset days_disjoint self_order self_equal self_unequal text_as_number regex_star regex_partial event_value event_missing reading_default doif_quoted
- invalid_numeric_suffix
+ invalid_numeric_suffix cmd_unreached
 );
 my %ruleNo=map {$catalog[$_]=>sprintf('R%03d',$_+1)} grep {$catalog[$_] ne '_'} 0..$#catalog;
 my $assignNumbers=sub {
@@ -405,7 +405,7 @@ $api->{Apply}=sub {
         my $guidedConfirm=$MSwitch_Diag_Repair && ($MSwitch_Diag_Repair->{kind}//'') eq 'guided' && !($last && $last->{central});
         return $err unless ($guidedConfirm ? (@_==6 && $op eq 'confirm' && $choice eq $MSwitch_Diag_Repair->{preview}{pick}) : $target ? (@_==5 || @_==6) : @_==4) && !MSwitch_Diag_OnceLocked() && $last && $MSwitch_Diag_Repair
             && $last->{repair} && $last->{device} eq $n && ($last->{repair}{token}//$last->{runId}) eq $id
-            && $defs{$n}==$h && (MSwitch_Diag_OnceEligible($n) || ($last->{central} && $last->{optional}) || ($target && $last->{jumpOnce}))
+            && $defs{$n}==$h && (MSwitch_Diag_OnceEligible($n) || $last->{central} || ($target && $last->{jumpOnce}))
             && ($data{MSwitch}{runningbackup}//'') ne 'ja' && !$h->{helper}{mswTestRun}
             && !$h->{helper}{mswRefreshBusy} && ($h->{helper}{mode}//'') ne 'absorb';
         my ($r,$attrs,$sig)=MSwitch_Diag_ConfigSnapshot($h);
@@ -588,7 +588,7 @@ $api->{Apply}=sub {
 # Neue IDs werden erst nach zwei verschiedenen, verifizierten Beispielen aktiv.
 my %ruleIds=map {$_=>1} qw(delay_pad_hour delay_seconds_short_hour delay_seconds_long_hour delay_trim delay_comma delay_pad_minute delay_pad_second);
 my $intensive=sub { !$mswIsolatedLearningTest && ReadingsVal('MSwitch_Config','MSwitch_LearningProfile','standard') eq 'aggressive' };
-my %baseNames=(invalid_numeric_suffix=>1540,
+my %baseNames=(cmd_unreached=>1542,invalid_numeric_suffix=>1540,
  mix_precedence=>1500,day_outside=>1501,day_csv=>1502,day_word=>1503,state_tail=>1504,state_head=>1505,time_equal=>1506,time_disjoint=>1507,time_subset=>1508,days_disjoint=>1509,self_order=>1510,self_equal=>1511,self_unequal=>1512,text_as_number=>1513,regex_star=>1514,regex_partial=>1515,event_value=>1516,event_missing=>1517,reading_default=>1518,doif_quoted=>1519,
  cmp_text=>1000,cmp_num=>1001,cmp_literal_num=>1184,cmp_literal_text=>1185,cmp_quoted_num=>1191,cmp_unquoted_text=>1192,cmp_state_quotes=>1220,cmp_state_op=>1221,cmp_decimal_point=>1222,cmp_time_window=>1223,cmp_smart_quotes=>1224,cmp_number_quotes=>1225,cmp_state_case=>1226,cmp_literal_mixed=>1260,cmp_order_sign=>1261,cmp_strict_sign=>1262,cmp_split_sign=>1263,cmp_state_close=>1264,cmp_state_open=>1265,cmp_unit_text=>1266,cmp_state_sql=>1267,cmp_window_brackets=>1268,cmp_or_text=>1300,cmp_and_text=>1301,cmp_or_num=>1302,cmp_and_num=>1303,cmp_range_rhs=>1304,cmp_empty=>1305,cmp_sort_num=>1306,cmp_state_list=>1307,cmp_state_pair=>1308,cmp_range_chain=>1309,evt_quote=>1340,evt_text=>1341,evt_wrap=>1342,evt_decimal=>1343,evt_number=>1344,evt_regex_op=>1345,evt_regex_text=>1346,clock_join=>1347,clock_logic=>1348,perl_read_name=>1349,evt_alternative=>1380,evt_range=>1381,evt_num_list=>1382,clock_read_join=>1383,
  clock_short=>1002,clock_pad=>1003,clock_space=>1004,
@@ -1307,7 +1307,7 @@ my $supportSnapshot=sub {
  $heading->(67);
  for my $key(qw(MODEL STATE NOTIFYDEV eventCount MSwitch_Datenstruktur MSwitch_Init MSwitch_Eventsave)){ $row->($key,$h->{$key}) }
  $row->('disable',AttrVal($n,'disable',0));
- $row->('MSwitch_Debug',AttrVal($n,'MSwitch_Debug',0));$row->('MSwitch_LogLevel',AttrVal($n,'MSwitch_LogLevel',7));
+ $row->('MSwitch_Debug',AttrVal($n,'MSwitch_Debug',0));
  for my $key(qw(MSwitch_Mode MSwitch_Expert MSwitch_Safemode MSwitch_Delete_Delays MSwitch_generate_Events MSwitch_Eventhistory MSwitch_Extensions event-on-change-reading event-on-update-reading)){
   $row->($key,$attr{$n}{$key}) if exists $attr{$n}{$key};
  }
@@ -3176,6 +3176,50 @@ my $batchOptions=sub {
     return $plan;
 };
 $api->{BatchOptions}=$batchOptions;
+# Nur ein exakt benanntes MSwitch aus dem abgeschlossenen Gesamttest.
+$api->{BatchDelete}=sub {
+    my ($config,$configName,undef,$n,$run,$op,$proof,$typed)=@_;
+    my $b=$main::MSwitch_Diag_BatchLast;
+    return unless $b && $b->{status} eq 'done' && defined($run) && $run eq $b->{runId}
+        && $configName eq 'MSwitch_Config' && $config==$defs{$configName}
+        && defined($n) && $n=~/\A[A-Za-z0-9_.-]+\z/ && $n ne $configName && exists $b->{rows}{$n};
+    my $h=$defs{$n} or return;
+    my $cl=$config->{CL} or return;
+    return unless ($h->{TYPE}//'') eq 'MSwitch' && length($h->{FUUID}//'') && !MSwitch_ConfigAttr_IsConfig($h)
+        && Authorized($cl,'cmd','delete') && Authorized($cl,'devicename',$n,1);
+    return if MSwitch_Diag_OnceLocked() || MSwitch_Ext_Active('test') || ($data{MSwitch}{runningbackup}//'') eq 'ja'
+        || $h->{helper}{mswRefreshBusy} || $h->{helper}{mswTestRun} || ($h->{helper}{mode}//'') eq 'absorb';
+    return unless ($b->{batchIdentity}{$n}//'') eq $diagHash->($h->{FUUID});
+    my @exact=devspec2array($n,$cl);
+    return unless @exact==1 && $exact[0] eq $n;
+    my $m=$b->{analysis}{$n}||{};
+    my $disabled=$m->{disabled} && (AttrVal($n,'disable',0) eq '1' || IsDisabled($n));
+    return unless $disabled || ($b->{rows}{$n}//'')=~/^(error|warning)$/ ||
+        $b->{firstRuntimeError}{$n} || $b->{runtimeWarnings}{$n} ||
+        (grep {($_->{severity}//'')=~/^(FEHLER|WARNUNG)$/} @{$m->{issues}||[]}) ||
+        (grep {/^WARNUNG \|/} @{$m->{notes}||[]});
+    my (undef,undef,$sig)=MSwitch_Diag_ConfigSnapshot($h);
+    return unless defined $sig;
+    my $stamp=$diagHash->(join("\0",$run,$n,$h->{FUUID},$sig));
+    if(@_==6 && $op eq 'prepare'){
+        my $token=$diagHash->(join("\0",$stamp,gettimeofday(),rand()));
+        $config->{helper}{mswDeleteConfirm}=[$token,$stamp,time+90];
+        return {proof=>$token};
+    }
+    return unless @_==8 && $op eq 'confirm' && $typed eq $n;
+    my $ticket=delete $config->{helper}{mswDeleteConfirm};
+    return unless $ticket && $proof eq $ticket->[0] && $stamp eq $ticket->[1] && time<=$ticket->[2];
+    my $error=AnalyzeCommand($cl,"delete $n");
+    return if length($error//'') || exists $defs{$n};
+    for my $key(qw(rows analysis learning safeHits firstRuntimeError runtimeWarnings)){
+        delete $b->{$key}{$n} if ref($b->{$key}) eq 'HASH';
+    }
+    if($MSwitch_Diag_OnceLast && $MSwitch_Diag_OnceLast->{device} eq $n){
+        $MSwitch_Diag_OnceLast=undef;$MSwitch_Diag_Repair=undef;
+    }
+    return {ok=>1,device=>$n};
+};
+
 $api->{BatchFix}=sub {
     my ($h,$n,undef,$op,$proof,$choice)=@_;
     my $pick='';
@@ -3192,9 +3236,8 @@ $api->{BatchFix}=sub {
     my @menu;
     my $p=$selectPlan->($h,$r,$a,$sig,$pick,$op eq 'preview'?\@menu:undef) or return $stale;
     my $v=$p->{preview};
-    my $optional=$b->{analysis}{$n}{review} && ($p->{kind}//'') eq 'guided'
-        && ($v->{code}//'') =~ /^(GRUPPE_UNGENUTZT)$/;
-    return $stale unless $optional || MSwitch_Diag_OnceEligible($n);
+    # Wie der Gesamttest selbst ist die zentrale Vorschau vom Einzeldebug
+    # unabhaengig. Nur BatchFix setzt central, nach Pruefung von Lauf und Beleg.
     my $group=($p->{kind}//'') eq 'group';
     my $target=$group || ($p->{kind}//'') eq 'target';
     my $stamp=sub {
@@ -3225,7 +3268,7 @@ $api->{BatchFix}=sub {
     my $id='batchfix-'.substr($proof,0,16);
     my $rt=$b->{firstRuntimeError}{$n}?'error':$b->{runtimeWarnings}{$n}?'warning':'';
     local $MSwitch_Diag_Repair=$p;
-    local $MSwitch_Diag_OnceLast={device=>$n,central=>1,optional=>$optional,runId=>$id,repair=>$v,report=>'',runtimeState=>$rt};
+    local $MSwitch_Diag_OnceLast={device=>$n,central=>1,runId=>$id,repair=>$v,report=>'',runtimeState=>$rt};
     my $result=MSwitch_Diag_Apply($h,$n,'diag8Apply',$id,($target?($op,defined($choice)?($choice):()):()));
     return $result unless length $MSwitch_Diag_OnceLast->{report};
     my $prev=$b->{analysis}{$n};
@@ -3564,6 +3607,7 @@ $api->{BatchStep}=sub {
             my $h=$defs{$n};
             die unless $h && $h->{TYPE} eq 'MSwitch';
             my ($snapshot,$attrs,$signature)=MSwitch_Diag_ConfigSnapshot($h);
+            $r->{batchIdentity}{$n}=$diagHash->($h->{FUUID}) if $h->{FUUID};
             $r->{learnSig}{$n}=$diagHash->($signature) if $learningOn->();
             my %meta;
             my $base=$r->{startView}{$n}=$resources->($h);
@@ -3621,8 +3665,8 @@ $api->{OnceStart}=sub {
     my ($h,$batch,$seconds,$jumpOnce,$support)=@_;
     my $name=$h->{NAME};
     return MSwitch_Diag_OnceStatus($name) if MSwitch_Diag_OnceLocked();
-    return {device=>$name,status=>'error',error=>'MSwitch_Debug 2/3 und MSwitch_LogLevel 7 oder 6+7 erforderlich.'}
-        unless $batch || $jumpOnce || MSwitch_Diag_OnceEligible($name);
+    return {device=>$name,status=>'error',error=>'MSwitch_Debug 2/3 erforderlich.'}
+        unless $batch || MSwitch_Diag_OnceEligible($name);
     return {device=>$name,status=>'error',error=>'Nicht waehrend eines allgemeinen Testlaufs oder Backups starten.'}
         if ($data{MSwitch}{runningbackup}//'') eq 'ja' || grep {
             ($defs{$_}{TYPE}//'') eq 'MSwitch' && ($defs{$_}{helper}{mswTestRun} || $defs{$_}{helper}{mswRefreshBusy}
@@ -3636,7 +3680,7 @@ $api->{OnceStart}=sub {
     my $now=gettimeofday();
     my $id='diag8-'.sprintf('%.6f',$now).'-'.(++$MSwitch_Diag_OnceSerial);
     my $run={support=>$support,process=>$process->(),device=>$name,id=>$id,token=>[$id],started=>$now,until=>$now+600,scanOnly=>$only?1:0,duration=>$duration,
-        jumpOnce=>$jumpOnce?1:0,level=>!$jumpOnce && MSwitch_Diag_Level($name) eq '6+7'?'6+8':'8',phase=>'setup',lines=>[],chars=>0,omitted=>0,blocked=>{},runtimeEntries=>0,fileErrors=>0};
+        jumpOnce=>$jumpOnce?1:0,level=>'8',phase=>'setup',lines=>[],chars=>0,omitted=>0,blocked=>{},runtimeEntries=>0,fileErrors=>0};
     if ($batch) {
         my @names=sort grep { ($defs{$_}{TYPE}//'') eq 'MSwitch' && $_ ne $name } keys %defs;
         return {status=>'error',error=>'Keine MSwitch-Devices vorhanden.'} unless @names;
@@ -3666,7 +3710,7 @@ $api->{OnceStart}=sub {
         $run->{signature}=$signature;
         $run->{startView}{$name}=$resources->($h);
         my $mode=$only?'Nur Geräteprüfung':"Laufzeitbeobachtung $duration Sekunden";
-        MSwitch_LOG($name,8,"EINMALDIAGNOSE START | $id | $mode | Device $name | temporaere Logstufe $run->{level} | Konfigurationspruefung | MSwitch-Bedienung gesperrt");
+        MSwitch_LOG($name,8,"EINMALDIAGNOSE START | $id | $mode | Device $name | Logstufe $run->{level} | Konfigurationspruefung | MSwitch-Bedienung gesperrt");
         my $text=MSwitch_Diag_ConfigMaybe($name,undef,1,'Einmaldiagnose Start');
         die 'Konfigurationspruefung nicht ausgefuehrt' unless defined($text);
         my $proceed=sub {
@@ -3800,9 +3844,10 @@ $api->{OnceFinish}=sub {
         for my $n (keys %{$r->{batch}}) {
             my $state=$r->{batch}{$n};
             next if $state eq 'ok' && ($r->{abort} || $r->{captureFailed});
+            $defs{$n}{helper}{mswKnownRuntime}=$r->{firstRuntimeError}{$n}?'error':$r->{missingEvent}{$n}?'warning':'' if exists $defs{$n};
             MSwitch_Diag_Known($n,$state);
         }
-        $main::MSwitch_Diag_BatchLast={scanOnly=>$r->{scanOnly},learning=>$r->{learning}||{},runId=>$r->{id},runtimeWarnings=>{map {$_=>1} keys %{$r->{missingEvent}||{}}},process=>$processText->($r),status=>$r->{abort}?'aborted':'done',rows=>$r->{batch},safeHits=>$r->{safeHits}||{},analysis=>$r->{analysis},firstRuntimeError=>$r->{firstRuntimeError}};
+        $main::MSwitch_Diag_BatchLast={batchIdentity=>$r->{batchIdentity},scanOnly=>$r->{scanOnly},learning=>$r->{learning}||{},runId=>$r->{id},runtimeWarnings=>{map {$_=>1} keys %{$r->{missingEvent}||{}}},process=>$processText->($r),status=>$r->{abort}?'aborted':'done',rows=>$r->{batch},safeHits=>$r->{safeHits}||{},analysis=>$r->{analysis},firstRuntimeError=>$r->{firstRuntimeError}};
         $MSwitch_Diag_OnceRun=undef;
         MSwitch_Ext_Touch('diag');
         eval {$intelManage->(0,'auto');1} if $r->{intelEvidenceChanged} && !$r->{abort} && !$r->{manual} && $perlMode->();
@@ -3911,6 +3956,7 @@ $api->{OnceFinish}=sub {
     $report=MSwitch_UI_MaskCsrf($report);
     my $runtimeState=$r->{firstRuntimeError}{$name}?'error':$r->{missingEvent}{$name}?'warning':'';
     my $state=$runtimeState eq 'error' || ($r->{knownScan}//'') eq 'error'?'error':$runtimeState || $r->{knownScan};
+    $defs{$name}{helper}{mswKnownRuntime}=$runtimeState if exists($defs{$name}) && $ok && !$r->{abort} && !$r->{captureFailed};
     MSwitch_Diag_Known($name,$state) unless ($state//'') eq 'ok' && (!$ok || $r->{abort} || $r->{captureFailed});
     $MSwitch_Diag_OnceLast={scanOnly=>$r->{scanOnly},jumpOnce=>$r->{jumpOnce},device=>$name,status=>$r->{abort}?'aborted':'done',runId=>$r->{id},duration=>$r->{duration},elapsed=>$elapsed,
         runtimeState=>$runtimeState,runtimeEntries=>$r->{runtimeEntries},report=>$report,findings=>$r->{findings}||[]};
@@ -4101,6 +4147,10 @@ $api->{ConfigScan}=sub {
         $count{$sev}++;
         return if !$mswCheckAll && @findings>=200;
         push @findings,$line;
+        # Der Aktivstatus hat eine eigene, umschaltbare Anzeige im Gesamttest.
+        if ($meta && $sev eq 'HINWEIS' && $code ne 'DEAKTIVIERT') {
+            push @notes,"$where | $msg";
+        }
         $tip //= $advice{$code};
         if ($meta && ($sev eq 'FEHLER' || $sev eq 'WARNUNG')) {
             my $list=$meta->{issues}//=[];
@@ -4170,7 +4220,6 @@ $api->{ConfigScan}=sub {
         if ($unused) {
             my @absent=grep { $_ =~ $literal && !exists $defs{$_} && !exists $groups{$_} } split /,/,$groups{$key};
             my $msg="Gruppe $key: keine direkte Verwendung gefunden.".(@absent?' Fehlende Mitglieder: '.join(', ',@absent).'.':'').' Dynamische Nutzung pruefen, ggf. Gruppe entfernen.';
-            push @notes,$msg;
             $add->('HINWEIS','GRUPPE_UNGENUTZT','MSwitch_Device_Groups',$msg);
             next;
         }
@@ -4476,6 +4525,64 @@ $api->{ConfigScan}=sub {
     if ($details eq '' && ($r->{'.Device_Affected_Details'}//'') !~ /\A(?:|no_device)\z/) {
         $add->('WARNUNG','ALTE_ZWEIGDATEN','.Device_Affected_Details','Nur Altformat vorhanden; keine automatische Migration durch Diagnose');
     }
+    # R102: Nur statisch erkennbare interne Einstiege. Keine Bedingungen auswerten.
+    my %entry;
+    my $expert=($a->{MSwitch_Expert}//0) eq '1';
+    my $mode102=$a->{MSwitch_Mode}//'Notify';
+    my $mark=sub {
+        my ($side,$id)=@_;
+        $entry{$side}{$expert?$id:'*'}=1;
+    };
+    if (!MSwitch_Trigger_IsEmpty($trigger) || ($a->{MSwitch_Selftrigger_always}//0)>0) {
+        for my $i (0,1) {
+            my $dir=$i?'off':'on';
+            if ($mode102 eq 'Toggle') {
+                $mark->($i,0) unless MSwitch_Trigger_IsEmpty($r->{'.Trigger_on'});
+            } elsif (!MSwitch_Trigger_IsEmpty($r->{".Trigger_cmd_$dir"}) ||
+                     ($mode102 eq 'Full' && !MSwitch_Trigger_IsEmpty($r->{".Trigger_$dir"}))) {
+                $mark->($i,0);
+            }
+        }
+        for my $line (split /\r?\n/,$r->{'.Distributor'}//'') {
+            $mark->($1-1,$2) if $line =~ /=>cmd([12]) +ID +(\d+)(?: |$)/;
+        }
+    }
+    for my $k (1..5) {
+        for my $t (split /\[NEXTTIMER\]/,$r->{".Trigger_time_$k"}//'') {
+            next if MSwitch_Trigger_IsEmpty($t) || $t eq 'NoTimer';
+            my $id=0;
+            if ($k>=3) {
+                if ($t =~ /(?:^|\|)ID=(\d+)(?:\||$)/) {$id=$1}
+                elsif ($t =~ /[{}\[\]\$]/) {$id='*'}
+            }
+            $mark->(0,$id) if $k%2;
+            $mark->(1,$id) if $k==5 || !($k%2);
+        }
+    }
+    # Selbstaufrufe und explizite set-Befehle in freien Aktionen.
+    for my $row (split /#\[ND\]/,$details) {
+        my ($dev,@v)=split /#\[NF\]/,$row,-1;
+        next unless @v==22;
+        $dev=~s/-AbsCmd\d+$//;
+        for my $i (0,1) {
+            next if $v[$i] eq 'no_action' || !length $v[$i];
+            my $text=$v[$i+2];
+            $text="set $name $v[$i] $text" if $dev eq $name || $dev eq 'MSwitch_Self' || $dev eq '$SELF';
+            $text=~s/#\[sp\]/ /g;
+            while ($text =~ /\bset\s+(?:\Q$name\E|\$SELF|MSwitch_Self)\s+(exec_cmd_[12]|on|off|toggle)\b(?:\s+ID\s+([\d,]+))?/g) {
+                my ($cmd,$list)=($1,$2//'0');
+                for my $id (split /,/,$list) {
+                    $mark->(0,$id) if $cmd=~/^(?:on|exec_cmd_1|toggle)$/;
+                    $mark->(1,$id) if $cmd=~/^(?:off|exec_cmd_2|toggle)$/;
+                }
+            }
+        }
+    }
+    # MSwitch_Set_OnOff ruft MSwitch_Exec_Notif mit ID 0 auf.
+    if ($mode102 eq 'Full' || $mode102 eq 'Toggle') {
+        $mark->(0,0); # on -> CMD1
+        $mark->(1,0); # off -> CMD2
+    }
     my %ids;
     my $nrows=0;
     for my $row (split /#\[ND\]/,$details) {
@@ -4524,6 +4631,14 @@ $api->{ConfigScan}=sub {
             }
             $expr->($cond,"$ctx Bedingung",1,0);
             next if $cmd eq '' || $cmd eq 'no_action';
+            if (@f==23 && $listed{$branch} && $mode102 ne 'Dummy' && $name ne 'MSwitch_Config'
+                && ($f[14]//'') =~ /^\d+$/ && $cmd !~ /^(?:undefined|undef|no_device|\s*)$/
+                && !(($target eq 'FreeCmd' || $cmd eq '[FREECMD]') && $arg !~ /\S/)
+                && !$entry{$i}{'*'} && !$entry{$i}{$f[14]}) {
+                $extraDb||=$storeNow->();
+                $add->('HINWEIS','MSW_INPUT_1542',$ctx,MSwitch_Config_String('c1543'))
+                    unless ($extraDb->{memory}{cmd_unreached}||{})->{disabled};
+            }
             if(exists $defs{$target} && ($defs{$target}{TYPE}//'') eq 'dummy' && length(AttrVal($target,'setList','')) && $cmd=~/\A[\w.-]+\z/){
                 my %set=map {my ($k,$v)=split /:/,$_,2;($k=>$v//'')} split /\s+/,AttrVal($target,'setList','');
                 if(!exists $set{$cmd} && !exists $set{'state'} && !exists $set{'*'}){
@@ -4667,6 +4782,43 @@ $api->{ConfigScan}=sub {
     my $summary=sprintf('Zweige %d | FEHLER %d | WARNUNG %d | HINWEIS %d',$nrows,map {$count{$_}//0} qw(FEHLER WARNUNG HINWEIS));
     push @findings,'HINWEIS | AUSGABE_BEGRENZT | Weitere Befunde nur in Anzahl enthalten' if scalar(@findings)<($count{FEHLER}//0)+($count{WARNUNG}//0)+($count{HINWEIS}//0);
     return ($summary,\@findings);
+};
+
+# Aktuelle Markierungen vom unveraenderten historischen Bericht trennen.
+$api->{RecheckSaved}=sub {
+    my ($h)=@_;
+    my $n=$h->{NAME};
+    my ($r,$a)=MSwitch_Diag_ConfigSnapshot($h);
+    return unless ref($r) eq 'HASH' && ref($a) eq 'HASH';
+    my ($sum,$lines)=MSwitch_Diag_ConfigScan($h,$r,$a);
+    return unless ref($lines) eq 'ARRAY' && $sum =~ /FEHLER (\d+) \| WARNUNG (\d+)/;
+    my ($errors,$warnings)=($1,$2);
+    my $last=$MSwitch_Diag_OnceLast;
+    my $same=$last && $last->{device} eq $n;
+    my $batch=$main::MSwitch_Diag_BatchLast||{};
+    my $runtime=$h->{helper}{mswKnownRuntime}//($same ? ($last->{runtimeState}//'') :
+        $batch->{firstRuntimeError}{$n}?'error':$batch->{runtimeWarnings}{$n}?'warning':'');
+    if($same){
+        $last->{findings}=[map {
+            my ($severity,$code,$where,$message)=split / \| /,$_,4;
+            +{severity=>$severity,code=>$code,where=>$where,message=>substr($message//'',0,320)}
+        } grep {/^(?:FEHLER|WARNUNG) \| /} @$lines];
+        ++$last->{findingRevision};
+        my $step=$MSwitch_Diag_Repair ? ($MSwitch_Diag_Repair->{step}//0)+1 : 0;
+        delete $last->{repair};
+        $MSwitch_Diag_Repair=undef;
+        if(($errors || $warnings) && $last->{status} eq 'done'){
+            my $plan=eval {MSwitch_Diag_RepairPlan($h,MSwitch_Diag_ConfigSnapshot($h))};
+            if($plan){
+                $plan->{step}=$step||$last->{findingRevision};
+                $plan->{preview}{token}=$last->{runId}.'.fix'.$plan->{step};
+                $MSwitch_Diag_Repair=$plan;
+                $last->{repair}=$plan->{preview};
+            }
+        }
+    }
+    MSwitch_Diag_Known($n,$errors || $runtime eq 'error'?'error':$warnings || $runtime eq 'warning'?'warning':'ok');
+    return 1;
 };
 
 $api->{ConfigMaybe}=sub {
@@ -4892,13 +5044,13 @@ $api->{ReviewSave}=sub {
   $c{'.Device_Affected'}=$arg eq 'null'?'no_device':join(',',sort @names);
   $c{$key}=MSwitch_Hex(join('#[ND]',map {$rows{$_}//MSwitch_Structure_BlankRow($_)} sort @names)) unless $arg eq 'null';
  }else{die 'scope'}
- my $scan=sub {my (undef,$l)=MSwitch_Diag_ConfigScan($h,$_[0],$a);die 'scan' unless ref $l eq 'ARRAY';return grep {/^(?:FEHLER|WARNUNG) \| / || /^HINWEIS \| MSW_INPUT_(?:1508|1515) \| /} @$l};
+ my $scan=sub {my (undef,$l)=MSwitch_Diag_ConfigScan($h,$_[0],$a);die 'scan' unless ref $l eq 'ARRAY';return grep {/^(?:FEHLER|WARNUNG) \| / || /^HINWEIS \| MSW_INPUT_(?:1508|1515|1542) \| /} @$l};
  my %old=map {$_=>1} $scan->($r);
  my @lines=sort grep {!$old{$_}} $scan->(\%c);
  my $stale={stop=>'MSW_SAVE_ERROR: Stand geändert. Bitte erneut speichern.'};
  return length($reply)?$stale:{} unless @lines;
  my @out;my @plans;my %used;
- if($branch||$timer){
+ if(($branch||$timer) && grep {!/^HINWEIS /} @lines){
   my $db=$storeNow->();local $mswRepairStore=$db;
   my ($list)=$discover->($h,\%c,$a,$sig,$db);
   my $tries=0;

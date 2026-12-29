@@ -380,7 +380,6 @@ MSwitch_Include_Devicecmds 0,1 - -
 MSwitch_Include_MSwitchcmds 0,1 - -
 MSwitch_Include_Webcmds 0,1 - -
 MSwitch_Language * * *
-MSwitch_LogLevel 6,7,6+7,8,6+8 6,7,6+7,8,6+8 6,7,6+7,8,6+8
 MSwitch_Mode Full,Notify,Toggle,Dummy Full,Notify,Toggle,Dummy Full,Notify,Toggle,Dummy
 MSwitch_Modul_Mode 0,1 - 0,1
 MSwitch_RandomNumber * - -
@@ -470,8 +469,7 @@ CATALOG
     $next=1099;
     for my $debug (0..3) {
         for my $sel (qw(6 7 6+7 8 6+8)) {
-            my %levels=('6'=>'6','7'=>'7','6+7'=>'67','8'=>'78','6+8'=>'678');
-            $probe->('Diagnose',"Debug $debug LogLevel $sel",$debug<2?'':$levels{$sel},sub {
+            $probe->('Diagnose',"Debug $debug ignoriert Altwert $sel",$debug<2?'':'78',sub {
                 $attr{$n}{MSwitch_Debug}=$debug; $attr{$n}{MSwitch_LogLevel}=$sel;
                 local $data{MSwitch}{Log}=$n;
                 return join '',grep {MSwitch_Log_Enabled($n,$_)} 6..8;
@@ -479,9 +477,9 @@ CATALOG
         }
     }
     for my $v (qw(5 6+7+8 9 error)) {
-        $probe->('Diagnose',"LogLevel $v ablehnen und Ersatzwert",7,sub {
+        $probe->('Diagnose',"LogLevel $v ablehnen",1,sub {
             return 'akzeptiert' unless MSwitch_Attr('set',$n,'MSwitch_LogLevel',$v);
-            $attr{$n}{MSwitch_LogLevel}=$v; return MSwitch_Diag_Level($n);
+            return 1;
         });
     }
     for my $mask (0..15) {
@@ -903,22 +901,22 @@ CATALOG
     }
     for my $level (qw(6 7 6+7 8 6+8)) {
         for my $help (0,1) {
-            my $eligible=$level eq '7'||$level eq '6+7'?1:0;
+            my $eligible=1;
             $probe->('Web',"Loganzeige $level Hilfe=$help","$help/$eligible/1",sub {
                 @{$attr{$n}}{qw(MSwitch_Help MSwitch_Debug MSwitch_LogLevel)}=($help,3,$level);
                 my $s=MSwitch_Modern_Debug_Log(3,'note','<test>','clear','empty','','live',MSwitch_UI_Language($n),$n);
-                return join '/',($s=~/hilfe\('logdiagnose'\)/?1:0),($s=~/data-msw-duration/?1:0),($s=~/&lt;test&gt;/?1:0);
+                return join '/',($s=~/hilfe\('logdiagnose'\)/?1:0),($s=~/data-msw-duration/ && $s=~/data-msw-level="8" data-msw-tree-eligible="1"/?1:0),($s=~/&lt;test&gt;/?1:0);
             });
         }
     }
-    for my $p (['6','TECHNIK'],['7','ENTSCHEIDUNG'],['8','DIAGNOSE']) {
+    for my $p (['7','ENTSCHEIDUNG'],['8','DIAGNOSE']) {
         $probe->('Diagnose',"Logformat $p->[0] mit Aufruf-ID",1,sub {
             my $s=MSwitch_Log_Format($n,$p->[0],'probe','main::MSwitch_Set_DiagImpl',123);
             return index($s,"[$p->[0]] $p->[1] | $n | ID 123 | Set | probe")>=0?1:0;
         });
     }
     for my $level (qw(6 7 8)) {
-        $probe->('Diagnose',"Lernstatus $level",$level eq '7'?'ready':'inactive',sub {
+        $probe->('Diagnose',"Lernstatus $level",'ready',sub {
             @{$attr{$n}}{qw(MSwitch_Debug MSwitch_LogLevel)}=(3,$level);
             my $s=MSwitch_Learning_Status($_[0]);die 'Dateistatus fehlt' unless $s->{Learning}{status} && $s->{Rules}{status};
             return $s->{mode};
@@ -2037,7 +2035,6 @@ $api->{Install_Impl}=sub {
             my (undef,$ignoreTypes)=MSwitch_Test_ModuleDefaults();
             MSwitch_Test_Attr($h,'MSwitch_Ignore_Types',$ignoreTypes);
             MSwitch_Test_Attr($h,'MSwitch_Debug',3);
-            MSwitch_Test_Attr($h,'MSwitch_LogLevel',8);
             MSwitch_Test_Attr($h,'MSwitch_Startdelay',0);
             MSwitch_Test_Attr($h,'MSwitch_Safemode',1);
             MSwitch_Test_Attr($h,'MSwitch_Delete_Delays',0);
@@ -2460,7 +2457,7 @@ $api->{Set_Impl}=sub {
     return 'Testlaeuft bereits' if $h->{helper}{mswTestRun};
     my $ok=eval { MSwitch_Test_CheckIsolation($h); 1 };
     return "$@" unless $ok;
-    return 'Debug 8 nicht aktiv: Device MSwitch_LogLevel auf 8 oder 6+8 stellen und MSwitch_Debug auf 3 setzen'
+    return 'Debug 8 nicht aktiv: MSwitch_Debug auf 2 oder 3 setzen'
         unless MSwitch_Log_Enabled($n,8);
     @args=(join(' ',@args)) if $cmd eq 'testRun' && @args>1 && $args[0]=~/\Agroup_/;
     return 'Verwendung: testRun all, standard, group_<Gruppe> oder T<Nummer>' if $cmd eq 'testRun' && @args>1;

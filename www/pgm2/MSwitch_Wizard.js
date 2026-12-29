@@ -1,4 +1,4 @@
-// MSwitch_AssetBuild='20261229d'
+// MSwitch_AssetBuild='20261229f'
 // MSwitch_Wizard.js
 // Autor:Byte09
 // #########################
@@ -303,18 +303,6 @@ function start1(name){
 // Presentation enhancement only; failure must not block template startup.
 try{MSwitch_templateHelpInit();}catch(e){console.warn('MSwitch Template-Hilfe:',e);}
 
-if (templatesel != 'no'){
-var targ = document.getElementById('templatefile');
- for (i = 0; i < targ.options.length; i++)
-		{
-		if (targ.options[i].value == templatesel)
-		{
-			targ.options[i].selected = true
-			loadtemplate();
-			break;
-		}
-		}
-	}
 }
 
 function reset() {
