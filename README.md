@@ -1,9 +1,9 @@
-# MSwitch für FHEM · 8.0.30 Beta
+# MSwitch für FHEM · 8.0.31 Beta
 
 Mit MSwitch verknüpfst du Geräteereignisse, Zeitpläne und Bedingungen mit Schaltbefehlen in FHEM. Ein MSwitch kann etwa auf einen Taster reagieren, nach Sonnenuntergang eine Lampe einschalten und sie mit Verzögerung wieder ausschalten.
 
-> **Stand der Dokumentation vom 28.12.2026**  
-> [Testversion 8.0.30 vom 28.12.2026](CHANGED) verwendet die Datenstruktur V6.3. **Beim Umstieg von einer Version vor 8.0.24** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
+> **Stand der Dokumentation vom 29.12.2026**  
+> [Testversion 8.0.31 vom 29.12.2026](CHANGED) verwendet die Datenstruktur V6.3. **Beim Umstieg von einer Version vor 8.0.24** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
 
 | Was möchtest du tun? | Einstieg |
 |---|---|
@@ -33,7 +33,7 @@ Eine neuere, kompatible Beta-Vorlage kannst du über **Vorlage aktualisieren** s
 Unter **Modulversion** lassen sich Normal (7.x) und Beta (8.x) prüfen und nach Bestätigung installieren. Das gilt auch für eine gleiche oder ältere Versionsnummer. Die Schilde zeigen die verfügbaren Versionen. Der installierte Zweig ist fett markiert. Grün bedeutet aktuell, Rot zeigt ein Update für diesen Zweig an. Blau kennzeichnet den anderen Zweig und Grau eine ausstehende oder fehlgeschlagene Abfrage.
 
 **Versionsauswahl in 8.0.24**  
-Unter **MSwitch_Config → Modulversion → Beta** stehen bis zu fünf unterschiedliche Beta-Versionen zur Auswahl. Die Änderungen und die Installation beziehen sich auf denselben GitHub-Commit. Die Anzeige oben nennt den aktuellen Beta-Stand, der Installationsbutton nennt die ausgewählte Version. Beim Öffnen fragt der Browser die Änderungshistorie von `updatenfo.txt` auf `master` ab. Er liest die Versionsnummer, prüft den Eintrag für das Hauptmodul in `controls_mswitch.txt` und zeigt den passenden Abschnitt aus `CHANGED` oder die Versionsinfo an. **Beide Versionen prüfen** aktualisiert die Auswahl. Bei einem Ausfall der GitHub-API kennzeichnet die Oberfläche die integrierte Ersatzliste. Ohne abrufbare Versions- und Updateinformationen bleibt die Installation gesperrt.
+Unter **MSwitch_Config → Modulversion → Beta** stehen bis zu fünf unterschiedliche Beta-Versionen zur Auswahl. Die Änderungen und die Installation beziehen sich auf denselben GitHub-Commit. Die Anzeige oben nennt den aktuellen Beta-Stand, der Installationsbutton nennt die ausgewählte Version. Beim Öffnen fragt der Browser die Änderungshistorie von `controls_mswitch.txt` auf `master` ab. Er liest die Versionsnummer, prüft den Eintrag für das Hauptmodul in `controls_mswitch.txt` und zeigt den passenden Abschnitt aus `CHANGED` oder die Versionsinfo an. **Beide Versionen prüfen** aktualisiert die Auswahl. Bei einem Ausfall der GitHub-API kennzeichnet die Oberfläche die integrierte Ersatzliste. Ohne abrufbare Versions- und Updateinformationen bleibt die Installation gesperrt.
 
 Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalten. Vor einer Installation die Moduldateien und Geräte sichern und FHEM speichern. Ältere Betas können die Versionsauswahl entfernen. Die Rückkehr zur veröffentlichten Beta über den normalen FHEM-Updatebefehl stellt unveröffentlichte Änderungen nicht wieder her.
 
@@ -46,6 +46,13 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 - **Bedienung.** Befehlszweige, Triggerdetails, Event-Verteiler und Geräteauswahl lassen sich in der modernen Ansicht ohne vollständigen Seitenaufbau speichern. Ungespeicherte Eingaben werden markiert. Der Eventmonitor lässt sich pausieren und leeren. Die mobile Config-Ansicht nutzt den verfügbaren Platz besser.
 - **Ausführung.** Verzögerte FreeCmd-Aufrufe und Wiederholungen behalten den benötigten Perl- und Eventkontext. Die Protokolle zeigen zusammengehörige Aufrufe, Bedingungswerte und Entscheidungen. Interne Benachrichtigungen werden für den Schleifenschutz von tatsächlichen Auslösern unterschieden.
 - **Einrichtung und Wartung.** Der Wizard bietet eine durchsuchbare Vorlagenhilfe, kopierbare Beispiele und den Dummy-Modus. Der frühere PRECONF-Import entfällt im Wizard, der separate Get-Befehl bleibt verfügbar. Der Config-Service prüft Updates und bietet bei Problemen einen kopierbaren Supportbericht. Die Versionshistorie steht in [CHANGED](CHANGED).
+
+### Neu in 8.0.31
+
+- Die optionale Fehlerkorrektur prüft geänderte Eingaben vor dem Speichern. Aktivierung unter **MSwitch_Config → Hilfseinstellungen**. Standardmäßig ist sie ausgeschaltet.
+- Die Regelverwaltung enthält 101 nummerierte Regeln. Suche nach Nummer oder Name, etwa `R012`. Der Prüfdialog zeigt die Regelnummer beim Befund und beim passenden Vorschlag.
+- Die moderne Ansicht initialisiert den Speicherbutton für einzelne Befehlszweige wieder zuverlässig.
+- Nach dem Update die Geräteseite vollständig neu laden.
 
 ### Neu in 8.0.30
 
@@ -108,7 +115,7 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 
 **Automatisierung, Schaltung und Verarbeitung von Ereignissen in FHEM**
 
-MSwitch 8.0.30 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
+MSwitch 8.0.31 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
 
 Dieses Handbuch richtet sich an Anwender von MSwitch – vom ersten Schaltvorgang bis zur umfangreichen Automatisierung. Es beschreibt die Bedienung und die verfügbaren Funktionen, einschließlich der nur über Attribute zugänglichen Möglichkeiten. Programmierkenntnisse sind für den Einstieg nicht erforderlich.
 
@@ -1232,6 +1239,10 @@ In der normalen Logausgabe bleiben die Logfunktionen sichtbar. Öffne **Diagnose
 Der Verfügbarkeitshinweis verschwindet nach dem ersten Öffnen in der Browsersitzung. Der letzte Bericht kann erneut geöffnet werden, solange er im Speicher verfügbar ist. Sichere ihn vor einer neuen Diagnose oder einem Neustart. Bei gekürzten Berichten ziehe zusätzlich das Geräteprotokoll heran. Prüfe vor dem Weitergeben Gerätenamen, Netzwerkadressen, Eventwerte und Befehle.
 
 ### Korrekturen und Lernfunktion
+
+Unter **MSwitch_Config → Hilfseinstellungen → MSwitch aktive Fehlerkorrektur** schaltet `on` die Prüfung beim Speichern ein. Ohne Config-Gerät bleibt die Speicherprüfung aus. Die manuelle Level-8-Diagnose bleibt verfügbar.
+
+Beispiel für **R012** ist `1=1`. Der Vorschlag `1 == 1` korrigiert die Schreibweise, der Vergleich bleibt immer wahr. Prüfe deshalb, ob du überhaupt eine Bedingung brauchst. Bei unklaren Eingaben wie `1=1xxxxxxccc` meldet **R101** den Fehler ohne einen Wert zu erraten. Suche in der Regelverwaltung nach der Nummer, um die Regel zu prüfen oder zu deaktivieren.
 
 Der Gesamttest zählt mögliche Korrekturen. Er verändert keine Konfiguration. Bei auffälligen Geräten öffnet „Zum Device“ direkt die Diagnose mit Level-7-Ansicht. Fehlende direkte Zielgeräte können nach einer Einzelprüfung durch ein kompatibles Gerät ersetzt oder der betroffene Zweig gezielt entfernt werden. Die Auswahl ist durchsuchbar; eine Übernahme erfordert eine Bestätigung und einen Rücksetzungspunkt. Nur die Einzelansicht bietet die Übernahme an. Prüfe für jede Änderung Gerät, Zweig, ID, CMD und den Vorher-Nachher-Vergleich. Erst deine Bestätigung übernimmt genau diesen Schritt. MSwitch kontrolliert die Konfiguration erneut, protokolliert die Änderung und aktualisiert die verbleibenden Vorschläge. Prüfe das Gerät anschließend erneut.
 

@@ -110,7 +110,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'off';                                 # off/on
-my $version      = '8.0.30';                               # version
+my $version      = '8.0.31';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $vupdate      = 'V6.3'
   ; # ausschließlich unterstützte Datenstruktur; keine automatische Migration.
@@ -139,7 +139,7 @@ my $statistic;
 my $configdevice = "";
 $data{MSwitch}{updateinfolink} = $updateinfolink;
 $data{MSwitch}{version}        = $version;
-$data{MSwitch}{assetBuild}     = '20261229c';
+$data{MSwitch}{assetBuild}     = '20261229d';
 $data{MSwitch}{Log}            = "all";
 
 if ( 1 == 1 ) {
@@ -2442,7 +2442,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
 <details data-logfiles style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">@@c71@@</summary><section></section></details>
 </details>
 <span hidden data-export-words>@@c927@@</span>
-<details class="msw-reg" style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px" ontoggle="if(this.open)import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229c').then(m=>m.openRegressionPanel(this)).catch(()=>this.lastElementChild.textContent='@@c505@@')">
+<details class="msw-reg" style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px" ontoggle="if(this.open)import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229d').then(m=>m.openRegressionPanel(this)).catch(()=>this.lastElementChild.textContent='@@c505@@')">
 <summary style="cursor:pointer;font-weight:600">@@c72@@</summary>
 <noscript>JavaScript deaktiviert / JavaScript disabled</noscript>
 <div>Testansicht wird geladen …</div>
@@ -2462,7 +2462,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
    const state=resultForExport;if(!state)return;
    exportReport.disabled=true;
    try{
-    const ui=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229c');
+    const ui=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229d');
     if(state===resultForExport)ui.download(state,exportWords);
    }catch(e){exportReport.textContent=exportWords[15]}
    finally{exportReport.disabled=false}
@@ -3327,7 +3327,7 @@ if(dp){
  if(data==='msw-developer'){
   var vp=dp.querySelector('[data-msw-viewer]');
   vp.open=true;
-  import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229c').then(function(m){return m.openViewerPanel(vp)}).then(function(){
+  import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229d').then(function(m){return m.openViewerPanel(vp)}).then(function(){
    if(vp.dataset.viewerAllowed==='0'){
     var tile=document.querySelector('[data-msw-screen="msw-developer"]');
     if(tile)tile.remove();
@@ -3686,7 +3686,7 @@ sub MSwitch_Get($$@) {
     return MSwitch_UI_JSON(MSwitch_Runtime_Snapshot($hash)) if defined($opt) && $opt eq 'uiRuntimeTiles' && !@args;
     # Lesender Abgleich nur bei zeitgleichen UI-Speichervorgaengen.
     if (($opt//'') eq 'regressionEnvironment' && $name eq 'MSwitch_Config' && ReadingsVal($name,'.msconfig',0) eq '1') {
-        return MSwitch_UI_JSON({perl=>"$^V",module=>$version,protocol=>2,build=>'20261229c',echo=>$FW_webArgs{mswProbe} // ''});
+        return MSwitch_UI_JSON({perl=>"$^V",module=>$version,protocol=>2,build=>'20261229d',echo=>$FW_webArgs{mswProbe} // ''});
     }
     if (defined($opt) && $opt eq 'uiSaveCheck') {
         return AttrVal($name,'MSwitch_Help','0') eq '1' ? 'MSW_WRITE_OK':'MSW_HELP_MISMATCH' if @args==1 && $args[0] eq 'help';
@@ -6135,7 +6135,7 @@ MSW_ADAPTER
 # Gemeinsame, bestaetigte Schreibschnittstelle auch in normalen Geraeteansichten.
 sub MSwitch_UI_DeviceClientJS {
     my ($language,$page_texts)=@_;
-    return '<script type="text/javascript">'.MSwitch_UI_SaveAdapter($language).'window.MSwitch_SaveProtocol=2;window.MSwitch_ServerBuild="20261229c";window.MSwitch_UI_Texts = '
+    return '<script type="text/javascript">'.MSwitch_UI_SaveAdapter($language).'window.MSwitch_SaveProtocol=2;window.MSwitch_ServerBuild="20261229d";window.MSwitch_UI_Texts = '
         . MSwitch_UI_Text_JSON($page_texts) . ";</script>";
 }
 sub MSwitch_UI_Receipt {
@@ -14517,7 +14517,7 @@ async function mswBetaHistory(force){
   try{
     var refs;
     try{
-      var rows=JSON.parse(await mswBetaRead('https://api.github.com/repos/Byte009/Fhem-MSwitch-Beta/commits?sha=master&path=updatenfo.txt&per_page=15'));
+      var rows=JSON.parse(await mswBetaRead('https://api.github.com/repos/Byte009/Fhem-MSwitch-Beta/commits?sha=master&path=controls_mswitch.txt&per_page=15'));
       refs=rows.map(function(c){return c.sha}).filter(function(s){return typeof s==='string' && /^[0-9a-f]{40}$/.test(s)});
       if(!refs.length)throw Error();
     }catch(e){
@@ -19445,7 +19445,7 @@ MSW_MODERN_CSS
                     if(syncLive){syncLive();return}
                     if(loadingLive||liveLoadFailed||logArea.dataset.mswLevel!=='7'||logArea.dataset.mswTreeEligible!=='1')return;
                     loadingLive=true;
-                    import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229c').then(ui=>{
+                    import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229d').then(ui=>{
                         if(!logArea.isConnected)return;
                         syncLive=ui.bindLive(toolbar,logArea,liveBox,mswReportStrings);
                         syncLive();
@@ -19829,7 +19829,7 @@ MSW_MODERN_CSS
             try{
                 const gate=await request('get MSwitch_Config developerAccess');
                 if(+gate.supportAllowed!==1)return;
-                const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229c');
+                const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229d');
                 const info=await request('get '+device+' diag8Support info');
                 if(+info.ok!==1||!root.isConnected)return;
                 supportUI=m.mountSupport({root,start,device,request,stopTest:(expected,mode)=>{if(!expected || expected!==runId)return false;return finish(mode)},labels:info.labels,begin:async(seconds)=>{
@@ -20183,7 +20183,7 @@ MSW_MODERN_CSS
                     openViewer.disabled=true;
                     note.textContent='';
                     try{
-                        const viewer=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229c');
+                        const viewer=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229d');
                         await viewer.openReport(field.value,mswReportStrings,()=>panel.open);
                     }catch(e){
                         if(e.message==='developer-access'){setViewerAccess(false);note.textContent=mswReportStrings.locked;}
@@ -20203,7 +20203,7 @@ MSW_MODERN_CSS
                 viewerMark.tabIndex=0;viewerMark.setAttribute('role','img');viewerMark.setAttribute('aria-label',mswReportStrings.restriction);
                 openViewer.after(viewerMark);
                 setViewerAccess(false);
-                import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229c').then(m=>m.featureAccess()).then(g=>{
+                import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229d').then(m=>m.featureAccess()).then(g=>{
                     setViewerAccess(+g?.allowed===1);
                 }).catch(()=>setViewerAccess(false));
             }

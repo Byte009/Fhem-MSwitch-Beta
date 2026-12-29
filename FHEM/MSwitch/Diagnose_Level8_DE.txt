@@ -344,3 +344,9 @@ Viewer: Einzelgerät und Bericht-Baum verwenden dieselbe Darstellung und dieselb
 
 Aktive Fehlerkorrektur · Hilfseinstellungen
 Standard off. Bei on prüft die moderne Webansicht beim Speichern von Zweigen, Auslösern, Zeitsteuerung, Geräteauswahl und Event-Verteiler die vorgesehene Konfiguration. Nur neue oder veränderte Befunde erscheinen. Fehler und passende, geprüfte Feldkorrekturen öffnen einen Dialog. Warnungen ohne Lösung erscheinen als Hinweis. Zurück und Escape speichern nichts. Bei unveränderter Übernahme bleiben die regulären Schutzprüfungen aktiv. Nur ein Speichervorgang inklusive gewählter Änderungen. Keine Laufzeitbeobachtung. Für komplexe Änderungen die vollständige Level-8-Diagnose verwenden.
+
+8.0.31 – 29.12.2026
+- Die optionale Fehlerkorrektur prüft geänderte Eingaben vor dem Speichern. Aktivierung unter MSwitch_Config → Hilfseinstellungen. Standardmäßig ist sie ausgeschaltet.
+- Die Regelverwaltung enthält 101 nummerierte Regeln. Suche nach Nummer oder Name, etwa R012. Der Prüfdialog zeigt die Regelnummer beim Befund und beim passenden Vorschlag.
+- Die moderne Ansicht initialisiert den Speicherbutton für einzelne Befehlszweige wieder zuverlässig.
+- Nach dem Update die Geräteseite vollständig neu laden.

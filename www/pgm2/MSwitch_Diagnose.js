@@ -1,4 +1,4 @@
-// MSwitch_AssetBuild='20261229c'; optional diagnosis UI, scoped submodules.
+// MSwitch_AssetBuild='20261229d'; optional diagnosis UI, scoped submodules.
 
 // Copy from the actual visible text field, including on insecure FHEMWEB HTTP.
 async function mswCopySelectedText(field){
@@ -1371,7 +1371,7 @@ return {download,bindLive,live};
 
 // ---- Learning ----
 const __mswLearning=(()=>{
-// MSwitch_AssetBuild='20261229c'
+// MSwitch_AssetBuild='20261229d'
 // Optional MSwitch_Config panel. Use textContent even for locally learned values.
 function attach(root) {
  if(root.learningReady)return;
@@ -1772,7 +1772,7 @@ return {attach};
 
 // ---- Regression ----
 const __mswRegression=(()=>{
-// MSwitch_AssetBuild='20261229c'
+// MSwitch_AssetBuild='20261229d'
 // Loaded on the first expansion of the regression panel.
 function openPanel(panel) {
   if (!panel.isConnected || !panel.open) return;
@@ -1850,7 +1850,7 @@ function openPanel(panel) {
     function add(ok,label,optional=false){
       lines.push([ok===null?'SKIP':ok?'PASS':optional?'WARN':'FAIL',label]);
     }
-    const build='20261229c';
+    const build='20261229d';
     try{
       add(true,'JavaScript · '+navigator.userAgent);
       add(window.MSwitch_ClientBuild===build && window.MSwitch_ServerBuild===build && window.MSwitch_SaveProtocol===2,

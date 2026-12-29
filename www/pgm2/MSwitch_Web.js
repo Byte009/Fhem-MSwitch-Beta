@@ -3174,7 +3174,7 @@ var mswTriggerDependencyBaseline, mswTriggerSavedSource, mswTriggerBusy = false;
 var mswTriggerPendingRefresh = null;
 // MSwitch AJAX v2. Exactly one write, then read-only reconciliation.
 window.MSwitch_SaveClient=2;
-window.MSwitch_ClientBuild='20261229c';
+window.MSwitch_ClientBuild='20261229d';
 function MSwitch_SaveNotice(op,err,verified){
     if(MSwitch_Diag_BlockText(err)) return;
     var box=document.getElementById('msw-save-diagnostic')||document.createElement('div');
@@ -3253,7 +3253,7 @@ async function MSwitch_SaveRequest(url,op,verify,snapshots){
             const data=JSON.parse(reply.slice(11));
             let picks=[];
             if(data.fixes.length||data.lines.some(x=>x.startsWith('FEHLER'))){
-                try{const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229c');picks=await m.reviewSave(data)}catch(e){throw Object.assign(Error(data.labels[6]),{reviewStop:true})}
+                try{const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229d');picks=await m.reviewSave(data)}catch(e){throw Object.assign(Error(data.labels[6]),{reviewStop:true})}
                 if(picks===null)throw Object.assign(Error(data.labels[6]),{reviewStop:true});
             }else notice=data.lines.join('\n');
             if(snapshots?.some(s=>!s[0].isConnected||generatesaved(s[1])!==s[2]||(s[0].mswLiveSnapshot&&s[0].mswLiveSnapshot()!==s[3])))throw Object.assign(Error(data.labels[7]),{reviewStop:true});
@@ -4277,7 +4277,7 @@ function hext2str(arg) {
    };
    const open=()=>{
      if(!panel.open||panel.learningReady||!document.documentElement.classList.contains('msw-learning-enabled'))return;
-     import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229c').then(m=>m.attach(panel)).catch(e=>{panel.querySelector('summary').title=String(e)});
+     import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229d').then(m=>m.attach(panel)).catch(e=>{panel.querySelector('summary').title=String(e)});
    };
    panel.addEventListener('toggle',open);
  }

@@ -1,3 +1,12 @@
+MSwitch 8.0.31 Beta
+29.12.2026
+
+- Die Beta-Auswahl erkennt neue Update-Dateilisten auch bei unveränderter Versionsnummer.
+- Die optionale Fehlerkorrektur prüft geänderte Eingaben vor dem Speichern. Aktivierung unter MSwitch_Config → Hilfseinstellungen. Standardmäßig ist sie ausgeschaltet.
+- Die Regelverwaltung enthält 101 nummerierte Regeln. Suche nach Nummer oder Name, etwa R012. Der Prüfdialog zeigt die Regelnummer beim Befund und beim passenden Vorschlag.
+- Die moderne Ansicht initialisiert den Speicherbutton für einzelne Befehlszweige wieder zuverlässig.
+- Nach dem Update die Geräteseite vollständig neu laden.
+
 MSwitch 8.0.30 Beta – Hochexperimentelle Testversion – möglicherweise instabil
 29.12.2026
 
