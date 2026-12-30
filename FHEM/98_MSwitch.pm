@@ -137,7 +137,7 @@ my $statistic;
 my $configdevice = "";
 $data{MSwitch}{updateinfolink} = $updateinfolink;
 $data{MSwitch}{version}        = $version;
-$data{MSwitch}{assetBuild}     = '20261230b';
+$data{MSwitch}{assetBuild}     = '20261230c';
 $data{MSwitch}{Log}            = "all";
 
 my $startmessage = "";
@@ -2722,7 +2722,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
 <details data-logfiles style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">@@c71@@</summary><section></section></details>
 </details>
 <span hidden data-export-words>@@c927@@</span>
-<details class="msw-reg" style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px" ontoggle="if(this.open)import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230b').then(m=>m.openRegressionPanel(this)).catch(()=>this.lastElementChild.textContent='@@c505@@')">
+<details class="msw-reg" style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px" ontoggle="if(this.open)import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230c').then(m=>m.openRegressionPanel(this)).catch(()=>this.lastElementChild.textContent='@@c505@@')">
 <summary style="cursor:pointer;font-weight:600">@@c72@@</summary>
 <noscript>JavaScript deaktiviert / JavaScript disabled</noscript>
 <div>Testansicht wird geladen …</div>
@@ -2743,7 +2743,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
    const state=resultForExport;if(!state)return;
    exportReport.disabled=true;
    try{
-    const ui=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230b');
+    const ui=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230c');
     if(state===resultForExport)ui.download(state,exportWords);
    }catch(e){exportReport.textContent=exportWords[15]}
    finally{exportReport.disabled=false}
@@ -3826,7 +3826,7 @@ if(dp){
  if(data==='msw-developer'){
   var vp=dp.querySelector('[data-msw-viewer]');
   vp.open=true;
-  import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230b').then(function(m){return m.openViewerPanel(vp)}).then(function(){
+  import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230c').then(function(m){return m.openViewerPanel(vp)}).then(function(){
    if(vp.dataset.viewerAllowed==='0'){
     var tile=document.querySelector('[data-msw-screen="msw-developer"]');
     if(tile)tile.remove();
@@ -4233,7 +4233,7 @@ sub MSwitch_Get($$@) {
     return MSwitch_UI_JSON(MSwitch_Runtime_Snapshot($hash)) if defined($opt) && $opt eq 'uiRuntimeTiles' && !@args;
     # Lesender Abgleich nur bei zeitgleichen UI-Speichervorgaengen.
     if (($opt//'') eq 'regressionEnvironment' && $name eq 'MSwitch_Config' && ReadingsVal($name,'.msconfig',0) eq '1') {
-        return MSwitch_UI_JSON({perl=>"$^V",module=>$version,protocol=>2,build=>'20261230b',echo=>$FW_webArgs{mswProbe} // ''});
+        return MSwitch_UI_JSON({perl=>"$^V",module=>$version,protocol=>2,build=>'20261230c',echo=>$FW_webArgs{mswProbe} // ''});
     }
     if (defined($opt) && $opt eq 'uiSaveCheck') {
         return AttrVal($name,'MSwitch_Help','0') eq '1' ? 'MSW_WRITE_OK':'MSW_HELP_MISMATCH' if @args==1 && $args[0] eq 'help';
@@ -6676,7 +6676,7 @@ MSW_ADAPTER
 # Gemeinsame, bestaetigte Schreibschnittstelle auch in normalen Geraeteansichten.
 sub MSwitch_UI_DeviceClientJS {
     my ($language,$page_texts)=@_;
-    return '<script type="text/javascript">'.MSwitch_UI_SaveAdapter($language).'window.MSwitch_SaveProtocol=2;window.MSwitch_ServerBuild="20261230b";window.MSwitch_UI_Texts = '
+    return '<script type="text/javascript">'.MSwitch_UI_SaveAdapter($language).'window.MSwitch_SaveProtocol=2;window.MSwitch_ServerBuild="20261230c";window.MSwitch_UI_Texts = '
         . MSwitch_UI_Text_JSON($page_texts) . ";</script>";
 }
 sub MSwitch_UI_Receipt {
