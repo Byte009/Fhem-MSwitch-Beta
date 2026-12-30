@@ -1,4 +1,4 @@
-// MSwitch_AssetBuild='20261229f'; optional diagnosis UI, scoped submodules.
+// MSwitch_AssetBuild='20261230b'; optional diagnosis UI, scoped submodules.
 
 // Copy from the actual visible text field, including on insecure FHEMWEB HTTP.
 async function mswCopySelectedText(field){
@@ -20,7 +20,9 @@ async function mswCopySelectedText(field){
 }
 
 // Compact restriction indicator is independent of permission, even on disabled controls.
-function mswRestrictionMark(parent,label='Gesperrter Bereich'){
+// MSW_RELEASE_TEMP: Markierung nur für installierte Entwicklungssperren.
+function mswRestrictionMark(parent,label='Gesperrter Bereich',key='viewer'){
+ if(!window.MSwitchRestricted?.[key])return
  const mark=document.createElement('span');mark.className='msw-restriction-icon msw-restriction-dynamic'
  mark.textContent='ⓘ';mark.title=label;mark.tabIndex=0
  mark.setAttribute('role','img');mark.setAttribute('aria-label',label)
@@ -34,11 +36,11 @@ function mswRestrictionMark(parent,label='Gesperrter Bereich'){
  mark.addEventListener('keydown',e=>{if(e.key==='Escape'){hide();mark.blur();e.stopPropagation()}else if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();show()}})
  return mark
 }
-function mswMarkControl(button,label){
+function mswMarkControl(button,label,key='viewer'){
  const group=document.createElement('span')
  group.style.cssText='display:inline-flex;align-items:center;gap:3px;min-width:0;max-width:100%'
- button.before(group);group.append(button);mswRestrictionMark(group,label)
- button.title=label||'Gesperrter Bereich';return group
+ button.before(group);group.append(button);mswRestrictionMark(group,label,key)
+ if(window.MSwitchRestricted?.[key])button.title=label||'Gesperrter Bereich';return group
 }
 
 // ---- Ablauf ----
@@ -750,7 +752,7 @@ function supportPane(root,panel,g){
  
  const restriction=panel.querySelector('[data-restriction-label]').textContent
  a.disabled=!+g.allowed;b.disabled=!+g.importAllowed
- mswMarkControl(a,restriction);mswMarkControl(b,restriction)
+ mswMarkControl(a,restriction);mswMarkControl(b,restriction,'import')
  function show(i){
   logs.hidden=i!==0;s.hidden=i!==1
   
@@ -1211,13 +1213,13 @@ function bindLive(toolbar,area,liveBox,strings){
  button.innerHTML='<svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M7 2h4v4H7zM9 6v3M4 12V9h10v3M2 12h4v4H2zM12 12h4v4h-4z"/></svg>'
  const label=document.createElement('span')
  label.textContent=words[137]
- button.append(label);button.setAttribute('aria-expanded','false');group.append(button);mswRestrictionMark(group,strings.restriction)
+ button.append(label);button.setAttribute('aria-expanded','false');group.append(button);mswRestrictionMark(group,strings.restriction,'live')
  let active=false,permission=null,pending=false,epoch=0,opening=false,mountEpoch=0,disposeTree
  const eligible=()=>area.isConnected&&area.dataset.mswLevel==='8'&&area.dataset.mswTreeEligible==='1'
  const paint=()=>{
   button.disabled=permission!==true||opening
   button.setAttribute('aria-disabled',button.disabled?'true':'false')
-  button.title=strings.restriction
+  button.title=window.MSwitchRestricted?.live?strings.restriction:''
  }
  const closeTree=()=>{
   mountEpoch++;opening=false
@@ -1273,7 +1275,7 @@ async function live(host,area,liveBox,strings,onRevoked){
  const trigger=area.closest('details')?.querySelector('.msw-live-tree')
  const toolbar=el(root,'div','')
  toolbar.style.cssText='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px'
- mswRestrictionMark(toolbar,strings.restriction)
+ mswRestrictionMark(toolbar,strings.restriction,'live')
  let refresh
  const view=__mswBaum.viewControls(toolbar,el,()=>refresh?.())
  const control=(name,fn)=>{const b=el(toolbar,'button',name);b.type='button';b.onclick=fn;return b}
@@ -1347,7 +1349,9 @@ async function live(host,area,liveBox,strings,onRevoked){
  }
  follow.onchange=()=>{if(follow.checked)pause.checked=false;last=null;draw()};pause.onchange=()=>{last=null;draw()}
  body.addEventListener('click',e=>{if(e.target.closest('.main')||e.target.closest('.bt .pane details'))pause.checked=true},true)
- const timer=setInterval(draw,450)
+ const timer=setInterval(draw,2500);
+ area.addEventListener('msw-log-update',draw);
+ document.addEventListener('visibilitychange',draw);
  // Revalidate only while this optional viewer is mounted: one request per 30 s,
  // no extra permission polling for normal logging or disabled devices.
  let stopped=false,checking=false
@@ -1360,6 +1364,8 @@ async function live(host,area,liveBox,strings,onRevoked){
  function stop(){
   if(stopped)return
   stopped=true;host.onfullscreenchange=null;clearInterval(timer);clearInterval(permitTimer)
+  area.removeEventListener('msw-log-update',draw);
+  document.removeEventListener('visibilitychange',draw);
   try{dispose?.();root.replaceChildren()}finally{both.checked=true;monitor();style.remove()}
  }
  try{draw()}catch(e){stop();throw e}
@@ -1371,7 +1377,7 @@ return {download,bindLive,live};
 
 // ---- Learning ----
 const __mswLearning=(()=>{
-// MSwitch_AssetBuild='20261229f'
+// MSwitch_AssetBuild='20261230b'
 // Optional MSwitch_Config panel. Use textContent even for locally learned values.
 function attach(root) {
  if(root.learningReady)return;
@@ -1551,7 +1557,7 @@ function attach(root) {
    const label=make(section,'label',null,'display:flex;align-items:center;gap:10px;font-weight:bold;cursor:pointer');
    const toggle=make(label,'input',null,'width:21px;height:21px;accent-color:var(--msw-accent,#22673b)');
    toggle.type='checkbox';toggle.checked=!!+state.perlMode;toggle.disabled=!+state.devPerlAvailable;
-   label.append(l[0]);mswRestrictionMark(label,dl(0,'Gesperrter Bereich'));
+   label.append(l[0]);mswRestrictionMark(label,dl(0,'Gesperrter Bereich'),'perl');
    if((+state.perlPublic||+state.devHardware)&&!+state.devPerlAvailable)make(section,'small',dl(3,'Optionale Dateien fehlen – Funktion nicht verfügbar.'),'display:block;margin-top:5px');
    make(section,'div',toggle.checked?l[1]:l[2],'margin-top:8px;line-height:1.45');
    toggle.onchange=()=>{
@@ -1577,7 +1583,7 @@ function attach(root) {
  host.insertBefore(intelWrap,cards);
  function lockSection(w,title,body,available,label){
    title.textContent=label;
-   mswRestrictionMark(title,dl(0,'Gesperrter Bereich'));
+   mswRestrictionMark(title,dl(0,'Gesperrter Bereich'),w===demoWrap?'demo':'perl');
    title.style.opacity=available?'1':'.65';
    title.style.cursor=available?'pointer':'not-allowed';
    title.setAttribute('aria-disabled',available?'false':'true');
@@ -1714,7 +1720,7 @@ function attach(root) {
    lockSection(intelWrap,intelTitle,intelHost,!!+state.perlMode,dl(5,'Intelligente Perl-Regeln'));
    if(+state.devPerlAvailable&&!+state.perlMode){
      intelTitle.textContent=dl(5,'Intelligente Perl-Regeln')+' · Perl-Lernmodus ausgeschaltet';
-     mswRestrictionMark(intelTitle,dl(0,'Gesperrter Bereich'));
+     mswRestrictionMark(intelTitle,dl(0,'Gesperrter Bereich'),'perl');
    }
    if(demoWrap.open&&+state.devDemoAvailable)try{await demoRules();if(+state.devPerlAvailable)await intelRules(true)}catch(e){demoHost.replaceChildren();make(demoHost,'p','Testregel-Simulation nicht verfügbar.')}
    if(intelWrap.open&&+state.perlMode)await intelRules(false);
@@ -1772,7 +1778,7 @@ return {attach};
 
 // ---- Regression ----
 const __mswRegression=(()=>{
-// MSwitch_AssetBuild='20261229f'
+// MSwitch_AssetBuild='20261230b'
 // Loaded on the first expansion of the regression panel.
 function openPanel(panel) {
   if (!panel.isConnected || !panel.open) return;
@@ -1850,7 +1856,7 @@ function openPanel(panel) {
     function add(ok,label,optional=false){
       lines.push([ok===null?'SKIP':ok?'PASS':optional?'WARN':'FAIL',label]);
     }
-    const build='20261229f';
+    const build='20261230b';
     try{
       add(true,'JavaScript · '+navigator.userAgent);
       add(window.MSwitch_ClientBuild===build && window.MSwitch_ServerBuild===build && window.MSwitch_SaveProtocol===2,
@@ -1987,7 +1993,14 @@ function openPanel(panel) {
       items.push(result);
       const row=document.createElement('details'),head=document.createElement('summary');
       row.dataset.result=result;
-      head.textContent=labels[result]+' · T'+id+' '+(names.get(String(id))||'');
+      const timing=String(detail).split(' | ',1)[0];
+      const tone=new Map([['MSwitch-Zeitabweichung','#984200'],['FHEM-Systemverzögerung','#134f85'],['Einmalige Zeitabweichung','#206232'],['Zeitabweichung ungeklärt','#664500']]).get(timing);
+      head.textContent=labels[result]+(tone?' · '+timing:'')+' · T'+id+' '+(names.get(String(id))||'');
+      if(tone && result==='WARN'){
+        row.style.background=timing.startsWith('FHEM')?'#e4f2ff':timing.startsWith('Einmalige')?'#e6f5e8':'#fff0ca';
+        row.style.color=tone;
+        row.style.borderLeft='4px solid '+tone;
+      }
       row.append(head,document.createTextNode(detail));
       row.hidden=el('only').checked && result==='PASS';
       const before=result==='FAIL'?list.querySelector('details:not([data-result=FAIL])'):
@@ -2106,13 +2119,13 @@ export function mountSupport({root,start,device,request,begin,stopTest,labels:t}
  const btn=(p,label,fn)=>{const b=el(p,'button',label,'padding:8px 12px;cursor:pointer;border:1px solid var(--msw-border,#abb29e);border-radius:6px;color:var(--msw-accent,#246539);background:var(--msw-card,#ffffee)');b.type='button';b.onclick=fn;return b};
  const wrap=start.closest('.msw-diag-pair')||start;
  const link=btn(wrap.parentNode,t[0],open);link.dataset.mswSupport='1';wrap.after(link);
- const group=mswMarkControl(link,t[51]);group.style.flexWrap='wrap'
+ const group=mswMarkControl(link,t[51],'support');group.style.flexWrap='wrap'
  const note=el(wrap.parentNode,'span','','font-size:13px;flex-basis:100%;overflow-wrap:anywhere');note.setAttribute('role','status');
  const dl=el(root,'dialog',null,'box-sizing:border-box;width:min(680px,94vw);max-height:90dvh;overflow:auto;padding:20px;border:1px solid #abb29e;border-radius:12px;background:var(--msw-card,#ffffee);color:inherit;box-shadow:0 12px 48px #0003');
  let draft='',event='',id='',result=null,loading=false,seconds=101;
  const normal=dl.style.cssText;
  let interrupted=null,watching=false,ui=null;
- function title(txt){if(dl.open)dl.close();dl.style.cssText=normal;dl.replaceChildren();const heading=el(dl,'h2',txt+' · '+device,'font-size:19px;color:var(--msw-accent,#246539);margin:0 0 14px');mswRestrictionMark(heading,t[51]);if(!dl.open)dl.showModal()}
+ function title(txt){if(dl.open)dl.close();dl.style.cssText=normal;dl.replaceChildren();const heading=el(dl,'h2',txt+' · '+device,'font-size:19px;color:var(--msw-accent,#246539);margin:0 0 14px');mswRestrictionMark(heading,t[51],'support');if(!dl.open)dl.showModal()}
  function field(label,val,rows,limit){
    const l=el(dl,'label',label,'display:block;font-weight:600;margin:12px 0');
    const a=el(l,'textarea',null,'display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:9px;resize:vertical;font:inherit;font-weight:normal');

@@ -1,9 +1,9 @@
-# MSwitch für FHEM · 8.0.32 Beta
+# MSwitch für FHEM · 8.0.33 Beta
 
 Mit MSwitch verknüpfst du Geräteereignisse, Zeitpläne und Bedingungen mit Schaltbefehlen in FHEM. Ein MSwitch kann etwa auf einen Taster reagieren, nach Sonnenuntergang eine Lampe einschalten und sie mit Verzögerung wieder ausschalten.
 
-> **Stand der Dokumentation vom 29.12.2026**  
-> [Testversion 8.0.32 vom 29.12.2026](CHANGED) verwendet die Datenstruktur V6.3. **Beim Umstieg von einer Version vor 8.0.24** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
+> **Stand der Dokumentation vom 30.12.2026**  
+> [Testversion 8.0.33 vom 30.12.2026](CHANGED) verwendet die Datenstruktur V6.3. **Beim Umstieg von einer Version vor 8.0.24** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
 
 | Was möchtest du tun? | Einstieg |
 |---|---|
@@ -46,6 +46,14 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 - **Bedienung.** Befehlszweige, Triggerdetails, Event-Verteiler und Geräteauswahl lassen sich in der modernen Ansicht ohne vollständigen Seitenaufbau speichern. Ungespeicherte Eingaben werden markiert. Der Eventmonitor lässt sich pausieren und leeren. Die mobile Config-Ansicht nutzt den verfügbaren Platz besser.
 - **Ausführung.** Verzögerte FreeCmd-Aufrufe und Wiederholungen behalten den benötigten Perl- und Eventkontext. Die Protokolle zeigen zusammengehörige Aufrufe, Bedingungswerte und Entscheidungen. Interne Benachrichtigungen werden für den Schleifenschutz von tatsächlichen Auslösern unterschieden.
 - **Einrichtung und Wartung.** Der Wizard bietet eine durchsuchbare Vorlagenhilfe, kopierbare Beispiele und den Dummy-Modus. Der frühere PRECONF-Import entfällt im Wizard, der separate Get-Befehl bleibt verfügbar. Der Config-Service prüft Updates und bietet bei Problemen einen kopierbaren Supportbericht. Die Versionshistorie steht in [CHANGED](CHANGED).
+
+### Neu in 8.0.33
+
+- MSwitch kontrolliert die Triggerregistrierung fünf Sekunden nach dem Start. Auffällige Geräte und dynamische Whitelists prüft es nach 30 Sekunden erneut. Unter MSwitch_Config → Systemkorrekturen kannst du die Registrierung auch manuell prüfen und reparieren.
+- Bei einer Speichersperre nennt die Geräteansicht den Grund und meldet automatisch, sobald wieder gespeichert werden kann. Die Seite mit den Eingaben geöffnet lassen und anschließend erneut speichern.
+- Beim Speichern zeigt die Geräteansicht Fehlergründe und bei abweichenden Triggerdaten die Soll- und Istwerte. Der kopierbare Diagnoseblock enthält keine Feldwerte. Nach einem Verbindungsabbruch prüft MSwitch den Stand, ohne den Schreibbefehl automatisch zu wiederholen.
+- Die optionale FHEM-Startprüfung T6017 verwendet eine separate Testinstanz. Sie prüft Zustandsdatei, Trigger und Eventzustellung in etwa 40 Sekunden. Das produktive FHEM läuft weiter. Die Prüfung benötigt Linux mit /proc und einen beschreibbaren temporären Ordner.
+- Die Geräteansicht lädt ihre Darstellung aus der aktualisierten Webdatei. Nach dem Update bitte geöffnete MSwitch-Seiten vollständig neu laden.
 
 ### Neu in 8.0.32
 
@@ -123,7 +131,7 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 
 **Automatisierung, Schaltung und Verarbeitung von Ereignissen in FHEM**
 
-MSwitch 8.0.32 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
+MSwitch 8.0.33 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
 
 Dieses Handbuch richtet sich an Anwender von MSwitch – vom ersten Schaltvorgang bis zur umfangreichen Automatisierung. Es beschreibt die Bedienung und die verfügbaren Funktionen, einschließlich der nur über Attribute zugänglichen Möglichkeiten. Programmierkenntnisse sind für den Einstieg nicht erforderlich.
 

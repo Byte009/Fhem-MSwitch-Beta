@@ -76,9 +76,16 @@ my $diagHash=sub {
     utf8::encode($bytes) if utf8::is_utf8($bytes);
     return Digest::SHA::sha256_hex($bytes);
 };
+# Nur innerhalb eines synchronen Batch-Schrittes, keine Livewerte über Timergrenzen.
+our ($mswBatchStepCache,$mswScanCache);
 my $resources=sub {
     my ($h,$dup)=@_;
     my $n=$h->{NAME};
+    if (!defined($dup) && $mswScanCache && $mswScanCache->{name} eq $n) {
+        return $mswScanCache->{base} if $mswScanCache->{base};
+        ($mswBatchStepCache->{timers})=MSwitch_ResourceTimers(\@intAtA) unless $mswBatchStepCache->{timers};
+        $dup=$mswBatchStepCache->{timers};
+    }
     ($dup)=MSwitch_ResourceTimers(\@intAtA,$n) unless defined $dup;
     my $v=MSwitch_ResourceDevice($n,$dup);
     $v->{debugLog}=MSwitch_Log_Info($n);
@@ -149,6 +156,7 @@ my $processText=sub {
 our $mswIsolatedLearningTest;
 my $learningOn=sub {
     return 1 if $mswIsolatedLearningTest;
+    return 0 if $main::MSwitch_Blocked{learning}; # MSW_RELEASE_TEMP
     return exists($defs{MSwitch_Config}) && ReadingsVal('MSwitch_Config','MSwitch_Learning','off') eq 'on';
 };
 my ($feedback,$study,$selectPlan,$learnedTarget);
@@ -1097,7 +1105,7 @@ my $logic=sub {
  if(defined $v->{truth}){push @notes,[$v->{truth}?'WARNUNG':'FEHLER',$v->{truth}?'BEDINGUNG_IMMER_WAHR':'BEDINGUNG_IMMER_FALSCH',$v->{truth}?MSwitch_Config_String('c989'):MSwitch_Config_String('c990'),$v->{why}]}
  return \@notes;
 };
-my $parse=sub {
+my $parseFresh=sub {
     my ($kind,$x)=@_;
     return if !defined($x)||ref($x)||length($x)>180;
     if($kind eq 'testliteral'){
@@ -1115,6 +1123,15 @@ my $parse=sub {
     if($kind eq 'delay' && $x=~/\A(\d{1,2}):(\d{1,2}):(\d{1,2})\z/a && $2<60 && $3<60){return [$1,$2,$3]}
     return [$x] if $kind=~/\A(?:command|argument)\z/ && $x=~/\A$atom\z/ && $x!~/password|token|secret|api_key/i;
     return;
+};
+my $parse=sub {
+    my ($kind,$x)=@_;
+    return $parseFresh->(@_) unless $mswBatchStepCache && $kind eq 'condition' && defined($x) && !ref($x) && length($x)<=180;
+    my $memo=($mswBatchStepCache->{conditions}//={});
+    return $parseFresh->(@_) if keys(%$memo)>=256;
+    $memo->{$x}=scalar $parseFresh->(@_) unless exists $memo->{$x};
+    return unless $memo->{$x};
+    return [@{$memo->{$x}}];
 };
 my $render=sub {
     my ($k,$v)=@_;
@@ -1202,7 +1219,7 @@ my $fileStamp=sub {
  return '' unless @s;
  return join(':',@s[0,1,2,7,9,10]);
 };
-my ($featureFlags,$featureStamp,$hardwareStamp,$hardwareAllowed);
+my ($featureFlags,$featureStamp);
 my $featureMode=sub {
  my $key=shift;
  my $stamp=$fileStamp->($featureFile->());
@@ -1214,25 +1231,24 @@ my $featureMode=sub {
 };
 my $hardwareOK=sub {
  return 0 if $mswDevForcedDeny || $mswDevForcedMissing;
- my $gate=$devPath->('MSwitch_DevHardware.pm');
- my $stamp=$fileStamp->($gate);
- if(!defined($hardwareStamp) || $stamp ne $hardwareStamp){
-  $devGate=undef;$hardwareAllowed=0;
-  if(length($stamp) && -f $gate && !-l $gate){
-   local $@;local $!;local $?;
-   my $candidate=eval {my $v=do $gate;die ($@||$!||'Hardwarefreigabe') unless ref($v) eq 'HASH' && ref($v->{check}) eq 'CODE';$v};
-   if($candidate){
-    $devGate=$candidate;
-    $hardwareAllowed=eval {$candidate->{check}->()}?1:0;
-   }
-  }
-  $hardwareStamp=$stamp;
- }
- return $hardwareAllowed?1:0;
+ $devGate=eval {main::MSwitch_ReleaseHardware($devPath->('MSwitch_DevHardware.pm'))}?1:0;
+ return $devGate;
 };
 # MSW_RELEASE_TEMP BEGIN private Erweiterung
-my $publisher=eval {my $p=$devPath->('MSwitch_LocalPublisher.pm'); -f $p && !-l $p ? do $p : undef};
-my $isOwner=sub {return (ref($publisher) eq 'HASH' && $publisher->{owner} && $hardwareOK->())?1:0};
+my ($publisher,@privateCatalog);
+my $isOwner=sub {
+ my $hw=@_?shift:$hardwareOK->();
+ return 0 unless $hw;
+ unless(defined $publisher){
+  $publisher=eval {my $p=$devPath->('MSwitch_LocalPublisher.pm'); -f $p && !-l $p ? do $p : undef} || {};
+  if(ref($publisher) eq 'HASH' && $publisher->{owner}){
+   @privateCatalog=@{$publisher->{catalog}||[]};
+   $knownFeature{$_}=1 for @privateCatalog;
+   undef $featureStamp;
+  }
+ }
+ return (ref($publisher) eq 'HASH' && $publisher->{owner})?1:0;
+};
 my $draft=File::Spec->catfile(AttrVal('global','modpath','.'),'log','MSwitch_PublisherDraft.json');
 # MSW_RELEASE_TEMP END
 my $permitted=sub {
@@ -1257,19 +1273,21 @@ my $featureAllowed=sub {
 };
 my $panelAccess=sub {
  my $hw=$hardwareOK->();
- return {manager=>$isOwner->(),ownerUI=>($isOwner->()?$publisher->{ui}:""),panelAllowed=>($hw || $featureAllowed->('viewer') || $featureAllowed->('import'))?1:0};
+ my $owner=$isOwner->($hw);
+ return {manager=>$owner,ownerUI=>($owner?$publisher->{ui}:""),panelAllowed=>($hw || $featureAllowed->('viewer') || $featureAllowed->('import'))?1:0};
 };
 my $viewerAccess=sub {
  my $hw=$hardwareOK->();
  my $js=-f File::Spec->catfile(AttrVal('global','modpath','.'),'www','pgm2','MSwitch_Diagnose.js');
- my $out={ok=>1,experimental=>1,manager=>$isOwner->()};
+ my $out={ok=>1,experimental=>1,manager=>$isOwner->($hw)};
  for my $k(qw(viewer live support import)){
   $out->{$k eq 'viewer'?'allowed':$k.'Allowed'}=$js?$permitted->($k,$hw):0;
   $out->{$k.'Public'}=$featureMode->($k) eq 'local'?1:0;
  }
  $out->{panelAllowed}=($out->{allowed} || $out->{importAllowed} || $hw)?1:0;
- if($isOwner->()){
+ if($out->{manager}){
   my $edit=$publisher->{read}->($draft);
+  $out->{catalog}={map {$_=>{mode=>($edit->{$_}//$featureMode->($_)),installedMode=>$featureMode->($_)}} @privateCatalog};
   $out->{features}=[map {+{key=>$_->[0],label=>MSwitch_Config_String('c'.$_->[1]),mode=>($edit->{$_->[0]}// $featureMode->($_->[0])),installedMode=>$featureMode->($_->[0])}} @features];
   $out->{words}=[map {MSwitch_Config_String('c'.$_)} 1136..1145];
  }
@@ -2427,7 +2445,7 @@ my $manage=$api->{Manage}=sub {
 };
 
 my $ruleCandidates=sub {
-    my ($h,$r,$a,$enabled,$limit)=@_;
+    my ($h,$r,$a,$enabled,$limit,$signature)=@_;
     return [] if $limit<1;
     my $hex=$r->{'.Device_Affected_Details_new'}//'';
     return [] unless length($hex)<=524288 && $hex =~ /\A(?:[0-9a-f]{2})+\z/;
@@ -2449,7 +2467,10 @@ my $ruleCandidates=sub {
         last if $hasPossible;
     }
     return [] unless $hasPossible;
-    my ($before,$lines)=MSwitch_Diag_ConfigScan($h,$r,$a);
+    my $reuse=$mswScanCache && !$mswCheckAll && $mswScanCache->{baseline}
+        && $mswScanCache->{snapshot}==$r && $mswScanCache->{attrs}==$a
+        && $mswScanCache->{signature} eq $diagHash->($signature);
+    my ($before,$lines)=$reuse ? @{$mswScanCache->{baseline}} : MSwitch_Diag_ConfigScan($h,$r,$a);
     return [] if @$lines>=200 || $before !~ /FEHLER [1-9]/;
     my %base;
     for (@$lines) {my ($sev,$code,$where)=split / \| /,$_,4; ++$base{join('|',$sev,$code,$where//'')};}
@@ -2496,7 +2517,7 @@ my $ruleObserve=sub {
     my $file=$rulePath->();
     my $key=$diagHash->($h->{NAME});
     # Keine Schreibvorgaenge fuer Devices ohne passenden Befund oder offene Probe.
-    my $possible=$ruleCandidates->($h,$r,$a,undef,$intensive->()?16:8);
+    my $possible=$ruleCandidates->($h,$r,$a,undef,$intensive->()?16:8,$signature);
     my $current=$ruleRead->($file);
     my $watch=grep {keys %{$_->{watch}||{}}} values %{$current->{memory}||{}};
     my @again;
@@ -2610,7 +2631,7 @@ my $timerFix=sub {
     my $new=join('[NEXTTIMER]',@out);
     return $new ne $time?$new:undef;
 };
-my $referenceText=sub {
+my $buildReferences=sub {
     # Vorher: neu
     my ($r,$a)=@_;
     my @parts;
@@ -2625,6 +2646,10 @@ my $referenceText=sub {
     $text =~ s/#\[sp\]/ /g;
     $text =~ s/#\[dp\]/:/g;
     return $text;
+};
+my $referenceText=sub {
+    return $buildReferences->(@_) unless $mswScanCache && $_[0]==$mswScanCache->{snapshot} && $_[1]==$mswScanCache->{attrs};
+    return $mswScanCache->{refs}//=$buildReferences->(@_);
 };
 my $used=sub {
     # Vorher: neu
@@ -2990,10 +3015,20 @@ my $discover=sub {
 };
 $study=$discover;
 $selectPlan=sub {
-    my ($h,$r,$a,$sig,$pick,$menu)=@_;
+    my ($h,$r,$a,$sig,$pick,$menu,$summaryOnly)=@_;
     my $db=$storeNow->();
     local $mswRepairStore=$db;
     my ($list,$rows)=$discover->($h,$r,$a,$sig,$db);
+    # Ausgangsbefund nur bei Bedarf. Der Schlüssel gilt ausschließlich in dieser Auswahl.
+    my ($baseline,$fingerprint);
+    my $original=sub {
+        my $key=$diagHash->($sig//'');
+        if (!$baseline || $fingerprint ne $key) {
+            $baseline=[MSwitch_Diag_ConfigScan($h,$r,$a)];
+            $fingerprint=$key;
+        }
+        return @$baseline;
+    };
     return unless @$list;
     if($menu){
         my %seen;
@@ -3015,11 +3050,20 @@ $selectPlan=sub {
                 if(length $new){$aa{$key}=$new}else{delete $aa{$key}}
             }else{$rr{$key}=$new}
             local $mswCheckAll=1;
-            my (undef,$before)=MSwitch_Diag_ConfigScan($h,$r,$a);
+            my (undef,$before)=$original->();
             my (undef,$after)=MSwitch_Diag_ConfigScan($h,\%rr,\%aa);
             my %diff;
-            for(@$before){my ($sev,$code)=split / \| /; $diff{$code}++}
-            for(@$after){my ($sev,$code)=split / \| /; $diff{$code}--}
+            # R102 ist erst mit gültiger ID prüfbar. Nur am reparierten Zweig
+            # darf dieser Hinweis neu erscheinen. Im Befund bleibt er sichtbar.
+            my $fixId = $v->{code} =~ /\AZWEIG_ID_(?:FEHLT|FORMAT)\z/;
+            for my $side ([$before,1],[$after,-1]) {
+                for my $line (@{$side->[0]}) {
+                    my ($sev,$code,$where)=split / \| /,$line,4;
+                    next if $fixId && $sev eq 'HINWEIS' && $code eq 'MSW_INPUT_1542'
+                        && ($where//'') =~ /\AZweig \Q$v->{branch}\E \(ID [^)]*\) CMD[12]\z/;
+                    $diff{$code}+=$side->[1];
+                }
+            }
             next if grep {$diff{$_}<0 && $_ ne 'GRUPPE_UNGENUTZT'} keys %diff;
             next unless ($diff{$v->{code}}//0)>0 || $v->{code} eq 'ZWEIG_DOPPELT';
             $plan={kind=>'guided',sig=>$sig,hex=>$new,preview=>$v};
@@ -3051,7 +3095,7 @@ $selectPlan=sub {
                 $next{$key}=MSwitch_Hex(join('#[ND]',@new));
             }
             local $mswCheckAll=1;
-            my ($before,$lines)=MSwitch_Diag_ConfigScan($h,$r,$a);
+            my ($before,$lines)=$original->();
             my ($after,$other)=MSwitch_Diag_ConfigScan($h,\%next,$a);
             my %delta;
             for(@$lines){++$delta{$_}}
@@ -3065,6 +3109,7 @@ $selectPlan=sub {
             next if grep {$delta{$_}<0 || (index($_," | $v->{code} | ")<0 && !(($v->{rule}//'')=~/^(?:R_|I_)/ && / \| (?:VERGLEICH_FORMAT|BEDINGUNG_KLAMMERN|READING_FEHLT|DEVICE_FEHLT) \| /))} @changed;
             $plan={kind=>$timer?'timer':'branch',sig=>$sig,hex=>$next{$key},preview=>$v};
         }
+        return {preview=>{remaining=>scalar @$list,limited=>$v->{limited}}} if $summaryOnly;
         $plan->{preview}{number}=$v->{number};
         $plan->{preview}{remaining}=scalar @$list;
         return $plan;
@@ -3165,7 +3210,7 @@ my $batchOptions=sub {
     my ($meta,$h,$r,$a,$sig)=@_;
     my @menu;
     delete @$meta{qw(options limited)};
-    my $plan=$selectPlan->($h,$r,$a,$sig,'',\@menu) or return;
+    my $plan=$selectPlan->($h,$r,$a,$sig,'',\@menu,1) or return;
     my @short;
     for my $item (@menu) {
         push @short,{map {my $v=$item->{$_}//'';$_=>(length($v)>120?substr($v,0,119).'…':$v)} qw(number code field branch cmd member before after)};
@@ -3351,7 +3396,7 @@ $api->{OnceCapture}=sub {
     $r->{runtimeEntries}++ if $r->{phase} eq 'observe';
     my $len=length($entry)+1;
     my $remain=$MSwitch_Diag_OnceLimit-$r->{chars};
-    if ($remain >= $len) {
+    if ($remain >= $len && @{$r->{lines}}<8192) {
         push @{$r->{lines}},$entry;
         $r->{chars}+=$len;
     } else {
@@ -3464,6 +3509,7 @@ my $learnUpdate=sub {
     }
     my $maxBytes=262144;
     my $maxDevices=512;
+    my $previousPayload;
     my $now=time;
     my $store={version=>1,devices=>{}};
     my $json=JSON::PP->new->utf8->canonical->max_depth(12);
@@ -3481,6 +3527,7 @@ my $learnUpdate=sub {
         }
         close $fh or die 'Lernstatistik nicht lesbar';
         die 'Lernstatistik: Groessenlimit' if length($buf)>$maxBytes;
+        $previousPayload=$buf;
         my $old=$json->decode($buf);
         die 'Lernstatistik: ungueltiges Format' unless ref($old) eq 'HASH' && ($old->{version}//0)==1 && ref($old->{devices}) eq 'HASH';
         for my $key (keys %{$old->{devices}}) {
@@ -3545,6 +3592,7 @@ my $learnUpdate=sub {
     my @keys=sort {$store->{devices}{$b}{last}<=>$store->{devices}{$a}{last} || $a cmp $b} keys %{$store->{devices}};
     if (@keys>$maxDevices) { delete $store->{devices}{$_} for @keys[$maxDevices..$#keys]; }
     my $payload=$json->encode($store);
+    return \%result if defined($previousPayload) && $previousPayload eq $payload;
     die 'Lernstatistik: Groessenlimit erreicht' if length($payload)>$maxBytes;
     sysopen(my $fh,$tmp,Fcntl::O_WRONLY()|Fcntl::O_CREAT()|Fcntl::O_EXCL()|Fcntl::O_NOFOLLOW(),0600)
         or die 'Lernstatistik: temporaere Datei nicht anlegbar';
@@ -3571,7 +3619,7 @@ my $waitForProofs=sub {
     },$r,0);
     return 1;
 };
-my $afterScan=sub {
+my $continueScan=sub {
     my ($r)=@_;
     return unless $MSwitch_Diag_OnceRun && $MSwitch_Diag_OnceRun==$r;
     RemoveInternalTimer($r->{token});
@@ -3592,6 +3640,27 @@ my $afterScan=sub {
     MSwitch_Diag_OncePush();
 };
 
+my $afterScan=sub {
+    my ($r)=@_;
+    return $continueScan->($r) unless $r->{bootStatus};
+    return unless $MSwitch_Diag_OnceRun && $MSwitch_Diag_OnceRun==$r && !$r->{finishing};
+    $r->{bootStatus}='läuft'; $r->{phase}='boot';
+    RemoveInternalTimer($r->{token});
+    $r->{until}=gettimeofday()+90;
+    InternalTimer($r->{until},'MSwitch_Diag_OnceFinish',$r->{token},0);
+    my $ok=eval {
+        $r->{bootJob}=MSwitch_Test_Boot(sub {
+            my ($status,$text)=@_;
+            delete $r->{bootJob};
+            return unless $MSwitch_Diag_OnceRun && $MSwitch_Diag_OnceRun==$r && !$r->{finishing};
+            $r->{bootStatus}="$status – $text";
+            Log3('MSwitch_Config',$status eq 'PASS'?3:1,"MSwitch T6017 $r->{bootStatus}");
+            eval {$continueScan->($r);1} or MSwitch_Diag_OnceAbort('Startprüfung: Fortsetzung fehlgeschlagen');
+        });
+        1;
+    };
+    if (!$ok) { $r->{bootStatus}='FAIL – Start nicht möglich'; $continueScan->($r); }
+};
 $api->{BatchStep}=sub {
     # Vorher: neu
     my ($token)=@_;
@@ -3600,6 +3669,7 @@ $api->{BatchStep}=sub {
     # Vorher: zeitlich gestreckter Scan. Kurze Arbeitspakete geben FHEM die Kontrolle zurueck.
     return unless $r->{phase} eq 'batch';
     my $end=gettimeofday()+0.012;
+    local $mswBatchStepCache={};
     my $target=$r->{index}+12;
     while ($r->{index}<@{$r->{names}} && gettimeofday()<$r->{until}) {
         my $n=$r->{names}[$r->{index}++];
@@ -3610,8 +3680,11 @@ $api->{BatchStep}=sub {
             $r->{batchIdentity}{$n}=$diagHash->($h->{FUUID}) if $h->{FUUID};
             $r->{learnSig}{$n}=$diagHash->($signature) if $learningOn->();
             my %meta;
-            my $base=$r->{startView}{$n}=$resources->($h);
-            my ($summary)=MSwitch_Diag_ConfigScan($h,$snapshot,$attrs,undef,\%meta);
+            local $mswScanCache={name=>$n,snapshot=>$snapshot,attrs=>$attrs};
+            my $base=$mswScanCache->{base}=$r->{startView}{$n}=$resources->($h);
+            my ($summary,$initial)=MSwitch_Diag_ConfigScan($h,$snapshot,$attrs,undef,\%meta);
+            $mswScanCache->{baseline}=[$summary,$initial];
+            $mswScanCache->{signature}=$diagHash->($signature);
             die unless $summary =~ /FEHLER (\d+) \| WARNUNG (\d+)/;
             my ($errors,$warnings)=($1,$2);
             if ($errors || $warnings || $meta{review}) {
@@ -3672,6 +3745,7 @@ $api->{OnceStart}=sub {
             ($defs{$_}{TYPE}//'') eq 'MSwitch' && ($defs{$_}{helper}{mswTestRun} || $defs{$_}{helper}{mswRefreshBusy}
                 || ($defs{$_}{helper}{mode}//'') eq 'absorb')
         } keys %defs;
+    my $boot=$batch && defined($seconds) && $seconds=~s/-boot\z//;
     my $only=defined($seconds) && $seconds eq 'scan';
     my $duration=$only ? 0 : defined($seconds) ? $seconds : MSwitch_Diag_OnceWindow();
     return {device=>$name,status=>'error',error=>'Diagnosedauer in ganzen Sekunden von 60 bis 86400 angeben.'} unless $only || $duration =~ /\A[0-9]{2,5}\z/ && $duration>=60 && $duration<=86400;
@@ -3689,6 +3763,7 @@ $api->{OnceStart}=sub {
         $run->{firstRuntimeError}={};
         $run->{names}=\@names;
         $run->{index}=0;
+        $run->{bootStatus}='vorgemerkt' if $boot;
         $run->{phase}='batch';
         $run->{stepToken}=[$id,'batch'];
         $MSwitch_Diag_OnceRun=$run;
@@ -3771,6 +3846,11 @@ $api->{OnceFinish}=sub {
         InternalTimer($r->{until},'MSwitch_Diag_OnceFinish',$token,0);
         return;
     }
+    if (my $job=delete $r->{bootJob}) {
+        $job->{cancel}=1; delete $job->{done};
+        $r->{abort}//='Startprüfung abgebrochen oder Zeitlimit erreicht';
+    }
+    $r->{bootStatus}='abgebrochen' if ($r->{bootStatus}//'') =~ /^(vorgemerkt|läuft)$/;
     $r->{abort}//='Zeitüberschreitung bei der Geräteprüfung' if $r->{phase} eq 'batch' && $r->{index}<@{$r->{names}};
     $r->{abort}//='Kein Ausloeser innerhalb einer Stunde; Supporttest nicht gestartet' if $r->{support} && !$r->{observeStarted} && !$r->{manual};
     $r->{finishing}=1;
@@ -3847,7 +3927,7 @@ $api->{OnceFinish}=sub {
             $defs{$n}{helper}{mswKnownRuntime}=$r->{firstRuntimeError}{$n}?'error':$r->{missingEvent}{$n}?'warning':'' if exists $defs{$n};
             MSwitch_Diag_Known($n,$state);
         }
-        $main::MSwitch_Diag_BatchLast={batchIdentity=>$r->{batchIdentity},scanOnly=>$r->{scanOnly},learning=>$r->{learning}||{},runId=>$r->{id},runtimeWarnings=>{map {$_=>1} keys %{$r->{missingEvent}||{}}},process=>$processText->($r),status=>$r->{abort}?'aborted':'done',rows=>$r->{batch},safeHits=>$r->{safeHits}||{},analysis=>$r->{analysis},firstRuntimeError=>$r->{firstRuntimeError}};
+        $main::MSwitch_Diag_BatchLast={bootStatus=>$r->{bootStatus},batchIdentity=>$r->{batchIdentity},scanOnly=>$r->{scanOnly},learning=>$r->{learning}||{},runId=>$r->{id},runtimeWarnings=>{map {$_=>1} keys %{$r->{missingEvent}||{}}},process=>$processText->($r),status=>$r->{abort}?'aborted':'done',rows=>$r->{batch},safeHits=>$r->{safeHits}||{},analysis=>$r->{analysis},firstRuntimeError=>$r->{firstRuntimeError}};
         $MSwitch_Diag_OnceRun=undef;
         MSwitch_Ext_Touch('diag');
         eval {$intelManage->(0,'auto');1} if $r->{intelEvidenceChanged} && !$r->{abort} && !$r->{manual} && $perlMode->();
@@ -4029,7 +4109,8 @@ my $replacement=sub {
     my $family=$old =~ /^ECHO_/i ? 'echodevice' : $old =~ /^HUEDevice/i ? 'HUEDevice'
               : $old =~ /^MQTT2_/i ? 'MQTT2_DEVICE' : $old =~ /^HM_/ ? 'CUL_HM' : '';
     my @hits;
-    for my $id (keys %defs) {
+    my $directory=$mswBatchStepCache ? ($mswBatchStepCache->{names}//=[keys %defs]) : [keys %defs];
+    for my $id (@$directory) {
         next if $id eq $owner || $id eq 'global' || $id eq 'MSwitch_Config';
         my $h=$defs{$id};
         next unless ref($h) eq 'HASH' && defined $h->{TYPE} && $h->{TYPE} ne 'FHEMWEB';
@@ -4090,6 +4171,7 @@ my $replacement=sub {
     return join(' / ',@result).' Ziel, Befehle und Werte vor einer Aenderung pruefen.';
 };
 
+my %ruleByInput=map {$baseNames{$_}=>$_} sort keys %baseNames;
 $api->{ConfigScan}=sub {
     # Vorher: MSwitch_Diag_ConfigScan
     my ($h,$r,$a,$tips,$meta)=@_;
@@ -4125,7 +4207,7 @@ $api->{ConfigScan}=sub {
         my $nr='';
         if($code=~/^MSW_INPUT_(\d+)$/){
             my $key=$1;
-            my ($k)=grep {$baseNames{$_}==$key} keys %baseNames;
+            my $k=$ruleByInput{$key};
             $nr=$ruleNo{$k} if defined $k;
         }elsif($code eq 'VERGLEICH_FORMAT' && defined $value){
             my $lit=$literalEqual->($value);

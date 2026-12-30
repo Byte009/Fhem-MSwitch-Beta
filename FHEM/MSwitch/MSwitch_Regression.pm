@@ -13,6 +13,152 @@ $api->{External_Version}=sub {
 };
 my $MSW_TEST_MARK = 'MSwitchRegressionV1';
 my $mswTestSerial = 0;
+# Optionaler FHEM-Starttest. Zwei Prozesse nacheinander, private Konfiguration ohne Listener.
+my $bootScript=<<'MSW_LAB';
+package main;
+my %seen;
+sub mswLabReceive {
+    my ($h,$src)=@_;
+    ++$seen{$h->{NAME}} if $src->{NAME} eq 'LabSrc' && MSwitch_Notify_SourceAllowed($h,'LabSrc',0);
+    return MSwitch_Notify($h,$src);
+}
+sub mswLabStep {
+    my ($step)=@_;
+    my ($a,$b)=@defs{qw(LabA LabB)};
+    my $ok=eval {
+        if ($step==0) {
+            for my $h ($a,$b) {
+                my %r=('.First_init'=>'done','.V_Check'=>'V6.3','.Trigger_on'=>'no_trigger',
+                    '.Trigger_device'=>($h==$a?'LabSrc':'all_events'),'.Trigger_Whitelist'=>($h==$a?'':'[LabSrc:list]'));
+                readingsSingleUpdate($h,$_, $r{$_},0) for keys %r;
+            }
+        } elsif ($step==1) {
+            die "Readings" unless ReadingsVal('LabA','.Trigger_device','') eq 'LabSrc'
+                && ReadingsVal('LabB','.Trigger_Whitelist','') eq '[LabSrc:list]'
+                && ReadingsVal('LabB','.Trigger_device','') eq 'all_events'
+                && ReadingsVal('LabA','.First_init','') eq 'done' && ReadingsVal('LabB','.First_init','') eq 'done';
+            die "INITIALIZED" unless ($a->{NOTIFYDEV}//'') eq 'LabSrc' && ($data{MSwitch}{notifyStartup}{phase}//'') eq 'global';
+            $modules{MSwitch}{NotifyFn}='mswLabReceive';
+            MSwitch_NotifyDev_Set($a,'global');
+            DoTrigger('LabSrc','state: off');
+            die "Vorzeitiges Event" if keys %seen;
+        } elsif ($step==7) {
+            die "5s" unless ($a->{NOTIFYDEV}//'') eq 'LabSrc' && ($b->{NOTIFYDEV}//'') eq 'no_trigger';
+            DoTrigger('LabSrc','state: on');
+            die "Event A" unless $seen{LabA}==1 && !$seen{LabB};
+            readingsSingleUpdate($defs{LabSrc},'list','LabSrc',0);
+        } else {
+            die "30s" unless ($b->{NOTIFYDEV}//'') eq 'LabSrc' && !$data{MSwitch}{notifyStartup};
+            DoTrigger('LabSrc','state: off');
+            die "Event B" unless $seen{LabA}==2 && $seen{LabB}==1;
+        }
+        1;
+    };
+    my $why=$@; $why=~s/ at .*//s;
+    open my $out,'>>','result' or die $!;
+    print $out ($ok?"OK $step\n":"FAIL $why\n"); close $out;
+    CommandShutdown(undef,'') if !$ok || !$step || $step==32;
+}
+my @steps= -e 'state.save' ? (1,7,32) : (0);
+InternalTimer(gettimeofday()+($_||1),'mswLabStep',$_,0) for @steps;
+1;
+MSW_LAB
+my $bootSpawn=sub {
+    my ($j)=@_;
+    my $pid=fork();
+    die "fork: $!" unless defined $pid;
+    if (!$pid) {
+        eval {
+            chdir $j->{dir} or die;
+            open STDIN,'<','/dev/null' or die;
+            open STDOUT,'>>','lab.log' or die;
+            open STDERR,'>&',\*STDOUT or die;
+            for (glob('/proc/self/fd/*')) { POSIX::close($1) if m{/(\d+)$} && $1>2 }
+            exec {$^X} $^X,"-I$j->{base}/FHEM","-I$j->{base}/lib","$j->{base}/fhem.pl",'lab.cfg';
+        };
+        POSIX::_exit(127);
+    }
+    $j->{pid}=$pid;
+};
+my $bootPoll;
+$bootPoll=sub {
+    my ($j)=@_;
+    my $pid=$j->{pid};
+    my $wait=$pid ? waitpid($pid,1) : -1;
+    my $autoReaped=$wait<0 && $!{ECHILD} && ($SIG{CHLD}//'') eq 'IGNORE';
+    my $code=$?;
+    my $err=$j->{error};
+    if (!$wait) {
+        if ($j->{cancel} || time>$j->{deadline}) {
+            kill 9,$pid;
+            $j->{error}='Zeitlimit überschritten';
+        }
+        InternalTimer(gettimeofday()+0.3,$j->{poll},$j,0);
+        return;
+    }
+    delete $j->{pid};
+    my $result='';
+    if ($j->{dir} && open(my $fh,'<',"$j->{dir}/result")) {local $/; $result=<$fh>//'';close $fh}
+    $err||=$1 if $result=~/FAIL ([^\n]+)/;
+    # FHEM verwendet SIGCHLD=IGNORE. Dann sind Protokoll und Shutdown-Meldung erforderlich.
+    if ($autoReaped && $j->{dir} && open(my $log,'<',"$j->{dir}/lab.log")) {
+        my $ends=grep {/Server shutdown/} <$log>; close $log;
+        $err||='Abschluss der Testinstanz fehlt' if $ends!=($j->{second}?2:1);
+    } elsif ($wait<0 || $code) { $err||='Testinstanz nicht regulär beendet' }
+    if (!$j->{cancel} && !$err && !$j->{second} && $result eq "OK 0\n" && -s "$j->{dir}/state.save") {
+        $j->{second}=1;
+        if (eval { $bootSpawn->($j); 1 }) {
+            InternalTimer(gettimeofday()+0.3,$j->{poll},$j,0);
+            return;
+        }
+        $err='Zweiter Start fehlgeschlagen';
+    }
+    $err||='Zustandsdatei oder Prüfprotokoll unvollständig' unless $result eq "OK 0\nOK 1\nOK 7\nOK 32\n";
+    if ($j->{dir}) {
+        File::Path::remove_tree($j->{dir},{error=>\my $errors});
+        $err||='Testverzeichnis nicht entfernt' if @$errors;
+    }
+    my $done=delete $j->{done};
+    $done->($err?'FAIL':'PASS',$err||'Readings, INITIALIZED, 5/30 s, Whitelist und Eventzustellung geprüft') if $done && !$j->{cancel};
+};
+$api->{Boot}=sub {
+    my ($done)=@_;
+    my $j={poll=>$bootPoll,done=>$done,deadline=>time+75};
+    eval {
+        require File::Temp; require File::Path; require Cwd; require POSIX;
+        my $base=$j->{base}=Cwd::abs_path(AttrVal('global','modpath','.'));
+        die unless -f "$base/fhem.pl" && -d '/proc/self/fd';
+        my $dir=$j->{dir}=File::Temp::tempdir('mswboot-XXXXXXXX',TMPDIR=>1,CLEANUP=>0);
+        mkdir "$dir/FHEM" or die;
+        mkdir "$dir/log" or die;
+        for my $file (qw(98_MSwitch.pm 98_dummy.pm 01_FHEMWEB.pm 99_Utils.pm)) {
+            symlink "$base/FHEM/$file","$dir/FHEM/$file" or die;
+        }
+        open my $script,'>',"$dir/lab.pl" or die;
+        print $script $bootScript;close $script or die;
+        open my $cfg,'>',"$dir/lab.cfg" or die;
+        print $cfg <<'MSW_CFG';
+attr global modpath .
+attr global logfile -
+attr global nofork 1
+attr global verbose 2
+attr global sendStatistics never
+attr global statefile ./state.save
+{LoadModule("FHEMWEB");; undef}
+define LabSrc dummy
+define LabA MSwitch
+define LabB MSwitch
+{do "./lab.pl";; undef}
+MSW_CFG
+        close $cfg or die;
+        $bootSpawn->($j);
+        1;
+    } or $j->{error}='Start der isolierten Testinstanz fehlgeschlagen';
+    InternalTimer(gettimeofday()+0.3,$j->{poll},$j,0);
+    return $j;
+};
+
+
 $api->{Names}=sub {
     # Vorher: MSwitch_Test_Names
     my ($n)=@_; return map { $n.'_'.$_ } qw(In Gate A B Other);
@@ -1881,6 +2027,148 @@ CATALOG
         my (undef,$lines)=MSwitch_Diag_ConfigScan($h,$rr,{});
         return grep(/FELDANZAHL/,@$lines)?1:0;
     });
+    $next=6109;
+    for my $mode (qw(REGRESSION BACKUP BOOT OBSERVE DIAG FREE)) {
+        $probe->('Speicherbestätigung',"Speichersperre $mode",$mode eq 'FREE'?'':'MSW_SAVE_LOCK_'.$mode,sub {
+            no warnings qw(once redefine);
+            local *main::MSwitch_Ext_Active=sub {return $mode eq 'REGRESSION'};
+            local *main::MSwitch_Diag_OnceLocked=sub {return $mode=~/^(BOOT|OBSERVE|DIAG)$/};
+            local $main::MSwitch_Diag_OnceRun={phase=>lc $mode};
+            local $data{MSwitch}{runningbackup}=$mode eq 'BACKUP'?'ja':'nein';
+            return MSwitch_UI_SaveLock();
+        });
+    }
+    $next=6099;
+    for my $i (0..7) {
+        my @fields=('device',(map {"time_$_"} 1..5),'condition','Whitelist');
+        $probe->('Speicherbestätigung',"AJAX Vergleich $fields[$i]",1,sub {
+            my ($h)=@_;
+            local $h->{READINGS}={};
+            my @v=('src',(map {"12:0$_"} 1..5),"[src:state]#[sp]eq#[sp]'A&B'","src,Raum'1");
+            my $wire='v2.'.join('.',map {unpack('H*',$_)} @v);
+            for my $k (0..7) {
+                my $val=$i==$k?'anders':$v[$k];
+                $h->{READINGS}{'.Trigger_'.$fields[$k]}={VAL=>$k==6?MSwitch_Hex($val):$val};
+            }
+            my $res=JSON->new->decode(MSwitch_UI_TriggerCheck($n,$wire,1));
+            my $want=$v[$i]; $want=~s/#\[sp\]/ /g;
+            my $d=$res->{diff};
+            return @$d==1 && $d->[0][0] eq $fields[$i] && $d->[0][1] eq $want && $d->[0][2] eq 'anders' ? 1:0;
+        });
+    }
+    $probe->('Speicherbestätigung','HTML-Sonderzeichen','a&#39;&amp;&quot;&lt;&gt;',sub { MSwitch_Modern_Escape(q{a'&"<>}) });
+    $probe->('Speicherbestätigung','Leere Whitelist und Timer','MSW_TRIGGER_OK',sub {
+        my ($h)=@_;local $h->{READINGS}={'.Trigger_device'=>{VAL=>'all_events'}};
+        my $wire='v2.'.join('.',map {unpack('H*',$_)} ('all_events',('NoTimer')x5,'NoCondition',''));
+        return MSwitch_UI_TriggerCheck($n,$wire,1);
+    });
+    $next=6000;
+    for my $p (['Einzelquelle',$in,'','global',$in],
+               ['fehlendes Internal',$in,'',undef,$in],
+               ['Selbsttrigger','MSwitch_Self','','no_trigger',$n],
+               ['alle Quellen','all_events','','global',undef],
+               ['Whitelist','all_events',"$in,$a",'global',"$in,$a"],
+               ['dynamische Liste','all_events','[$SELF:mswProbe]','global',$a],
+               ['kein Trigger','no_trigger','',$in,'no_trigger'],
+               ['unvollständig',$in,'','global','global','warn'],
+               ['Dummy',$in,'','global','global','skip'],
+               ['deaktiviert',$in,'','no_trigger','no_trigger','skip'],
+               ['Wizard',$in,'','global','global','skip'],
+               ['Safemode',$in,'','no_trigger','no_trigger','skip'],
+               ['stabil',$in,'',$in,$in,'ok']) {
+        $probe->('Triggerprüfung',$p->[0],1,sub {
+            my ($h)=@_;
+            my $key=$h->{NAME};
+            local $attr{$key}={MSwitch_Mode=>'Notify'};
+            local $h->{helper}={};
+            local $h->{READINGS}={};
+            local $h->{NOTIFYDEV}=$p->[3];
+            my %r=('.Trigger_device'=>$p->[1],'.Trigger_Whitelist'=>$p->[2],
+                '.First_init'=>'done','.V_Check'=>'V6.3',mswProbe=>$a);
+            delete $r{'.First_init'} if $p->[0] eq 'unvollständig';
+            $attr{$key}{MSwitch_Mode}='Dummy' if $p->[0] eq 'Dummy';
+            $attr{$key}{disable}=1 if $p->[0] eq 'deaktiviert';
+            $h->{helper}{mode}='absorb' if $p->[0] eq 'Wizard';
+            if ($p->[0] eq 'Safemode') { $r{waiting}=$h->{helper}{mswSafemodeUntil}=time+60; }
+            $h->{READINGS}{$_}={VAL=>$r{$_}} for keys %r;
+            no warnings "once"; local %main::ntfyHash;
+            my ($result)=MSwitch_Notify_Inspect($h,1);
+            return ($result eq ($p->[5]//'fixed') && ($h->{NOTIFYDEV}//'-') eq ($p->[4]//'-')
+                && $h->{READINGS}{'.Trigger_device'}{VAL} eq $p->[1]) ? 1:0;
+        });
+    }
+
+    $next=6013;
+    # T6014–T6016: echte FHEM-Verteilung, isolierte Geräte und virtuelle Uhr.
+    for my $signal (qw(INITIALIZED REREADCFG Fallback)) {
+        $probe->('Triggerprüfung',"Startkontrolle $signal, 5/30 s und Eventzustellung",'OK',sub {
+            no warnings qw(once redefine prototype);
+            my ($h)=@_;
+            my $dyn=$n.'_Dyn';
+            my $src={NAME=>$in,TYPE=>'dummy',READINGS=>{},STATE=>'off'};
+            local %defs=(global=>{NAME=>'global',TYPE=>'Global',CHANGED=>[$signal]},
+                         $n=>$h,$in=>$src,$dyn=>{NAME=>$dyn,TYPE=>'MSwitch',helper=>{}});
+            local %attr=(global=>{verbose=>0});
+            local %main::ntfyHash;
+            local %main::inform;
+            local $data{MSwitch}={warning=>{debug=>1}};
+            local $main::init_done=1;
+            my ($now,$blocked)=(1000,0);
+            my (@pending,@received);
+            local *main::gettimeofday=sub {return $now};
+            local *main::InternalTimer=sub {push @pending,[@_]};
+            local *main::RemoveInternalTimer=sub {@pending=grep {$_->[2] ne $_[0]} @pending};
+            local *main::MSwitch_Undo_Blocked=sub {return $blocked};
+            local *main::Log3=sub {};
+            local *main::MSwitch_Log_Enabled=sub {0};
+            local *main::MSwitch_LoadHelper=sub {MSwitch_Notify_SetDevice($_[0])};
+            my $allowed=\&MSwitch_Notify_SourceAllowed;
+            local *main::MSwitch_Notify_SourceAllowed=sub {
+                push @received,$_[0]{NAME} if $_[1] eq $in && $allowed->(@_);
+                return 0; # Keine Aktionen ausführen.
+            };
+            for my $key ($n,$dyn) {
+                my $d=$defs{$key};
+                $d->{NTFY_ORDER}="50-$key";
+                $d->{NOTIFYDEV}='global';
+                my %r=('.V_Check'=>'V6.3','.First_init'=>'done',
+                       '.Trigger_device'=>($key eq $n?$in:'all_events'),
+                       '.Trigger_Whitelist'=>($key eq $n?'':"[$in:list]"));
+                $d->{READINGS}{$_}={VAL=>$r{$_}} for keys %r;
+                if ($signal ne 'Fallback') {CallFn($key,'NotifyFn',$d,$defs{global})}
+            }
+            MSwitch_Notify_Arm('define') if $signal eq 'Fallback';
+            my $tick=sub {
+                my ($when)=@_;
+                die "Timeranzahl bei $when" unless @pending==1;
+                my ($at,$fn,$arg)=@{shift @pending};
+                die "Timer falsch: $at / $fn" unless $at==$when && $fn eq 'MSwitch_Notify_CheckTimer' && $arg eq 'MSwitch.notify.start';
+                $now=$at;
+                MSwitch_Notify_CheckTimer($arg);
+            };
+            MSwitch_NotifyDev_Set($h,'global');
+            DoTrigger($in,'state: off');
+            return 'Vorzeitig zugestellt' if @received;
+            if ($signal eq 'Fallback') {
+                $blocked=1; $tick->(1005);
+                return 'Testsperre missachtet' unless $h->{NOTIFYDEV} eq 'global';
+                $blocked=0;
+            }
+            $tick->($now+5);
+            DoTrigger($in,'state: on');
+            return 'Erste Zustellung fehlerhaft' unless "@received" eq $n;
+            @received=();
+            $src->{READINGS}{list}={VAL=>$in};
+            $tick->(1030);
+            DoTrigger($in,'state: off');
+            return 'Nachprüfung fehlerhaft' unless "@received" eq "$n $dyn";
+            return 'Resttimer' if @pending || $data{MSwitch}{notifyStartup};
+            return 'OK';
+        });
+    }
+
+    $next=6016;
+    $case->('Isolierter FHEM-Neustart mit Zustandsdatei',{group=>'Startprüfung',action=>'boot',expected=>'PASS',count=>0,wait=>36});
     $next=5800;
     for my $pair (['1 == 2','FALSCH'],['1 == 1','WAHR'],['-2 > 3','FALSCH'],['"on" eq "off"','FALSCH'],['[A:x:d] > 25 AND [A:x:d] < 20','FALSCH'],['[A:x:d] > 25 OR [A:x:d] <= 25','WAHR'],['[A:x] eq "on" AND [A:x] eq "off"','FALSCH'],['[A:x:d] >= 2 AND [A:x:d] <= 2',''],['[A:x:d] > 2 AND [B:x:d] < 1',''],['1 == 2 OR [A:x:d] > 1',''],['([A:x:d] > 1 OR [B:x:d] < 3) AND 1 == 2','FALSCH'],['{ die }',''],['[A:x:d] > 2 AND [A:x:d] > 2','DOPPELT']){
         my ($x,$want)=@$pair;
@@ -2087,7 +2375,7 @@ $api->{Queue}=sub {
     $r->{token}=$token;
     my $now=scalar gettimeofday();
     my $due=$now+$delay;
-    if ($r->{phase} eq 'execute' && $r->{current}{timing} && $r->{current}{count}) {
+    if ($r->{phase} eq 'execute' && ($r->{current}{timing} || $r->{current}{delaySec}) && $r->{current}{count}) {
         $r->{capture}{end}=$due;
         $due=$now+0.1 if $delay>0.1;
         $token->[2]=$due;
@@ -2112,6 +2400,7 @@ $api->{Cleanup}=sub {
 $api->{Finish}=sub {
     # Vorher: MSwitch_Test_Finish
     my ($h,$status)=@_; my $n=$h->{NAME}; my $r=$h->{helper}{mswTestRun} or return;
+    if(my $job=delete $r->{bootJob}){ $job->{cancel}=1; delete $job->{done} }
     if(my $job=delete $r->{perlJob}){MSwitch_Diag_Load()->{Audit}->('perlCancel',$job)}
     $r->{phase}='finish';
     RemoveInternalTimer($r->{token}) if $r->{token};
@@ -2140,14 +2429,62 @@ $api->{Finish}=sub {
     MSwitch_Ext_Touch('test');
     return;
 };
+# Nur laufende Testfälle auswerten. Keine globalen Aufruf-Hooks installieren.
+my $timingCause=sub {
+    my ($cap,$late)=@_;
+    return 'MSwitch-Zeitabweichung' if $cap->{badPlan};
+    return '' unless $late;
+    for my $window (@{$cap->{stalls}//[]}) {
+        my ($from,$to)=@$window;
+        next unless grep { my ($due,$actual)=@$_;
+            $actual-$due>0.5 && $from<=$due+0.12 && $to>=$due && abs($to-$actual)<=0.25
+        } @{$cap->{lateDispatch}//[]};
+        my ($candidate,$longest)=('',0);
+        if (defined &main::apptime_getTiming) {
+            require POSIX;
+            my %stamp=map {POSIX::strftime('%d.%m. %H:%M:%S',localtime($_))=>1}
+                (int($from)..int($to));
+            for my $name (keys %defs) {
+                my $helper=$defs{$name}{helper};
+                next unless ref($helper) eq 'HASH' && ref($helper->{bm}) eq 'HASH';
+                my $bm=$helper->{bm};
+                for my $fn (keys %$bm) {
+                    my $entry=$bm->{$fn};
+                    next unless ref($entry) eq 'HASH' && $stamp{$entry->{mTS}//''};
+                    my $duration=$entry->{max}//0;
+                    next if $duration<0.25 || $duration<($to-$from)*0.5 || $duration<=$longest;
+                    my ($call)=split /;/,$fn,2;
+                    next unless $call =~ /\A[\w:.-]+\z/ && $call !~ /MSwitch_Test_Tick/;
+                    $longest=$duration;
+                    $candidate=sprintf('%s · %s (%.0f ms)',$name,$call,1000*$duration);
+                }
+            }
+        }
+        $cap->{attribution}=$candidate ne ''
+            ? "Möglicher Aufruf laut apptime (sekundengenau, kein Nachweis): $candidate"
+            : 'Kein Aufruf zuordenbar. Für weitere Messungen apptime vor dem Test aktivieren.';
+        return 'FHEM-Systemverzögerung';
+    }
+    return 'Zeitabweichung ungeklärt';
+};
 $api->{Result}=sub {
     # Vorher: MSwitch_Test_Result
     my ($h,$status,$detail)=@_; my $r=$h->{helper}{mswTestRun}; my $c=$r->{current}; my $n=$h->{NAME};
+    my $category=$r->{capture}{timingCategory}//'';
     if (my $first=delete $r->{firstTiming}) {
+        my $prior=$first->[2]//'';
+        if ($category eq 'MSwitch-Zeitabweichung' || $prior eq 'MSwitch-Zeitabweichung') {
+            $category='MSwitch-Zeitabweichung';
+        } elsif ($prior eq 'FHEM-Systemverzögerung' || $category eq 'FHEM-Systemverzögerung') {
+            $category='FHEM-Systemverzögerung';
+        } elsif ($status eq 'PASS' && $first->[0] eq 'WARN') {
+            $category='Einmalige Zeitabweichung';
+        } else { $category ||= $prior }
         $detail="Erstlauf $first->[0]: $first->[1] | Kontrolllauf $status: $detail";
         $status='FAIL' if $first->[0] eq 'FAIL' || $status ne 'PASS' && $status ne 'WARN';
         $status='WARN' if $status eq 'PASS';
     }
+    $detail="$category | $detail" if $category;
     ++$r->{warn} if $status eq 'WARN';
     $r->{pass}++ if $status eq 'PASS'; $r->{skip}++ if $status eq 'SKIP';
     push @{$r->{failed}},$c->{id} if $status eq 'FAIL';
@@ -2175,6 +2512,7 @@ $api->{Tick}=sub {
         my $now=scalar gettimeofday();
         my $lag=$now-$token->[2];
         $cap->{lag}=$lag if $lag>($cap->{lag}//0);
+        push @{$cap->{stalls}},[$token->[2],$now] if $lag>=0.35;
         ++$cap->{samples};
         my $end=$cap->{end};
         # Bei noch fehlendem Dispatch die Warnspanne abwarten.
@@ -2205,6 +2543,15 @@ $api->{Tick}=sub {
         $r->{current}=$c; $r->{capture}={count=>0,diagnostic=>0,trace=>[]}; $r->{phase}='setup';
         MSwitch_Test_Reading($n,'test_current',($r->{firstTiming}?'Kontrolllauf ':'')."T$c->{id} $c->{label}");
         MSwitch_Test_Log($h,"TEST START | Lauf $id | T$c->{id} | $c->{label} | Soll Ziel A=$c->{expected}; Dispatch=$c->{count}");
+        if ($c->{action} eq 'boot') {
+            $r->{phase}='boot';
+            $r->{bootJob}=MSwitch_Test_Boot(sub {
+                return unless ($h->{helper}{mswTestRun}||{})==$r && $r->{phase} eq 'boot';
+                delete $r->{bootJob};
+                MSwitch_Test_Result($h,@_);
+            });
+            return;
+        }
         if (my $probe=$c->{probe}) {
             if($c->{label}=~/\APerl (R_[a-f0-9]{24})\z/){
                 my $rule=$1;
@@ -2276,7 +2623,7 @@ $api->{Tick}=sub {
             } elsif ($c->{action}=~/^timer/) {
                 MSwitch_Timer_Create($h);
             } else { die "Unbekannte Testaktion"; }
-            if ($c->{verifyDelayPlan}) {
+            if ($c->{verifyDelayPlan} || ($c->{delaySec} && $c->{count})) {
                 $r->{capture}{plannedAt}=scalar gettimeofday();
                 $r->{capture}{delayDue}=[sort {$main::a <=> $main::b} keys %{$h->{helper}{delaydetails}//{}}];
             }
@@ -2322,7 +2669,7 @@ $api->{Tick}=sub {
         push @timing,$what;
         push @mismatch,$what if $max>1.5000005;
     };
-    if ($c->{verifyDelayPlan}) {
+    if ($c->{verifyDelayPlan} || ($c->{delaySec} && $c->{count})) {
         my @due=@{$cap->{delayDue}//[]};
         my $seconds=$c->{delaySec};
         # The real plan must fall between start+duration and end+duration.
@@ -2331,7 +2678,12 @@ $api->{Tick}=sub {
             && $due[0]<=$cap->{plannedAt}+$seconds+0.00005;
         push @observed,'Delay-Plan Soll='.$seconds.' s Ist='.
             (@due==1?sprintf('%.6f s ab Aufruf',$due[0]-$cap->{start}):'Timeranzahl '.scalar(@due));
-        push @mismatch,'Delay-Plan' unless $ok;
+        if (!$ok) {
+            $cap->{badPlan}=1;
+            push @mismatch,'Delay-Plan';
+        } elsif (defined $cap->{times}[0]) {
+            push @{$cap->{lateDispatch}},[$due[0],$cap->{times}[0]];
+        }
     }
     if ($c->{delaySec} && $c->{count}) {
         my $elapsed=defined $cap->{times}[0] ? $cap->{times}[0]-$cap->{start} : undef;
@@ -2346,13 +2698,18 @@ $api->{Tick}=sub {
         my $t=$c->{timing};
         my @times=@{$cap->{times}//[]};
         my @due=@{$cap->{due}//[]};
-        push @mismatch,'Timeranzahl' if @due != $t->{n};
+        if (@due != $t->{n}) { $cap->{badPlan}=1; push @mismatch,'Timeranzahl' }
         for my $i (1..$t->{n}) {
             my $want=$i*$t->{step};
             my $plan=defined $due[$i-1] && @times ? $due[$i-1]-$times[0] : undef;
             push @observed,sprintf('Plan %d ab Erstbefehl Soll=%.3f s Ist=%s',$i,$want,
                 defined $plan?sprintf('%.3f s',$plan):'fehlt');
-            push @mismatch,"Plan $i" if !defined $plan || abs($plan-$want)>0.25;
+            if (!defined $plan || abs($plan-$want)>0.25) {
+                $cap->{badPlan}=1;
+                push @mismatch,"Plan $i";
+            } elsif (defined $times[$i]) {
+                push @{$cap->{lateDispatch}},[$due[$i-1],$times[$i]];
+            }
             next if $i >= $c->{count};
             if (!defined $times[$i]) { push @mismatch,"Wiederholung $i fehlt"; next; }
             my $gap=$times[$i]-$times[$i-1];
@@ -2364,12 +2721,14 @@ $api->{Tick}=sub {
         push @observed,sprintf("FHEM-Ereignisschleife: max. %.1f ms Verzug (%d Messpunkte)",1000*($cap->{lag}//0),$cap->{samples});
     }
     my $status=@mismatch?'FAIL':@timing?'WARN':'PASS';
+    my $category=$cap->{timingCategory}=$timingCause->($cap,scalar @timing);
+    push @observed,$cap->{attribution} if $cap->{attribution};
     push @observed,'Zeitabweichung: '.join(', ',@timing) if @timing;
     push @observed,'Abweichung: '.join(', ',@mismatch) if @mismatch;
     push @observed,'erwarteter Fehler erkannt' if !@mismatch && $c->{diagnostic};
     my $detail=join(' | ',@observed);
     if (@timing && !$r->{firstTiming}) {
-        $r->{firstTiming}=[$status,$detail];
+        $r->{firstTiming}=[$status,$detail,$category];
         MSwitch_Test_Log($h,"T$c->{id} Erstlauf $status | $detail | Kontrolllauf folgt");
         unshift @{$r->{queue}},$c;
         $r->{current}=undef; $r->{phase}='next';
@@ -2405,7 +2764,7 @@ $api->{Set_Impl}=sub {
                 plan=>[map { [$_->{id},$_->{group},$_->{label},$_->{wait}] } @$cases]});
         }
         return 'Start nicht bestaetigt' unless @args==2 && ($policy//'') =~ /\A(?:create|existing)\z/;
-        return 'Testumfang ungueltig' unless $scope eq 'all' || $scope eq 'standard' || (($device || $saved->{results}{test_failed_ids}) && $scope eq 'failed')
+        return 'Testumfang ungueltig' unless $scope eq 'allBoot' || $scope eq 'standardBoot' || $scope eq 'all' || $scope eq 'standard' || (($device || $saved->{results}{test_failed_ids}) && $scope eq 'failed')
             || grep { $scope eq 'T'.$_->{id} || $scope eq 'group_'.$_->{group} } @$cases;
         return 'Ein Test oder eine Sicherung ist aktiv' if MSwitch_Diag_OnceLocked() || MSwitch_Ext_Active('test')
             || ($data{MSwitch}{runningbackup}//'') eq 'ja';
@@ -2461,7 +2820,9 @@ $api->{Set_Impl}=sub {
         unless MSwitch_Log_Enabled($n,8);
     @args=(join(' ',@args)) if $cmd eq 'testRun' && @args>1 && $args[0]=~/\Agroup_/;
     return 'Verwendung: testRun all, standard, group_<Gruppe> oder T<Nummer>' if $cmd eq 'testRun' && @args>1;
-    my @queue=@$plan;
+    my $includeBoot=($args[0]//'') =~ /\A(?:T?6017|group_Startprüfung|allBoot|standardBoot)\z/;
+    $args[0]=~s/Boot$// if $includeBoot;
+    my @queue=grep {$_->{action} ne 'boot' || $includeBoot} @$plan;
     if ($cmd eq 'testFailed') {
         my %failed=map { $_=>1 } split /,/,ReadingsVal($n,'test_failed_ids','');
         @queue=grep { $failed{$_->{id}} } @queue;

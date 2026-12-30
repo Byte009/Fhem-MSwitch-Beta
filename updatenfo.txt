@@ -1,6 +1,6 @@
 Version
-8.0.32
+8.0.33
 ACHTUNG: Hochexperimentelle Testversion – möglicherweise instabil. Vor dem Update sichern.
-Neu in 8.0.32: Level-8-Hinweise, Regel R102 für CMD-Zweige und Geräteverwaltung in der Ergebnisliste.
+Neu in 8.0.33 sind die automatische Triggerkontrolle, die optionale Startprüfung und genauere Rückmeldungen beim Speichern.
 Datenstruktur V6.3 erforderlich. Deutsche Oberfläche, Dateistatus, Undo-Verlauf, erweiterte Diagnose und experimenteller Supportdialog und Live-Baum für alle Anwender freigegeben. Funktionsfreigaben werden ausschließlich mit dem Modulupdate ausgeliefert; kein automatischer GitHub-Abruf. Browser vollständig neu laden.
 Bei Umstieg von vor 8.0.24 die Hinweise zu Wiederholungen in CHANGED beachten.

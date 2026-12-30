@@ -1,3 +1,12 @@
+MSwitch 8.0.33 Beta
+30.12.2026
+
+- MSwitch kontrolliert die Triggerregistrierung fünf Sekunden nach dem Start. Auffällige Geräte und dynamische Whitelists prüft es nach 30 Sekunden erneut. Unter MSwitch_Config → Systemkorrekturen kannst du die Registrierung auch manuell prüfen und reparieren.
+- Bei einer Speichersperre nennt die Geräteansicht den Grund und meldet automatisch, sobald wieder gespeichert werden kann. Die Seite mit den Eingaben geöffnet lassen und anschließend erneut speichern.
+- Beim Speichern zeigt die Geräteansicht Fehlergründe und bei abweichenden Triggerdaten die Soll- und Istwerte. Der kopierbare Diagnoseblock enthält keine Feldwerte. Nach einem Verbindungsabbruch prüft MSwitch den Stand, ohne den Schreibbefehl automatisch zu wiederholen.
+- Die optionale FHEM-Startprüfung T6017 verwendet eine separate Testinstanz. Sie prüft Zustandsdatei, Trigger und Eventzustellung in etwa 40 Sekunden. Das produktive FHEM läuft weiter. Die Prüfung benötigt Linux mit /proc und einen beschreibbaren temporären Ordner.
+- Die Geräteansicht lädt ihre Darstellung aus der aktualisierten Webdatei. Nach dem Update bitte geöffnete MSwitch-Seiten vollständig neu laden.
+
 MSwitch 8.0.32 Beta
 29.12.2026
 

@@ -88,8 +88,6 @@ sub MSwitch_ID_Farbe {
 my $anzahlmswitch = 0;
 my $shutdowned    = 0;
 my $foundcfgs     = 0;
-my $err           = "";
-my $updateinfo    = "";  # wird mit info zu neuen versionen besetzt
 my $updateinfolink =
 "https://raw.githubusercontent.com/Byte009/Fhem-MSwitch-Beta/master/updatenfo.txt";
 my $templatefile =
@@ -110,7 +108,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'off';                                 # off/on
-my $version      = '8.0.32';                               # version
+my $version      = '8.0.33';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $vupdate      = 'V6.3'
   ; # ausschließlich unterstützte Datenstruktur; keine automatische Migration.
@@ -139,54 +137,38 @@ my $statistic;
 my $configdevice = "";
 $data{MSwitch}{updateinfolink} = $updateinfolink;
 $data{MSwitch}{version}        = $version;
-$data{MSwitch}{assetBuild}     = '20261229f';
+$data{MSwitch}{assetBuild}     = '20261230b';
 $data{MSwitch}{Log}            = "all";
-
-if ( 1 == 1 ) {
-    my $param = {
-        url     => $updateinfolink . "?msw_ts=" . int(gettimeofday() * 1000000),
-        timeout => 5,
-        hash    => ''
-        ,    # Muss gesetzt werden, damit die Callback funktion wieder $hash hat
-        method => "GET",    # Lesen von Inhalten
-        header => "User-Agent: None\r\nAccept: application/json"
-        ,                   # Den Header gemäß abzufragender Daten ändern
-        callback =>
-          \&MSwitch_Http_ParseResponse # Diese Funktion soll das Ergebnis dieser HTTP Anfrage bearbeiten
-    };
-
-#HttpUtils_NonblockingGet($param);  	# Starten der HTTP Abfrage. Es gibt keinen Return-Code.
-    ( $err, $updateinfo ) = HttpUtils_BlockingGet($param);
-    if (
-        length($err) >
-        1 )    # wenn ein Fehler bei der HTTP Abfrage aufgetreten ist
-    {
-        Log3( "MSwitch", 5, "$err" );
-    }
-}
-
-my @uinfos = split(/\r?\n/, $updateinfo // "");
-$data{MSwitch}{Version}            = $uinfos[1];
-$data{MSwitch}{Updateinformation}  = $uinfos[2];
-$data{MSwitch}{Generalinformation} = $uinfos[3];
 
 my $startmessage = "";
 $startmessage .=
   "     -> Version $version... loading files and system variables\n";
-
-if ( !$err && defined $uinfos[1] && $uinfos[1] =~ /\A[0-9]+(?:\.[0-9]+)*\z/ ) {
-    my @remote = split /\./, $uinfos[1];
-    my @local  = split /\./, $version;
-    my $cmp = 0;
-    for (my $i = 0; $i < @remote || $i < @local; $i++) {
-        $cmp = ($remote[$i] // 0) <=> ($local[$i] // 0);
-        last if $cmp;
-    }
-    $startmessage .= $cmp > 0
-        ? "     -> System: Beta update available: $uinfos[1]\n"
-        : "     -> System: no Beta update available\n";
-} else {
-    $startmessage .= "     -> System: Beta version unavailable\n";
+{
+    our $MSwitch_VersionRequest;
+    my $generation = ++$MSwitch_VersionRequest;
+    HttpUtils_NonblockingGet({
+        url => $updateinfolink . "?msw_ts=" . int(gettimeofday() * 1000000),
+        timeout => 5, method => "GET",
+        header => "User-Agent: None\r\nAccept: application/json",
+        callback => sub {
+            my ($p,$err,$body)=@_;
+            return if $generation != $MSwitch_VersionRequest;
+            my @uinfos=split /\r?\n/, ($body // "");
+            if ($err || ($p->{code}//200)!=200 || ($uinfos[1]//'') !~ /\A[0-9]+(?:\.[0-9]+)*\z/) {
+                Log3("MSwitch",5,"Beta version unavailable");
+                return;
+            }
+            @{$data{MSwitch}}{qw(Version Updateinformation Generalinformation)}=@uinfos[1..3];
+            my @remote = split /\./, $uinfos[1];
+            my @local  = split /\./, $version;
+            my $cmp = 0;
+            for (my $i = 0; $i < @remote || $i < @local; $i++) {
+                $cmp = ($remote[$i] // 0) <=> ($local[$i] // 0);
+                last if $cmp;
+            }
+            Log3("MSwitch",5,$cmp > 0 ? "Beta update available: $uinfos[1]" : "No Beta update available");
+        }
+    });
 }
 
 $startmessage .= "     -> persistent Undo (optional)\n";
@@ -596,7 +578,287 @@ sub MSwitch_UI_RemoveRetiredAttrs {
 # ======================================================================
 # FHEM-Schnittstelle und Modulinitialisierung
 # ======================================================================
+# MSW_RELEASE_TEMP: installierte Freigaben, kein Zugriff auf den privaten Entwurf.
+our (%MSwitch_Restricted,%MSwitch_Blocked);
+my ($releaseMarkup,$gateStamp,$gateState);
+sub MSwitch_ReleaseHardware {
+    my ($path)=@_;
+    local $@; local $!; local $?;
+    require File::Spec;
+    require Time::HiRes;
+    $path=File::Spec->rel2abs($path);
+    my @st=Time::HiRes::lstat($path);
+    unless (@st && !-l $path && -f $path) { undef $gateStamp; return 0 }
+    my $stamp=join(':',$path,@st[0,1,2,7,9,10]);
+    return $gateState if defined($gateStamp) && $gateStamp eq $stamp;
+    my $gate=eval {do $path};
+    $gateState=0;
+    $gateState=eval {$gate->{check}->()}?1:0 if ref($gate) eq 'HASH' && ref($gate->{check}) eq 'CODE';
+    $gateStamp=$stamp;
+    return $gateState;
+}
+sub MSwitch_ReleaseLoad {
+    undef $releaseMarkup;
+    undef $gateStamp;
+    my $root=AttrVal('global','modpath','.').'/FHEM/MSwitch';
+    my $cfg=eval {
+        open my $in,'<:raw',"$root/MSwitch_Features.json" or die;
+        local $/;my $v=JSON::decode_json(<$in>);
+        die unless ref($v) eq 'HASH' && ($v->{schema}//0) eq '1' && ref($v->{features}) eq 'HASH';
+        die if grep {ref($_) || !defined($_) || !/\A(?:public|dev)\z/} values %{$v->{features}};
+        $v->{features}
+    } || {};
+    %MSwitch_Restricted=();
+    for my $k(qw(support live viewer import perl demo device_overview device_control device_settings mobile_ui expert_ui help undo_redo history triggers trigger_conditions event_distributor event_monitor event_history event_recording event_filter event_sequence schedule random_timer countdown branches conditions commands freecmd groups priorities delays repeats safemode wizard templates device_import import_check backup_device backup_full restore config_defaults config_transfer config_help config_corrections version file_status debug_log live_monitor log_filter level8_device level8_all config_scan runtime_observation test_reports resources autofix learning rule_management)){
+        my $default=$k=~/^(support|live|viewer|import|perl|demo)$/?'dev':'public';
+        $MSwitch_Restricted{$k}=1 if ($cfg->{$k}//$default) eq 'dev';
+    }
+    my $ok=eval {MSwitch_ReleaseHardware("$root/MSwitch_DevHardware.pm")};
+    %MSwitch_Blocked=$ok?():%MSwitch_Restricted;
+}
+my %MSwitch_ReleaseCommands;
+$MSwitch_ReleaseCommands{$_}.=" device_overview" for qw(uiRuntimeTiles);
+$MSwitch_ReleaseCommands{$_}.=" device_control" for qw(on off toggle exec_cmd_1 exec_cmd_2 active inactive diag8BatchEnable diag8BatchDisable);
+$MSwitch_ReleaseCommands{$_}.=" device_settings" for qw(Dynsetlist Dynsetlist_add Dynsetlist_clear Dynsetlist_delete loadreadings);
+$MSwitch_ReleaseCommands{$_}.=" help" for qw(uiHelp);
+$MSwitch_ReleaseCommands{$_}.=" undo_redo" for qw(undo redo MSwitch_Undo undoLimit undoGoto);
+$MSwitch_ReleaseCommands{$_}.=" history" for qw(undoStatus undoGoto undoReset del_history_data);
+$MSwitch_ReleaseCommands{$_}.=" triggers" for qw(trigger notifyset);
+$MSwitch_ReleaseCommands{$_}.=" event_distributor" for qw(setbridge);
+$MSwitch_ReleaseCommands{$_}.=" event_monitor" for qw(liveEventChoices addevent fakeevent checkevent);
+$MSwitch_ReleaseCommands{$_}.=" event_history" for qw(Eventlog del_trigger mswEventList);
+$MSwitch_ReleaseCommands{$_}.=" live_monitor" for qw(logging);
+$MSwitch_ReleaseCommands{$_}.=" event_filter" for qw(whitelist);
+$MSwitch_ReleaseCommands{$_}.=" event_sequence" for qw(Writesequenz);
+$MSwitch_ReleaseCommands{$_}.=" schedule" for qw(timer reload_timer active_timer);
+$MSwitch_ReleaseCommands{$_}.=" branches" for qw(details detailsraw detailsrawall detailsrawsingle devices add_device del_device sort_device delcmds mswTargetEditor);
+$MSwitch_ReleaseCommands{$_}.=" conditions" for qw(checkcondition);
+$MSwitch_ReleaseCommands{$_}.=" commands" for qw(extcmd);
+$MSwitch_ReleaseCommands{$_}.=" groups" for qw(groupreload showgroup);
+$MSwitch_ReleaseCommands{$_}.=" priorities" for qw(sort_device);
+$MSwitch_ReleaseCommands{$_}.=" delays" for qw(del_delays);
+$MSwitch_ReleaseCommands{$_}.=" repeats" for qw(del_repeats);
+$MSwitch_ReleaseCommands{$_}.=" safemode" for qw(safemodeReset safemodeCleanup);
+$MSwitch_ReleaseCommands{$_}.=" wizard" for qw(wizard wizardcont wizardcont1 deviceAssistant generatorApply);
+$MSwitch_ReleaseCommands{$_}.=" templates" for qw(template savetemplate MSwitch_preconf);
+$MSwitch_ReleaseCommands{$_}.=" device_import" for qw(generatorImportOpen generatorImportApply generatorLegacyOpen loadat loadnotify saveconfig);
+$MSwitch_ReleaseCommands{$_}.=" import_check" for qw(generatorImportOpen generatorImportApply generatorLegacyOpen);
+$MSwitch_ReleaseCommands{$_}.=" backup_device" for qw(backup_MSwitch getbackup);
+$MSwitch_ReleaseCommands{$_}.=" backup_full" for qw(fullbackup getbackupfile);
+$MSwitch_ReleaseCommands{$_}.=" restore" for qw(restore_MSwitch_Data fullrestore fullrestorelocal extractbackup extractbackup1 uploadlocal restore_lastStates);
+$MSwitch_ReleaseCommands{$_}.=" config_defaults" for qw(configAttrStore configAttrDefaults);
+$MSwitch_ReleaseCommands{$_}.=" config_transfer" for qw(configAttrTransfer configAttrLoad);
+$MSwitch_ReleaseCommands{$_}.=" config_help" for qw(MSwitch_ActiveCorrection MSwitch_Undo undoLimit);
+$MSwitch_ReleaseCommands{$_}.=" config_corrections" for qw(change_renamed reload_Assoziations notifyCheck notifyRepair);
+$MSwitch_ReleaseCommands{$_}.=" version" for qw(refreshConfig);
+$MSwitch_ReleaseCommands{$_}.=" file_status" for qw(fileStatus);
+$MSwitch_ReleaseCommands{$_}.=" debug_log" for qw(mswLogPart mswLogClear clearlog logOverview deletesinglelog);
+$MSwitch_ReleaseCommands{$_}.=" level8_device" for qw(diag8Start diag8View diag8SupportStart);
+$MSwitch_ReleaseCommands{$_}.=" level8_all" for qw(diag8AllStart diag8BatchDelete diag8BatchEnable diag8BatchDisable diag8BatchFix);
+$MSwitch_ReleaseCommands{$_}.=" config_scan" for qw(configCheck);
+$MSwitch_ReleaseCommands{$_}.=" runtime_observation" for qw(diag8SupportStart);
+$MSwitch_ReleaseCommands{$_}.=" test_reports" for qw(clearTestReports);
+$MSwitch_ReleaseCommands{$_}.=" resources" for qw(resourceStatus mswTiming);
+$MSwitch_ReleaseCommands{$_}.=" autofix" for qw(diag8Choose diag8Apply diag8BatchFix MSwitch_ActiveCorrection);
+sub MSwitch_ReleaseDenied {
+    my ($type,$name,$cmd,@args)=@_;
+    return unless %MSwitch_Blocked && defined $cmd;
+    my $arg=$args[0]//'';
+    my $key;
+    if($type eq 'attr'){
+        return 'config_help' if $name eq 'MSwitch_Config' && $MSwitch_Blocked{config_help} && $cmd=~/^MSwitch_(?:Help|Inforoom|Rename|Comment_to_Room)$/;
+        $key=$cmd=~/^MSwitch_(?:Expert|Modul_Mode)$/?'expert_ui':
+             $cmd=~/^MSwitch_(?:Debug|LogMaxMB)$/?'debug_log':
+             $cmd eq 'MSwitch_Help'?'help':$cmd eq 'MSwitch_Device_Groups'?'groups':
+             $cmd eq 'MSwitch_Safemode'?'safemode':$cmd eq 'MSwitch_RandomNumber'?'random_timer':
+             $cmd eq 'MSwitch_Eventsave'?'event_recording':$cmd eq 'MSwitch_Eventhistory'?'event_history':
+             $cmd=~/^MSwitch_(?:Delete_Delays|Delay_Count)$/?'delays':
+             $cmd=~/^(?:MSwitch_|readingList$|setList$)/?'device_settings':'';
+        return $key if $MSwitch_Blocked{$key};
+        return;
+    }
+    return if $cmd eq 'mswTiming' && $arg eq 'stop';
+    my @keys=split " ",($MSwitch_ReleaseCommands{$cmd}//'');
+    push @keys,'freecmd' if $cmd eq 'extcmd' && $arg=~/^FreeCmd(?:-|$)/;
+    push @keys,'freecmd' if $cmd=~/^(?:add_device|devices)$/ && join(' ',@args)=~/\bFreeCmd\b/;
+    push @keys,'event_recording' if $cmd eq 'mswRecordEvents';
+    push @keys,'device_settings' if $cmd eq 'savesys';
+    push @keys,'expert_ui' if $cmd eq 'sort_device';
+    return if $cmd eq 'logging' && $arg eq '0';
+    return if $cmd eq 'mswEventList' && $arg eq 'stop';
+    if($cmd=~/^diag8(?:AllStart|Start|SupportStart)$/){
+        push @keys,'config_scan';
+        push @keys,'runtime_observation' unless $arg eq 'scan';
+    }
+    if($cmd eq 'diag8Learning'){
+        return if $arg eq 'perlcancel';
+        push @keys,$arg=~/^(?:on|off|learning|switch)$/?'learning':'rule_management';
+    }
+    if($cmd=~/^(?:set_trigger|set_trigger_ajax)$/ && grep {$MSwitch_Blocked{$_}} qw(triggers schedule trigger_conditions random_timer event_filter)){
+        my @v=$cmd eq 'set_trigger_ajax'?MSwitch_UI_TriggerFields($arg):split(/ /,MSwitch_Asc($arg));
+        return 'triggers' unless @v>=7;
+        push @keys,'triggers' if $v[0] ne ReadingsVal($name,'.Trigger_device','');
+        push @keys,'event_filter' if ($v[7]//'') ne ReadingsVal($name,'.Trigger_Whitelist','');
+        push @keys,'trigger_conditions' if ($v[6] eq 'NoCondition'?'':MSwitch_Hex($v[6])) ne ReadingsVal($name,'.Trigger_condition','');
+        for(1..5){
+            my $old=ReadingsVal($name,".Trigger_time_$_",'');
+            next if ($v[$_] eq 'NoTimer'?'':$v[$_]) eq $old;
+            push @keys,'schedule';
+            push @keys,'random_timer' if "$old $v[$_]"=~/rand|zufall/i;
+        }
+    }
+    if($cmd=~/^details(?:raw(?:single|all)?)?$/ && grep {$MSwitch_Blocked{$_}} qw(commands conditions freecmd priorities delays repeats countdown expert_ui)){
+        my %old;
+        for(split /#\[ND\]/,pack('H*',ReadingsVal($name,'.Device_Affected_Details_new',''))){
+            my ($k,@fields)=split /#\[NF\]/,$_,-1;$old{$k}=\@fields;
+        }
+        my @pairs=split /#\[DN\]/,MSwitch_Asc($arg);
+        return 'branches' if @pairs%2;
+        while(@pairs){
+            my ($branch,$raw)=splice @pairs,0,2;
+            my @new=split /#\[NF\]/,$raw,-1;
+            @new[6,7]=@new[7,6];
+            my $before=$old{$branch}||[];
+            for my $i(0..21){
+                next if ($before->[$i]//'') eq ($new[$i]//'');
+                push @keys,($i<4?'commands':$i<8?'delays':$i<10?'conditions':$i<12?'repeats':$i==12?'priorities':$i==19?'repeats':'branches');
+                push @keys,'freecmd' if $branch=~/^FreeCmd-/;
+                push @keys,'countdown' if $i>=20;
+                push @keys,'expert_ui' if $i==13;
+                push @keys,'priorities' if $i==17;
+            }
+        }
+    }
+    for(@keys){return $_ if $MSwitch_Blocked{$_}}
+    return;
+}
+
+sub MSwitch_ReleaseUI {
+    return $releaseMarkup if defined $releaseMarkup;
+    my $flags=JSON->new->ascii->encode(\%MSwitch_Restricted);
+    my $deny=JSON->new->ascii->encode(\%MSwitch_Blocked);
+    my %targets=(
+        device_overview=>[q{.msw-modern-native-overview},'Geräteübersicht'],
+        device_control=>[q{.msw-native-overview-row :is(button,input[type=button],a),.msw-row-actions button[data-switch],.msw-native-overview-row .col3},'Geräte bedienen'],
+        device_settings=>[q{.msw-modern-device-form,[id^=sel_attr]},'Geräteeinstellungen'],
+        mobile_ui=>[q{.msw-view-mobile},'Handyansicht'],
+        expert_ui=>[q{#mswitch-id-filter,[id^=idreihe]},'Expertenmodus'],
+        help=>[q{.msw-context-help,[onclick^="hilfe("]},'Hilfetexte'],
+        undo_redo=>[q{.msw-undo-buttons button:not(.msw-undo-clear),#msw-undo-switch,#msw-undo-limit},'Rückgängig und Wiederholen'],
+        history=>[q{.msw-undo-toggle,.msw-undo-clear,.msw-undo-list},'Änderungsverlauf und Löschen'],
+        triggers=>[q{#trigdevnew,#trigon,#trigoff,#trigcmdon,#trigcmdoff},'Event-Auslöser'],
+        trigger_conditions=>[q{#triggercondition},'Triggerbedingungen'],
+        event_distributor=>[q{.msw-modern-distributor-details,#Distributor},'Event-Verteiler'],
+        event_monitor=>[q{#eventmonitor,#aw_addevent},'Eventmonitor'],
+        event_history=>[q{.msw-evt-log,#msw-event-wrapper},'Ereignisverlauf'],
+        event_recording=>[q{.msw-header-eventsave,#eventsave},'Ereignisse aufzeichnen'],
+        event_filter=>[q{#triggerwhitelist,#searchstringtrigger},'Ereignisse filtern'],
+        event_sequence=>[q{[onclick*="sequenz" i],[onclick*="writeattr"]},'Ereignisfolgen'],
+        schedule=>[q{#timeon,#timeoff,#timeononly,#timeoffonly,#timeonoffonly},'Zeitsteuerung'],
+        random_timer=>[q{.randomidclass},'Zufallszeiten'],
+        countdown=>[q{[id^=countdownon],[id^=countdownoff]},'Countdown'],
+        branches=>[q{.msw-modern-branch-details,#aw_new_dev,.msw-dev-transfer},'Befehlszweige und IDs'],
+        conditions=>[q{.msw-branch-cond},'Bedingungsprüfung'],
+        commands=>[q{.msw-branch-command,.msw-branch-test},'CMD1 und CMD2'],
+        freecmd=>[q{[id*="FreeCmd-AbsCmd"] textarea,textarea[id*="FreeCmd-AbsCmd"],[id^=cmdonoptFreeCmd],[id^=cmdoffoptFreeCmd]},'FreeCmd'],
+        groups=>[q{[name=MSwitch_Device_Groups],#affected_third_devices},'Befehlsgruppen'],
+        priorities=>[q{[id^=reihe],[id^=showreihe]},'Prioritäten'],
+        delays=>[q{.msw-branch-time},'Verzögerungen'],
+        repeats=>[q{.msw-branch-repeat},'Wiederholungen'],
+        safemode=>[q{#msw-header-safemode,[data-safe-current]},'Schutzmodus'],
+        wizard=>[q{.msw-device-generator,[data-wz=apply]},'Einrichtungsassistent'],
+        templates=>[q{[onclick*="template" i]},'Vorlagen laden und speichern'],
+        device_import=>[q{.msw-import-card,[onclick*="saveconfig" i]},'Geräteimport'],
+        import_check=>[q{[data-wz=preview],[data-wz=check]},'Importprüfung'],
+        backup_device=>[q{[onclick*="backup_MSwitch"]},'Einzelsicherung'],
+        backup_full=>[q{[onclick^="backup("],#msw-backup-time,#loadbackup1},'Gesamtsicherung'],
+        restore=>[q{#loadbackup,#xxxloadbackup,#msw-loadbackup-local,[onclick^="restore("]},'Wiederherstellung'],
+        config_defaults=>[q{#sets .msw-settings-table},'Grundeinstellungen'],
+        config_transfer=>[q{#msw-settings-apply,#msw-settings-source},'Einstellungen übertragen'],
+        config_help=>[q{[data-msw-screen=helps],#helps},'Hilfseinstellungen'],
+        config_corrections=>[q{[data-msw-screen=renames],#renames},'Systemkorrekturen'],
+        version=>[q{[data-msw-screen=version],#version,#msw-beta-install},'Modulversion und Update'],
+        file_status=>[q{[data-msw-screen=msw-file-page],#msw-file-page},'Datei- und Ladestatus'],
+        debug_log=>[q{#log,.msw-debug-toolbar,[data-logfiles]},'Logausgabe'],
+        live_monitor=>[q{#activelog},'Live-Monitor'],
+        log_filter=>[q{.msw-trace details},'Logfilter'],
+        level8_device=>[q{[data-msw-diag8-start],[data-msw-support]},'Level 8 · Einzelprüfung'],
+        level8_all=>[q{#msw-all-debug > button:first-of-type,.msw-row-actions button},'Level 8 · Gesamtprüfung'],
+        config_scan=>[q{[data-scan-only],[data-msw-scan-only],[data-msw-diag8-start],#msw-all-debug > button:first-of-type},'Konfigurationsprüfung'],
+        runtime_observation=>[q{[data-msw-duration],.msw-debug-duration},'Laufzeitbeobachtung'],
+        test_reports=>[q{[data-msw-diag8-download],[data-reset-reports],[data-batch-export]},'Testberichte'],
+        resources=>[q{[data-resources]},'Ressourcen und Performance'],
+        autofix=>[q{#msw-active-correction,[data-msw-diag8-fix],.msw-batch-fix},'Basis-Autokorrektur'],
+        learning=>[q{[data-learning-stats],[data-msw-learn],[data-msw-learning-toggle],#msw-learning-switch},'Lernfunktion Level 8'],
+        rule_management=>[q{[data-rule-admin]},'Korrekturregeln verwalten'],
+    );
+    # MSW_RELEASE_TEMP: FHEM verwendet hier UTF-8-Bytes für die Quelltexte.
+    for my $item (values %targets){ utf8::decode($item->[1]) unless utf8::is_utf8($item->[1]); }
+    my $selectors=JSON->new->ascii->encode({map {$_=>$targets{$_}} grep {$MSwitch_Restricted{$_}} keys %targets});
+    my $js="<script>window.MSwitchRestricted=$flags;window.MSwitchDenied=$deny;(function(targets){".<<'MSW_RELEASE_UI';
+ const blocked=window.MSwitchDenied;
+ if(!Object.keys(targets).length)return;
+ function mount(){
+  const root=document.querySelector('#msw-modern-root,#msw-config-ui,#msw-all-debug,.msw-device-generator,.msw-import-card');
+  if(!root)return;
+  const seen=new WeakMap();
+  function mark(node,key,label){
+   if(seen.get(node)?.has(key)||node.matches('input[type=hidden]'))return;
+   if(!seen.has(node))seen.set(node,new Set());seen.get(node).add(key);
+   const icon=document.createElement('span');
+   icon.className='msw-restriction-icon';icon.tabIndex=0;icon.setAttribute('role','img');
+   icon.title='Gesperrter Bereich · '+label;icon.setAttribute('aria-label',icon.title);
+   icon.dataset.mswRestricted=key;icon.textContent='ⓘ';icon.style.cssText='display:inline-block;font-size:13px;margin:0 4px;cursor:help;vertical-align:middle';
+   icon.onclick=e=>{e.preventDefault();e.stopPropagation();icon.focus()};
+   icon.onkeydown=e=>{if(e.key==='Escape')icon.blur()};
+   if(node.matches('input,button,select,textarea')){
+    icon.hidden=node.hidden;new MutationObserver(()=>{icon.hidden=node.hidden}).observe(node,{attributes:true,attributeFilter:['hidden']});
+   }
+   if(node.matches('details')&&node.querySelector('summary')&&!blocked[key])node.querySelector('summary').append(icon);
+   else node.before(icon);
+   if(!blocked[key])return;
+   node.inert=true;node.setAttribute('aria-disabled','true');node.style.opacity='.55';
+   if(node.matches('input,button,select,textarea'))node.disabled=true;
+   if(node.matches('details'))node.open=false;
+  }
+  const rules=Object.entries(targets);
+  function apply(scope){
+   for(const [key,[selector,label]] of rules){
+    if(scope!==document && scope.matches(selector))mark(scope,key,label);
+    for(const node of scope.querySelectorAll(selector))mark(node,key,label);
+   }
+  }
+  apply(document);
+  const pending=new Set();
+  let queued=false;
+  const observer=new MutationObserver(changes=>{
+   if(!root.isConnected){observer.disconnect();pending.clear();return}
+   for(const c of changes)for(const n of c.addedNodes)
+    if(n.nodeType===1&&!n.matches('.msw-restriction-icon'))pending.add(n);
+   if(queued||!pending.size)return;
+   queued=true;requestAnimationFrame(()=>{
+    queued=false;
+    for(const n of pending){
+     if(!root.contains(n))continue;
+     let parent=n.parentElement;
+     while(parent&&parent!==root&&!pending.has(parent))parent=parent.parentElement;
+     if(parent===root)apply(n);
+    }
+    pending.clear();
+   });
+  });
+  observer.observe(root,{childList:true,subtree:true});
+  window.addEventListener('pagehide',()=>observer.disconnect(),{once:true});
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else setTimeout(mount,0);
+})(PARAMETERS);</script>
+MSW_RELEASE_UI
+    $js=~s/PARAMETERS/$selectors/;
+    return $releaseMarkup=$js;
+}
+# MSW_RELEASE_TEMP END
 sub MSwitch_Initialize($) {
+    MSwitch_ReleaseLoad(); # MSW_RELEASE_TEMP
     # Vorher: MSwitch_Initialize
     my ($hash) = @_;
     delete $hash->{ParseFn} if ($hash->{ParseFn}//"") eq "MSwitch_Parse";
@@ -705,6 +967,7 @@ sub MSwitch_Rename($) {
     MSwitch_DeleteRepeats($hashold);
     RemoveInternalTimer($hash_new);
     MSwitch_DeleteRepeats($hash_new);
+    MSwitch_CommandForget($old_name);
     delete $modules{MSwitch}{defptr}{$old_name};
     $modules{MSwitch}{defptr}{$new_name} = $hash_new;
     return;
@@ -1559,6 +1822,7 @@ sub MSwitch_DefineHEX($$$) {
 # ======================================================================
 
 sub MSwitch_Define($$) {
+    MSwitch_Notify_Arm('define') unless $init_done;
     # Vorher: MSwitch_Define
 
     my ( $hash, $def ) = @_;
@@ -1671,6 +1935,18 @@ sub MSwitch_Undo_Eligible {
         && ($h->{NAME}//'') ne 'MSwitch_Test' && length($h->{FUUID}//'') && !$MSwitch_UndoGuard{$h->{FUUID}}
         && ($data{MSwitch}{runningbackup}//'') ne 'ja' && !$h->{helper}{mswRefreshBusy}
         && ReadingsVal($h->{NAME},'.First_init','') eq 'done' && MSwitch_UndoEnabled();
+}
+sub MSwitch_UI_SaveLock {
+    # Ursache für beide Speicherwege, unabhängig vom Status der aktiven Fehlerkorrektur.
+    return 'MSW_SAVE_LOCK_REGRESSION' if MSwitch_Ext_Active('test');
+    return 'MSW_SAVE_LOCK_BACKUP' if ($data{MSwitch}{runningbackup}//'') eq 'ja';
+    if (MSwitch_Diag_OnceLocked()) {
+        my $phase=$MSwitch_Diag_OnceRun->{phase}//'';
+        return 'MSW_SAVE_LOCK_BOOT' if $phase eq 'boot';
+        return 'MSW_SAVE_LOCK_OBSERVE' if $phase eq 'observe';
+        return 'MSW_SAVE_LOCK_DIAG';
+    }
+    return '';
 }
 sub MSwitch_Undo_Blocked {
     return MSwitch_Diag_OnceLocked() || MSwitch_Ext_Active('test') || ($data{MSwitch}{runningbackup}//'') eq 'ja';
@@ -2421,6 +2697,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
 </div>
 <label class="msw-debug-duration"><span>@@c59@@</span> <input type="number" min="60" max="86400" step="1" value="100" required disabled style="width:6em;padding:6px"> <span class="msw-duration-hint">@@c60@@</span></label>
 <label style="display:inline-flex;align-items:center;gap:7px;min-height:40px;margin:4px 10px 4px 0;cursor:pointer"><input type="checkbox" data-scan-only disabled style="width:18px;height:18px">@@c718@@</label>
+<label style="display:inline-flex;align-items:center;gap:7px;min-height:40px;margin-right:10px;cursor:pointer"><input type="checkbox" data-msw-boot disabled style="width:18px;height:18px">@@c1992@@</label>
 <button type="button" disabled>@@c61@@</button>
 <button type="button" data-batch-abort hidden disabled style="background:#9e2924;color:white;font-weight:bold">@@c62@@</button>
 <button type="button" data-reset-reports style="background:#fff1ee;color:#831e20;border:1px solid currentColor;border-radius:6px;padding:8px 12px;min-height:40px">@@c63@@</button>
@@ -2445,7 +2722,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
 <details data-logfiles style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">@@c71@@</summary><section></section></details>
 </details>
 <span hidden data-export-words>@@c927@@</span>
-<details class="msw-reg" style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px" ontoggle="if(this.open)import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229f').then(m=>m.openRegressionPanel(this)).catch(()=>this.lastElementChild.textContent='@@c505@@')">
+<details class="msw-reg" style="margin:12px 0;padding:10px;border:1px solid var(--msw-border,#aaa);border-radius:6px" ontoggle="if(this.open)import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230b').then(m=>m.openRegressionPanel(this)).catch(()=>this.lastElementChild.textContent='@@c505@@')">
 <summary style="cursor:pointer;font-weight:600">@@c72@@</summary>
 <noscript>JavaScript deaktiviert / JavaScript disabled</noscript>
 <div>Testansicht wird geladen …</div>
@@ -2453,10 +2730,11 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
 <script>
 (function(){
  const box=document.getElementById('msw-all-debug'), btn=box.querySelector('button'),
- stop=box.querySelector('[data-batch-abort]'), duration=box.querySelector('input[type=number]'), scanOnly=box.querySelector('[data-scan-only]'), info=box.querySelector('[role=status]'), log=box.querySelector('.results');
- let timer,busy=false,last='',runId=null,queued=null;
+ stop=box.querySelector('[data-batch-abort]'), duration=box.querySelector('input[type=number]'), scanOnly=box.querySelector('[data-scan-only]'), boot=box.querySelector('[data-msw-boot]'), info=box.querySelector('[role=status]'), log=box.querySelector('.results');
+ let timer,busy=false,last='',runId=null,queued=null,rowFrame=0;
+ const rowCache=new Map();
  const clear=box.querySelector('[data-batch-clear]'),common=box.querySelector('.common');
- const exportReport=document.createElement('button');
+ const exportReport=document.createElement('button');exportReport.dataset.batchExport='1'; // MSW_RELEASE_TEMP
  exportReport.type='button';exportReport.hidden=true;
  const exportWords=box.querySelector('[data-export-words]').textContent.split('~').slice(128);
  exportReport.textContent=exportWords[0];clear.after(exportReport);
@@ -2465,7 +2743,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
    const state=resultForExport;if(!state)return;
    exportReport.disabled=true;
    try{
-    const ui=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229f');
+    const ui=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230b');
     if(state===resultForExport)ui.download(state,exportWords);
    }catch(e){exportReport.textContent=exportWords[15]}
    finally{exportReport.disabled=false}
@@ -2510,7 +2788,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
  };
  clear.onclick=()=>{
    cleared={...snapshot};
-   log.replaceChildren();
+   cancelAnimationFrame(rowFrame);rowCache.clear();log.replaceChildren();
    common.hidden=true;commonRows.replaceChildren();resetStats();
    clear.hidden=true;
  };
@@ -2521,7 +2799,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
    resetStamp=e.detail;resetEpoch++;
    resultForExport=null;exportReport.hidden=true;
    clearTimeout(timer);last='';lastRun=runId=queued=null;
-   cleared={};snapshot={};log.replaceChildren();commonRows.replaceChildren();common.hidden=clear.hidden=true;resetStats();
+   cancelAnimationFrame(rowFrame);rowCache.clear();cleared={};snapshot={};log.replaceChildren();commonRows.replaceChildren();common.hidden=clear.hidden=true;resetStats();
    info.textContent='@@c65@@';info.dataset.result='idle';
    const reg=box.querySelector('.msw-reg');
    if(reg?.refreshRegression){
@@ -2552,17 +2830,111 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
  const desc=document.createElement('strong'), detail=document.createElement('div'), halt=document.createElement('button');
  halt.type='button';halt.textContent='@@c143@@';
  halt.style.cssText='margin:8px 0 0;padding:8px 14px;min-height:44px;background:#982b28;color:white;border:1px solid #80221e;border-radius:6px;cursor:pointer';
- banner.append(desc,detail,halt);
+ const follow=document.createElement('button'),liveBox=document.createElement('section');
+ follow.type='button';follow.textContent='@@c1581@@';
+ follow.style.cssText='margin:8px 10px 0 0;padding:8px 12px;border:1px solid #185635;background:#186438;color:white;border-radius:6px;cursor:pointer;min-height:44px';
+ liveBox.hidden=true;
+ liveBox.style.cssText='margin:8px 0;padding:12px;border:1px solid var(--msw-border,#8888);border-radius:8px;min-width:0;overflow-wrap:anywhere';
+ const liveTitle=document.createElement('strong'),liveState=document.createElement('div'),liveLog=document.createElement('pre'),liveBar=document.createElement('progress');
+ liveBar.style.cssText='width:100%;height:8px;display:block;margin:8px 0';
+ liveState.setAttribute('role','status');
+ liveLog.style.cssText='max-height:38vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;margin:8px 0 0';
+ liveBox.append(liveTitle,liveBar,liveState,liveLog);
+ box.prepend(liveBox);
+ let watching=null,liveTimer=0;
+ function livePlace(){
+   const modal=document.querySelector('[data-msw-diag8-modal][open]');
+   const host=modal||box;
+   if(liveBox.parentNode!==host)host.prepend(liveBox);
+ }
+ function showBatch(data){
+   if(!watching || !watching.batch)return;
+   if(data.runId!==watching.id){watching=null;liveBox.hidden=true;return}
+   if(data.phase==='observe'||data.status!=='running'){
+     liveBox.hidden=true;
+     if(!document.hidden && box.getClientRects().length)info.scrollIntoView({block:'center'});
+     watching=null;return;
+   }
+   livePlace();
+   liveBox.hidden=false;
+   const rows=Object.entries(data.rows||{});
+   liveBar.max=rows.length||1;liveBar.value=data.cursor||0;
+   liveState.textContent=(data.current||'')+' · '+liveBar.value+' / '+liveBar.max;
+   liveLog.textContent=rows.filter(([,v])=>v!=='pending').map(([n,v])=>n+' · '+v).join('\n');
+ }
+ async function observeOne(view){
+   if(watching!==view||view.busy||document.hidden||!box.isConnected)return;
+   clearTimeout(liveTimer);view.busy=true;
+   try{
+     const d=await request('get '+view.name+' diag8Status '+view.id+' '+view.offset);
+     if(watching!==view||!box.isConnected)return;
+     livePlace();
+     if(d.status==='restricted'){liveState.textContent='@@c1589@@';liveLog.replaceChildren();watching=null;return}
+     if(d.runId!==view.id||d.status!=='running'){
+       liveState.textContent=d.status==='aborted'?'@@c1584@@':'@@c1583@@';
+       if(d.runId===view.id&&d.report)liveLog.textContent=d.report;
+       liveBar.value=liveBar.max;watching=null;return;
+     }
+     liveBar.max=Number(d.duration)||1;
+     liveBar.value=Number(d.supportWaiting)||d.phase!=='observe'?0:Math.max(0,liveBar.max-Number(d.remaining));
+     liveState.textContent=(Number(d.supportWaiting)?'@@c1156@@':d.phase==='observe'?'@@c1585@@ '+Math.ceil(d.remaining)+' s':'@@c257@@')+
+       (d.triggerCount!=null?' · '+'@@c1158@@ '+d.triggerCount:'')+(Number(d.omitted)?' · '+'@@c1586@@ '+d.omitted:'');
+     const bottom=liveLog.scrollHeight-liveLog.scrollTop-liveLog.clientHeight<30;
+     if(!Number(d.offset))liveLog.replaceChildren();
+     if(d.lines.length)liveLog.append(document.createTextNode(d.lines.join('\n')+'\n'));
+     view.offset=Number(d.offset)+d.lines.length;
+     if(bottom)liveLog.scrollTop=liveLog.scrollHeight;
+   }catch(e){if(watching===view)liveState.textContent='@@c1582@@'}
+   finally{
+     view.busy=false;
+     if(watching===view&&box.isConnected&&!document.hidden)liveTimer=setTimeout(()=>observeOne(view),2000);
+   }
+ }
+ follow.onclick=()=>{
+   const state=currentTest;if(!state)return;
+   const nav=box.closest('#msw-config-ui')?.querySelector('[data-msw-screen="msw-all-debug"]');
+   if(nav&&nav.closest('[inert]'))return;
+   if(nav&&!nav.disabled)nav.click();
+   else if(nav&&nav.dataset.batchLock&&typeof screen==='function')screen('msw-all-debug');
+   else if(!box.getClientRects().length)return;
+   clearTimeout(liveTimer);watching=null;liveBox.hidden=true;
+   let target=info;
+   if(state.regId){
+     const reg=box.querySelector('.msw-reg');
+     if(reg&&!reg.closest('[inert]')){
+       if(reg.open)reg.refreshRegression?.();else reg.open=true;
+       target=reg;
+     }
+   }
+   if(state.diagId){
+     liveTitle.textContent=state.label+' · '+state.diagName;
+     liveLog.replaceChildren();liveState.textContent=state.phase;liveBar.removeAttribute('value');
+     watching={name:state.diagName,id:state.diagId,offset:0,batch:!!Number(state.batchOnlyFlag)};
+     if(watching.batch){
+       if(batchCache)showBatch(batchCache);
+       if(!busy&&!batchCache)check(false);
+       if(watching){livePlace();liveBox.hidden=false;target=liveBox}
+     }else{
+       livePlace();liveBox.hidden=false;target=liveBox;observeOne(watching);
+     }
+   }
+   requestAnimationFrame(()=>target.scrollIntoView({block:'start',behavior:'instant'}));
+ };
+ banner.append(desc,detail,follow,halt);
  const home=document.createElement('div');
  (box.closest('#msw-config-ui')?.querySelector('.msw-config-nav')||box).before(home);
  home.append(banner);
- let currentTest=null,tracking=false,stopping=false;
+ let currentTest=null,tracking=false,stopping=false,statusFlight=null,nextIdle=0;
+ function sharedStatus(){
+   if(!statusFlight)statusFlight=request('get MSwitch_Config extensionStatus batch').finally(()=>{statusFlight=null});
+   return statusFlight;
+ }
  async function track(){
    if(!box.isConnected){clearInterval(watcher);banner.remove();home.remove();return}
    if(document.hidden||tracking||stopping)return;
    tracking=true;
    try{
-     const state=await request('get MSwitch_Config activeTests');
+     const state=box.getClientRects().length ? (await sharedStatus()).activeTests||{} : await request('get MSwitch_Config activeTests');
      if(stopping)return;
      const was=currentTest;
      currentTest=state.token?state:null;
@@ -2570,10 +2942,13 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
      if(!currentTest){if(was)box.refreshStatus();return}
      const modal=document.querySelector('[data-msw-diag8-modal][open]');
      // Der Gesamttest hat im Dialog bereits einen eigenen Abbruchknopf.
-     const host=modal && !Number(state.batchOnly) ? modal : home;
+     const host=modal || home;
+     halt.hidden=!!Number(state.batchOnly);
+     follow.hidden=!(state.diagId||state.regId);
      if(banner.parentNode!==host)host.append(banner);
      desc.textContent=state.label+' · '+state.device;
      detail.textContent=state.phase+(state.left!=null?' · Restzeit '+Math.floor(state.left/3600)+':'+String(Math.floor(state.left/60)%60).padStart(2,'0')+':'+String(state.left%60).padStart(2,'0'):'');
+     if(state.regId)detail.textContent+=' · '+state.completed+' / '+state.total+' · '+'@@c1587@@ '+state.errors+' · '+'@@c1588@@ '+state.warnings;
      halt.disabled=false;
      btn.disabled=scanOnly.disabled=duration.disabled=true;
    }catch(e){if(currentTest){detail.textContent='@@c144@@';halt.disabled=true}}
@@ -2591,7 +2966,12 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
    }catch(e){await MSwitch_Dialog.notice('@@c147@@')}
    finally{stopping=false;halt.disabled=false;track()}
  };
- const watcher=setInterval(track,3000);
+ const watcher=setInterval(()=>{
+   if(!box.isConnected||currentTest||runId||Date.now()>=nextIdle){
+     nextIdle=Date.now()+12000;
+     track();
+   }
+ },2000);
  Promise.resolve().then(track);
  const safeList=box.querySelector('[data-safe-current]');
  let safeTimer;
@@ -2655,7 +3035,9 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
    if(previousRun && !running && typeof window.mswitchDiag8Lock==='function')window.mswitchDiag8Lock();
    stop.hidden=stop.disabled=!runId;
    if(running)scanOnly.checked=Number(data.scanOnly)===1;
-   btn.disabled=scanOnly.disabled=locked||!!currentTest;
+   btn.disabled=scanOnly.disabled=boot.disabled=locked||!!currentTest;
+   if(running)boot.checked=!!data.bootStatus;
+   else if(previousRun)boot.checked=false;
    duration.disabled=btn.disabled||scanOnly.checked;
    if(running && data.duration)duration.value=data.duration;
    const analysis={...data.analysis},learning={...data.learning};
@@ -2692,6 +3074,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
    const msg={idle:'@@c65@@',locked:'@@c159@@',aborted:'@@c907@@',
      done:Number(data.scanOnly)?'@@c720@@':'@@c161@@',running:data.phase!=='observe'?'@@c164@@ '+(data.current||''):'@@c162@@ '+data.remaining+' s · '+'@@c165@@'};
    info.textContent=data.error || (msg[data.status]||'@@c166@@')+(names.length?' · '+names.length+' @@c167@@ '+issues+' @@c168@@':'');
+   if(data.bootStatus)info.textContent+=' · FHEM-Startprüfung: '+data.bootStatus;
    const inactive=names.filter(name=>analysis[name]?.disabled==='1'||analysis[name]?.disabled===1).length;
    const notices=names.filter(n=>rows[n]==='notice').length;
    const warnings=names.filter(n=>rows[n]==='warning').length;
@@ -2713,7 +3096,10 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
    const key=JSON.stringify([rows,running,data.current,visible,first,analysis,learning,hits,data.status]);
    if(last!==key){
      last=key;
-     const top=running?log.scrollTop:0, fragment=document.createDocumentFragment();
+     cancelAnimationFrame(rowFrame);
+     const top=running?log.scrollTop:0;
+     const keep=new Set(visible);
+     for(const [name,node] of rowCache)if(!keep.has(name)){node.remove();rowCache.delete(name)}
      const expanded=new Set(Array.from(log.querySelectorAll('details[open]'),el=>el.dataset.device));
      drawStats(visible,learning);
      const causes=new Map();
@@ -2732,8 +3118,20 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
        line.textContent=target+' @@c174@@ '+devices.length+' @@c175@@ '+devices.sort((a,b)=>a.localeCompare(b,'de')).join(', ');
        commonRows.append(line);
      }
-     for(const name of visible){
-       const meta=analysis[name]||{};
+     let index=0;
+     function paintRows(){
+      if(!box.isConnected||last!==key)return;
+      const end=Math.min(visible.length,index+60);
+      for(;index<end;index++){
+       const name=visible[index],meta=analysis[name]||{};
+       const fingerprint=JSON.stringify([data.runId,data.status,snapshot[name],first[name],data.runtimeWarnings?.[name]]);
+       const cached=rowCache.get(name);
+       if(cached && cached.mswKey===fingerprint){
+         cached.mswState=data;
+         if(log.children[index]!==cached)log.insertBefore(cached,log.children[index]||null);
+         continue;
+       }
+       cached?.remove();
        const state=rows[name], row=document.createElement('div'), label=document.createElement('b');
        label.textContent=name;
        if(Number(meta.disabled)){
@@ -2865,16 +3263,16 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
        if(data.status==='done' && name!=='MSwitch_Config'){
          const toggle=document.createElement('button');
          const disable=!Number(meta.disabled);
-         toggle.type='button';toggle.textContent=disable?'@@c1578@@':'@@c1576@@';
+         toggle.dataset.switch='1';toggle.type='button';toggle.textContent=disable?'@@c1578@@':'@@c1576@@';
          toggle.setAttribute('aria-label',toggle.textContent+' · '+name);
-         toggle.onclick=()=>toggleResult(name,data,toggle,disable);
+         toggle.onclick=()=>toggleResult(name,row.mswState,toggle,disable);
          actions.append(toggle);
        }
        if(data.status==='done' && name!=='MSwitch_Config' && (state==='error'||state==='warning'||Number(meta.disabled))){
          const del=document.createElement('button');
          del.type='button';del.className='msw-device-delete';del.textContent='@@c1570@@';
          del.setAttribute('aria-label',del.textContent+' · '+name);
-         del.onclick=()=>deleteResult(name,data,del);
+         del.onclick=()=>deleteResult(name,row.mswState,del);
          actions.append(del);
        }
        const folds=[...row.children].filter(x=>x.tagName==='DETAILS');
@@ -2887,11 +3285,15 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
          row.append(more);
        }
        row.classList.add('msw-compact-row');
-       fragment.append(row);
+       row.mswState=data;row.mswKey=fingerprint;rowCache.set(name,row);
+       log.insertBefore(row,log.children[index]||null);
+      }
+      if(index<visible.length)rowFrame=requestAnimationFrame(paintRows);
+      else if(!running)log.scrollTop=top;
      }
-     log.replaceChildren(fragment);log.scrollTop=top;
+     paintRows();
    }
-   if(locked) timer=setTimeout(()=>check(false),1000);
+   if(locked) timer=setTimeout(()=>check(false),2000);
  }
  async function toggleResult(name,data,button,disable){
    if(busy||currentTest||button.disabled||!button.isConnected||!/^[\w.-]+$/.test(name))return;
@@ -3241,7 +3643,7 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
    loading=true;
    clearTimeout(loadTimer);
    let state={};
-   try{state=await request('get MSwitch_Config extensionStatus batch');}catch(e){}
+   try{state=await sharedStatus();}catch(e){}
    finally{loading=false;}
    for(const key of ['diag','test']){
      const field=box.querySelector('[data-load="'+key+'"]'), value=state && state[key];
@@ -3259,18 +3661,30 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
      field.textContent=item.status==='saved'?'@@c263@@ '+item.bytes+' B · '+(k==='Learning'?item.devices+' @@c265@@':item.enabled+' @@c266@@'):
        item.status==='missing'?'@@c267@@':item.status==='error'?'@@c268@@':'@@c255@@';
    }
-   loadTimer=setTimeout(refreshLoad,5000);
+   loadTimer=setTimeout(refreshLoad,runId||currentTest||state.diag!=='off'||state.test!=='off'?5000:15000);
  }
+ let batchCache=null;
  async function check(start,abortId){
    if(busy || !box.isConnected)return;
+   if(!start&&!abortId&&document.hidden)return;
    busy=true;clearTimeout(timer);btn.disabled=scanOnly.disabled=duration.disabled=true;
    try{
      const command=abortId?'set MSwitch_Config diag8AllAbort '+abortId:
-       start?'set MSwitch_Config diag8AllStart '+start:'get MSwitch_Config diag8AllStatus';
+       start?'set MSwitch_Config diag8AllStart '+start:'get MSwitch_Config diag8AllStatus'+
+         (batchCache?.cursor && batchCache.runId===runId?' '+runId+' '+batchCache.cursor:'');
      const epoch=resetEpoch;
      const reply=await request(command);
      if(epoch!==resetEpoch)return;
-     render(abortId ? await request('get MSwitch_Config diag8AllStatus') : reply);
+     let update=abortId ? await request('get MSwitch_Config diag8AllStatus') : reply;
+     if(epoch!==resetEpoch)return;
+     if(update.deltaFrom){
+       if(!batchCache || update.runId!==batchCache.runId || update.deltaFrom!==batchCache.cursor){
+         batchCache=null;throw Error('Diagnose erneut synchronisieren');
+       }
+       for(const key of ['rows','analysis'])update[key]={...batchCache[key],...update[key]};
+     }
+     batchCache=update.status==='running'?update:null;
+     render(update);showBatch(update);
    }catch(e){
      info.textContent='@@c269@@';
      timer=setTimeout(()=>check(false),3000);
@@ -3288,16 +3702,23 @@ dialog.msw-batch-preview>button {background:transparent;color:#185834}
  btn.onclick=async()=>{
    if(busy || btn.disabled || (!scanOnly.checked && !duration.reportValidity()))return;
    const seconds=scanOnly.checked?'scan':duration.valueAsNumber;
-   if(await MSwitch_Dialog.ask(scanOnly.checked?'@@c719@@':'@@c270@@ '+seconds+' @@c271@@',{titleKey:'dialog_diag_all',actionKey:'dialog_start'}) && !busy && !btn.disabled && box.isConnected && (scanOnly.checked?'scan':duration.valueAsNumber)===seconds)check(seconds);
+   if(await MSwitch_Dialog.ask(scanOnly.checked?'@@c719@@':'@@c270@@ '+seconds+' @@c271@@',{titleKey:'dialog_diag_all',actionKey:'dialog_start'}) && !busy && !btn.disabled && box.isConnected && (scanOnly.checked?'scan':duration.valueAsNumber)===seconds)check(boot.checked?seconds+'-boot':seconds);
  };
  scanOnly.onchange=()=>{duration.disabled=btn.disabled||scanOnly.checked};
- box.refreshStatus=()=>{check(false);Promise.resolve().then(refreshLoad);};
- document.addEventListener('visibilitychange',refreshLoad);
+ box.refreshStatus=()=>{check(false);track();Promise.resolve().then(refreshLoad);};
+ const wake=()=>{
+   if(document.hidden){clearTimeout(liveTimer);return}
+   if(box.getClientRects().length)box.refreshStatus();else track();
+   if(watching&&!watching.batch)observeOne(watching);
+ };
+ document.addEventListener('visibilitychange',wake);
  const detach=new MutationObserver(()=>{
    if(box.isConnected)return;
    window.removeEventListener('mswReportsReset',emptyReports);
    detach.disconnect();clearTimeout(loadTimer);clearTimeout(timer);
-   document.removeEventListener('visibilitychange',refreshLoad);
+   document.removeEventListener('visibilitychange',wake);
+   clearInterval(watcher);clearTimeout(safeTimer);cancelAnimationFrame(rowFrame);
+   clearTimeout(liveTimer);watching=null;liveBox.remove();banner.remove();home.remove();
  });
  detach.observe(document.body,{childList:true,subtree:true});
  if(!document.getElementById('msw-config-ui')){box.dataset.standalone='yes';box.style.display='block';box.refreshStatus();}
@@ -3335,6 +3756,9 @@ HTML
 </details>
 </section>
 DEVHTML
+        unless ($MSwitch_Restricted{viewer} || $MSwitch_Restricted{import}) { # MSW_RELEASE_TEMP
+            for($button,$panel){s{<span class="msw-restriction-icon"[^>]*>&#9432;</span>}{}g;s{ title="\@\@c960\@\@"}{}g}
+        }
         if($manager){ # MSW_RELEASE_TEMP
             $panel.=$access->{ownerUI};
             $button.=q{<button type="button" data-msw-screen="msw-features" aria-pressed="false" onclick="screen('msw-features')" title="@@c960@@">@@c1136@@ <span class="msw-restriction-icon" role="img" aria-label="@@c960@@" title="@@c960@@">&#9432;</span></button>};
@@ -3402,7 +3826,7 @@ if(dp){
  if(data==='msw-developer'){
   var vp=dp.querySelector('[data-msw-viewer]');
   vp.open=true;
-  import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229f').then(function(m){return m.openViewerPanel(vp)}).then(function(){
+  import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230b').then(function(m){return m.openViewerPanel(vp)}).then(function(){
    if(vp.dataset.viewerAllowed==='0'){
     var tile=document.querySelector('[data-msw-screen="msw-developer"]');
     if(tile)tile.remove();
@@ -3433,7 +3857,14 @@ sub MSwitch_ActiveTests {
     my $allowed=!$h->{CL} || !grep {!Authorized($h->{CL},'devicename',$_,1)} @names;
     return {restricted=>1} unless $allowed;
     my $left=$r?int($r->{until}-gettimeofday()+0.999):0;
-    return {batchOnly=>($r && $r->{batch} && !$t ? 1:0),token=>join('_',map {$_->{id}} grep {$_} ($r,$t)),device=>join(', ',@names),
+    my $view=$t ? $test->{helper}{mswTestView} : undef;
+    return {
+        ($view && $view->{id} eq $t->{id} ? (regId=>$t->{id},completed=>scalar(@{$view->{items}}),total=>$view->{total},
+          warnings=>$t->{warn}//0,errors=>scalar(@{$t->{failed}||[]})) : ()),
+        ($r && !$MSwitch_Blocked{runtime_observation} && ($r->{batch} ? !$MSwitch_Blocked{level8_all} :
+           !$MSwitch_Blocked{level8_device} && !$MSwitch_Blocked{debug_log} && !$MSwitch_Blocked{test_reports} && (!$r->{support} || !$MSwitch_Blocked{support}))
+          ? (diagName=>$r->{device},diagId=>$r->{id},batchOnlyFlag=>$r->{batch}?1:0) : ()),
+        batchOnly=>($r && $r->{batch} && !$t ? 1:0),token=>join('_',map {$_->{id}} grep {$_} ($r,$t)),device=>join(', ',@names),
         label=>join(' + ',$r?(MSwitch_Config_String($r->{batch}?'c510':'c511')):(),$t?(MSwitch_Config_String('c512')):()),
         phase=>$r?MSwitch_Config_String($r->{phase} eq 'observe'?($r->{support} && !$r->{observeStarted}?'c1156':'c165'):'c257'):ReadingsVal('MSwitch_Test','test_current','Prüfung läuft'),
         ($r && $r->{phase} eq 'observe' && (!$r->{support} || $r->{observeStarted})?(left=>$left>0?$left:0):())};
@@ -3445,7 +3876,7 @@ sub MSwitch_Diag_BatchStatus {
     return $MSwitch_Diag_BatchLast || {status=>'idle'} unless $r;
     return {status=>'locked'} unless $r->{batch};
     my $left=$r->{until}-gettimeofday();
-    return {status=>'running',phase=>$r->{phase},runId=>$r->{id},scanOnly=>$r->{scanOnly},duration=>$r->{duration},remaining=>int($r->{phase} eq 'observe' && $left>0?$left+0.999:0),
+    return {status=>'running',bootStatus=>$r->{bootStatus},phase=>$r->{phase},runId=>$r->{id},scanOnly=>$r->{scanOnly},duration=>$r->{duration},remaining=>int($r->{phase} eq 'observe' && $left>0?$left+0.999:0),
         current=>($r->{index}<@{$r->{names}} ? $r->{names}[$r->{index}] : undef),rows=>$r->{batch},safeHits=>$r->{safeHits}||{},analysis=>$r->{analysis},firstRuntimeError=>$r->{firstRuntimeError}};
 }
 
@@ -3670,6 +4101,11 @@ sub MSwitch_ResourceStatus {
 sub MSwitch_Get($$@) {
     # Vorher: MSwitch_Get
     my ( $hash, $name, $opt, @args ) = @_;
+    if (%MSwitch_Blocked && (my $lock=MSwitch_ReleaseDenied('get',$name,$opt,@args))) { return "MSW_SAVE_ERROR: Gesperrter Bereich ($lock)" } # MSW_RELEASE_TEMP
+    return MSwitch_UI_SaveLock() || 'MSW_SAVE_FREE' if ($opt//'') eq 'mswSaveLock' && !@args;
+    if (($opt//'') eq 'notifyCheck' && $name eq 'MSwitch_Config' && !@args && ReadingsVal($name,'.msconfig',0) eq '1') {
+        return MSwitch_Notify_Audit(undef,undef,$hash->{CL},0);
+    }
     if (($opt//'') eq 'mswTiming' && !@args) {
         my $p=$defs{$name}{helper}{mswTiming};
         $p->{active}=0 if $p && gettimeofday()>$p->{until};
@@ -3701,6 +4137,7 @@ sub MSwitch_Get($$@) {
             my $learn=MSwitch_Learning_Status($hash);
             $learn->{mode}=!$r?'ready':!$r->{batch}?'single':$r->{phase} ne 'observe'?'setup':keys(%{$r->{learnObserved}||{}})?'observed':'watch';
             $ext->{learning}=$learn;
+            $ext->{activeTests}=MSwitch_ActiveTests($hash);
         }
         if (@args==1 && $args[0] eq 'device') {
             $ext->{view}=MSwitch_Diag_View($name);
@@ -3712,7 +4149,7 @@ sub MSwitch_Get($$@) {
         }
         return MSwitch_UI_JSON($ext);
     }
-    if (($opt//'') eq 'diag8AllStatus' && $name eq 'MSwitch_Config' && !@args && ReadingsVal($name,'.msconfig',0) eq '1') {
+    if (($opt//'') eq 'diag8AllStatus' && $name eq 'MSwitch_Config' && (!@args || (@args==2 && $args[0]=~/\Adiag8-[0-9]+\.[0-9]+-[0-9]+\z/ && $args[1]=~/\A\d{1,8}\z/)) && ReadingsVal($name,'.msconfig',0) eq '1') {
         my $batch=MSwitch_Diag_BatchStatus();
         my %live;
         if ($batch->{status} ne 'running' && $batch->{status} ne 'locked') {
@@ -3729,6 +4166,22 @@ sub MSwitch_Get($$@) {
                 $live{$n}={stage=>$now{safeStage},token=>$now{safeToken},until=>$now{safeUntil}};
             }
         }
+        if (($batch->{status}//'') eq 'running' && $MSwitch_Diag_OnceRun) {
+            my $run=$MSwitch_Diag_OnceRun;
+            my $end=$run->{index}//0;
+            my $start=@args && $args[0] eq $run->{id} && $args[1]<=$end ? $args[1] : 0;
+            if ($start) {
+                # Letztes Gerät erneut übertragen, falls sein Perl-Nachweis gerade fertig wurde.
+                my %names=map {$_=>1} (@{$run->{names}}[$start-1..$end-1],
+                    keys %{$batch->{firstRuntimeError}||{}},keys %{$batch->{safeHits}||{}});
+                my %delta=(%$batch,cursor=>$end,deltaFrom=>$start);
+                for my $field (qw(rows analysis)) {
+                    $delta{$field}={map {$_=>$batch->{$field}{$_}} grep {exists $batch->{$field}{$_}} keys %names};
+                }
+                return MSwitch_UI_JSON(\%delta);
+            }
+            $batch->{cursor}=$end;
+        }
         return MSwitch_UI_JSON({%$batch,safeLive=>\%live});
     }
     if (($opt//'') eq 'diag8Support'){
@@ -3738,6 +4191,25 @@ sub MSwitch_Get($$@) {
         return MSwitch_UI_JSON($out||{ok=>0});
     }
     if (defined($opt) && $opt eq 'diag8Status') {
+        # Nur lesende Zweitansicht. Die normale FHEM-Geräteberechtigung bleibt wirksam.
+        if (@args==2 && $args[0]=~/\Adiag8-\d+\.\d+-\d+\z/ && $args[1]=~/\A\d{1,5}\z/) {
+            my ($id,$offset)=@args;
+            my $r=$MSwitch_Diag_OnceRun;
+            return MSwitch_UI_JSON({status=>'restricted'}) if
+                ($hash->{CL} && !Authorized($hash->{CL},'devicename','MSwitch_Config',1))
+                || (grep {$MSwitch_Blocked{$_}} qw(level8_device runtime_observation debug_log test_reports))
+                || ($r && $r->{support} && $MSwitch_Blocked{support});
+            my $out=MSwitch_Diag_OnceStatus($name,$id);
+            return MSwitch_UI_JSON({status=>'idle'}) unless ($out->{runId}//'') eq $id;
+            if ($out->{status} ne 'running') {
+                return MSwitch_UI_JSON({runId=>$id,status=>$out->{status},report=>$out->{report}//''});
+            }
+            my $lines=$r->{lines}||[];
+            $offset=0 if $offset>@$lines;
+            delete $out->{triggers}; # Bereits als SUPPORT-AUSLOESER im Protokoll
+            return MSwitch_UI_JSON({%$out,offset=>0+$offset,omitted=>$r->{omitted}//0,
+                lines=>[map {MSwitch_UI_MaskCsrf($_)} @$lines[$offset..$#$lines]]});
+        }
         return MSwitch_UI_JSON({device=>$name,status=>'error',error=>'Verwendung: get <Device> diag8Status [runId]'}) if @args>1;
     return MSwitch_UI_JSON({%{MSwitch_Diag_OnceStatus($name,$args[0])},view=>MSwitch_Diag_View($name)});
     }
@@ -3761,12 +4233,13 @@ sub MSwitch_Get($$@) {
     return MSwitch_UI_JSON(MSwitch_Runtime_Snapshot($hash)) if defined($opt) && $opt eq 'uiRuntimeTiles' && !@args;
     # Lesender Abgleich nur bei zeitgleichen UI-Speichervorgaengen.
     if (($opt//'') eq 'regressionEnvironment' && $name eq 'MSwitch_Config' && ReadingsVal($name,'.msconfig',0) eq '1') {
-        return MSwitch_UI_JSON({perl=>"$^V",module=>$version,protocol=>2,build=>'20261229f',echo=>$FW_webArgs{mswProbe} // ''});
+        return MSwitch_UI_JSON({perl=>"$^V",module=>$version,protocol=>2,build=>'20261230b',echo=>$FW_webArgs{mswProbe} // ''});
     }
     if (defined($opt) && $opt eq 'uiSaveCheck') {
         return AttrVal($name,'MSwitch_Help','0') eq '1' ? 'MSW_WRITE_OK':'MSW_HELP_MISMATCH' if @args==1 && $args[0] eq 'help';
         return (($hash->{helper}{aktivelog}//'') eq 'on'?1:0) == $args[1] ? 'MSW_WRITE_OK':'MSW_LOG_MISMATCH' if @args==2 && $args[0] eq 'logging' && $args[1] =~ /^[01]$/;
         return MSwitch_UI_TriggerCheck($name,$args[1]) if @args==2 && $args[0] eq 'trigger';
+        return MSwitch_UI_TriggerCheck($name,$args[1],1) if @args==2 && $args[0] eq 'triggerCompare';
         my $r=$hash->{helper}{mswReceipt};
         return $r && @args==1 && $args[0] eq $r->[0] && time-$r->[1]<90 ? $r->[2] : 'MSW_NO_RECEIPT';
     }
@@ -6190,8 +6663,8 @@ sub MSwitch_UI_SaveAdapter {
        try{return await send('get '+name+' uiSaveCheck '+id,false)}catch(ignored){}
      }
      const message=kind+' · '+t.js_save_check+' · '+window.MSwitchTransport.scrub(error.message).slice(0,180);
-     if(window.MSwitch_SaveNotice)window.MSwitch_SaveNotice(kind,error,false);
-     else window.prompt(t.js_save_copy,message);
+     if(window.MSwitch_SaveNotice){window.MSwitch_SaveNotice(kind,error,false);if(error.mswReason)throw Error(error.mswReason);}
+     else window.prompt(t.js_save_copy,kind+" · "+t.js_save_check+" · "+(String(error.message).match(/HTTP [0-9]{3}|MSW_[A-Z_]+/)||[t.js_save_reply])[0]);
      throw Error(message);
    }
  };
@@ -6203,7 +6676,7 @@ MSW_ADAPTER
 # Gemeinsame, bestaetigte Schreibschnittstelle auch in normalen Geraeteansichten.
 sub MSwitch_UI_DeviceClientJS {
     my ($language,$page_texts)=@_;
-    return '<script type="text/javascript">'.MSwitch_UI_SaveAdapter($language).'window.MSwitch_SaveProtocol=2;window.MSwitch_ServerBuild="20261229f";window.MSwitch_UI_Texts = '
+    return '<script type="text/javascript">'.MSwitch_UI_SaveAdapter($language).'window.MSwitch_SaveProtocol=2;window.MSwitch_ServerBuild="20261230b";window.MSwitch_UI_Texts = '
         . MSwitch_UI_Text_JSON($page_texts) . ";</script>";
 }
 sub MSwitch_UI_Receipt {
@@ -6228,22 +6701,55 @@ sub MSwitch_UI_TriggerFields {
     return split(/ /,MSwitch_Asc($wire));
 }
 sub MSwitch_UI_TriggerCheck {
-    my ($n,$hex)=@_;
+    my ($n,$hex,$detail)=@_;
     my @v=MSwitch_UI_TriggerFields($hex);
     return 'MSW_TRIGGER_INVALID' unless @v>=7 && @v<=8 && length($v[0]);
     my @keys=('device',(map {"time_$_"} 1..5),'condition','Whitelist');
     for (1..5) { $v[$_]='' if $v[$_] eq 'NoTimer' }
     $v[6]=$v[6] eq 'NoCondition' ? '' : MSwitch_Hex($v[6]);
     my @bad=grep { ReadingsVal($n,'.Trigger_'.$keys[$_],'') ne ($v[$_] // '') } 0..7;
+    # Nur auf ausdrückliche Leseanfrage die abweichenden Werte zurückliefern.
+    if ($detail && @bad) {
+        my @diff;
+        for my $i (@bad) {
+            my ($want,$got)=($v[$i]//'',ReadingsVal($n,'.Trigger_'.$keys[$i],''));
+            if ($i==6) {
+                for ($want,$got) {
+                    $_=MSwitch_Asc($_) if /\A(?:[\da-fA-F]{2})*\z/;
+                    s/#\[sp\]/ /g;
+                }
+            }
+            push @diff,[$keys[$i],$want,$got];
+        }
+        return MSwitch_UI_JSON({diff=>\@diff});
+    }
     return @bad ? 'MSW_TRIGGER_MISMATCH:'.join(',',@keys[@bad]) : 'MSW_TRIGGER_OK';
 }
 my %MSwitch_UndoTracked=(set_trigger=>'Auslöser und Zeitsteuerung',set_trigger_ajax=>'Auslöser und Zeitsteuerung',trigger=>'Triggerdetails',devices=>'Geräte und Befehlszweige',details=>'Befehlszweig',detailsraw=>'Befehlszweig',detailsrawsingle=>'Befehlszweig',detailsrawall=>'Befehlszweige',setbridge=>'Event-Verteiler',notifyset=>'Auslöser',whitelist=>'Whitelist',addevent=>'Event manuell hinzugefügt',del_trigger=>'Eventliste geleert',add_device=>'Befehlszweig hinzugefügt',del_device=>'Befehlszweig entfernt',sort_device=>'Sortierung geändert',generatorImportApply=>'Konfiguration importiert',generatorApply=>'Assistent übernommen',saveconfig=>'Konfiguration importiert',savesys=>'Systemerweiterung',mswTargetEditor=>'Ziel korrigiert',mswEventList=>'Eventliste / Aufzeichnung',reset_device=>'Gerätekonfiguration zurückgesetzt',change_renamed=>'Gerätezuordnung geändert');
 sub MSwitch_Set($@) {
     my ($h,$name,$cmd,@args)=@_;
+    if (%MSwitch_Blocked && (my $lock=MSwitch_ReleaseDenied('set',$name,$cmd,@args))) { return "MSW_SAVE_ERROR: Gesperrter Bereich ($lock)" } # MSW_RELEASE_TEMP
     $cmd//='';
     return "MSwitch: Automatische Strukturmigration entfernt; nur $vupdate wird unterstützt." if $cmd eq 'VUpdate';
     unless ($cmd =~ /\A(?:\?|reset_device|saveconfig|fullrestore|fullrestorelocal|uploadlocal)\z/ || $cmd eq '') {
         if (my $error=MSwitch_Structure_DeviceError($h,0)) { return MSwitch_Structure_Block($h,$error); }
+    }
+    if ($FW_webArgs{mswRequest} && ($MSwitch_UndoTracked{$cmd} || $cmd eq 'mswRecordEvents')) {
+        my $reason=MSwitch_UI_SaveLock();
+        return $reason if $reason;
+    }
+    # MSW_RELEASE_TEMP: Eventaufzeichnung über den geprüften Modulbefehl.
+    if ($cmd eq 'notifyRepair') {
+        return 'Nur Config-Service' unless $name eq 'MSwitch_Config' && !@args && ReadingsVal($name,'.msconfig',0) eq '1';
+        return 'Diagnose, Regression oder Backup aktiv' if MSwitch_Undo_Blocked();
+        return MSwitch_Notify_Audit(undef,undef,$h->{CL},1);
+    }
+    if ($cmd eq 'mswRecordEvents') {
+        return 'MSW_SAVE_ERROR: Zugriff verweigert' if $h->{CL} && !Authorized($h->{CL},'cmd','setreading');
+        return 'MSW_SAVE_ERROR: invalid' unless @args==1 && $args[0]=~/\A(?:on|off)\z/ && $name ne 'MSwitch_Config';
+        return 'MSW_SAVE_ERROR: Gesperrter Bereich' if $MSwitch_Blocked{event_recording} || MSwitch_Undo_Blocked();
+        readingsSingleUpdate($h,'.Trigger_log',$args[0],0);
+        return;
     }
     if($cmd eq 'MSwitch_Undo' && $name eq 'MSwitch_Config'){
         return 'Nur Config-Service' unless ReadingsVal($name,'.msconfig',0) eq '1';
@@ -6275,8 +6781,8 @@ sub MSwitch_Set($@) {
     if($FW_webArgs{mswReview} && $FW_webArgs{mswRequest} && $name ne 'MSwitch_Config'
        && $cmd=~/\A(?:detailsrawsingle|detailsrawall|trigger|set_trigger_ajax|devices|setbridge)\z/){
         my $reply=$FW_webArgs{mswDecision}//'';
-        if(ReadingsVal('MSwitch_Config','MSwitch_ActiveCorrection','off') eq 'on'){
-            return 'MSW_SAVE_ERROR: Diagnose aktiv' if MSwitch_Undo_Blocked();
+        if(!$MSwitch_Blocked{autofix} && ReadingsVal('MSwitch_Config','MSwitch_ActiveCorrection','off') eq 'on'){ # MSW_RELEASE_TEMP
+            if (my $reason=MSwitch_UI_SaveLock()) { return $reason; }
             my $api=MSwitch_Diag_Load();
             my $result=eval {$api->{ReviewSave}->($h,$cmd,\@args,$reply)};
             return 'MSW_SAVE_ERROR: Prüfung fehlgeschlagen' unless ref($result) eq 'HASH';
@@ -6761,7 +7267,8 @@ my $showevents = MSwitch_Event_IsSelected( $hash, "Parameter" );
         my @fields=MSwitch_UI_TriggerFields($args[0]);
         return "MSW_TRIGGER_INVALID" unless @fields >= 7 && @fields <= 8 && defined($fields[0]) && length($fields[0]);
         MSwitch_Set_SetTrigger( $hash, $name, "set_trigger", \@fields );
-        return MSwitch_UI_TriggerCheck($name,$args[0]);
+        my $ack=MSwitch_UI_TriggerCheck($name,$args[0]);
+        return $ack eq 'MSW_TRIGGER_OK' ? MSwitch_UI_Receipt($hash,$ack) : $ack;
     }
     if ( $cmd eq "set_trigger" ) {
         MSwitch_Set_SetTrigger( $hash, $name, $cmd, @args );
@@ -7459,6 +7966,7 @@ sub MSwitch_Log_Event(@) {
 # ======================================================================
 sub MSwitch_Attr(@) {
     my ($cmd,$name,$key,$value)=@_;my $h=$defs{$name};
+    if (%MSwitch_Blocked && $init_done && ($cmd eq 'set' || $cmd eq 'del') && (my $lock=MSwitch_ReleaseDenied('attr',$name,$key,$value))) { return "MSW_SAVE_ERROR: Gesperrter Bereich ($lock)" } # MSW_RELEASE_TEMP
     return MSwitch_Attr_Core(@_) unless MSwitch_Undo_Eligible($h) && defined($key) && $key=~/\A(?:MSwitch_|MSwitchcmd\z|disable\z|disabledForIntervals\z|readingList\z|setList\z)/;
     my $api=MSwitch_Undo_Load() or return 'Undo-Paket nicht verfügbar';
     return MSwitch_Attr_Core(@_) unless $api->{attrKey}->($key);
@@ -8054,6 +8562,7 @@ sub MSwitch_Undef($$) {
     MSwitch_DeleteRepeats($hash);
     MSwitch_Timer_Clear($hash);
     RemoveInternalTimer($hash);
+    MSwitch_CommandForget($name);
     delete $modules{MSwitch}{defptr}{$name};
     return;
 }
@@ -8354,6 +8863,8 @@ sub MSwitch_Notify_Dispatch_DiagImpl {
     my $testtoggle = '';
     my ( $own_hash, $dev_hash, $simulated ) = @_;
     my $ownName = $own_hash->{NAME};    # own name / hash
+    MSwitch_Notify_Arm('global') if !$simulated && ($dev_hash->{NAME}//'') eq 'global'
+        && grep { /\A(?:INITIALIZED|REREADCFG)\z/ } @{$dev_hash->{CHANGED}||[]};
     if (my $error=MSwitch_Structure_DeviceError($own_hash,0)) { MSwitch_Structure_Block($own_hash,$error); return; }
     my $mswLogCall = MSwitch_Log_Enabled($ownName) ? MSwitch_Log_CallBegin($ownName,"NOTIFY") : undef;
     local $own_hash->{helper}{mswRuntimeSource} = "event";
@@ -8380,7 +8891,13 @@ sub MSwitch_Notify_Dispatch_DiagImpl {
 
     if ( AttrVal( $ownName, 'MSwitch_Statistic', "0" ) == 1 ) { $statistic = 1 }
 
-    if ( !$simulated && grep( m/EVENT|EVTFULL|writelog|last_exec_cmd|EVTPART.*/, @{$events} ) )
+    my $discard=0;
+    unless ($simulated) {
+        for (@$events) {
+            if (/EVENT|EVTFULL|writelog|last_exec_cmd|EVTPART.*/) { $discard=1; last }
+        }
+    }
+    if ($discard)
     {
         MSwitch_LOG( $ownName, 5, "hard exit ..." );
         MSwitch_LOG( $ownName, 5, "$ownName - $devName " );
@@ -8428,6 +8945,17 @@ sub MSwitch_Notify_Dispatch_DiagImpl {
         return;
     }
 
+    # Supportempfang und Wizard bleiben vor dem Schnellfilter. Globale
+    # Verwaltungsereignisse und Simulationen immer regulär behandeln.
+    return if !$simulated && $devName ne 'global' && !@$events;
+    # Bei einer einzelnen fremden Quelle entfällt der restliche Notify-Aufbau.
+    # Initialisierung, globale Wartung, Selbsttrigger und Simulation bleiben erhalten.
+    if (!$simulated && $devName ne 'global' && $devName ne $ownName
+        && exists $data{MSwitch}{warning}{debug} && defined $own_hash->{NOTIFYDEV}
+        && $own_hash->{NOTIFYDEV} ne $devName) {
+        my $target=ReadingsVal($ownName,'.Trigger_device','no_trigger');
+        return if $target ne 'all_events';
+    }
     # ende wenn wizard aktiv
     # prüfe debugmodes 	meldungen absetzen
     if ( !exists $data{MSwitch}{warning}{debug} ) {
@@ -8486,8 +9014,8 @@ sub MSwitch_Notify_Dispatch_DiagImpl {
     }
 
     return "" if IsDisabled($ownName) || $init_done != 1;
-    return unless MSwitch_Notify_SourceAllowed($own_hash,$devName,$simulated);
     return unless @$events || $simulated;
+    return unless MSwitch_Notify_SourceAllowed($own_hash,$devName,$simulated);
     delete $data{MSwitch}{$ownName}{setdata};
     $own_hash->{helper}{statistics}{starttime} //= time;
 
@@ -8511,20 +9039,19 @@ sub MSwitch_Notify_Dispatch_DiagImpl {
 		$mswait = MSwitch_Command_ResolveSetMagic( $own_hash, $mswait );
 	}
     my $showevents = AttrVal( $ownName, "MSwitch_generate_Events", 0 );
-    if ( AttrVal( $ownName, 'MSwitch_Debug', '0' ) ne "0" ) { $showevents = 1 }
+    my $debugmode  = AttrVal( $ownName, 'MSwitch_Debug', "0" );
+    $showevents = 1 if $debugmode ne "0";
 
     my $evhistory = AttrVal( $ownName, "MSwitch_Eventhistory",         10 );
     my $resetcmd1 = AttrVal( $ownName, "MSwitch_Reset_EVT_CMD1_COUNT", 0 );
     my $resetcmd2 = AttrVal( $ownName, "MSwitch_Reset_EVT_CMD2_COUNT", 0 );
     my $devicemode = AttrVal( $ownName, 'MSwitch_Mode',  'Notify' );
-    my $debugmode  = AttrVal( $ownName, 'MSwitch_Debug', "0" );
     my $startdelay = AttrVal( $ownName, 'MSwitch_Startdelay', $standartstartdelay );
     my $attrrandomnumber = AttrVal( $ownName, 'MSwitch_RandomNumber', '' );
     my $triggerdevice = ReadingsVal( $ownName, '.Trigger_device', '' );    # Triggerdevice
     my @cmdarray;
     my @cmdarray1;    # enthält auszuführende befehle nach conditiontest
-    my $sequenztime = AttrVal( $ownName, 'MSwitch_Sequenz_time', 5 );
-    my $triggerlog       = ReadingsVal( $ownName, '.Trigger_log',       'off' );
+    my $triggerlog       = $MSwitch_Blocked{event_recording} ? 'off' : ReadingsVal( $ownName, '.Trigger_log',       'off' ); # MSW_RELEASE_TEMP
     my $triggeron        = ReadingsVal( $ownName, '.Trigger_on',        '' );
     my $triggeroff       = ReadingsVal( $ownName, '.Trigger_off',       '' );
     my $triggercmdon     = ReadingsVal( $ownName, '.Trigger_cmd_on',    '' );
@@ -8632,20 +9159,16 @@ sub MSwitch_Notify_Dispatch_DiagImpl {
 #### alte sequenzen löschen
 
     my $sequenzarrayfull = AttrVal( $ownName, 'MSwitch_Sequenz', 'undef' );
-    my @sequenzall = split( /\//, $sequenzarrayfull );
-    my @sequenzarrayfull = split( / /, $sequenzarrayfull );
-    $sequenzarrayfull =~ s/\// /g;
-    my @sequenzarray;
-
-    if ( $sequenzarrayfull ne "undef" ) {
-        my @sequenzarray;
-        my $sequenz;
+    my (@sequenzall, @sequenzarrayfull);
+    if ( length($sequenzarrayfull) && $sequenzarrayfull ne "undef" ) {
+        my $sequenztime = AttrVal( $ownName, 'MSwitch_Sequenz_time', 5 );
+        @sequenzall = split( /\//, $sequenzarrayfull );
+        @sequenzarrayfull = split( / /, $sequenzarrayfull );
         my $x = 0;
 
         for my $sequenz (@sequenzall) {
             $x++;
             if ( $sequenz ne "undef" ) {
-                @sequenzarray = split( / /, $sequenz );
                 my $seqhash       = $own_hash->{helper}{sequenz}{$x};
                 for my $seq ( keys %$seqhash ) {
                     if ( time > ( $seq + $sequenztime ) ) {
@@ -8660,11 +9183,14 @@ sub MSwitch_Notify_Dispatch_DiagImpl {
 # EVENTMAINLOOP
 # aktuelle zeit in sekunden errechnen
 
-    my $aktsectime = localtime;
-    $aktsectime =~ s/\s+/ /g;
-    my ( $tday, $tmonth, $tdate, $tn, $time1 ) = split( / /, $aktsectime );
-    my ( $HH, $MM, $SS ) = split( /:/, $tn );
-    $aktsectime = timelocal( $SS, $MM, $HH, $tdate, $tmonth, $time1 );
+    my $aktsectime;
+    if ($evhistory > 0) {
+        $aktsectime = localtime;
+        $aktsectime =~ s/\s+/ /g;
+        my ( $tday, $tmonth, $tdate, $tn, $time1 ) = split( / /, $aktsectime );
+        my ( $HH, $MM, $SS ) = split( /:/, $tn );
+        $aktsectime = timelocal( $SS, $MM, $HH, $tdate, $tmonth, $time1 );
+    }
 	$showevents = MSwitch_Event_IsSelected( $own_hash, "last_ID" );	
 
 
@@ -8914,53 +9440,55 @@ $own_hash->{helper}{trigwrite}="noset";
         }
 
         # sequenz
-        my $x    = 0;
-        my $zeit = time;
+        if (@sequenzall) {
+            my $x    = 0;
+            my $zeit = time;
 
-      SEQ: for my $sequenz (@sequenzall) {
-            $x++;
-            if ( $sequenz ne "undef" ) 
-			{
-                for my $test (@sequenzarrayfull) 
-				{
-					
-					
-                    if ( $eventcopy =~ /$test/ ) 
-					{
-                        $own_hash->{helper}{sequenz}{$x}{$zeit} = $eventcopy;
+          SEQ: for my $sequenz (@sequenzall) {
+                $x++;
+                if ( $sequenz ne "undef" )
+    			{
+                    for my $test (@sequenzarrayfull)
+    				{
+
+
+                        if ( $eventcopy =~ /$test/ )
+    					{
+                            $own_hash->{helper}{sequenz}{$x}{$zeit} = $eventcopy;
+                        }
                     }
-                }
-                my $seqhash    = $own_hash->{helper}{sequenz}{$x};
-                my $aktsequenz = "";
-                for my $seq ( sort keys %$seqhash )
-				{
-                    $aktsequenz .= $own_hash->{helper}{sequenz}{$x}{$seq} . " ";
+                    my $seqhash    = $own_hash->{helper}{sequenz}{$x};
+                    my $aktsequenz = "";
+                    for my $seq ( sort keys %$seqhash )
+    				{
+                        $aktsequenz .= $own_hash->{helper}{sequenz}{$x}{$seq} . " ";
 
-                }
-
-                if ( $aktsequenz =~ /$sequenz/ ) 
-				{
-					
-                    delete $own_hash->{helper}{sequenz}{$x};
-					$showevents = MSwitch_Event_IsSelected( $own_hash, "SEQUENCE" );
-                    readingsSingleUpdate( $own_hash, "SEQUENCE", 'match', $showevents );
-					$showevents = MSwitch_Event_IsSelected( $own_hash, "SEQUENCE_Number" );
-                    readingsSingleUpdate( $own_hash, "SEQUENCE_Number", $x, $showevents );
-                    last SEQ;
-                }
-                else 
-				{
-                    if ( ReadingsVal( $ownName, "SEQUENCE", 'undef' ) eq
-                        "match" )
-                    {
-						$showevents = MSwitch_Event_IsSelected( $own_hash, "SEQUENCE" );
-                        readingsSingleUpdate( $own_hash, "SEQUENCE", 'no_match', $showevents );
                     }
-                    if ( ReadingsVal( $ownName, "SEQUENCE_Number", 'undef' ) ne
-                        "0" )
-                    {
-						$showevents = MSwitch_Event_IsSelected( $own_hash, "SEQUENCE_Number" );
-                        readingsSingleUpdate( $own_hash, "SEQUENCE_Number", '0', $showevents );
+
+                    if ( $aktsequenz =~ /$sequenz/ )
+    				{
+
+                        delete $own_hash->{helper}{sequenz}{$x};
+    					$showevents = MSwitch_Event_IsSelected( $own_hash, "SEQUENCE" );
+                        readingsSingleUpdate( $own_hash, "SEQUENCE", 'match', $showevents );
+    					$showevents = MSwitch_Event_IsSelected( $own_hash, "SEQUENCE_Number" );
+                        readingsSingleUpdate( $own_hash, "SEQUENCE_Number", $x, $showevents );
+                        last SEQ;
+                    }
+                    else
+    				{
+                        if ( ReadingsVal( $ownName, "SEQUENCE", 'undef' ) eq
+                            "match" )
+                        {
+    						$showevents = MSwitch_Event_IsSelected( $own_hash, "SEQUENCE" );
+                            readingsSingleUpdate( $own_hash, "SEQUENCE", 'no_match', $showevents );
+                        }
+                        if ( ReadingsVal( $ownName, "SEQUENCE_Number", 'undef' ) ne
+                            "0" )
+                        {
+    						$showevents = MSwitch_Event_IsSelected( $own_hash, "SEQUENCE_Number" );
+                            readingsSingleUpdate( $own_hash, "SEQUENCE_Number", '0', $showevents );
+                        }
                     }
                 }
             }
@@ -9377,17 +9905,15 @@ sub MSwitch_History(@) {
         $aktsectime, $evhistory, $eventcopy
     ) = @_;
 
-    my $evde      = ( split( /:/, $eventcopy ) )[0];    #ACHTUNG
-    my $evwert    = ( split( /:/, $eventcopy ) )[2];    #ACHTUNG
-    my $evreading = ( split( /:/, $eventcopy ) )[1];    #ACHTUNG
-
-    return unless $evhistory>0 && defined $evreading;
-    return unless MSwitch_HistorySlot($own_hash,$evde,$evreading,ReadingsVal($ownName,'.Trigger_device','') eq 'all_events'?1:0);
+    return unless $evhistory > 0;
+    my ($evde, $evreading, $evwert) = (split /:/, $eventcopy)[0,1,2];
+    return unless defined $evreading;
+    my $all = ReadingsVal($ownName,'.Trigger_device','') eq 'all_events' ? 1 : 0;
+    return unless MSwitch_HistorySlot($own_hash,$evde,$evreading,$all);
     my @eventfunction;
     my @eventfunctiontime;
 
-    if ( ReadingsVal( $ownName, ".Trigger_device", "no_trigger" ) eq
-        'all_events' )
+    if ($all)
     {
         @eventfunction =
           split( / /, $own_hash->{helper}{eventhistory}{$evde}{$evreading} )
@@ -9420,8 +9946,7 @@ sub MSwitch_History(@) {
     my $neweventfunction     = join( ' ', @eventfunction );
     my $neweventfunctiontime = join( ' ', @eventfunctiontime );
 
-    if ( ReadingsVal( $ownName, ".Trigger_device", "no_trigger" ) eq
-        'all_events' )
+    if ($all)
     {
         $own_hash->{helper}{eventhistory}{$evde}{$evreading} =
           $neweventfunction;
@@ -9686,32 +10211,12 @@ sub MSwitch_UI_WebConfig($$$$) {
     $cmds =~ s/\r//g;
     $devstring = "[" . $devstring . "]";
     $cmds      = "[" . $cmds . "]";
-    my $fileend = "x" . rand(1000);
+    my $fileend = $data{MSwitch}{assetBuild};
     my $trim_imports = MSwitch_Generator_TrimLegacyImports($hash);
     my ($at,$notify) = MSwitch_Generator_Legacy_Import_Sources(!$trim_imports,!$trim_imports,0);
     my $return = MSwitch_Generator_Legacy_Import_Menu($trim_imports);
 
     my $template = "";
-    my $adress   = $templatefile . "01_inhalt.txt";
-    my $def      = $adress;
-
-    my $param = MSwitch_HttpParams($hash, $def);
-
-    my ( $err, $templateinhalt ) = HttpUtils_BlockingGet($param);
-    if (
-        length($err) >
-        1 )    # wenn ein Fehler bei der HTTP Abfrage aufgetreten ist
-    {
-        return;
-    }
-
-    my @templates = split( /\n/, $templateinhalt );
-
-    for my $testdevices (@templates) {
-        my ( $key, $val ) = split( /\|/, $testdevices );
-        my $plainkey = ( split( /\./, $key ) )[0];
-        $template .= "<option value=\"$plainkey\">$plainkey</option>";
-    }
 
     my @files = <./FHEM/MSwitch/*.txt>;
 
@@ -9879,8 +10384,17 @@ sub MSwitch_UI_WebConfig($$$$) {
 sub MSwitch_UI_Detail($$$$) {
     # Gemeinsame Dialog-Komponente nur auf MSwitch-Verwaltungsseiten einbinden.
     my $html = MSwitch_UI_Detail_Content(@_);
+    # MSW_RELEASE_TEMP: Mobile Layout nur bei Freigabe, Desktop bleibt verwendbar.
+    if ($MSwitch_Blocked{mobile_ui} && defined($html)) {
+        $html=~s{(<style\b[^>]*>)(.*?)(</style>)}{
+            my ($a,$css,$z)=($1,$2,$3);
+            $css=~s/\@media\s*[^\x7b]*(?:max-width|pointer\s*:\s*coarse)[^\x7b]*\x7b/\@media not all \x7b/g if $css=~/msw-modern-root/;
+            $a.$css.$z
+        }gse;
+    }
     return $html unless defined($html) && $html =~ /(?:msw-modern-root|msw-all-debug|msw-config-ui|MSwitch_Wizard\.js|msw-import-card|msw-device-generator)/;
-    return MSwitch_UI_DialogScript(MSwitch_UI_Language($_[1])) . $html;
+    # MSW_RELEASE_TEMP
+    return MSwitch_ReleaseUI() . MSwitch_UI_DialogScript(MSwitch_UI_Language($_[1])) . $html;
 }
 
 sub MSwitch_UI_Detail_Content {
@@ -9990,6 +10504,26 @@ sub MSwitch_UI_Detail_Content {
             $system=~s/(function mswAttrRequest\(command,callback,timeout\)\s*\{.{0,800}?)(try\s*\{)/$1$bridge$2/s;
             $system="<script>$adapter</script>".$system;
             $system=MSwitch_Config_DebugTab($system);
+            my $label=MSwitch_Modern_Escape(MSwitch_Config_String('c1990') || 'Triggerregistrierungen prüfen und reparieren');
+            my $note=MSwitch_Modern_Escape(MSwitch_Config_String('c1991'));
+            my $panel=qq{<section class="msw-service-panel" id="msw-notify-check"><header class="msw-service-head"><h3>NOTIFYDEV</h3><p>$note</p></header>};
+            $panel.=qq{<button type="button" class="msw-notify-btn" onclick="window.MSwitchNotifyRepair(this)">$label</button>};
+            $panel.=<<'MSW_NOTIFY_UI';
+<pre role="status" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section>
+<script>
+window.MSwitchNotifyRepair=function(btn){
+ const out=btn.parentNode.querySelector('pre');
+ if(btn.disabled)return;
+ btn.disabled=true;out.textContent='Prüfung läuft …';
+ const timer=setTimeout(()=>{btn.disabled=false;out.textContent='Keine Bestätigung. Bitte zuerst den Status prüfen.'},20000);
+ function done(reply){clearTimeout(timer);btn.disabled=false;out.textContent=String(reply||'Keine Rückmeldung');}
+ try{window.MSwitchTransport.command(FW_root+'?cmd='+encodeURIComponent('set MSwitch_Config notifyRepair')+'&XHR=1',done);}
+ catch(e){done(e.message);}
+};
+</script>
+MSW_NOTIFY_UI
+            $system=~s{(<div\b[^>]*\bid=["']renames["'][^>]*>\s*<h2\b[^>]*>.*?</h2>)}{$1$panel}s;
+
             $system=MSwitch_UI_ConfigRef($system,MSwitch_UI_Language($Name));
         }
         ## platzhalter fuer benoetigte readings (informid)
@@ -12144,29 +12678,28 @@ MSW_IDFILTER_HTML
 	
 	$triggercondition =~ s/#\[sp\]/ /g;
 	$triggercondition =~ s/\(DAYS\)/|/g;
-    $triggercondition =~ s/~/&#126/g;
-	$triggercondition =~ s/\\/&#92;/g;
-	$triggercondition =~ s/'/&#39;/g;
-	$triggercondition =~ s/"/&#34;/g;
-	$triggercondition =~ s/\//&#47/g;
-    $triggercondition =~ s/&#160/&#38;nbsp;/g;
-	
+    $triggercondition = MSwitch_Modern_Escape($triggercondition);
     my $timeon = ReadingsVal( $Name, '.Trigger_time_1', '' );
     $timeon =~ s/#\[dp\]/:/g;
+    $timeon = MSwitch_Modern_Escape($timeon);
     $timeon =~ s/\[NEXTTIMER\]/&\#9252;/g;
 
     my $timeoff = ReadingsVal( $Name, '.Trigger_time_2', '' );
     $timeoff =~ s/#\[dp\]/:/g;
+    $timeoff = MSwitch_Modern_Escape($timeoff);
     $timeoff =~ s/\[NEXTTIMER\]/&\#9252;/g;
 
     my $timeononly = ReadingsVal( $Name, '.Trigger_time_3', '' );
     $timeononly =~ s/#\[dp\]/:/g;
+    $timeononly = MSwitch_Modern_Escape($timeononly);
     $timeononly =~ s/\[NEXTTIMER\]/&\#9252;/g;
     my $timeoffonly = ReadingsVal( $Name, '.Trigger_time_4', '' );
     $timeoffonly =~ s/#\[dp\]/:/g;
+    $timeoffonly = MSwitch_Modern_Escape($timeoffonly);
     $timeoffonly =~ s/\[NEXTTIMER\]/&\#9252;/g;
     my $timeonoffonly = ReadingsVal( $Name, '.Trigger_time_5', '' );
     $timeonoffonly =~ s/#\[dp\]/:/g;
+    $timeonoffonly = MSwitch_Modern_Escape($timeonoffonly);
     $timeonoffonly =~ s/\[NEXTTIMER\]/&\#9252;/g;
 
     my $ret = '';
@@ -12547,7 +13080,7 @@ MS-Alert
 
     $MSwhitelist =
 "<input type='text' id ='triggerwhite' name='triggerwhitelist' size='35' value ='"
-      . ReadingsVal( $Name, '.Trigger_Whitelist', '' )
+      . MSwitch_Modern_Escape(ReadingsVal( $Name, '.Trigger_Whitelist', '' ))
       . "' onClick=\"javascript:bigwindow(this.id,'',2);\" >";
 
     $MSonand1 =
@@ -12827,6 +13360,7 @@ MS-cellhigh=30;
 
         my $toid = $hash->{helper}{eventtoid};
         for my $a ( keys %$toid ) {
+            my $mswEventLabel=MSwitch_Modern_Escape($a);
 
             my $sel1 = "";
             my $sel2 = "";
@@ -12863,7 +13397,7 @@ MS-cellhigh=30;
 				$dist_event_label
 				<select id = 'ideventNR"
               . $distributline . "' name='' onchange='checkdistricode()'>
-				<option selected='selected' value='$a'>$a</option>
+				<option selected='selected' value='$mswEventLabel'>$mswEventLabel</option>
 				$optiongeneral
 				</select>
 				</td>";
@@ -13319,7 +13853,7 @@ MS-cellhigh=30;
     $triggerdevicehtml =~ s/\(//g;
     $triggerdevicehtml =~ s/\)//g;
 
-    my $fileend = "x" . rand(1000);
+    my $fileend = $data{MSwitch}{assetBuild};
     my $exec1     = 0;
     my $devicetyp = AttrVal( $Name, 'MSwitch_Mode', 'Notify' );
 
@@ -13384,7 +13918,7 @@ MS-cellhigh=30;
 	\$(document).ready(function() {
     \$(window).load(function() {
     loadScript(\"pgm2/MSwitch_Web.js?v=" . $fileend
-      . "\", function(){teststart();if(document.getElementById('msw-modern-root') && typeof window.MSwitch_Modern_Init==='function')window.MSwitch_Modern_Init();if(window.MSwitch_SaveClient!==2||window.MSwitch_ClientBuild!==window.MSwitch_ServerBuild){var w=document.createElement(\"p\");w.textContent=window.MSwitch_UI_Texts.js_save_version||\"MSwitch JS/Perl mismatch - Ctrl+F5\";document.body.prepend(w)}});
+      . "\", function(){if(window.MSwitch_BootModern)window.MSwitch_BootModern();teststart();if(document.getElementById('msw-modern-root') && typeof window.MSwitch_Modern_Init==='function')window.MSwitch_Modern_Init();if(window.MSwitch_SaveClient!==2||window.MSwitch_ClientBuild!==window.MSwitch_ServerBuild){var w=document.createElement(\"p\");w.textContent=window.MSwitch_UI_Texts.js_save_version||\"MSwitch JS/Perl mismatch - Ctrl+F5\";document.body.prepend(w)}});
 	return;
 	}); 
 	});
@@ -13457,7 +13991,7 @@ MS-cellhigh=30;
         if(!singleBranch){snapshots.forEach(function(s){if(s[0].mswLiveSnapshot && s[0].mswLiveSnapshot()!==s[3])return;var edit=document.getElementsByName(s[1]+'-EDIT')[0];if(edit && edit.style.display!=='none')hideedit(s[1]);});}
         window.dispatchEvent(new CustomEvent('mswBranchStored',{detail:nm}));
         if(status)status.textContent=singleBranch?'✓': '✓ '+(MSW_IDFILTER_TEXTS.branch_all_saved||'All branches saved');
-    }).catch(function(error){formsubmit.busy=false;if(status)status.textContent=error.message;});
+    }).catch(function(error){formsubmit.busy=false;if(status)status.textContent=error.mswReason||error.message;});
     }
 	";
     {
@@ -14680,7 +15214,7 @@ sub MSwitch_UI_ConfigRef {
         my $tag=$heading{$i}?'h3':'p';
         $doc.="<$tag>$lines[$i]</$tag>";
     }
-    for my $cmd ('get MSwitch_Config activeTests','set MSwitch_Config diag8AllStart 100','set MSwitch_Config diag8AllStart scan','get MSwitch_Config diag8AllStatus','set MSwitch_Config diag8AllAbort <runId>','get MSwitch_Config regressionPlan','get MSwitch_Config resourceStatus','get MSwitch_Config logOverview') {
+    for my $cmd ('get MSwitch_Config notifyCheck','set MSwitch_Config notifyRepair','get MSwitch_Config activeTests','set MSwitch_Config diag8AllStart 100','set MSwitch_Config diag8AllStart scan','get MSwitch_Config diag8AllStatus','set MSwitch_Config diag8AllAbort <runId>','get MSwitch_Config regressionPlan','get MSwitch_Config resourceStatus','get MSwitch_Config logOverview') {
         $doc.='<p><code style="overflow-wrap:anywhere">'.MSwitch_Modern_Escape($cmd).'</code></p>';
     }
     $doc.='<h3>Datenstruktur</h3><p>Nur V6.3 wird akzeptiert. Ältere, fehlende oder unbekannte Strukturversionen werden vor Änderungen abgewiesen. Jeder Zweig hat 23 Felder. Bekannte verkürzte V6.3-Zweige (19–22 Felder) werden nur am Ende ergänzt; vorhandene Geräte erhalten zuvor eine lokale Sicherung in backupdir/MSwitch/Struktur-V63. Unklare Zweige werden nicht umgewandelt. Regressionstestgruppe: Datenstruktur.</p>';
@@ -15763,7 +16297,7 @@ sub MSwitch_Generator_Legacy_Panel {
     $cmds =~ s/\r//g;
     $devstring = "[" . $devstring . "]";
     $cmds      = "[" . $cmds . "]";
-    my $fileend = "x" . rand(1000);
+    my $fileend = $data{MSwitch}{assetBuild};
     my $trim_imports = $selection eq 'wizard' && MSwitch_Generator_TrimLegacyImports($hash);
     my $legacy_imports = $selection eq 'wizard' && !$trim_imports;
     my ($at,$notify) = MSwitch_Generator_Legacy_Import_Sources(
@@ -15773,15 +16307,6 @@ sub MSwitch_Generator_Legacy_Panel {
 
     my $template = "";
     if ($selection eq 'wizard') {
-        my $param = MSwitch_HttpParams($hash, $templatefile . "01_inhalt.txt");
-        my ($err,$templateinhalt) = HttpUtils_BlockingGet($param);
-        for my $line (split /\n/, ($err ? '' : ($templateinhalt // ''))) {
-            my ($key) = split /\|/, $line;
-            next unless defined($key);
-            my ($plainkey) = split /\./, $key;
-            next unless defined($plainkey) && $plainkey =~ /\A[A-Za-z0-9_-]+\z/;
-            $template .= '<option value="'.$plainkey.'">'.$plainkey.'</option>';
-        }
         for my $file (<./FHEM/MSwitch/*.txt>) {
             next unless $file =~ m{/([A-Za-z0-9_-]+)\.txt$};
             $template .= '<option value="local/'.$1.'">local / '.$1.'</option>';
@@ -17436,7 +17961,8 @@ sub MSwitch_Modern_Debug_Log {
     my $windowtitle = MSwitch_Modern_Escape($texts->{log_clear});
     $note = MSwitch_Modern_Escape($note);
     # Den Text des Logs unveraendert anzeigen (auch HTML-Sonderzeichen).
-    $lines = MSwitch_Modern_Escape($lines);
+    $lines = $MSwitch_Blocked{debug_log} ? '' : MSwitch_Modern_Escape($lines); # MSW_RELEASE_TEMP
+    $active='' if $MSwitch_Blocked{live_monitor};
     $clearlog = MSwitch_Modern_Escape($clearlog);
     $clearwindow = MSwitch_Modern_Escape($clearwindow);
     $live = MSwitch_Modern_Escape($live);
@@ -17454,6 +17980,7 @@ sub MSwitch_Modern_Debug_Log {
         my $supportTitle=MSwitch_Modern_Escape(MSwitch_Config_String('c1050'));
         my $supportHint=MSwitch_Modern_Escape(MSwitch_Config_String('c960'));
         my $supportLocked=$name eq 'MSwitch_Config' ? '' : qq{<span data-msw-support-locked style="display:inline-flex;align-items:center;gap:4px 8px;flex-wrap:wrap;max-width:100%"><button type="button" disabled aria-disabled="true" title="$supportHint" style="opacity:.62;cursor:not-allowed;color:#555;background:#e6e6de;border:1px solid #999;border-radius:6px;padding:8px 12px">$supportTitle</button><span class="msw-restriction-icon" role="img" tabindex="0" aria-label="$supportHint" title="$supportHint">&#9432;</span></span>};
+        $supportLocked='' unless $MSwitch_Restricted{support}; # MSW_RELEASE_TEMP
         $buttons = qq{<label class="msw-scan-toggle"><input data-msw-scan-only type="checkbox" data-ask="$scanConfirm"> $scanLabel</label><span class="msw-diag-pair"><label data-caption="$runtimeLabel"><input type="number" data-msw-duration min="60" max="86400" step="1" required value="$seconds" title="60 – 86400 s" aria-label="$runtimeLabel (s)" style="width:6em"> s</label><input type="button" data-msw-diag8-start value="$label"><input name='info' type='button' value='&#9432;' class='msw-context-help' aria-label='$tip' title='$tip' onclick="hilfe('diaglevel')"></span>} . $supportLocked . qq{<input type="button" data-msw-diag8-download hidden disabled value="$download"><input type="button" data-msw-diag8-fix hidden value="$repair">};
         $result = qq{<div data-msw-diag8-status role="status" aria-live="polite"></div>};
     }
@@ -17571,1521 +18098,11 @@ sub MSwitch_Modern_Layout {
     my $show_diagnosis = $jump7 || MSwitch_Diag_Known($name) || defined($modern_debug) && $modern_debug =~ /\A[0-9]+\z/ && $modern_debug > 0;
     push @tabs, ['diagnosis', MSwitch_Modern_Escape($texts->{tab_diagnosis})] if $show_diagnosis;
     my $html = <<'MSW_MODERN_CSS';
-<style type="text/css">
-#msw-modern-root {
- /* Vor dem JS-Themeabgleich die nativen Browser-/Umgebungsfarben nutzen. */
- --msw-bg:transparent; --msw-card:transparent; --msw-ink:currentColor; --msw-muted:currentColor;
- --msw-border:currentColor; --msw-accent:LinkText; --msw-soft:transparent;
- font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
- color:var(--msw-ink); background:var(--msw-bg); padding:16px; border:1px solid var(--msw-border);
- border-radius:12px; box-sizing:border-box; font-size:14px; line-height:1.45; min-width:0;
-}
-/* Native Slider behalten das originale FHEMWEB-Boxmodell, auch nach dem Verschieben. */
-#msw-modern-root *:where(:not(.msw-modern-native-overview .slider, .msw-modern-native-overview .slider *)) {box-sizing:border-box}
-#msw-modern-root .msw-modern-header {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
-#msw-modern-root .msw-modern-title {font-size:23px;font-weight:650;line-height:1.2}
-#msw-modern-root .msw-modern-sub {font-size:12px;color:var(--msw-muted);margin-top:5px}
-#msw-modern-root .msw-modern-header > div:first-child {flex:1 1 270px;min-width:0;overflow-wrap:anywhere}
-#msw-modern-root .msw-header-tools {display:flex;align-items:stretch;justify-content:flex-end;gap:7px;flex:0 1 auto;max-width:100%;margin-left:auto}
-#msw-modern-root .msw-header-config {
- appearance:none;box-sizing:border-box;min-height:44px;margin:0;border:1px solid var(--msw-border);border-radius:7px;
- font:inherit;line-height:1.2;background:var(--msw-card);color:var(--msw-ink);
-}
-#msw-modern-root .msw-header-config {display:flex;align-items:center;gap:9px;padding:7px 12px;text-align:left;cursor:pointer;min-width:0}
-#msw-modern-root .msw-header-config.is-installed {background:var(--msw-soft);color:var(--msw-accent);border-color:var(--msw-border)}
-#msw-modern-root .msw-header-config:hover {background:var(--msw-soft);border-color:var(--msw-accent)}
-#msw-modern-root .msw-header-config:focus-visible {outline:2px solid var(--msw-accent);outline-offset:2px}
-#msw-modern-root .msw-header-config-icon {font-size:24px;line-height:1;flex:0 0 auto}
-#msw-modern-root .msw-header-config-text {display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
-#msw-modern-root .msw-header-config-text strong {font-weight:650;font-size:13px}
-#msw-modern-root .msw-header-config-text small {font-size:10px;font-weight:400;overflow-wrap:anywhere}
-#msw-modern-root .msw-header-disabled {color:#b91c1c;background:#fef2f2;border:1px solid #fca5a5;border-radius:6px;padding:4px 8px;margin-top:7px;display:inline-block;font-size:12px;font-weight:650}
-#msw-modern-root .msw-header-disabled[hidden] {display:none!important}
-#msw-modern-root .msw-header-safemode {max-width:320px;min-width:0;background:color-mix(in srgb,var(--msw-card) 84%,#d89c2b);border-color:#b98525;color:var(--msw-ink)}
-#msw-modern-root .msw-header-safemode .msw-header-config-icon {color:#b98525}
-#msw-modern-root .msw-header-safemode[data-stage="1"] {background:color-mix(in srgb,var(--msw-card) 84%,#dc5555);border-color:#b91c1c}
-#msw-modern-root .msw-header-safemode[data-stage="1"] .msw-header-config-icon {color:#b91c1c}
-#msw-modern-root .msw-header-safemode:disabled {opacity:.7;cursor:wait}
-#msw-modern-root .msw-header-safe-error {color:#b91c1c;font-size:12px;max-width:300px;align-self:center}
-#msw-modern-root .msw-header-safe-error[hidden] {display:none!important}
-#msw-modern-root .msw-header-undo:disabled {opacity:.5;cursor:default}
-#msw-modern-root .msw-undo-history{min-width:0;max-width:100%;display:flex;flex-direction:column;gap:4px;overflow-wrap:anywhere;align-self:center}
-#msw-modern-root > .msw-undo-history{margin:0 0 12px}
-#msw-modern-root .msw-undo-buttons{display:flex;gap:5px;flex-wrap:nowrap;align-items:center}
-@media(max-width:720px){#msw-modern-root > .msw-undo-history{margin-bottom:8px}}
-#msw-modern-root .msw-undo-buttons button{min-height:32px;height:32px!important;box-sizing:border-box!important;display:inline-flex;align-items:center;justify-content:center;line-height:1.2;margin:0;font-size:13px;border:1px solid var(--msw-border);border-radius:6px;background:var(--msw-card);color:var(--msw-accent);padding:4px 10px;cursor:pointer;white-space:nowrap}
-#msw-modern-root .msw-undo-buttons .msw-undo-clear svg{width:16px!important;height:16px!important;max-width:16px!important;max-height:16px!important;display:block;margin:0;padding:0}#msw-modern-root .msw-undo-buttons button.msw-undo-clear{flex:0 0 36px;color:#a43429;padding:0 6px}#msw-modern-root .msw-undo-buttons button.msw-undo-clear:hover:not(:disabled){background:#ffe9e4}@media(max-width:720px){#msw-modern-root .msw-undo-buttons button.msw-undo-clear{flex-basis:44px}}
-#msw-modern-root .msw-undo-buttons button:disabled{opacity:.5;cursor:default}
-#msw-modern-root .msw-undo-history small{display:block;font-size:11px}
-#msw-modern-root .msw-undo-history ol{list-style:none;padding:0;margin:6px 0;max-height:32vh;overflow:auto}
-#msw-modern-root .msw-undo-history li{padding:5px 0;border-bottom:1px solid var(--msw-border)}
-#msw-modern-root .msw-undo-history li:last-child{border-bottom:0}
-#msw-modern-root .msw-undo-history li small{padding:2px 7px}
-#msw-modern-root .msw-undo-entry{display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;min-height:32px;font:inherit;color:var(--msw-accent);background:var(--msw-card);border:1px solid var(--msw-border);border-radius:5px;padding:5px 7px;cursor:pointer}
-#msw-modern-root .msw-undo-entry[aria-current="step"]{background:var(--msw-soft);color:var(--msw-ink);border-color:var(--msw-accent);cursor:default;opacity:1}
-#msw-modern-root .msw-undo-entry:disabled:not([aria-current]){opacity:.55;cursor:default}
-@media(max-width:720px){#msw-modern-root .msw-undo-entry{min-height:44px}}
-#msw-modern-root .msw-undo-list{padding:8px;border:1px solid var(--msw-border);border-radius:7px;background:var(--msw-card)}
-#msw-modern-root .msw-undo-list[hidden],#msw-modern-root .msw-undo-note[hidden]{display:none!important}
-#msw-modern-root .msw-undo-note{font-size:12px;max-width:100%;overflow-wrap:anywhere}
-#msw-modern-root .msw-undo-note button{min-height:32px;font-size:12px;border:1px solid var(--msw-border);border-radius:6px;background:var(--msw-card);color:var(--msw-accent);padding:4px 10px;cursor:pointer;margin-top:4px}
-@media(max-width:720px){#msw-modern-root .msw-undo-note button{min-height:44px}}
-@media(max-width:720px){#msw-modern-root .msw-undo-buttons button{min-height:44px;height:44px!important;flex:1 1 0}#msw-modern-root .msw-undo-buttons .msw-undo-toggle{flex:2 1 0}#msw-modern-root .msw-undo-history{width:100%;align-self:auto}}
-#msw-modern-root .msw-header-dirty {background:color-mix(in srgb,var(--msw-card) 86%,#d89c2b);border-color:#b98525;color:var(--msw-ink)}
-#msw-modern-root .msw-header-dirty .msw-header-config-icon {color:#b98525}
-#msw-modern-root .msw-header-dirty[hidden] {display:none!important}
-/* Nur sichtbare Kopfleisten-Buttons nehmen Platz ein. Rueckmeldungen
-   schweben ausserhalb des Layouts; keine reservierten Leerfelder. */
-#msw-modern-root .msw-header-eventsave {flex:0 1 auto;max-width:300px;min-width:0}
-#msw-modern-root .msw-header-eventsave strong {overflow-wrap:anywhere}
-#msw-modern-root .msw-header-eventsave:disabled {opacity:.75;cursor:wait}
-#msw-modern-root .msw-header-tools > [hidden] {display:none!important}
-#msw-modern-root #msw-header-config-service[aria-busy="true"] {cursor:wait;opacity:.85}
-#msw-modern-root .msw-header-eventsave-status[hidden] {display:none!important}
-#msw-modern-root .msw-header-tools {flex-wrap:wrap}
-@media (max-width:720px) {
- /* Handyansicht: nur sichtbare Buttons kompakt umbrechen. */
- #msw-modern-root .msw-modern-header {gap:5px;margin-bottom:8px;align-items:flex-start}
- #msw-modern-root .msw-modern-header > div:first-child {flex:1 1 100%}
- #msw-modern-root .msw-modern-title {font-size:19px;line-height:1.15}
- #msw-modern-root .msw-modern-sub {font-size:10px;line-height:1.3;margin-top:3px}
- #msw-modern-root .msw-header-tools {display:flex;flex-wrap:wrap;justify-content:flex-start;gap:5px;flex:1 1 100%;width:100%;margin-left:0;max-width:100%;align-items:stretch}
- #msw-modern-root .msw-header-config {flex:0 1 auto;max-width:100%;min-height:44px;padding:4px 6px;gap:5px;line-height:1.15}
- #msw-modern-root .msw-header-config-icon {font-size:18px}
- #msw-modern-root .msw-header-config-text {gap:2px}
- #msw-modern-root .msw-header-config-text strong {font-size:11px;overflow-wrap:anywhere}
- #msw-modern-root .msw-header-config-text small {font-size:9px;line-height:1.15}
- #msw-modern-root .msw-header-eventsave {max-width:100%;min-width:0}
- #msw-modern-root .msw-header-undo {font-size:11px}
- #msw-modern-root .msw-header-disabled {font-size:10px;margin-top:3px;padding:3px 5px}
-}
-/* Die Anzeige folgt exakt der bestehenden mobilen CSS-Breakpoint-Grenze. */
-#msw-modern-root .msw-mobile-help-notice {display:none;flex-basis:100%;font-size:12px;color:var(--msw-muted);padding:4px 0;}
-@media (max-width:900px), (pointer:coarse) {#msw-modern-root .msw-mobile-help-notice {display:block}}
-@media (max-width:720px) {#msw-modern-root .msw-mobile-help-notice {font-size:10px;line-height:1.3;padding:1px 0;}}
-#msw-modern-root .msw-view-mobile {display:none!important}
-#msw-modern-root .msw-view-desktop {display:inline}
-@media (max-width:720px) {
- #msw-modern-root .msw-view-mobile {display:inline!important}
- #msw-modern-root .msw-view-desktop {display:none!important}
-}
-#msw-modern-root .msw-modern-stats {display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
-#msw-modern-root .msw-modern-stat {background:var(--msw-card);border:1px solid var(--msw-border);border-radius:8px;padding:8px 13px;flex:1 1 115px;min-width:0}
-#msw-modern-root .msw-modern-stat span {display:block;color:var(--msw-muted);font-size:12px}
-#msw-modern-root .msw-modern-stat strong {font-size:20px;font-weight:650;overflow-wrap:anywhere;display:block}
-#msw-modern-root .msw-modern-stat [data-msw-runtime-detail] {min-height:1.35em;overflow-wrap:anywhere;margin-top:3px}
-#msw-modern-root .msw-modern-stat [data-msw-runtime-detail][hidden]{display:none!important}
-@media(max-width:720px){
- #msw-modern-root .msw-modern-stats{gap:6px;margin-bottom:8px;align-items:stretch}
- #msw-modern-root .msw-modern-stat{padding:7px 9px;min-height:0;flex:1 1 0}
- #msw-modern-root .msw-modern-stat span{font-size:12px;line-height:1.25}
- #msw-modern-root .msw-modern-stat strong{font-size:16px;line-height:1.25;margin-top:3px}
- #msw-modern-root .msw-modern-stat [data-msw-runtime-detail]{min-height:0}
-}
-#msw-modern-root .msw-modern-tabs {display:flex;gap:5px;flex-wrap:wrap;padding:4px;background:var(--msw-card);border:1px solid var(--msw-border);border-radius:9px;margin-bottom:14px}
-#msw-modern-root .msw-modern-tabs button {flex:1 1 auto;padding:9px 14px;border:1px solid transparent;border-radius:6px;color:var(--msw-muted);background:transparent;font:inherit;cursor:pointer}
-#msw-modern-root .msw-modern-tabs button[aria-pressed="true"] {color:var(--msw-accent);background:var(--msw-soft);border-color:var(--msw-border);font-weight:600}
-/* Sammelbutton: bewusst schmal und links vor den eigentlichen Ansichts-Tabs. */
-#msw-modern-root .msw-modern-tabs button.msw-tab-lock-all {
- flex:0 0 auto;min-width:48px;display:inline-flex;flex-direction:column;
- align-items:center;justify-content:center;gap:4px;padding:4px 8px;
- margin-inline-end:3px;border-color:var(--msw-border);background:var(--msw-bg);
- font-size:11px;line-height:1.2;font-weight:500;user-select:none;
-}
-#msw-modern-root .msw-modern-tabs button.msw-tab-lock-all * {pointer-events:none}
-#msw-modern-root .msw-modern-tabs button.msw-tab-lock-all:not([aria-pressed="true"]):hover {background:var(--msw-soft)}
-#msw-modern-root .msw-modern-tabs button.msw-tab-lock-all[aria-pressed="true"] {
- color:var(--msw-card);background:var(--msw-accent);border-color:var(--msw-accent);
-}
-#msw-modern-root .msw-modern-tabs button.msw-tab-lock-all:focus-visible {outline:2px solid var(--msw-accent);outline-offset:1px}
-#msw-modern-root .msw-modern-tabs button.msw-tab-lock-all:disabled {opacity:.55;cursor:default}
-/* Gesperrte Tabs bleiben neben dem jeweils aktiven Bereich sichtbar. */
-#msw-modern-root .msw-modern-tabs button[data-msw-tab] {position:relative;user-select:none;padding-inline:38px}
-#msw-modern-root .msw-modern-tabs button[data-msw-tab][data-msw-locked="true"] {
- color:var(--msw-accent);background:var(--msw-soft);
- background:color-mix(in srgb,var(--msw-accent) 20%,var(--msw-card));
- border-color:var(--msw-accent);box-shadow:inset 0 0 0 1px var(--msw-accent);font-weight:650;
-}
-/* Kleiner, sprachneutraler Doppelklick-Hinweis. Das Schloss ist bewusst
-   monochrom und liegt rechts, ohne die zentrierte Tab-Beschriftung zu verschieben. */
-#msw-modern-root .msw-tab-lock-hint {
- position:absolute;inset-inline-end:9px;top:50%;transform:translateY(-50%);
- display:inline-flex;align-items:center;gap:4px;pointer-events:none;
- font-size:10px;font-weight:400;line-height:1;color:inherit;opacity:.60;
-}
-#msw-modern-root .msw-tab-lock-icon {
- position:relative;display:inline-block;width:10px;height:7px;
- margin-top:4px;border:1px solid currentColor;border-radius:2px;
-}
-#msw-modern-root .msw-tab-lock-icon::before {
- content:"";position:absolute;box-sizing:border-box;width:6px;height:5px;
- top:-5px;left:1px;border:1px solid currentColor;border-bottom:0;
- border-radius:4px 4px 0 0;transform-origin:right bottom;transform:rotate(25deg);
-}
-#msw-modern-root [data-msw-locked="true"] .msw-tab-lock-hint {opacity:.85}
-#msw-modern-root [data-msw-locked="true"] .msw-tab-lock-icon::before {transform:none}
-@media (max-width:480px) {
- #msw-modern-root .msw-modern-tabs button[data-msw-tab] {padding-inline:34px}
- #msw-modern-root .msw-tab-lock-hint {inset-inline-end:6px}
-}
-#msw-modern-root .msw-modern-tab-off,#msw-modern-root [data-msw-tab][hidden] {display:none!important}
-#msw-modern-root .msw-modern-section {margin-bottom:10px;min-width:0}
-#msw-modern-root .msw-modern-card {background:var(--msw-card);border:1px solid var(--msw-border);border-radius:9px;padding:12px;min-width:0;overflow-x:auto}
-#msw-modern-root .msw-modern-section-title {font-size:15px;font-weight:650;margin:0 0 10px;color:var(--msw-ink)}
-#msw-modern-root .msw-modern-heading-row {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-#msw-modern-root .msw-modern-heading-row .msw-modern-section-title {margin:0}
-#msw-modern-root table.block {background:transparent;color:inherit;max-width:100%;border:0}
-#msw-modern-root table.block tr.even,#msw-modern-root table.block tr.odd {background:transparent}
-#msw-modern-root table.block > tbody > tr > td {padding:5px 6px}
-#msw-modern-root input[type="button"],#msw-modern-root button.msw-modern-control {
- font:inherit;font-size:12px;line-height:1.3;border-radius:5px;border:1px solid var(--msw-border);
- background:var(--msw-card);color:var(--msw-ink);padding:5px 8px;cursor:pointer;
-}
-#msw-modern-root input[type="button"]:hover,#msw-modern-root button.msw-modern-control:hover {background:var(--msw-soft)}
-#msw-modern-root #mswitch-id-filter input[type="button"][aria-pressed="true"] {
- background-color:var(--msw-soft)!important;
- background-color:color-mix(in srgb,currentColor 14%,var(--msw-card))!important;
-}
-#msw-modern-root input[type="button"]:disabled,#msw-modern-root button.msw-modern-control:disabled {opacity:.55;cursor:default}
-#msw-modern-root input[type="text"],#msw-modern-root select,#msw-modern-root textarea {
- font:inherit;font-size:13px;border:1px solid var(--msw-border);border-radius:5px;padding:4px 6px;
- color:var(--msw-ink);background:var(--msw-card);max-width:100%;
-}
-/* zentrale Gestaltung aller Speicherbuttons.
-   Eindeutige IDs bzw. formsubmit verwenden, unabhaengig von Sprache und Position.
-   Auch die Speicherbuttons bei ungesicherten Aktionen behalten ihre Funktion,
-   ihren Hinweistext und ihre bisherige Sichtbarkeitssteuerung. */
-#msw-modern-root input[type="button"]:is(#aw_trig,#aw_md,#aw_dist,#aw_dev,#aw_new_dev,[onclick*="formsubmit("]) {
- background:var(--msw-accent)!important;color:var(--msw-card)!important;
- border-color:var(--msw-accent)!important;padding:8px 14px;font-weight:600;
- max-width:100%;
-}
-#msw-modern-root input[type="button"]:is(#aw_trig,#aw_md,#aw_dist,#aw_dev,#aw_new_dev,[onclick*="formsubmit("]):not(:disabled):hover {filter:brightness(.93)}
-#msw-modern-root input[type="button"]:is(#aw_trig,#aw_md,#aw_dist,#aw_dev,#aw_new_dev,[onclick*="formsubmit("]):focus-visible {outline:2px solid var(--msw-accent);outline-offset:2px}
-@media(max-width:720px) {
- #msw-modern-root input[type="button"]:is(#aw_trig,#aw_md,#aw_dist,#aw_dev,#aw_new_dev,[onclick*="formsubmit("]) {min-height:44px;font-size:14px;white-space:normal}
-}
-#msw-modern-root .msw-modern-actions {min-width:0}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] {
- background:var(--msw-card);border:1px solid var(--msw-border);border-radius:9px;padding:10px;margin:0 0 9px;
- overflow-x:auto;min-width:0;
-}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table {width:100%;border-collapse:separate}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table > tbody > tr:first-child {display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table > tbody > tr:first-child > td {white-space:normal!important;text-align:left;overflow-wrap:anywhere;min-width:0;max-width:100%;padding:4px 0}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table > tbody > tr:first-child > td:first-child {flex:1 1 100%;font-size:15px;font-weight:600}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table > tbody > tr:first-child > td:nth-child(2) {flex:1 1 auto}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table > tbody > tr:first-child > td:nth-child(3) {flex:1 1 auto;font-size:12px;color:var(--msw-muted)}
-#msw-modern-root .msw-modern-actions > div.msw-modern-card-ready:not(.msw-modern-expanded) > table > tbody > tr:first-child > td:nth-child(3) {display:none!important}
-#msw-modern-root .msw-modern-id-badge {display:inline-block;margin-left:10px;padding:2px 8px;border:1px solid currentColor;border-radius:12px;font-size:12px;font-weight:600;white-space:nowrap;vertical-align:middle}
-#msw-modern-root .msw-modern-actions tr[name$="-PLAIN"] > td > table {width:100%;table-layout:fixed;border-spacing:5px}
-#msw-modern-root .msw-modern-actions tr[name$="-PLAIN"] > td > table > tbody {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-#msw-modern-root .msw-modern-actions tr[name$="-PLAIN"] > td > table > tbody > tr {display:block;min-width:0}
-#msw-modern-root .msw-modern-actions tr[name$="-PLAIN"] > td > table > tbody > tr > td {display:block;background:var(--msw-bg);padding:8px;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
-#msw-modern-root .msw-modern-actions table[data-msw-details] {background:var(--msw-card);border:1px solid var(--msw-border);border-radius:7px;margin-bottom:10px}
-#msw-modern-root .msw-modern-device-details > summary,
-#msw-modern-root .msw-modern-branch-details > summary,
-#msw-modern-root .msw-modern-distributor-details > summary,
-#msw-modern-root .msw-modern-trigger-details > summary {cursor:pointer;font-weight:650;color:var(--msw-accent);padding:5px 0}
-/* Nur der Reiterkopf erhaelt einen dezenten Farbton, nicht das Formular. */
-#msw-modern-root .msw-section-status {float:right; margin-inline-start:8px; color:var(--msw-section-color); opacity:var(--msw-section-opacity); font-size:.8em; font-weight:400; white-space:nowrap;}
-#msw-modern-root details:not([data-msw-configured="1"]) > summary > .msw-section-status {display:none;}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber]:has(> table.msw-branch-editor) {container-type:inline-size;height:auto!important;max-height:none!important;overflow:visible!important;position:relative;clear:both;box-sizing:border-box}
-/* Ausgeklappte Zweiginhalte im normalen Layoutfluss anzeigen; verborgene Zeilen erhalten. */
-#msw-modern-root .msw-branch-editor, #msw-modern-root .msw-branch-editor > tbody, #msw-modern-root .msw-branch-editor > tbody > tr, #msw-modern-root .msw-branch-editor > tbody > tr > td, #msw-modern-root .msw-branch-editor .msw-branch-cmd, #msw-modern-root .msw-branch-editor .msw-branch-repeat-fields {height:auto!important;max-height:none!important;box-sizing:border-box;}
-#msw-modern-root .msw-branch-editor > tbody > tr > td {float:none;position:relative;}
-#msw-modern-root .msw-branch-editor .msw-branch-repeat-fields {margin-bottom:4px;}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber]:has(> table.msw-branch-editor)::after {content:"";display:block;clear:both;}
-#msw-modern-root .msw-branch-editor {width:100%;table-layout:fixed;max-width:100%}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:first-child {padding-bottom:6px;min-width:0}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(2) {display:flex;align-items:center;gap:4px;flex-wrap:wrap;flex:1 1 340px}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(3) {display:flex;align-items:center;justify-content:flex-start;gap:6px;flex-wrap:nowrap;flex:1 1 620px;min-width:0}
-#msw-modern-root .msw-branch-editor .msw-branch-kv {display:flex;align-items:center;gap:4px;padding:4px 6px;border:1px solid var(--msw-border);border-radius:6px;background:var(--msw-bg);min-width:0;flex:0 1 auto;font-size:12px;color:var(--msw-muted)}
-#msw-modern-root .msw-branch-editor .msw-branch-kv select {min-height:30px;min-width:42px;width:auto;flex:0 0 auto;background:var(--msw-card)}
-#msw-modern-root .msw-branch-editor > tbody > tr[name$="-EDIT"] > td {min-width:0;max-width:100%;padding:0 3px;white-space:normal!important;overflow-wrap:anywhere}
-/* Die alten Trennzeilen bleiben fuer showedit erhalten, nur die Linie entfaellt. */
-#msw-modern-root .msw-branch-editor > tbody > tr.msw-branch-divider > td {padding:3px 0}
-#msw-modern-root .msw-branch-editor .msw-branch-divider hr {margin:0;height:1px;border:0;background:transparent}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd {display:block;width:100%;max-width:100%;min-width:0;background:var(--msw-bg);border:1px solid var(--msw-border);border-radius:8px;padding:10px;border-spacing:0}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody {display:grid;gap:6px;min-width:0;width:100%}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr {display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 6px;align-items:center;min-width:0;max-width:100%}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:first-child {display:block}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr > td {padding:0;white-space:normal!important;min-width:0;max-width:100%;vertical-align:middle;overflow-wrap:anywhere}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr > td:nth-child(2) {width:100%!important;height:auto!important;min-width:0}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr > td:first-child:empty {display:none}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:not(:first-child):has(>td:first-child:empty) {grid-template-columns:0 minmax(0,1fr);column-gap:0}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:not(:first-child):has(>td:first-child:empty) > td:nth-child(2) {grid-column:2}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr > td:nth-child(n+3) {grid-column:2;min-width:0;max-width:100%}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd .msw-branch-cmd-title {display:block;padding:7px 10px;border-radius:5px;background:var(--msw-soft);color:var(--msw-accent);font-size:14px;font-weight:650;margin-bottom:3px}
-#msw-modern-root .msw-branch-editor .msw-branch-caption,
-#msw-modern-root .msw-branch-editor .msw-branch-field > span {display:block;font-size:12px;color:var(--msw-muted);font-weight:600;line-height:1.35;overflow-wrap:anywhere}
-#msw-modern-root .msw-branch-editor .msw-branch-field {display:flex;flex:1 1 150px;flex-direction:column;gap:4px;min-width:0;max-width:100%;align-items:stretch}
-#msw-modern-root .msw-branch-editor .msw-branch-field.msw-branch-kind {flex:2 1 300px}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd :is(input[type="text"],input[type=""],input:not([type]),select,textarea),
-#msw-modern-root .msw-branch-editor .msw-branch-repeat :is(input[type="text"],select) {min-height:34px;max-width:100%;min-width:0;background:var(--msw-card);padding:6px 9px;border-radius:5px}
-#msw-modern-root .msw-branch-editor .msw-branch-field :is(input,select) {width:100%!important;min-width:0;max-width:100%}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd textarea {width:100%!important;min-height:120px;resize:vertical;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
-#msw-modern-root .msw-branch-editor .msw-branch-cond > td:nth-child(2) {display:flex;flex-direction:column;gap:4px}
-#msw-modern-root .msw-branch-editor .msw-branch-cond input[type="text"] {width:100%!important}
-#msw-modern-root .msw-branch-editor .msw-branch-time > td:nth-child(2),
-#msw-modern-root .msw-branch-editor .msw-branch-test > td:nth-child(2) {display:flex;align-items:flex-end;flex-wrap:wrap;gap:6px}
-#msw-modern-root .msw-branch-editor .msw-branch-test:not(:has(input:not([type="hidden"]):not([hidden]),select:not([hidden]),textarea:not([hidden]))) {display:none}
-#msw-modern-root .msw-branch-editor .msw-branch-exit:not(:has(input[type="checkbox"]:not([hidden]))) {display:none}
-#msw-modern-root .msw-branch-editor .msw-branch-tick {display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;font-size:13px;font-weight:500;overflow-wrap:anywhere}
-#msw-modern-root .msw-branch-editor input[type="checkbox"] {accent-color:var(--msw-accent);width:17px;height:17px;flex:0 0 auto;margin:3px 0}
-/* Normale Device-Befehle: die Original-TDs fuer Text/Widget werden nicht ersetzt. */
-#msw-modern-root .msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table {display:block;width:100%;max-width:100%;min-width:0;border-spacing:0}
-#msw-modern-root .msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table > tbody {display:block;min-width:0;width:100%}
-#msw-modern-root .msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table > tbody > tr {display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px;min-width:0}
-#msw-modern-root .msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table > tbody > tr > td {min-width:0;max-width:100%;width:auto!important;padding:0;white-space:normal!important;overflow-wrap:anywhere;flex:0 1 auto}
-#msw-modern-root .msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table > tbody > tr > td:first-child {display:flex;flex-direction:column;gap:4px;flex:0 1 220px}
-#msw-modern-root .msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table > tbody > tr > td:is([id$="_on_sel"],[id$="_off_sel"],[id$="_on_sel_widget"],[id$="_off_sel_widget"]):has(input:not([type="hidden"]):not([hidden]),select,textarea) {flex:1 1 200px}
-#msw-modern-root .msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table > tbody > tr > td :is(input[type="text"],select,textarea) {max-width:100%;min-width:0}
-/* MSW_DEVICE_TIME: native Stunden- und Minutenregler nur im offenen Zeitfeld. */
-:is(#msw-modern-root:not([data-msw-device="MSwitch_Config"]),#content .msw-native-command-card) .time_widget:has(> .timeSlider) {
-  display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center;
-  gap:8px;min-width:0;width:100%;max-width:100%;box-sizing:border-box;
-}
-:is(#msw-modern-root:not([data-msw-device="MSwitch_Config"]),#content .msw-native-command-card) .time_widget:has(> .timeSlider) > input[type=text] {
-  grid-column:1;min-width:0;width:100%!important;max-width:100%;box-sizing:border-box;text-align:center;margin:0!important;
-}
-:is(#msw-modern-root:not([data-msw-device="MSwitch_Config"]),#content .msw-native-command-card) .time_widget:has(> .timeSlider) > input[type=button] {
-  grid-column:2;width:36px!important;min-height:36px;margin:0!important;padding:0!important;
-}
-:is(#msw-modern-root:not([data-msw-device="MSwitch_Config"]),#content .msw-native-command-card) div.time_widget > .timeSlider {
-  grid-column:1/-1;display:grid!important;grid-template-columns:minmax(0,1fr);
-  width:100%;min-width:0;gap:10px;padding:4px 0;
-}
-:is(#msw-modern-root:not([data-msw-device="MSwitch_Config"]),#content .msw-native-command-card) div.time_widget > .timeSlider > br {display:none!important}
-:is(#msw-modern-root:not([data-msw-device="MSwitch_Config"]),#content .msw-native-command-card) div.time_widget > .timeSlider > div {
-  display:block!important;float:none!important;min-width:0;width:100%;margin:0;
-}
-:is(#msw-modern-root:not([data-msw-device="MSwitch_Config"]),#content .msw-native-command-card) div.time_widget > .timeSlider .slider {
-  position:relative;display:block!important;float:none!important;box-sizing:border-box;
-  width:100%!important;min-width:0!important;max-width:100%;height:30px;margin:0!important;padding:0;
-  background:var(--msw-soft,#8882);border-radius:5px;
-}
-:is(#msw-modern-root:not([data-msw-device="MSwitch_Config"]),#content .msw-native-command-card) div.time_widget > .timeSlider .handle {
-  position:absolute;top:50%;transform:translateY(-50%);box-sizing:border-box;
-  width:44px;height:28px;display:grid;place-items:center;line-height:1;margin:0;padding:0;
-  background:var(--msw-card,Canvas);color:var(--msw-ink,CanvasText);border:2px solid var(--msw-accent,currentColor);border-radius:5px;
-}
-/* MSW_BRANCH_WIDGET_LAYOUT: native slider height and right-aligned mode switch. */
-#msw-modern-root .msw-branch-editor .msw-branch-command td:has(> input[id$="_sel_but"]) {margin-left:auto;align-self:flex-end;text-align:right;white-space:nowrap!important}
-#msw-modern-root .msw-branch-editor .msw-branch-command input[id$="_sel_but"] {min-height:34px;padding:5px 12px;border-radius:6px;border:1px solid var(--msw-border);background:var(--msw-card);color:var(--msw-accent);cursor:pointer}
-#msw-modern-root .msw-branch-editor .msw-branch-command td[id$="_sel_widget"]:has(.slider) {min-height:34px;flex:1 1 200px;align-self:flex-end}
-#msw-modern-root .msw-branch-editor .msw-branch-command .slider {box-sizing:content-box;min-height:24px}
-#msw-modern-root .msw-branch-editor .msw-branch-command .slider .handle {box-sizing:content-box;min-height:20px;line-height:20px;padding-top:0;padding-bottom:0}
-#msw-modern-root .msw-branch-editor .msw-branch-repeat-fields:has(input:not([type="hidden"]):not([hidden])) {display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;background:var(--msw-bg);border:1px solid var(--msw-border);border-radius:8px;padding:10px!important;height:auto!important}
-#msw-modern-root .msw-branch-editor .msw-branch-repeat-fields:not(:has(input:not([type="hidden"]):not([hidden]))) {display:none}
-#msw-modern-root .msw-branch-editor .msw-branch-repeat .msw-branch-field {flex:1 1 180px}
-#msw-modern-root .msw-branch-editor .msw-branch-repeat .msw-branch-tick {flex:1 1 250px;min-height:34px}
-#msw-modern-root .msw-branch-editor :is(input,select,textarea):focus-visible {outline:2px solid var(--msw-accent);outline-offset:1px}
-@container (max-width:620px) {
- #msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(3) {justify-content:flex-start;flex-basis:100%}
- #msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(2) {flex-basis:100%}
- #msw-modern-root .msw-branch-editor .msw-branch-cmd {padding:8px}
- #msw-modern-root .msw-branch-editor .msw-branch-field,
- #msw-modern-root .msw-branch-editor .msw-branch-field.msw-branch-kind,
- #msw-modern-root .msw-branch-editor .msw-branch-repeat .msw-branch-field,
- #msw-modern-root .msw-branch-editor .msw-branch-repeat .msw-branch-tick {flex:1 1 100%}
- #msw-modern-root .msw-branch-editor .msw-branch-cmd :is(input[type="text"],input[type=""],input:not([type]),select,textarea),
- #msw-modern-root .msw-branch-editor .msw-branch-repeat :is(input[type="text"],select),
- #msw-modern-root .msw-branch-editor .msw-branch-kv select {font-size:16px;min-height:44px}
- #msw-modern-root .msw-branch-editor input[type="button"] {min-height:44px;max-width:100%;white-space:normal}
- #msw-modern-root .msw-branch-editor .msw-branch-tick {min-height:44px}
- #msw-modern-root .msw-branch-editor input[type="checkbox"] {width:22px;height:22px}
-}
-@media(max-width:720px) {
- #msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(3) {justify-content:flex-start;flex-basis:100%}
- #msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(2) {flex-basis:100%}
- #msw-modern-root .msw-branch-editor .msw-branch-field,
- #msw-modern-root .msw-branch-editor .msw-branch-field.msw-branch-kind,
- #msw-modern-root .msw-branch-editor .msw-branch-repeat .msw-branch-field,
- #msw-modern-root .msw-branch-editor .msw-branch-repeat .msw-branch-tick {flex:1 1 100%}
- #msw-modern-root .msw-branch-editor .msw-branch-cmd :is(input[type="text"],input[type=""],input:not([type]),select,textarea),
- #msw-modern-root .msw-branch-editor .msw-branch-repeat :is(input[type="text"],select),
- #msw-modern-root .msw-branch-editor .msw-branch-kv select {font-size:16px;min-height:44px}
- #msw-modern-root .msw-branch-editor input[type="button"] {min-height:44px;max-width:100%;white-space:normal}
- #msw-modern-root .msw-branch-editor .msw-branch-tick {min-height:44px}
- #msw-modern-root .msw-branch-editor input[type="checkbox"] {width:22px;height:22px}
-}
-#msw-modern-root .msw-branch-editor .msw-branch-kv > span {min-width:0;overflow-wrap:anywhere}
-@container (max-width:560px) {
- #msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(3) {flex-basis:100%;flex-wrap:wrap}
- #msw-modern-root .msw-branch-editor .msw-branch-kv {flex:0 0 calc((100% - 6px)/2);max-width:calc((100% - 6px)/2);justify-content:space-between}
-}
-@container (max-width:300px) {
- #msw-modern-root .msw-branch-editor .msw-branch-kv {flex-basis:100%;max-width:100%}
-}
-@media(max-width:560px) {
- #msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(3) {flex-basis:100%;flex-wrap:wrap}
- #msw-modern-root .msw-branch-editor .msw-branch-kv {flex:0 0 calc((100% - 6px)/2);max-width:calc((100% - 6px)/2);justify-content:space-between}
-}
-@media(max-width:300px) {
- #msw-modern-root .msw-branch-editor .msw-branch-kv {flex-basis:100%;max-width:100%}
-}
-#msw-modern-root .msw-branch-editor button.msw-branch-title-toggle {
- display:inline-flex;align-items:baseline;gap:7px;max-width:100%;min-width:0;
- background:transparent;border:0;border-radius:4px;padding:4px 0;color:inherit;
- font:inherit;font-weight:650;text-align:left;cursor:pointer;vertical-align:middle;
-}
-#msw-modern-root .msw-branch-editor button.msw-branch-title-toggle::before {
- content:"";display:inline-block;width:0;height:0;flex:0 0 auto;
- border-top:4px solid transparent;border-bottom:4px solid transparent;border-left:6px solid var(--msw-accent);
- transform:translateY(-1px);
-}
-#msw-modern-root .msw-branch-editor button.msw-branch-title-toggle[aria-expanded="true"]::before {transform:translateY(-1px) rotate(90deg)}
-#msw-modern-root .msw-branch-editor button.msw-branch-title-toggle > .mswitch-id-title {min-width:0;overflow-wrap:anywhere;white-space:normal}
-#msw-modern-root .msw-branch-editor button.msw-branch-title-toggle:focus-visible {outline:2px solid var(--msw-accent);outline-offset:3px}
-#msw-modern-root .msw-branch-editor button.msw-branch-title-toggle:disabled {opacity:.55;cursor:default}
-#msw-modern-root .msw-branch-editor .msw-branch-title-ready .mswitch-id-title,
-#msw-modern-root .msw-branch-editor .msw-branch-title-ready .msw-modern-id-badge {cursor:pointer}
-/* Das Original bleibt im DOM und fuer alte JS-Abfragen/Click-Handler erreichbar. */
-#msw-modern-root .msw-branch-editor input.msw-branch-edit-proxy {
- position:absolute!important;width:1px!important;height:1px!important;min-width:1px!important;min-height:1px!important;
- max-width:1px!important;max-height:1px!important;padding:0!important;margin:-1px!important;border:0!important;
- overflow:hidden!important;clip:rect(0,0,0,0)!important;clip-path:inset(50%)!important;opacity:0!important;pointer-events:none!important;
-}
-@container (max-width:620px) {
- #msw-modern-root .msw-branch-editor button.msw-branch-title-toggle {min-height:44px;align-items:center;padding:8px 0}
-}
-@media (max-width:720px) {
- #msw-modern-root .msw-branch-editor button.msw-branch-title-toggle {min-height:44px;align-items:center;padding:8px 0}
-}
-#msw-modern-root .msw-modern-debug-details,#msw-modern-root .msw-modern-statistics-details {min-width:0;max-width:100%;container-type:inline-size}
-#msw-modern-root .msw-modern-debug-details > summary,#msw-modern-root .msw-modern-statistics-details > summary {cursor:pointer;font-weight:650;color:var(--msw-accent);padding:5px 0}
-#msw-modern-root .msw-debug-mode {display:inline-block;vertical-align:middle;margin-left:6px;border:1px solid var(--msw-border);border-radius:12px;padding:2px 8px;background:var(--msw-soft);color:var(--msw-accent);font-size:12px;font-weight:600;white-space:nowrap}
-#msw-modern-root .msw-debug-note {margin:5px 0 10px;color:var(--msw-muted);font-size:13px;overflow-wrap:anywhere;line-height:1.45}
-#msw-modern-root .msw-debug-toolbar {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 9px;min-width:0}
-#msw-modern-root .msw-debug-actions,#msw-modern-root .msw-debug-options {display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
-#msw-modern-root .msw-scan-toggle {display:inline-flex;align-items:center;gap:6px;min-height:40px;cursor:pointer}
-#msw-modern-root .msw-scan-toggle[hidden],#msw-modern-root:not([data-msw-diag-view]) .msw-scan-toggle {display:none!important}
-#msw-modern-root .msw-scan-toggle input {width:18px;height:18px}
-#msw-modern-root .msw-diag-pair {display:flex;align-items:center;gap:4px;min-width:0}
-/* Hide until the diagnosis tab is selected, including before UI initialisation. */
-#msw-modern-root:not([data-msw-diag-view]) .msw-modern-debug-panel :is(.msw-diag-pair,[data-msw-diag8-download],[data-msw-diag8-fix],[data-msw-diag8-status],[data-msw-diag8-stop]) {display:none!important}
-#msw-modern-root .msw-diag-pair [data-msw-diag8-start] {min-width:0;flex:1}
-#msw-modern-root .msw-diag-pair input[name="info"] {width:34px;flex:none;padding:0}
-#msw-modern-root #msw-diag-title {display:flex;align-items:center;gap:10px;overflow-wrap:anywhere;cursor:grab;user-select:none;touch-action:none;padding:12px 0;margin:-10px 0 0;border-bottom:1px solid currentColor}
-#msw-modern-root #msw-diag-title::before {content:"\283F";font-size:20px;opacity:.75}
-#msw-modern-root #msw-diag-title:active {cursor:grabbing}
-#msw-modern-root #msw-diag-title:focus-visible {outline:2px solid currentColor}
-#msw-modern-root [data-msw-diag8-modal]::backdrop {touch-action:none}
-#msw-modern-root [data-msw-diag8-modal] code {display:block;overflow-wrap:anywhere;white-space:normal;margin:6px 0}
-#msw-modern-root [data-msw-diag8-modal] [data-batch-abort] {display:block;margin:12px 0 0;background:#9e2924!important;color:white!important}
-#msw-modern-root [data-msw-diag8-modal] [data-batch-abort][hidden] {display:none!important}
-#msw-modern-root [data-msw-diag8-modal] button {min-height:40px;padding:8px 14px;border:1px solid currentColor;border-radius:6px;cursor:pointer}
-#msw-modern-root [data-msw-diag8-start] {color:var(--msw-accent);font-weight:600;border-color:currentColor}
-#msw-modern-root .msw-debug-actions input[type="button"][data-msw-diag8-fix] {background:#146438!important;color:white!important;border:2px solid #094626!important;font-weight:700!important;border-radius:6px;cursor:pointer}
-#msw-modern-root [data-msw-diag8-fix]:is(:focus-visible,:hover):enabled {outline:3px solid #146438;outline-offset:2px}
-#msw-modern-root [data-msw-diag8-fix]:disabled {opacity:.68;cursor:wait}
-#msw-modern-root [data-msw-diag8-fix][hidden] {display:none!important}
-#msw-modern-root [data-msw-diag8-download]:disabled {opacity:.55;cursor:not-allowed}
-#msw-modern-root [data-msw-diag8-download][hidden] {display:none!important}
-dialog.msw-report-reader {box-sizing:border-box;width:min(94vw,900px);max-width:96vw;max-height:92vh;padding:14px;border:1px solid #888;border-radius:10px;background:Canvas;color:CanvasText;overflow:auto}
-dialog.msw-report-reader[open] {display:flex;flex-wrap:wrap;align-items:center;gap:10px}
-#msw-modern-root .msw-find-red.msw-find-red {outline:2px solid #c12429!important;outline-offset:1px;box-shadow:inset 4px 0 #c12429!important;scroll-margin-block:90px}
-#msw-modern-root .msw-finding-links,dialog.msw-report-reader .msw-finding-links {display:grid;gap:6px;max-height:24vh;overflow:auto;flex:0 0 100%;min-width:0;margin:6px 0}
-.msw-finding-links:empty {display:none!important}
-#msw-modern-root .msw-finding-links button,dialog.msw-report-reader .msw-finding-links button {box-sizing:border-box;display:block;width:100%;height:auto!important;min-height:44px;text-align:left;white-space:normal!important;overflow-wrap:anywhere;border:1px solid #cd8d88;border-left:4px solid #b32024;border-radius:6px;background:#fff0eb!important;color:#831b1b!important;padding:9px 12px;cursor:pointer;font:inherit;line-height:1.45}
-dialog.msw-report-reader::backdrop {background:rgba(0,0,0,.52)}
-dialog.msw-report-reader strong {flex:1;min-width:0;overflow-wrap:anywhere}
-dialog.msw-report-reader textarea {flex:0 0 100%;width:100%;min-width:0;box-sizing:border-box;height:54vh;height:52dvh;resize:vertical;font:14px/1.45 monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:Canvas;color:CanvasText;padding:10px}
-dialog.msw-report-reader button {min-height:44px;padding:7px 12px;border:1px solid currentColor;border-radius:6px;color:inherit;background:transparent;cursor:pointer}
-dialog.msw-report-reader [role=status] {flex-basis:100%}
-dialog.msw-report-reader [role=status]:empty {display:none}
-/* Autokorrektur: dieselbe responsive Vorschau in allen Device-Ansichten. */
-#msw-modern-root .msw-repair-dialog {box-sizing:border-box;width:min(880px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);margin:auto;padding:0;border:1px solid var(--msw-border,currentColor);border-radius:12px;background:var(--msw-card,Canvas);color:var(--msw-ink,CanvasText);box-shadow:0 12px 45px #0005;font:inherit;overflow:hidden}
-#msw-modern-root .msw-repair-dialog:not([open]) {display:none!important}
-#msw-modern-root .msw-repair-dialog[open] {display:flex;flex-direction:column}
-#msw-modern-root .msw-missing {
- display:flex;flex-flow:row wrap;align-items:center;justify-content:space-between;
- gap:6px 12px;box-sizing:border-box;width:100%;margin:7px 0 2px;padding:6px 9px;
- border-left:3px solid #bc7718;border-radius:4px 8px 8px 4px;background:rgba(207,145,35,.11);
- font-weight:400;font-size:14px;line-height:1.35;color:var(--msw-ink,inherit);white-space:normal;
-}
-#msw-modern-root .msw-missing strong{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:600;overflow-wrap:anywhere}
-#msw-modern-root .msw-missing strong::before{content:'!';display:inline-grid;place-items:center;flex:none;width:17px;height:17px;border-radius:50%;background:#a4630c;color:white;font:700 13px/1 sans-serif}
-#msw-modern-root .msw-missing :is(button,input[type=button]){box-sizing:border-box;margin:0;padding:6px 11px;min-height:36px;width:auto;max-width:100%;font-weight:400;font-size:14px;line-height:1.3;color:var(--msw-accent,inherit);background:var(--msw-card,transparent);border:1px solid var(--msw-border,currentColor);border-radius:6px;cursor:pointer;white-space:normal}
-#msw-modern-root .msw-missing button:disabled{opacity:.65;cursor:wait}
-#msw-modern-root .msw-missing [role=status]:empty{display:none}
-#msw-modern-root .msw-missing [role=status]{flex-basis:100%;font-size:13px;font-weight:400}
-#msw-modern-root .msw-missing input[type=text]{min-width:100px;max-width:100%;flex:1 1 130px;box-sizing:border-box;margin:0;padding:6px;font-size:16px}
-#msw-modern-root #msw-known[hidden]{display:none!important}
-#msw-modern-root #msw-known{color:#8e1818;background:#ffeded;border-color:#bb4242;gap:6px;padding:6px 10px}
-#msw-modern-root #msw-header-issues[hidden]{display:none!important}
-#msw-modern-root #msw-header-issues{background:#fff2cf;color:#75420b;border-color:#c69142}
-#msw-modern-root #msw-header-issues .msw-header-config-text>*{color:inherit}
-#content .msw-event-jump,#msw-modern-root .msw-event-jump{outline:3px solid #bc720b!important;outline-offset:3px;scroll-margin-block:20px;border-radius:5px}
-#msw-modern-root .msw-missing.msw-issue-focus{outline:3px solid #bc720b;outline-offset:2px;scroll-margin-block:16px}
-#msw-modern-root .msw-missing-trigger strong{flex-basis:100%}
-@media(max-width:720px){
- #msw-modern-root .msw-missing :is(button,input){min-height:44px}
- #msw-modern-root .msw-missing{padding:5px 7px;gap:5px 8px}
- #msw-modern-root .msw-missing:not(.msw-missing-trigger){
-  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr));
-  margin:12px 0 16px;padding:12px;gap:12px;align-items:center;
- }
- #msw-modern-root .msw-missing button[data-msw-target-check]{width:100%;min-height:44px}
- #msw-modern-root .msw-missing [role=status]{grid-column:1/-1}
-}
-@container(max-width:285px){#msw-modern-root .msw-missing button{flex:1 0 100%}}
-#msw-modern-root .msw-repair-dialog::backdrop {background:#0007}
-#msw-modern-root .msw-repair-head {padding:16px 18px 12px;border-bottom:1px solid var(--msw-border);display:flex;flex-direction:column;gap:6px;min-width:0}
-#msw-modern-root .msw-repair-head h3 {font-size:20px;line-height:1.25;margin:0;color:var(--msw-accent);overflow-wrap:anywhere}
-#msw-modern-root .msw-repair-safe {align-self:flex-start;border:1px solid #278246;border-radius:5px;padding:3px 8px;font-size:12px;font-weight:650;color:var(--msw-ink);background:color-mix(in srgb,#278246 13%,var(--msw-card))}
-#msw-modern-root .msw-repair-device {font-weight:650;overflow-wrap:anywhere}
-#msw-modern-root .msw-repair-meta {display:flex;flex-wrap:wrap;gap:5px;font-size:12px;min-width:0}
-#msw-modern-root .msw-repair-meta span {border:1px solid var(--msw-border);border-radius:5px;padding:3px 7px;overflow-wrap:anywhere;max-width:100%}
-#msw-modern-root .msw-repair-body {min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px 18px;display:flex;flex-direction:column;gap:10px}
-#msw-modern-root .msw-repair-body p {margin:0;overflow-wrap:anywhere}
-#msw-modern-root .msw-repair-diff {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}
-#msw-modern-root .msw-repair-value {border:1px solid var(--msw-border);border-left:3px solid var(--msw-border);border-radius:7px;min-width:0;padding:10px}
-#msw-modern-root .msw-repair-before {border-left-color:#b54747;background:color-mix(in srgb,#b54747 7%,var(--msw-card))}
-#msw-modern-root .msw-repair-after {border-left-color:#278246;background:color-mix(in srgb,#278246 8%,var(--msw-card))}
-#msw-modern-root .msw-repair-value strong {display:block;margin-bottom:8px;font-size:14px}
-#msw-modern-root .msw-repair-value pre {margin:0;min-width:0;max-width:100%;font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;color:inherit;background:transparent;border:0;padding:0}
-#msw-modern-root .msw-repair-value mark {font:inherit;font-weight:700;color:#fff;border-radius:2px;padding:0 1px}
-#msw-modern-root .msw-repair-before mark {background:#a82d32}
-#msw-modern-root .msw-repair-after mark {background:#146438}
-#msw-modern-root .msw-repair-note {font-size:13px;color:var(--msw-muted)}
-#msw-modern-root .msw-repair-footer {display:flex;justify-content:flex-end;align-items:stretch;flex-wrap:wrap;gap:8px;padding:12px 18px;border-top:1px solid var(--msw-border)}
-#msw-modern-root .msw-repair-footer button {box-sizing:border-box;font:inherit;min-height:44px;max-width:100%;padding:8px 14px;border:1px solid var(--msw-border);border-radius:5px;background:var(--msw-card);color:var(--msw-ink);cursor:pointer;white-space:normal}
-#msw-modern-root .msw-repair-footer button:focus-visible {outline:2px solid var(--msw-accent);outline-offset:2px}
-#msw-modern-root .msw-repair-footer .msw-repair-apply {background:#146438;color:#fff;border-color:#094626;font-weight:600}
-@media (max-width:640px) {
- #msw-modern-root .msw-repair-diff {grid-template-columns:minmax(0,1fr)}
- #msw-modern-root .msw-repair-head,#msw-modern-root .msw-repair-body,#msw-modern-root .msw-repair-footer {padding:12px}
- #msw-modern-root .msw-repair-footer button {flex:1 1 auto;padding:7px 10px}
- #msw-modern-root .msw-repair-head h3 {font-size:18px}
-}
-#msw-modern-root [data-msw-diag8-status]:not(:empty) {padding:6px 0 10px;font-size:.95em;overflow-wrap:anywhere}
-#msw-modern-root .msw-debug-actions button.msw-live-tree {display:inline-flex;align-items:center;justify-content:center;gap:5px;font-weight:400;vertical-align:middle}
-#msw-modern-root .msw-debug-actions button.msw-live-tree svg {color:var(--msw-accent);flex:0 0 14px!important;width:14px!important;height:14px!important;min-width:14px!important;min-height:14px!important;max-width:14px!important;max-height:14px!important;margin:0!important;padding:0!important}
-#msw-modern-root .msw-modern-debug-panel .msw-debug-actions :is(input[type="button"]:not(.msw-context-help),button.msw-live-tree) {box-sizing:border-box!important;height:34px!important;min-height:34px!important;max-height:34px!important;margin:0!important}
-#msw-modern-root .msw-modern-debug-panel .msw-diag-actions {border-top:1px solid var(--msw-border);padding-top:10px;margin-bottom:8px}
-#msw-modern-root .msw-modern-debug-panel .msw-diag-actions:empty,#msw-modern-root:not([data-msw-diag-view]) .msw-diag-actions {display:none!important}
-#msw-modern-root [data-msw-diag8-status][data-complete]:not(:empty) {color:var(--msw-accent)}
-#msw-modern-root [data-msw-diag8-status][data-complete]:not(:empty)::before {content:"✓ "}
-@media(max-width:720px){
- #msw-modern-root .msw-modern-debug-panel .msw-debug-actions :is(input[type="button"]:not(.msw-context-help),button.msw-live-tree) {height:44px!important;min-height:44px!important;max-height:none!important}
-}
-#msw-modern-root .msw-debug-actions button.msw-live-tree:disabled {opacity:.55;cursor:not-allowed}
-.msw-restriction-icon{display:inline-block;position:relative;margin-inline-start:.35em;color:inherit;font-size:.95em;font-weight:600;line-height:1;vertical-align:middle;white-space:nowrap;cursor:help;flex:none}
-.msw-restriction-icon:not(.msw-restriction-dynamic)[tabindex]:focus::after{content:attr(title);position:absolute;z-index:100;inset-inline-end:0;top:calc(100% + 4px);padding:5px 8px;border-radius:4px;background:#33433a;color:#fff;font:12px/1.3 system-ui,sans-serif;white-space:nowrap;box-shadow:0 2px 6px #0002;pointer-events:none}
-.msw-restriction-icon:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:50%}
-#msw-modern-root .msw-debug-actions button.msw-live-tree[aria-expanded="true"] {background:var(--msw-soft);background:color-mix(in srgb,var(--msw-card) 84%,var(--msw-accent));border-color:var(--msw-accent)}
-#msw-modern-root .msw-live-tree:focus-visible {outline:2px solid var(--msw-accent);outline-offset:2px}
-#msw-modern-root .msw-debug-actions :is(input[type="button"],button.msw-live-tree) {min-height:34px;padding:6px 10px;max-width:100%;white-space:normal}
-#msw-modern-root .msw-debug-toggle {display:flex;align-items:center;gap:7px;min-height:34px;padding:5px 9px;border:1px solid var(--msw-border);border-radius:6px;background:var(--msw-bg);color:var(--msw-ink);font-size:13px;cursor:pointer;min-width:0}
-#msw-modern-root .msw-debug-toggle input[type="checkbox"] {accent-color:var(--msw-accent);width:17px;height:17px;flex:0 0 auto;margin:0}
-#msw-modern-root .msw-debug-toggle:has(input:checked) {background:var(--msw-soft)}
-#msw-modern-root .msw-modern-debug-details textarea[id="log"] {
- display:block;width:100%!important;max-width:100%!important;min-width:0;min-height:180px;height:clamp(210px,38vh,400px);
- resize:vertical;padding:10px 12px;border:1px solid var(--msw-border);border-radius:6px;background:var(--msw-bg);color:var(--msw-ink);
- font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace!important;font-size:13px!important;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;
-}
-#msw-modern-root .msw-modern-debug-details :is(input,textarea):focus-visible {outline:2px solid var(--msw-accent);outline-offset:1px}
-@container (max-width:600px) {
- #msw-modern-root .msw-debug-actions,#msw-modern-root .msw-debug-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
- #msw-modern-root .msw-debug-actions :is(input[type="button"],button.msw-live-tree),#msw-modern-root .msw-debug-toggle {width:100%;min-height:44px;font-size:14px}
- #msw-modern-root .msw-debug-toggle {padding:5px 6px;overflow-wrap:anywhere}
- #msw-modern-root .msw-debug-toggle input[type="checkbox"] {width:22px;height:22px}
- #msw-modern-root .msw-modern-debug-details > summary,#msw-modern-root .msw-modern-statistics-details > summary {min-height:44px;padding:12px 0}
- #msw-modern-root .msw-modern-debug-details textarea[id="log"] {min-height:200px;height:clamp(210px,38vh,300px);font-size:14px!important;padding:8px}
- #msw-modern-root .msw-modern-debug-details textarea[id="log"]:focus {font-size:16px!important}
-}
-@media(max-width:720px) {
- #msw-modern-root .msw-debug-actions,#msw-modern-root .msw-debug-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
- #msw-modern-root .msw-debug-actions :is(input[type="button"],button.msw-live-tree),#msw-modern-root .msw-debug-toggle {width:100%;min-height:44px;font-size:14px}
- #msw-modern-root .msw-debug-toggle {padding:5px 6px;overflow-wrap:anywhere}
- #msw-modern-root .msw-debug-toggle input[type="checkbox"] {width:22px;height:22px}
- #msw-modern-root .msw-modern-debug-details > summary,#msw-modern-root .msw-modern-statistics-details > summary {min-height:44px;padding:12px 0}
- #msw-modern-root .msw-modern-debug-details textarea[id="log"] {min-height:200px;height:clamp(210px,38vh,300px);font-size:14px!important;padding:8px}
- #msw-modern-root .msw-modern-debug-details textarea[id="log"]:focus {font-size:16px!important}
-}
-/* Handy-Hochformat: Logaktionen normaler Devices umbrechen statt stauchen. */
-@media (max-width:720px) and (orientation:portrait) {
- #msw-modern-root:not([data-msw-device="MSwitch_Config"]) .msw-modern-debug-panel .msw-debug-actions {display:flex;flex-wrap:wrap;align-items:center;width:100%;gap:6px;min-width:0}
- #msw-modern-root:not([data-msw-device="MSwitch_Config"]) .msw-modern-debug-panel .msw-debug-actions > :is(input[type="button"],button.msw-live-tree) {flex:1 1 auto;width:auto!important;max-width:100%;min-height:44px;white-space:nowrap}
- #msw-modern-root:not([data-msw-device="MSwitch_Config"]) .msw-modern-debug-panel .msw-diag-pair {flex:1 0 100%;width:100%;max-width:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
- /* Testdauer als kompaktes, editierbares Feld im Stil der Diagnosebuttons. */
- #msw-modern-root:not([data-msw-device="MSwitch_Config"]) .msw-modern-debug-panel .msw-diag-pair > label {display:inline-grid;flex:0 0 auto;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr;align-items:center;gap:1px 3px;width:6.3em;min-height:44px;padding:3px 8px;border:1px solid var(--msw-border);border-radius:5px;background:var(--msw-card);color:var(--msw-ink);font-size:14px;line-height:1.15;white-space:nowrap;cursor:text}
- #msw-modern-root:not([data-msw-device="MSwitch_Config"]) .msw-modern-debug-panel .msw-diag-pair > label::before {content:attr(data-caption);grid-column:1/-1;grid-row:1;text-align:center;font-size:10px;color:var(--msw-muted)}
- #msw-modern-root:not([data-msw-device="MSwitch_Config"]) .msw-modern-debug-panel .msw-diag-pair [data-msw-duration] {grid-column:1;grid-row:2;box-sizing:border-box;width:100%!important;max-width:100%;min-width:0;min-height:0!important;height:22px;padding:0!important;font:inherit;font-size:16px;text-align:right;color:inherit!important;background:transparent!important;border:0!important;box-shadow:none!important;appearance:textfield;-moz-appearance:textfield}
- #msw-modern-root:not([data-msw-device="MSwitch_Config"]) .msw-modern-debug-panel .msw-diag-pair [data-msw-duration]::-webkit-inner-spin-button,#msw-modern-root:not([data-msw-device="MSwitch_Config"]) .msw-modern-debug-panel .msw-diag-pair [data-msw-duration]::-webkit-outer-spin-button {appearance:none;-webkit-appearance:none;margin:0}
- #msw-modern-root:not([data-msw-device="MSwitch_Config"]) .msw-modern-debug-panel .msw-diag-pair > label:focus-within {outline:2px solid var(--msw-accent);outline-offset:1px}
- #msw-modern-root:not([data-msw-device="MSwitch_Config"]) .msw-modern-debug-panel .msw-diag-pair [data-msw-duration]:focus {outline:none!important}
- #msw-modern-root:not([data-msw-device="MSwitch_Config"]) .msw-modern-debug-panel .msw-diag-pair [data-msw-diag8-start] {flex:1 1 auto;width:auto!important;min-width:min(100%,10em);max-width:100%;min-height:44px;white-space:nowrap}
-}
-#msw-modern-root .msw-modern-trigger-form {width:100%;max-width:980px;table-layout:fixed;margin:8px 0 0;border-spacing:0}
-#msw-modern-root .msw-modern-trigger-form .msw-trig-helpcol {width:32px}
-#msw-modern-root .msw-modern-trigger-form .msw-trig-labelcol {width:37%}
-#msw-modern-root .msw-modern-trigger-form > tbody > tr > td {padding:5px 8px;vertical-align:middle;white-space:normal;overflow-wrap:anywhere}
-#msw-modern-root .msw-modern-trigger-form .msw-trig-heading td {font-weight:650;font-size:14px;color:var(--msw-ink);padding:10px 8px;background:var(--msw-soft);border-radius:5px}
-#msw-modern-root .msw-modern-trigger-form .msw-trig-divider td {border-top:8px solid var(--msw-card);background-clip:padding-box}
-#msw-modern-root .msw-modern-trigger-form .msw-trig-hint {font-size:12px;font-weight:400;color:var(--msw-muted);margin-left:10px}
-#msw-modern-root .msw-modern-trigger-form .msw-trig-input > br {display:none}
-#msw-modern-root .msw-modern-trigger-form .msw-trig-input input[type="text"],
-#msw-modern-root .msw-modern-trigger-form #trigdevnew {width:100%!important;min-width:0;max-width:100%;height:auto;min-height:32px;background:var(--msw-bg);padding:6px 9px}
-#msw-modern-root .msw-modern-trigger-form #searchstringtrigger {max-width:320px}
-#msw-modern-root .msw-modern-trigger-form input[onclick*="bigwindow"] {cursor:pointer}
-#msw-modern-root .msw-modern-trigger-form input:focus-visible,
-#msw-modern-root .msw-modern-trigger-form select:focus-visible {outline:2px solid var(--msw-accent);outline-offset:1px}
-#msw-modern-root .msw-modern-trigger-form .msw-trig-alert td:empty {display:none}
-#msw-modern-root .msw-modern-trigger-form .msw-trig-alert:has(td:empty),
-#msw-modern-root .msw-modern-trigger-form .msw-trig-optional:not(:has(input)) {display:none}
-#msw-modern-root .msw-modern-trigger-form .msw-trig-save td {padding-top:12px;text-align:right}
-@media(max-width:720px) {
- #msw-modern-root .msw-modern-trigger-form colgroup {display:none}
- #msw-modern-root .msw-modern-trigger-form,#msw-modern-root .msw-modern-trigger-form > tbody {display:block;width:100%}
- #msw-modern-root .msw-modern-trigger-form > tbody > tr {display:block}
- #msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center}
- #msw-modern-root .msw-modern-trigger-form > tbody > tr > td {display:block}
- #msw-modern-root .msw-modern-trigger-form .msw-trig-input {grid-column:1/-1}
- #msw-modern-root .msw-modern-trigger-form .msw-trig-hint {display:block;margin-left:0}
- #msw-modern-root .msw-modern-trigger-form[style*="collapse"],#msw-modern-root .msw-modern-trigger-form tr[style*="collapse"] {display:none}
-}
-#msw-modern-root .msw-modern-event-form,
-#msw-modern-root .msw-modern-triggerdetail-form {display:block;width:100%;max-width:980px;min-width:0;margin:8px 0 0;border-spacing:0}
-#msw-modern-root .msw-modern-event-form > tbody,
-#msw-modern-root .msw-modern-triggerdetail-form > tbody {display:block;width:100%;min-width:0}
-#msw-modern-root .msw-modern-event-form > tbody > tr,
-#msw-modern-root .msw-modern-triggerdetail-form > tbody > tr {display:grid;min-width:0;align-items:center;margin-bottom:6px}
-#msw-modern-root .msw-modern-event-form > tbody > tr > td,
-#msw-modern-root .msw-modern-triggerdetail-form > tbody > tr > td {display:block;min-width:0;max-width:100%;padding:5px 8px;white-space:normal;overflow-wrap:anywhere}
-#msw-modern-root .msw-modern-event-form .msw-evt-check,
-#msw-modern-root .msw-modern-event-form .msw-evt-manual {grid-template-columns:32px  minmax(0,37%) minmax(0,1fr);background:var(--msw-bg);border-radius:6px;min-height:42px}
-#msw-modern-root .msw-modern-event-form .msw-evt-unused {display:none}
-#msw-modern-root .msw-modern-event-form .msw-evt-label label {display:block;cursor:pointer}
-#msw-modern-root .msw-modern-event-form .msw-evt-control {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-#msw-modern-root .msw-modern-event-form .msw-evt-check input[type="checkbox"] {width:20px;height:20px;accent-color:var(--msw-accent);margin:0;cursor:pointer}
-#msw-modern-root .msw-modern-event-form #add_event {flex:1 1 180px;width:100%;min-width:0;min-height:32px;background:var(--msw-card);padding:6px 9px}
-#msw-modern-root .msw-modern-event-form #aw_addevent {flex:0 1 auto}
- /* Eventliste loeschen / Event einfuegen: beide neutrale Aktionen verwenden
-    dieselbe zentrale Schriftfarbe und Button-Typografie. */
-#msw-modern-root .msw-modern-event-form :is(#aw_addevent,#aw_md20) {
- color:var(--msw-ink)!important;font-size:12px!important;font-weight:400!important;line-height:1.3;min-height:32px;
-}
-/* Dynamische Legacy-Inhalte in log/log1/log2/log3
-   unveraendert lassen und ausschliesslich die Darstellung zusammenfassen. */
-#msw-modern-root .msw-modern-event-form .msw-evt-log {
- grid-template-columns:minmax(0,1fr);align-items:start;gap:6px;
- background:var(--msw-bg);border:1px solid var(--msw-border);border-radius:8px;
- padding:12px;margin:10px 0;min-width:0;
-}
-#msw-modern-root .msw-modern-event-form .msw-evt-log:not(:has(> td:not(:empty))) {display:none}
-#msw-modern-root .msw-modern-event-form .msw-evt-log > td:empty {display:none}
-#msw-modern-root .msw-modern-event-form .msw-evt-log > td {
- grid-column:1/-1;width:100%;min-width:0;max-width:100%;padding:0;
- overflow:auto;text-align:left;overflow-wrap:anywhere;font-weight:600;
- color:var(--msw-ink);
-}
-#msw-modern-root .msw-modern-event-form .msw-evt-log > td:has(textarea,select[size],select[multiple],pre) {font-weight:400}
-#msw-modern-root .msw-modern-event-form :is(.msw-event-pause,.msw-event-clear) {
- appearance:none;display:inline-flex;align-items:center;vertical-align:middle;min-height:26px;
- margin:0 0 0 9px;padding:3px 8px;max-width:100%;border:1px solid #599463;border-radius:5px;
- background:color-mix(in srgb,var(--msw-card) 87%,#599463);color:var(--msw-ink);
- font:600 11px/1.3 system-ui,sans-serif;cursor:pointer;white-space:normal;
-}
-#msw-modern-root .msw-modern-event-form .msw-event-clear {border-color:var(--msw-border);background:var(--msw-card)}
-#msw-modern-root .msw-modern-event-form .msw-event-pause[aria-pressed="true"] {
- border-color:#c48c29;background:color-mix(in srgb,var(--msw-card) 72%,#c48c29);
-}
-#msw-modern-root .msw-modern-event-form :is(.msw-event-pause,.msw-event-clear):focus-visible {outline:2px solid var(--msw-accent);outline-offset:2px}
-@media (max-width:720px),(pointer:coarse) {
- #msw-modern-root .msw-modern-event-form :is(.msw-event-pause,.msw-event-clear) {min-height:36px;margin-block:3px}
-}
-#msw-modern-root .msw-modern-event-form .msw-evt-log :is(center,div,span):has(textarea,select[size],select[multiple]) {
- max-width:100%;min-width:0;text-align:left;
-}
-#msw-modern-root .msw-modern-event-form .msw-evt-log > td > :is(center,div):has(textarea,select[size],select[multiple]) {width:100%!important}
-#msw-modern-root .msw-modern-event-form .msw-evt-log :is(textarea,select[multiple],select[size]:not([size="1"]):not([size="0"]),pre) {
- display:block;width:100%!important;max-width:100%!important;min-width:0!important;
- min-height:clamp(180px,30vh,300px)!important;max-height:70vh;
- margin:0;padding:10px 12px;box-sizing:border-box;overflow:auto;
- border:1px solid var(--msw-border)!important;border-radius:6px;
- color:var(--msw-ink)!important;background:var(--msw-card)!important;
- font:400 13px/1.5 ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace!important;
- text-align:left;
-}
-#msw-modern-root .msw-modern-event-form .msw-evt-log textarea {
- white-space:pre-wrap!important;overflow-wrap:anywhere;resize:vertical;
-}
-/* Einheitliche Eventmonitor-Flaeche, ohne zusaetzlichen Kartenrahmen. */
-#msw-modern-root .msw-modern-event-form tr.msw-evt-log {background:transparent!important;border:0;padding:0;box-shadow:none!important}
-#msw-modern-root .msw-modern-event-form #lf,
-#msw-modern-root .msw-modern-event-form #lf option:not(:checked) {background:var(--msw-card)!important;color:var(--msw-ink)!important}
-#msw-modern-root .msw-modern-event-form .msw-evt-log pre {white-space:pre-wrap;overflow-wrap:anywhere}
-#msw-modern-root .msw-modern-event-form .msw-evt-log table {max-width:100%;white-space:normal}
-#msw-modern-root .msw-modern-event-form .msw-evt-log :is(textarea,select):focus-visible {
- outline:2px solid var(--msw-accent);outline-offset:-2px;
-}
-#msw-modern-root .msw-modern-event-form .msw-evt-footer {grid-template-columns:minmax(0,1fr);margin:8px 0 0}
-#msw-modern-root .msw-modern-event-form .msw-evt-footer > td {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:4px 0 0;border-top:0}
-#msw-modern-root .msw-modern-event-form .msw-evt-test {display:flex;flex:1 1 auto;min-width:0;align-items:center;gap:6px;flex-wrap:wrap}
-#msw-modern-root .msw-modern-event-form .msw-evt-test:empty {display:none}
-#msw-modern-root .msw-modern-event-form #eventtest {flex:1 1 180px;min-width:0;max-width:100%;min-height:32px}
-#msw-modern-root .msw-modern-event-form .msw-evt-save-actions {display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
-#msw-modern-root .msw-modern-event-form #aw_md20 {border-color:var(--msw-border);width:auto!important;min-width:0;flex:0 0 auto}
-#msw-modern-root .msw-modern-event-form .msw-evt-footer:has(.msw-evt-test:empty) {display:none}
-#msw-modern-root .msw-modern-event-form .msw-evt-save-actions #eventsave {flex:none}
-/* Event-Zeile ohne nachtraegliche Statuszeile: Label und Bedienelemente vertikal mittig. */
-#msw-modern-root .msw-modern-event-form tr.msw-evt-check:has(#eventsave) > td {align-self:center}
-#msw-modern-root .msw-modern-event-form tr.msw-evt-check:has(#eventsave) > td.msw-evt-control {justify-content:flex-end;align-items:center;flex-wrap:nowrap}
-#msw-modern-root .msw-modern-event-form .msw-evt-save-actions {vertical-align:middle;flex-wrap:nowrap}
-.msw-feedback-stack {position:fixed;right:16px;bottom:16px;z-index:10001;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:calc(100vw - 32px);pointer-events:none}
-.msw-feedback-toast {box-sizing:border-box;max-width:min(360px,100%);padding:10px 14px;border:1px solid #b8b8b8;border-left:4px solid #777;border-radius:7px;box-shadow:0 3px 14px #0003;background:var(--msw-feedback-bg,#fff);color:var(--msw-feedback-ink,#333);font:inherit;font-size:13px;line-height:1.4;overflow-wrap:anywhere;white-space:normal}
-.msw-feedback-toast[hidden] {display:none!important}
-.msw-feedback-toast[data-tone="success"] {border-left-color:#26834a}
-.msw-feedback-toast[data-tone="error"] {border-left-color:#c43d3d}
-.msw-feedback-toast[data-tone="warning"] {border-left-color:#b98525}
-#msw-modern-root .msw-modern-triggerdetail-form .msw-td-field {grid-template-columns:32px minmax(0,37%) minmax(0,1fr);grid-template-areas:"help action control" "help source control";gap:0;align-items:center;background:var(--msw-bg);border-radius:6px;border:1px solid var(--msw-border);padding:3px 0}
-#msw-modern-root .msw-modern-triggerdetail-form .msw-td-help {grid-area:help}
-#msw-modern-root .msw-modern-triggerdetail-form .msw-td-action {grid-area:action;font-weight:600;padding-bottom:0}
-#msw-modern-root .msw-modern-triggerdetail-form .msw-td-source {grid-area:source;font-size:12px;color:var(--msw-muted);padding-top:0}
-#msw-modern-root .msw-modern-triggerdetail-form .msw-td-control {grid-area:control;display:flex;flex-direction:column;gap:5px}
-#msw-modern-root .msw-modern-triggerdetail-form .msw-td-control select,
-#msw-modern-root .msw-modern-triggerdetail-form .msw-td-control input[readonly] {width:100%;min-width:0;max-width:100%;min-height:32px;background:var(--msw-card)!important;padding:6px 9px;border:1px solid var(--msw-border);border-radius:5px;color:var(--msw-ink)}
-#msw-modern-root .msw-modern-triggerdetail-form .msw-td-control input[readonly] {font-size:12px;color:var(--msw-muted)}
-#msw-modern-root .msw-modern-triggerdetail-form .msw-td-optional:not(:has(select)) {display:none}
-#msw-modern-root .msw-modern-triggerdetail-form .msw-td-footer {grid-template-columns:minmax(0,1fr);margin:8px 0 0}
-#msw-modern-root .msw-modern-triggerdetail-form .msw-td-footer td {padding:8px 0 0;text-align:right;border-top:1px solid var(--msw-border)}
-#msw-modern-root .msw-modern-event-form input:focus-visible,
-#msw-modern-root .msw-modern-event-form select:focus-visible,
-#msw-modern-root .msw-modern-triggerdetail-form input:focus-visible,
-#msw-modern-root .msw-modern-triggerdetail-form select:focus-visible {outline:2px solid var(--msw-accent);outline-offset:1px}
-@media(max-width:720px) {
- #msw-modern-root .msw-modern-distributor-details,
- #msw-modern-root .msw-modern-trigger-details {min-width:0;max-width:100%}
- #msw-modern-root .msw-modern-distributor-details > summary,
- #msw-modern-root .msw-modern-trigger-details > summary {min-height:44px;padding:12px 0;line-height:20px}
- #msw-modern-root .msw-modern-trigger-details input[type="text"],
- #msw-modern-root .msw-modern-trigger-details input:not([type]),
- #msw-modern-root .msw-modern-trigger-details select {min-height:44px;font-size:16px;max-width:100%;min-width:0}
- #msw-modern-root .msw-modern-trigger-details input[type="button"] {min-height:44px;max-width:100%;font-size:14px}
- #msw-modern-root .msw-modern-trigger-details input.msw-context-help {min-width:40px;padding:4px}
- #msw-modern-root .msw-modern-trigger-form .msw-trig-input input[type="text"],
- #msw-modern-root .msw-modern-trigger-form #trigdevnew,
- #msw-modern-root .msw-modern-event-form #add_event,
- #msw-modern-root .msw-modern-event-form #eventtest {min-height:44px;font-size:16px}
- #msw-modern-root .msw-modern-event-form :is(#aw_addevent,#aw_md20) {min-height:44px;font-size:14px!important}
- #msw-modern-root .msw-modern-trigger-form #searchstringtrigger {max-width:100%}
- #msw-modern-root .msw-modern-trigger-form #aw_trig {width:100%}
- #msw-modern-root .msw-modern-event-form .msw-evt-check {grid-template-columns:auto minmax(0,1fr) 44px}
- #msw-modern-root .msw-modern-event-form .msw-evt-check .msw-evt-label label {min-height:44px;display:flex;align-items:center}
- #msw-modern-root .msw-modern-event-form .msw-evt-check input[type="checkbox"] {width:24px;height:24px}
- #msw-modern-root .msw-modern-event-form .msw-evt-manual {grid-template-columns:auto minmax(0,1fr)}
- #msw-modern-root .msw-modern-event-form .msw-evt-manual .msw-evt-control {grid-column:1/-1;flex-direction:column;align-items:stretch}
- #msw-modern-root .msw-modern-event-form #add_event,
- #msw-modern-root .msw-modern-event-form #aw_addevent {flex:0 0 auto;width:100%}
- #msw-modern-root .msw-modern-event-form .msw-evt-log {padding:8px}
- #msw-modern-root .msw-modern-event-form .msw-evt-log :is(textarea,select[multiple],select[size]:not([size="1"]):not([size="0"]),pre) {
-  min-height:clamp(160px,35vh,260px)!important;padding:8px;
-  font-size:14px!important;
- }
- #msw-modern-root .msw-modern-event-form .msw-evt-log textarea:focus {font-size:16px!important}
- #msw-modern-root .msw-modern-event-form .msw-evt-footer > td,
- #msw-modern-root .msw-modern-event-form .msw-evt-test {flex-direction:column;align-items:stretch}
- #msw-modern-root .msw-modern-event-form .msw-evt-test,
- #msw-modern-root .msw-modern-event-form #eventtest,
- #msw-modern-root .msw-modern-event-form .msw-evt-save-actions {flex:0 0 auto;max-width:100%}
- #msw-modern-root .msw-modern-event-form #aw_md2 {width:100%}
- #msw-modern-root .msw-modern-triggerdetail-form .msw-td-field {grid-template-columns:auto minmax(0,1fr);grid-template-areas:"help action" "help source" "control control";padding:6px 0}
- #msw-modern-root .msw-modern-triggerdetail-form .msw-td-control select {min-height:44px;font-size:16px}
- #msw-modern-root .msw-modern-triggerdetail-form #aw_md {width:100%}
-}
-/* Geraeteauswahl (auch als Fallback fuer die Originalvorlage) */
-#msw-modern-root .msw-modern-device-details #affected_second_devices {width:min(440px,100%)!important;min-width:170px}
-#msw-modern-root .msw-modern-device-details #affected_third_devices {min-width:170px}
-#msw-modern-root .msw-modern-device-details {container-type:inline-size;min-width:0}
-#msw-modern-root .msw-modern-device-form,
-#msw-modern-root .msw-modern-device-form > tbody {display:block;width:100%;min-width:0}
-#msw-modern-root .msw-modern-device-form {max-width:1100px;margin:6px 0 0;border-spacing:0}
-#msw-modern-root .msw-modern-device-form[style*="collapse"] {display:none!important}
-#msw-modern-root .msw-modern-device-form > tbody {display:grid;gap:10px}
-#msw-modern-root .msw-modern-device-form > tbody > tr > td {padding:0;min-width:0;white-space:normal}
-#msw-modern-root .msw-modern-device-form .msw-dev-status {display:block}
-#msw-modern-root .msw-modern-device-form .msw-dev-status:not(:has(input)) {display:none}
-#msw-modern-root .msw-modern-device-form .msw-dev-status td {display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px;background:var(--msw-bg);border-radius:6px}
-#msw-modern-root .msw-modern-device-form .msw-dev-tools {display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,30%);gap:10px;align-items:end}
-#msw-modern-root .msw-modern-device-form .msw-dev-tools td {display:flex;flex-direction:column;gap:4px}
-#msw-modern-root .msw-modern-device-form .msw-dev-tools label {font-size:12px;font-weight:600;color:var(--msw-muted)}
-#msw-modern-root .msw-modern-device-form #searchstring,
-#msw-modern-root .msw-modern-device-form #modtype {width:100%!important;min-width:0;max-width:100%;min-height:36px;background:var(--msw-bg);padding:7px 10px}
-/* Single table cell prevents mobile FHEMWEB column hiding from affecting either list. */
-#msw-modern-root .msw-modern-device-form .msw-dev-lists-row,
-#msw-modern-root .msw-modern-device-form .msw-dev-lists-row > td {display:block!important;width:100%;min-width:0;box-sizing:border-box}
-#msw-modern-root .msw-modern-device-form .msw-dev-lists {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:stretch}
-#msw-modern-root .msw-modern-device-form .msw-dev-list {display:flex!important;visibility:visible;min-width:0;box-sizing:border-box;flex-direction:column;gap:8px;border:1px solid var(--msw-border);border-radius:7px;background:var(--msw-bg);padding:10px}
-#msw-modern-root .msw-modern-device-form .msw-dev-list > label {font-weight:650;font-size:14px;overflow-wrap:anywhere}
-#msw-modern-root .msw-modern-device-form :is(#affected_second_devices,#affected_third_devices) {
- width:100%!important;min-width:0!important;max-width:100%;height:clamp(180px,25vh,260px)!important;
- background:var(--msw-card);color:var(--msw-ink);padding:5px;border:1px solid var(--msw-border);border-radius:5px;font-size:13px;
-}
-#msw-modern-root .msw-modern-device-form :is(#affected_second_devices,#affected_third_devices) option {padding:5px 6px;line-height:1.35}
-#msw-modern-root .msw-modern-device-form .msw-dev-transfer {display:flex;flex-direction:column;justify-content:center;gap:8px;min-width:0}
-#msw-modern-root .msw-modern-device-form .msw-dev-transfer-action {display:flex;align-items:center;gap:4px;min-height:40px;padding:4px 8px;border:1px solid var(--msw-border);border-radius:6px;background:var(--msw-card);color:var(--msw-accent);cursor:pointer;font-size:12px;font-weight:600;white-space:normal}
-#msw-modern-root .msw-modern-device-form .msw-dev-transfer-action input {padding:4px;border:0;background:transparent;color:inherit;font-weight:650;flex:0 0 auto;min-height:30px}
-#msw-modern-root .msw-modern-device-form .msw-dev-transfer-action:hover {background:var(--msw-soft)}
-#msw-modern-root .msw-modern-device-form .msw-dev-transfer-action:focus-within,
-#msw-modern-root .msw-modern-device-form :is(input,select):focus-visible {outline:2px solid var(--msw-accent);outline-offset:1px}
-#msw-modern-root .msw-modern-device-form .msw-dev-footer {display:block;margin-top:2px}
-#msw-modern-root .msw-modern-device-form .msw-dev-footer td {display:flex;justify-content:flex-end;align-items:center;border-top:1px solid var(--msw-border);padding:10px 0 0}
-/* An die Breite des FHEMWEB-Inhalts statt nur an das Browserfenster anpassen. */
-@container (max-width:620px) {
- #msw-modern-root .msw-modern-device-form .msw-dev-tools,
- #msw-modern-root .msw-modern-device-form .msw-dev-lists {grid-template-columns:minmax(0,1fr)}
- #msw-modern-root .msw-modern-device-form .msw-dev-transfer {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
- #msw-modern-root .msw-modern-device-form .msw-dev-transfer-action {justify-content:center;min-height:44px;overflow-wrap:anywhere;padding:4px}
- #msw-modern-root .msw-modern-device-form :is(#searchstring,#modtype) {min-height:44px;font-size:16px}
- #msw-modern-root .msw-modern-device-form :is(#affected_second_devices,#affected_third_devices) {height:185px!important;font-size:16px}
- #msw-modern-root .msw-modern-device-form .msw-dev-footer :is(#aw_dev,#aw_new_dev) {width:100%;min-height:44px}
-}
-/* Fallback fuer Browser ohne Container Queries. */
-@media(max-width:720px) {
- #msw-modern-root .msw-modern-device-form .msw-dev-tools,
- #msw-modern-root .msw-modern-device-form .msw-dev-lists {grid-template-columns:minmax(0,1fr)}
- #msw-modern-root .msw-modern-device-form .msw-dev-transfer {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
- #msw-modern-root .msw-modern-device-form .msw-dev-transfer-action {justify-content:center;min-height:44px;overflow-wrap:anywhere;padding:4px}
- #msw-modern-root .msw-modern-device-form :is(#searchstring,#modtype) {min-height:44px;font-size:16px}
- #msw-modern-root .msw-modern-device-form :is(#affected_second_devices,#affected_third_devices) {height:185px!important;font-size:16px}
- #msw-modern-root .msw-modern-device-form .msw-dev-footer :is(#aw_dev,#aw_new_dev) {width:100%;min-height:44px}
-}
-#msw-modern-root .msw-modern-route {margin-left:4px;white-space:nowrap}
-#msw-modern-root .msw-modern-diagnostic {display:grid;grid-template-columns:minmax(100px,160px) minmax(0,1fr);gap:8px 12px}
-#msw-modern-root .msw-modern-diagnostic dt {color:var(--msw-muted)}
-#msw-modern-root .msw-modern-diagnostic .msw-learn-file {overflow-wrap:anywhere}
-#msw-modern-root .msw-modern-diagnostic [data-msw-learn][data-state="error"] {color:#b51c30;font-weight:bold}
-#msw-modern-root .msw-modern-diagnostic [data-msw-learn][data-state="saved"] {color:var(--msw-accent,#206837)}
-@media(max-width:600px){#msw-modern-root .msw-modern-diagnostic .msw-learn-file,#msw-modern-root .msw-modern-diagnostic .msw-learn-file+dd {grid-column:1/-1}
-#msw-modern-root .msw-modern-diagnostic .msw-learn-file+dd {margin-top:-5px;margin-bottom:5px}}
-#msw-modern-root .msw-modern-diagnostic dd {margin:0;overflow-wrap:anywhere}
-/* Diagnose: native Statistikausgabe im Kartenlayout, keine globalen Styles. */
-#msw-modern-root .msw-modern-statistics-content {overflow-x:auto;min-width:0}
-#msw-modern-root .msw-modern-statistics-content table {border-collapse:collapse;max-width:100%;font-size:inherit;color:inherit;background:transparent}
-#msw-modern-root .msw-modern-statistics-content td {padding:4px 8px 4px 0;vertical-align:middle;overflow-wrap:anywhere}
-#msw-modern-root .msw-modern-statistics-content tr:hover {background:var(--msw-soft)}
-#msw-modern-root .msw-modern-statistics-content hr {border:0;border-top:1px solid var(--msw-border);margin:7px 0}
-#msw-modern-root .msw-modern-statistics-content select {max-width:min(100%,480px);width:100%;min-width:0}
-#msw-modern-root .msw-modern-statistics-content [role='status'] {color:var(--msw-muted)}
-#msw-modern-root .msw-modern-dirty {color:var(--msw-muted);font-size:12px;font-weight:400;margin-left:10px}
-@media(max-width:720px) {
- #msw-modern-root {padding:9px}
- #msw-modern-root .msw-modern-actions tr[name$="-PLAIN"] > td > table > tbody {grid-template-columns:minmax(0,1fr)}
- #msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table > tbody > tr:first-child > td {flex:1 1 100%}
-}
-/* volle Kopfzeilenbreite und FHEM-Style-Flaechen.
-   Ein Flex-TR in einer nativen, dreispaltigen Tabelle erzeugt eine anonyme
-   Tabellenzelle und kann deshalb auf ein Drittel der Breite schrumpfen.
-   Nur die Darstellung der vorhandenen Zeilen/Zellen aendern, DOM/Namen bleiben gleich. */
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor,
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody {
- display:block;width:100%;max-width:100%;min-width:0;
-}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr {
- display:block;width:100%;max-width:100%;min-width:0;
-}
-/* Das alte Javascript kann beim Aufklappen display:table-row explizit setzen.
-   Nur diesen sichtbaren Zustand umsetzen. Inline display:none niemals uebergehen. */
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:not(:first-child):is([style*="display:table-row" i],[style*="display: table-row" i]) {display:block!important}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr[hidden] {display:none!important}
-/* Alte Speicherzeile bleibt für JavaScript verfügbar, belegt aber keinen Platz im Layout. */
-#msw-modern-root .msw-modern-actions > div.msw-modern-card-ready > table.msw-branch-editor > tbody > tr[id$="-SAVE-BUTTON"] {display:none!important}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr > td {
- display:block;width:100%;max-width:100%;min-width:0;
-}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:first-child {
- display:flex;flex-wrap:wrap;align-items:center;width:100%;gap:5px;
-}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:first-child {flex:1 1 100%;width:100%}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(2) {display:flex;flex:0 1 auto;width:auto;max-width:100%}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(3) {
- display:flex;flex:1 1 650px;width:auto;max-width:100%;justify-content:flex-start;flex-wrap:wrap;gap:6px;min-width:0;
-}
-#msw-modern-root .msw-branch-editor .msw-branch-kv {flex:0 0 auto;max-width:100%;white-space:nowrap;overflow-wrap:normal;word-break:normal}
-#msw-modern-root .msw-branch-editor .msw-branch-kv > span {flex:0 0 auto;min-width:0;white-space:nowrap;overflow-wrap:normal;word-break:normal}
-/* Bei schmalem Inhalt zwei gleichmaessige Reihen mit Label oberhalb des Selektors.
-   Dadurch entstehen keine senkrechten, buchstabenweise umgebrochenen Texte. */
-@container (max-width:620px) {
- #msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(2),
- #msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(3) {flex-basis:100%}
- #msw-modern-root .msw-branch-editor .msw-branch-kv {flex:0 0 calc((100% - 6px)/2);max-width:calc((100% - 6px)/2);flex-direction:column;align-items:stretch;justify-content:flex-start;white-space:normal}
- #msw-modern-root .msw-branch-editor .msw-branch-kv > span {white-space:normal;overflow-wrap:normal;word-break:normal}
- #msw-modern-root .msw-branch-editor .msw-branch-kv select {width:100%;max-width:100%}
-}
-@container (max-width:320px) {
- #msw-modern-root .msw-branch-editor .msw-branch-kv {flex-basis:100%;max-width:100%}
-}
-@media (max-width:720px) {
- #msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(2),
- #msw-modern-root .msw-modern-actions > div[t="1"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(3) {flex-basis:100%}
-}
-@media (max-width:620px) {
- #msw-modern-root .msw-branch-editor .msw-branch-kv {flex:0 0 calc((100% - 6px)/2);max-width:calc((100% - 6px)/2);flex-direction:column;align-items:stretch;justify-content:flex-start;white-space:normal}
- #msw-modern-root .msw-branch-editor .msw-branch-kv > span {white-space:normal;overflow-wrap:normal;word-break:normal}
- #msw-modern-root .msw-branch-editor .msw-branch-kv select {width:100%;max-width:100%}
-}
-@media (max-width:320px) {
- #msw-modern-root .msw-branch-editor .msw-branch-kv {flex-basis:100%;max-width:100%}
-}
-/* Die FHEM-Tabellenstile (auch direkt auf TR/TD) duerfen nicht als fremde
-   Farbstreifen durch die Karten scheinen. Strukturzellen transparent machen.
-   Eigentliche Karten und Titel erhalten weiterhin dynamische Theme-Variablen. */
-#msw-modern-root table.msw-branch-editor,
-#msw-modern-root table.msw-branch-editor > tbody,
-#msw-modern-root table.msw-branch-editor > tbody > tr,
-#msw-modern-root table.msw-branch-editor > tbody > tr > td,
-#msw-modern-root table.msw-branch-editor .msw-branch-cmd > tbody,
-#msw-modern-root table.msw-branch-editor .msw-branch-cmd > tbody > tr,
-#msw-modern-root table.msw-branch-editor .msw-branch-cmd > tbody > tr > td,
-#msw-modern-root table.msw-branch-editor > tbody > tr > td > table:not(.msw-branch-cmd),
-#msw-modern-root table.msw-branch-editor > tbody > tr > td > table:not(.msw-branch-cmd) > tbody,
-#msw-modern-root table.msw-branch-editor > tbody > tr > td > table:not(.msw-branch-cmd) > tbody > tr,
-#msw-modern-root table.msw-branch-editor > tbody > tr > td > table:not(.msw-branch-cmd) > tbody > tr > td,
-#msw-modern-root table.msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table,
-#msw-modern-root table.msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table > tbody,
-#msw-modern-root table.msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table > tbody > tr,
-#msw-modern-root table.msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table > tbody > tr > td {
- background:transparent!important;box-shadow:none!important;border:0!important;
-}
-#msw-modern-root table.msw-branch-editor .msw-branch-cmd {background:var(--msw-bg)!important;border-color:var(--msw-border)!important;box-shadow:none!important}
-#msw-modern-root table.msw-branch-editor .msw-branch-cmd > tbody > tr > td.msw-branch-cmd-title {background:var(--msw-soft)!important}
-#msw-modern-root table.msw-branch-editor > tbody > tr[name$="-PLAIN"] > td > table > tbody > tr > td {background:var(--msw-bg)!important}
-#msw-modern-root table.msw-branch-editor .msw-branch-kv {background:var(--msw-bg)!important;border-color:var(--msw-border)!important}
-#msw-modern-root table.msw-branch-editor .msw-branch-repeat-fields {background:var(--msw-bg)!important;border-color:var(--msw-border)!important}
-#msw-modern-root table.msw-branch-editor .msw-branch-title-toggle {background:transparent!important;box-shadow:none!important}
-#msw-modern-root table.msw-branch-editor :is(input[type="text"],input[type=""],input:not([type]),textarea) {
- background:var(--msw-card)!important;color:var(--msw-ink);border-color:var(--msw-border);
-}
-#msw-modern-root table.msw-branch-editor select {background-color:var(--msw-card)!important;color:var(--msw-ink);border-color:var(--msw-border)}
-/* Auch die anderen Modern-Formulare von den alten Tabellenflaechen trennen.
-   Gezielte Akzent-/Kartenflaechen unten wiederherstellen, Widget-Inhalte unangetastet. */
-#msw-modern-root :is(table.msw-modern-trigger-form,table.msw-modern-event-form,table.msw-modern-triggerdetail-form,table.msw-modern-device-form),
-#msw-modern-root :is(table.msw-modern-trigger-form,table.msw-modern-event-form,table.msw-modern-triggerdetail-form,table.msw-modern-device-form) > tbody,
-#msw-modern-root :is(table.msw-modern-trigger-form,table.msw-modern-event-form,table.msw-modern-triggerdetail-form,table.msw-modern-device-form) > tbody > tr,
-#msw-modern-root :is(table.msw-modern-trigger-form,table.msw-modern-event-form,table.msw-modern-triggerdetail-form,table.msw-modern-device-form) > tbody > tr > td,
-#msw-modern-root #Distributor > table,
-#msw-modern-root #Distributor > table > tbody,
-#msw-modern-root #Distributor > table > tbody > tr,
-#msw-modern-root #Distributor > table > tbody > tr > td,
-#msw-modern-root .msw-modern-actions > table[data-msw-details] > tbody > tr,
-#msw-modern-root .msw-modern-actions > table[data-msw-details] > tbody > tr > td {
- background:transparent!important;box-shadow:none!important;
-}
-#msw-modern-root .msw-modern-trigger-form .msw-trig-heading > td {background:var(--msw-soft)!important}
-#msw-modern-root .msw-modern-event-form :is(.msw-evt-check,.msw-evt-manual,.msw-evt-log),
-#msw-modern-root .msw-modern-triggerdetail-form .msw-td-field,
-#msw-modern-root .msw-modern-device-form .msw-dev-status > td,
-#msw-modern-root .msw-modern-device-form .msw-dev-list {background:var(--msw-bg)!important}
-/* zwei Event-Optionen in einer Zeile.
-   Die Original-TRs, Hilfe-Buttons, Checkboxen und Eventhandler bleiben erhalten.
-   Flex-Wrap richtet sich nach der tatsaechlich verfuegbaren Inhaltsbreite. */
-#msw-modern-root .msw-modern-event-form > tbody {
- display:flex;flex-wrap:wrap;column-gap:8px;
-}
-#msw-modern-root .msw-modern-event-form > tbody > tr {
- flex:0 0 100%;max-width:100%;
-}
-#msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check {
- flex:1 1 360px;min-width:0;
- grid-template-columns:auto minmax(0,1fr) auto;
- align-items:center;
-}
-#msw-modern-root .msw-modern-event-form .msw-evt-check > .msw-evt-label label {
- overflow-wrap:normal;word-break:normal;
-}
-#msw-modern-root .msw-modern-event-form .msw-evt-check > .msw-evt-control {
- justify-content:flex-end;
-}
-@media (max-width:720px) {
- #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check {
-  flex:0 0 100%;grid-template-columns:auto minmax(0,1fr) 44px;
- }
- #msw-modern-root .msw-modern-event-form .msw-evt-check > .msw-evt-control {
-  justify-content:center;
- }
-}
-#msw-modern-root .msw-modern-native-overview {
- box-sizing:border-box;min-width:0;max-width:100%;margin:0 0 14px;padding:10px 12px;
- background:var(--msw-card);color:var(--msw-ink);border:1px solid var(--msw-border);
- border-radius:8px;overflow-x:auto;
-}
-#msw-modern-root .msw-modern-native-overview .msw-native-overview-block,
-#msw-modern-root .msw-modern-native-overview .msw-native-overview-table,
-#msw-modern-root .msw-modern-native-overview .msw-native-overview-table > tbody,
-#msw-modern-root .msw-modern-native-overview .msw-native-overview-table > tbody > tr,
-#msw-modern-root .msw-modern-native-overview .msw-native-overview-table > tbody > tr > :is(td,th) {
- background:transparent!important;color:inherit;box-shadow:none!important;border:0!important;
-}
-#msw-modern-root .msw-modern-native-overview .msw-native-overview-block {
- width:100%!important;max-width:100%;min-width:0;margin:0!important;padding:0!important;float:none;
-}
-#msw-modern-root .msw-modern-native-overview .msw-native-overview-heading {
- font:600 12px/1.4 system-ui,sans-serif;color:var(--msw-muted)!important;
- background:transparent!important;padding:0 0 6px!important;margin:0!important;border:0!important;
-}
-#msw-modern-root .msw-modern-native-overview .msw-native-overview-table {
- display:block;width:100%!important;max-width:100%;min-width:0;border-spacing:0;
- margin:0;padding:0;table-layout:auto;
-}
-#msw-modern-root .msw-modern-native-overview .msw-native-overview-table > tbody {
- display:block;min-width:0;width:100%;
-}
-#msw-modern-root .msw-modern-native-overview .msw-native-overview-row {
- display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:center;
- gap:8px;min-width:0;max-width:100%;width:100%;
-}
-#msw-modern-root .msw-modern-native-overview .msw-native-overview-row > :is(td,th) {
- display:block;flex:0 1 auto;min-width:0;max-width:100%;width:auto!important;
- padding:2px 0!important;vertical-align:middle;white-space:normal;
-}
-#msw-modern-root .msw-modern-native-overview .msw-native-overview-row > :is(td,th) > :is(div,span):not(.slider):not(:has(.slider)) {
- min-width:0;max-width:100%;
-}
-/* Native Slider nicht in die MSwitch-Flexbreite zwingen: die FHEMWEB-
-   Originalbreite und die dafuer berechnete Griffposition bleiben erhalten. */
-#msw-modern-root .msw-modern-native-overview .msw-native-overview-row > :is(td,th):has(.slider) {
- flex:0 0 auto;
-}
-#msw-modern-root .msw-modern-native-overview .msw-native-overview-row > :is(td,th) > a,
-#msw-modern-root .msw-modern-native-overview .msw-native-overview-row :is(.col1,.col2,.col3) > a {
- display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;
- padding:5px 10px;border:1px solid var(--msw-border);border-radius:6px;
- color:var(--msw-accent);background:var(--msw-bg);text-decoration:none;box-sizing:border-box;
-}
-#msw-modern-root .msw-modern-native-overview .msw-native-overview-row a:hover {color:var(--msw-accent);text-decoration:underline}
-#msw-modern-root .msw-modern-native-overview .msw-native-overview-row :is(a,input,button,select):focus-visible {
- outline:2px solid var(--msw-accent);outline-offset:2px;
-}
-#msw-modern-root .msw-modern-native-overview .msw-native-overview-row :is(input,select,button) {max-width:100%}
-@media (max-width:720px) {
- #msw-modern-root .msw-modern-native-overview {padding:8px}
- #msw-modern-root .msw-modern-native-overview .msw-native-overview-row {gap:6px}
- #msw-modern-root .msw-modern-native-overview .msw-native-overview-row > :is(td,th) > a,
- #msw-modern-root .msw-modern-native-overview .msw-native-overview-row :is(.col1,.col2,.col3) > a {
-  min-height:44px;font-size:16px;line-height:1.25;padding:6px 10px;
- }
- #msw-modern-root .msw-modern-native-overview .msw-native-overview-row :is(input[type="button"],button,select) {min-height:44px;font-size:16px}
-}
-/* eigenstaendige Karte.
-   Keine speziellen Eingriffe in die frei definierten Tabellen/Widgets des Benutzers. */
-#msw-modern-root .msw-modern-systemextension {
- margin:0 0 14px;min-width:0;max-width:100%;overflow-x:auto;
- background:var(--msw-card);color:var(--msw-ink);border-color:var(--msw-border);
-}
-@media (max-width:720px) {
- #msw-modern-root .msw-modern-systemextension {padding:8px}
-}
-@media (max-width:720px) {
- #msw-modern-root .msw-modern-tabs {
-  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:7px;
- }
- #msw-modern-root .msw-modern-tabs button.msw-tab-lock-all {
-  grid-column:1/-1;flex-direction:row;min-height:44px;width:100%;margin:0;
-  gap:8px;justify-content:center;padding:7px 10px;font-size:13px;
- }
- #msw-modern-root .msw-modern-tabs button[data-msw-tab] {
-  display:flex;align-items:center;justify-content:space-between;gap:5px;
-  min-height:48px;min-width:0;width:100%;margin:0;padding:8px;
-  font-size:clamp(12px,3.8vw,14px);line-height:1.25;text-align:left;
-  white-space:normal;overflow-wrap:anywhere;border-color:var(--msw-border);
- }
- #msw-modern-root .msw-modern-tabs button[data-msw-tab="actions"]:last-child {grid-column:1/-1}
- #msw-modern-root .msw-modern-tabs .msw-tab-lock-hint {
-  position:static;transform:none;flex:0 0 auto;gap:3px;white-space:nowrap;
- }
- /* Trigger-Zellen: die Breite der Zelle selbst statt nur des Eingabefelds setzen.
-    FHEMWEB-Mobilstyles koennen die Tabellenzelle sonst stark verschmaelern. */
- #msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field {
-  width:100%;min-width:0;max-width:100%;
- }
- #msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field > td.msw-trig-input {
-  display:block!important;grid-column:1/-1;width:100%!important;min-width:0!important;
-  max-width:100%!important;justify-self:stretch;box-sizing:border-box;
- }
- #msw-modern-root .msw-modern-trigger-form td.msw-trig-input :is(input[type="text"],select) {
-  width:100%!important;max-width:100%!important;min-width:0!important;
- }
- #msw-modern-root .msw-modern-trigger-form[style*="collapse"],
- #msw-modern-root .msw-modern-trigger-form tr[style*="collapse"] {display:none!important}
-}
-@media (max-width:330px) {
- #msw-modern-root .msw-modern-tabs {grid-template-columns:minmax(0,1fr)}
-}
-@media (max-width:720px) {
- /* Die dritte und vierte Spalte fallen unter FHEMWEB-Mobilregeln.
-    Diese Zellen sind Teil des modernen Grids und muessen bedienbar bleiben. */
- #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check {
-  grid-template-columns:auto minmax(0,1fr) 44px;
- }
- #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check > td.msw-evt-control,
- #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-manual > td.msw-evt-control {
-  display:flex!important;visibility:visible!important;width:100%!important;
-  min-width:0!important;max-width:100%!important;justify-self:stretch;
-  box-sizing:border-box;
- }
- #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check > td.msw-evt-control {
-  padding:0;align-items:center;justify-content:center;grid-column:3;
- }
- #msw-modern-root .msw-modern-event-form td.msw-evt-control :is(#eventsave,#eventmonitor) {
-  display:inline-block!important;visibility:visible!important;
-  width:24px!important;height:24px!important;flex:0 0 24px;margin:0;
- }
- #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-manual > td.msw-evt-control {
-  grid-column:1/-1;flex-direction:column;align-items:stretch;
- }
- #msw-modern-root .msw-modern-event-form td.msw-evt-control :is(#add_event,#aw_addevent) {
-  width:100%!important;max-width:100%!important;min-width:0!important;
- }
- #msw-modern-root .msw-modern-triggerdetail-form > tbody > tr.msw-td-field > td.msw-td-source {
-  display:block!important;visibility:visible!important;width:100%!important;
-  min-width:0!important;max-width:100%!important;justify-self:stretch;
- }
- #msw-modern-root .msw-modern-triggerdetail-form > tbody > tr.msw-td-field > td.msw-td-control {
-  display:flex!important;visibility:visible!important;grid-area:control;
-  width:100%!important;min-width:0!important;max-width:100%!important;
-  justify-self:stretch;box-sizing:border-box;flex-direction:column;
- }
- #msw-modern-root .msw-modern-triggerdetail-form td.msw-td-control :is(select,input[readonly]) {
-  display:block!important;width:100%!important;min-width:0!important;
-  max-width:100%!important;box-sizing:border-box;
- }
- /* Elternzeilen, die zur Laufzeit ausgeblendet sind, niemals einblenden. */
- #msw-modern-root .msw-modern-event-form tr[style*="collapse"],
- #msw-modern-root .msw-modern-triggerdetail-form tr[style*="collapse"] {display:none!important}
-}
-@media (max-width:720px) {
- #msw-modern-root .msw-modern-actions > table[data-msw-details][name="noshowtask"] {
-  width:100%!important;max-width:100%;margin:0 0 10px;border-spacing:0;
- }
- #msw-modern-root .msw-modern-actions > table[data-msw-details][name="noshowtask"] > tbody,
- #msw-modern-root .msw-modern-actions > table[data-msw-details][name="noshowtask"] > tbody > tr {
-  width:100%;min-width:0;
- }
- #msw-modern-root .msw-modern-actions > table[data-msw-details][name="noshowtask"] > tbody > tr > td {
-  display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;
-  width:100%!important;min-width:0;max-width:100%;padding:8px!important;
-  font-size:0;line-height:0;white-space:normal!important;
- }
- #msw-modern-root .msw-modern-actions > table[data-msw-details][name="noshowtask"] > tbody > tr > td > br,
- #msw-modern-root .msw-modern-actions > table[data-msw-details][name="noshowtask"] + br {display:none}
- #msw-modern-root .msw-modern-actions > table[data-msw-details][name="noshowtask"] > tbody > tr > td > input {
-  flex:0 0 calc((100% - 6px)/2);width:calc((100% - 6px)/2)!important;min-width:0;
-  max-width:100%;min-height:44px;margin:0 0 6px;padding:6px 5px;
-  font:inherit;font-size:13px;line-height:1.3;white-space:normal;overflow-wrap:anywhere;
- }
- #msw-modern-root .msw-modern-actions > table[data-msw-details][name="noshowtask"] > tbody > tr > td > span:not(#mswitch-id-filter) {
-  flex:0 0 100%;width:100%;font-size:12px;line-height:1.4;
-  color:var(--msw-muted);font-weight:600;margin:3px 0 5px;
- }
- #msw-modern-root .msw-modern-actions > table[data-msw-details][name="noshowtask"] #mswitch-id-filter {
-  display:flex;flex:0 0 100%;width:100%;min-width:0;gap:6px;
-  align-items:center;justify-content:flex-start;font-size:13px;line-height:1.3;
- }
- #msw-modern-root .msw-modern-actions > table[data-msw-details][name="noshowtask"] #mswitch-id-filter input[type="button"] {
-  min-height:44px;min-width:44px;max-width:100%;padding:6px 10px;margin:0;
-  border-radius:6px!important;font-size:13px;line-height:1.3;white-space:normal;
- }
-}
-@media (max-width:720px) {
- #msw-modern-root .msw-modern-actions > table[data-msw-details]:has(> tbody > tr > td > input[onclick*="formsubmit("]) {
-  width:100%!important;max-width:100%;margin:0;border-spacing:0;
- }
- #msw-modern-root .msw-modern-actions > table[data-msw-details]:has(> tbody > tr > td > input[onclick*="formsubmit("]) > tbody > tr > td {
-  display:block!important;width:100%!important;min-width:0;max-width:100%;
-  padding:8px!important;white-space:normal!important;text-align:left;
- }
- #msw-modern-root .msw-modern-actions > table[data-msw-details] > tbody > tr > td > input[onclick*="formsubmit("] {
-  display:block;width:100%!important;max-width:100%;min-height:44px;
-  margin:0 0 8px;white-space:normal;
- }
- #msw-modern-root .msw-modern-actions > table[data-msw-details] #sort {
-  display:block!important;width:100%!important;min-width:0!important;
-  max-width:100%!important;min-height:44px;font-size:16px;margin:4px 0 0;
- }
- #msw-modern-root .msw-modern-diagnostic {
-  grid-template-columns:minmax(0,40%) minmax(0,1fr);gap:8px 10px;
- }
- #msw-modern-root .msw-modern-diagnostic > dt,
- #msw-modern-root .msw-modern-diagnostic > dd {min-width:0;overflow-wrap:anywhere}
- /* last_exec_cmd ist der letzte Statuswert und kann sehr lang werden. */
- #msw-modern-root .msw-modern-diagnostic > dt:last-of-type,
- #msw-modern-root .msw-modern-diagnostic > dd:last-of-type {grid-column:1/-1}
- #msw-modern-root .msw-modern-diagnostic > dt:last-of-type {
-  border-top:1px solid var(--msw-border);padding-top:8px;margin-top:3px;
- }
- #msw-modern-root .msw-modern-diagnostic > dd:last-of-type {
-  padding:8px;border-radius:6px;background:var(--msw-bg);
-  font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;
-  white-space:pre-wrap;overflow-wrap:anywhere;
- }
-}
-#msw-modern-root .msw-modern-tabs button.msw-disclosure-all {
- flex:0 0 auto;min-width:48px;display:inline-flex;flex-direction:column;
- align-items:center;justify-content:center;gap:4px;padding:4px 8px;
- margin-inline-end:3px;border-color:var(--msw-border);background:var(--msw-bg);
- color:var(--msw-accent);font-size:11px;line-height:1.2;font-weight:600;user-select:none;
-}
-#msw-modern-root .msw-modern-tabs button.msw-disclosure-all:hover {background:var(--msw-soft)}
-#msw-modern-root .msw-modern-tabs button.msw-disclosure-all:disabled {opacity:.55;cursor:default}
-#msw-modern-root .msw-modern-tabs button.msw-disclosure-all:focus-visible {outline:2px solid var(--msw-accent);outline-offset:1px}
-#msw-modern-root .msw-disclosure-icon {position:relative;display:inline-block;width:14px;height:13px;flex:0 0 14px}
-#msw-modern-root .msw-disclosure-icon::before,
-#msw-modern-root .msw-disclosure-icon::after {
- content:"";position:absolute;left:4px;width:6px;height:6px;
- border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
- transform:rotate(45deg);top:0;
-}
-#msw-modern-root .msw-disclosure-icon::after {top:5px}
-#msw-modern-root .msw-disclosure-all[data-msw-expanded="true"] .msw-disclosure-icon::before,
-#msw-modern-root .msw-disclosure-all[data-msw-expanded="true"] .msw-disclosure-icon::after {transform:rotate(225deg)}
-@media (max-width:720px) {
- #msw-modern-root .msw-modern-tabs button.msw-tab-lock-all,
- #msw-modern-root .msw-modern-tabs button.msw-disclosure-all {
-  grid-column:auto;display:inline-flex;flex-direction:row;align-items:center;
-  justify-content:center;gap:6px;min-height:44px;width:100%;margin:0;
-  padding:7px 6px;font-size:13px;white-space:normal;overflow-wrap:anywhere;
- }
-}
-#msw-modern-root .msw-modern-empty-note {
- margin:6px 0 2px;padding:10px 12px;border:1px solid var(--msw-border);
- border-inline-start:3px solid var(--msw-accent);border-radius:6px;
- background:var(--msw-bg);color:var(--msw-muted);font-size:13px;
- line-height:1.55;overflow-wrap:anywhere;min-width:0;max-width:100%;
-}
-/* f18: #content.slim table.block tr td:nth-child(n+3) blendet im
-   Portrait-Modus die nativen webCmd-Spalten aus. Nur die verschobene
-   DeviceOverview davon ausnehmen, ohne andere Tabellen zu beeinflussen. */
-@media (max-width:720px) {
- #content #msw-modern-root .msw-modern-native-overview table.msw-native-overview-table > tbody > tr.msw-native-overview-row > td:nth-child(n+3):not([hidden]),
- #content #msw-modern-root .msw-modern-native-overview table.msw-native-overview-table > tbody > tr.msw-native-overview-row > td:has(> .col3):not([hidden]) {
-  display:block!important;visibility:visible!important;width:auto!important;min-width:0;max-width:100%;
- }
- #content #msw-modern-root .msw-modern-native-overview tr.msw-native-overview-row > td > .col3:not([hidden]) {
-  display:block!important;visibility:visible!important;width:auto!important;max-width:100%;
- }
-}
-/* Event-Verteiler: dieselben zentralen MSwitch-Farben und Bedienelemente.
-   Die FHEMWEB-Altstyles (auch native Button-Verlaeufe) nur hier neutralisieren.
-   Selektoren greifen auch fuer aus rawcode erzeugte und per XHR nachgeladene Zeilen.
-   ID-Farbe bleibt ueber das vorhandene Inline-Attribut und onchange erhalten. */
-#msw-modern-root #Distributor {color:var(--msw-ink);min-width:0;max-width:100%}
-#msw-modern-root #Distributor > table {width:100%;margin:0;border-spacing:0}
-#msw-modern-root #Distributor > table > tbody > tr > td {vertical-align:middle}
-#msw-modern-root #Distributor :is(select,input[type="text"],textarea) {
- font:inherit;font-size:13px;line-height:1.3;min-height:32px;min-width:0;max-width:100%;
- padding:6px 9px;border:1px solid var(--msw-border)!important;border-radius:5px!important;
- background:var(--msw-card)!important;color:var(--msw-ink)!important;
- box-shadow:none!important;vertical-align:middle;
-}
-#msw-modern-root #Distributor select {appearance:auto}
-#msw-modern-root #Distributor select option {background:var(--msw-card);color:var(--msw-ink)}
-#msw-modern-root #Distributor :is(input[type="button"],button.msw-modern-control):not(#aw_dist,.msw-context-help) {
- appearance:none;font:inherit;font-size:12px;line-height:1.3;font-weight:400;
- min-height:32px;padding:5px 8px;max-width:100%;vertical-align:middle;
- background:var(--msw-card)!important;color:var(--msw-ink)!important;
- border:1px solid var(--msw-border)!important;border-radius:5px!important;
- box-shadow:none!important;text-shadow:none!important;cursor:pointer;
-}
-#msw-modern-root #Distributor :is(input[type="button"],button.msw-modern-control):not(#aw_dist,.msw-context-help):not(:disabled):hover {
- background:var(--msw-soft)!important;
-}
-#msw-modern-root #Distributor input#aw_dist {
- appearance:none;min-height:32px;box-shadow:none!important;text-shadow:none!important;vertical-align:middle;
-}
-#msw-modern-root #Distributor :is(input[type="button"],button.msw-modern-control):disabled {opacity:.55;cursor:default}
-#msw-modern-root #Distributor input[type="checkbox"] {accent-color:var(--msw-accent);width:20px;height:20px;margin:0;vertical-align:middle;cursor:pointer}
-#msw-modern-root #Distributor :is(input,select,textarea,button):focus-visible {outline:2px solid var(--msw-accent);outline-offset:1px}
-#msw-modern-root #Distributor :is(.msw-dist-event-label,.msw-dist-id-label,.msw-dist-cmd-label) {color:var(--msw-muted);font-weight:600}
-#msw-modern-root #Distributor .msw-dist-header-label {font-weight:600}
- /* Mobile Event-Zuordnung: jede bestehende oder neu angelegte Zeile als Karte.
-   Originale IDs, Werte, Handler und ID-Farbe bleiben erhalten. */
-@media (max-width:720px) {
- #msw-modern-root #Distributor,
- #msw-modern-root #Distributor > table,
- #msw-modern-root #Distributor > table > tbody {
-  display:block;width:100%!important;min-width:0;max-width:100%;margin:0;padding:0;border:0;border-spacing:0;
- }
- #msw-modern-root #Distributor > table > tbody > tr {
-  display:block;width:100%;min-width:0;max-width:100%;margin:0 0 10px;padding:0;
- }
- #msw-modern-root #Distributor > table > tbody > tr > td {
-  display:block!important;width:100%!important;min-width:0;max-width:100%;padding:0!important;
-  white-space:normal!important;border:0;
- }
- #msw-modern-root #Distributor > table > tbody > tr:not(:has(input,select,button)) {display:none!important}
- #msw-modern-root #Distributor .msw-dist-gap {display:none}
- #msw-modern-root #Distributor > table > tbody > tr:has(#aw_dist1) > td {
-  display:grid!important;grid-template-columns:minmax(0,1fr);gap:8px;align-items:center;
- }
- #msw-modern-root #Distributor > table > tbody > tr:has(#aw_dist1):has(input.msw-context-help) > td {
-  grid-template-columns:auto minmax(0,1fr);
- }
- #msw-modern-root #Distributor .msw-dist-header-label {font-weight:600;min-width:0;overflow-wrap:anywhere}
- #msw-modern-root #Distributor #aw_dist1 {grid-column:1/-1;width:100%;min-height:44px}
- #msw-modern-root #Distributor > table > tbody > tr:has(> td[id^="line1-"] select) {
-  border:1px solid var(--msw-border);border-radius:8px;padding:10px;background:var(--msw-bg)!important;
- }
- #msw-modern-root #Distributor > table > tbody > tr > td[id^="line1-"] {
-  display:flex!important;flex-direction:column;align-items:stretch;gap:6px;margin-bottom:10px;
- }
- #msw-modern-root #Distributor > table > tbody > tr > td[id^="line2-"] {
-  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px;align-items:stretch;
- }
- #msw-modern-root #Distributor :is(.msw-dist-event-label,.msw-dist-id-label,.msw-dist-cmd-label) {
-  font-size:12px;line-height:1.35;font-weight:600;color:var(--msw-muted);
- }
- #msw-modern-root #Distributor .msw-dist-id-label {grid-area:1/1}
- #msw-modern-root #Distributor .msw-dist-cmd-label {grid-area:1/2}
- #msw-modern-root #Distributor select[id^="ideventID"] {grid-area:2/1}
- #msw-modern-root #Distributor select[id^="ideventCMD"] {grid-area:2/2}
- #msw-modern-root #Distributor button.msw-modern-route {grid-area:3/1}
- #msw-modern-root #Distributor input[onclick^="deletedistributor("] {grid-area:3/2}
- #msw-modern-root #Distributor :is(select,input[type="text"],textarea,input[type="button"],button.msw-modern-route) {
-  min-height:44px;min-width:0;max-width:100%;font-size:14px;white-space:normal;
- }
- #msw-modern-root #Distributor :is(input[type="button"],button.msw-modern-control):not(#aw_dist,.msw-context-help) {min-height:44px;font-size:14px}
- #msw-modern-root #Distributor :is(select,input[type="text"],textarea) {font-size:16px}
- #msw-modern-root #Distributor input[type="checkbox"] {width:24px;height:24px}
- #msw-modern-root #Distributor :is(select,button.msw-modern-route,input[onclick^="deletedistributor("]) {width:100%!important;margin:0!important}
- #msw-modern-root #Distributor select[id^="ideventNR"] {font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- #msw-modern-root #Distributor > table > tbody > tr:has(#aw_dist) {border-top:1px solid var(--msw-border);padding-top:10px;margin-bottom:0}
- #msw-modern-root #Distributor #aw_dist {width:100%;min-height:44px}
-}
-/* DeviceOverview im Handy-Hochformat mittig ausrichten.
-   Auch bei Umbruch jede Zeile zentrieren, Slider-Geometrie unveraendert. */
-@media (max-width:720px) and (orientation:portrait) {
- #msw-modern-root .msw-modern-native-overview .msw-native-overview-row {
-  justify-content:center;
- }
- #msw-modern-root .msw-modern-native-overview .msw-native-overview-row > :is(td,th):not(:has(.slider)),
- #msw-modern-root .msw-modern-native-overview .msw-native-overview-row > :is(td,th) > :is(.col1,.col2,.col3,.dval):not(:has(.slider)) {
-  text-align:center!important;
- }
-}
-#msw-modern-root input[type="button"].msw-context-help {
- box-sizing:border-box!important;flex:0 0 auto;min-width:32px!important;width:32px!important;
- max-width:32px!important;height:32px!important;min-height:32px!important;
- margin:0!important;padding:0!important;border:0!important;border-radius:8px!important;
- color:var(--msw-accent)!important;background:transparent!important;background-image:none!important;
- box-shadow:none!important;font:400 25px/1 Arial,system-ui,sans-serif!important;
- text-align:center;vertical-align:middle;cursor:pointer;
-}
-#msw-modern-root input[type="button"].msw-context-help:hover {background:var(--msw-soft)!important}
-#msw-modern-root input[type="button"].msw-context-help:focus-visible {outline:2px solid var(--msw-accent);outline-offset:-2px}
-#msw-modern-root .msw-modern-trigger-form .msw-trig-helpcol {width:36px}
-#msw-modern-root .msw-modern-trigger-form:not(:has(.msw-context-help)) .msw-trig-helpcol {width:0}
-#msw-modern-root .msw-modern-trigger-form .msw-trig-help {padding:0!important;text-align:right}
-#msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check {grid-template-columns:minmax(0,1fr) auto auto}
-#msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-manual {grid-template-columns:minmax(0,37%) minmax(0,1fr) auto}
-#msw-modern-root .msw-modern-event-form :is(.msw-evt-check,.msw-evt-manual) > td.msw-evt-label {grid-area:1/1}
-#msw-modern-root .msw-modern-event-form :is(.msw-evt-check,.msw-evt-manual) > td.msw-evt-control {grid-area:1/2}
-#msw-modern-root .msw-modern-event-form :is(.msw-evt-check,.msw-evt-manual) > td.msw-evt-help {grid-area:1/3;justify-self:end;padding:0!important}
-#msw-modern-root .msw-modern-triggerdetail-form .msw-td-field {grid-template-columns:minmax(0,37%) minmax(0,1fr) auto;grid-template-areas:"action control help" "source control help"}
-#msw-modern-root .msw-modern-triggerdetail-form .msw-td-help {justify-self:end;padding:0!important}
-#msw-modern-root :is(.msw-evt-help,.msw-td-help,.msw-trig-help):not(:has(input.msw-context-help)) {padding:0!important}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) {grid-template-columns:minmax(0,1fr) auto}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) > td:first-child {grid-column:2;grid-row:1;align-self:start;justify-self:end}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) > td:nth-child(2) {grid-column:1;grid-row:1}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) > td:nth-child(n+3) {grid-column:1}
-#msw-modern-root .msw-branch-repeat-fields > .msw-context-help,
-#msw-modern-root .msw-dev-status .msw-context-help {order:99;margin-left:auto!important}
-@media (max-width:720px) {
- #msw-modern-root input[type="button"].msw-context-help {width:44px!important;min-width:44px!important;max-width:44px!important;height:44px!important;min-height:44px!important}
- #msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field {grid-template-columns:minmax(0,1fr) auto}
- #msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field > td:first-child {grid-area:1/1}
- #msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field > td.msw-trig-help:not(:has(input.msw-context-help)) {display:none!important}
- #msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field > td.msw-trig-help:has(input.msw-context-help) {grid-area:1/2;display:block!important;visibility:visible!important;width:auto!important;justify-self:end}
- #msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field > td.msw-trig-input {grid-row:2;grid-column:1/-1}
- #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check {grid-template-columns:minmax(0,1fr) 32px auto}
- #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check > td.msw-evt-control {grid-area:1/2}
- #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-manual {grid-template-columns:minmax(0,1fr) auto}
- #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-manual > td.msw-evt-help {grid-area:1/2}
- #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-manual > td.msw-evt-control {grid-row:2;grid-column:1/-1}
- #msw-modern-root :is(.msw-evt-help,.msw-td-help):has(input.msw-context-help) {display:block!important;visibility:visible!important;width:auto!important;min-width:0!important;max-width:100%}
- #msw-modern-root .msw-modern-triggerdetail-form .msw-td-field {grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"action help" "source help" "control control"}
- #msw-modern-root #Distributor > table > tbody > tr:has(#aw_dist1):has(input.msw-context-help) > td {grid-template-columns:minmax(0,1fr) auto}
- #msw-modern-root #Distributor .msw-dist-header-label {grid-area:1/1}
- #msw-modern-root #Distributor #aw_dist1 {grid-row:2}
- #msw-modern-root #Distributor > table > tbody > tr:has(#aw_dist1) input.msw-context-help {grid-area:1/2;justify-self:end}
-}
-/* Context help: leading position */ 
-#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) {grid-template-columns:auto minmax(0,1fr)}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) > td:first-child {grid-column:1;justify-self:start}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) > td:nth-child(2),#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) > td:nth-child(n+3) {grid-column:2}
-#msw-modern-root .msw-branch-editor input.msw-context-help {order:-1;margin-left:0!important}
-#msw-modern-root .msw-dev-status .msw-context-help {order:-1;margin-left:0!important}
-#msw-modern-root .msw-modern-device-form .msw-dev-status > td {background:transparent!important;box-shadow:none!important;border:0!important;padding:0!important;min-height:0!important;justify-content:flex-start}
-#msw-modern-root .msw-modern-device-form .msw-dev-status:not(:has(input:not(.msw-context-help))) > td {width:max-content;max-width:100%}
-@media (max-width:900px), (pointer:coarse) {
-#msw-modern-root .msw-modern-device-form .msw-dev-status:has(input.msw-context-help):not(:has(input:not(.msw-context-help))) {display:none!important}
-}
-#msw-modern-root .msw-modern-triggerdetail-form .msw-td-field {grid-template-columns:auto minmax(0,37%) minmax(0,1fr);grid-template-areas:"help action control" "help source control"}
-#msw-modern-root .msw-modern-triggerdetail-form .msw-td-help {justify-self:start}
-@media(max-width:720px) {
-#msw-modern-root .msw-modern-triggerdetail-form .msw-td-field {grid-template-columns:auto minmax(0,1fr);grid-template-areas:"help action" "help source" "control control"}
-}
-/* Desktop: Kontexthilfe links */
-@media (min-width:901px) and (pointer:fine) {
-#msw-modern-root .msw-modern-trigger-form colgroup {display:none}
-#msw-modern-root .msw-modern-trigger-form,#msw-modern-root .msw-modern-trigger-form > tbody {display:block;width:100%}
-#msw-modern-root .msw-modern-trigger-form > tbody > tr:not(.msw-trig-field) {display:block}
-#msw-modern-root .msw-modern-trigger-form > tbody > tr:not(.msw-trig-field) > td {display:block}
-#msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field {display:grid;grid-template-columns:36px minmax(0,35%) minmax(0,1fr);align-items:center}
-#msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field > td:first-child {grid-area:1/2}
-#msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field > td.msw-trig-input {grid-area:1/3;min-width:0}
-#msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field > td.msw-trig-help {grid-area:1/1;text-align:left;justify-self:start}
-#msw-modern-root .msw-modern-trigger-form .msw-trig-alert:has(td:empty),#msw-modern-root .msw-modern-trigger-form .msw-trig-optional:not(:has(input)) {display:none}
-#msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check {grid-template-columns:36px minmax(0,1fr) auto}
-#msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-manual {grid-template-columns:36px minmax(0,35%) minmax(0,1fr)}
-#msw-modern-root .msw-modern-event-form :is(.msw-evt-check,.msw-evt-manual) > td.msw-evt-label {grid-area:1/2}
-#msw-modern-root .msw-modern-event-form :is(.msw-evt-check,.msw-evt-manual) > td.msw-evt-control {grid-area:1/3;min-width:0}
-#msw-modern-root .msw-modern-event-form :is(.msw-evt-check,.msw-evt-manual) > td.msw-evt-help {grid-area:1/1;justify-self:start}
-}
-/* Mobil: keine Kontexthilfe, normaler Zweigfluss */
-@media (max-width:900px), (pointer:coarse) {
-#msw-modern-root input.msw-context-help,#msw-modern-root input[type="button"][onclick^="hilfe("],#msw-modern-root :is(.msw-evt-help,.msw-td-help,.msw-trig-help) {display:none!important}
-#msw-modern-root .msw-modern-actions > div[t="1"][idnumber] {container-type:normal;contain:none!important;height:auto!important;max-height:none!important;overflow-x:auto;position:relative;clear:both;}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) {grid-template-columns:0 minmax(0,1fr)!important;column-gap:0!important}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr > td:first-child:has(input.msw-context-help) {display:none!important}
-#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) > td:nth-child(n+2) {grid-column:2!important}
-#msw-modern-root .msw-modern-triggerdetail-form .msw-td-field {grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"action" "source" "control"!important}
-#msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field {grid-template-columns:minmax(0,1fr)!important}
-#msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check {grid-template-columns:minmax(0,1fr) auto!important}
-#msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-manual {grid-template-columns:minmax(0,1fr)!important}
-}
-/* Eventliste: auf schmalen Displays Beschriftung und Bedienelemente im selben Feld. */
-@media(max-width:480px) {
- #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check:has(#eventsave) {grid-template-columns:minmax(0,1fr)!important}
- #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check:has(#eventsave) > td.msw-evt-label {grid-area:1/1}
- #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check:has(#eventsave) > td.msw-evt-control {grid-area:2/1;justify-content:flex-end}
-}
-.msw-native-settings-toggle {display:none}
-@media (max-width:720px) {
- #msw-modern-root > .msw-native-settings-toggle {
-  display:flex!important;position:static!important;float:none!important;clear:both;
-  width:100%!important;min-width:0;box-sizing:border-box;justify-content:center;
-  align-items:center;margin:-14px 0 0;padding:0;pointer-events:none;
- }
- /* Mitte 8 px unter der letzten Karte, mit freier Touchflaeche. */
- #msw-modern-root[data-msw-module-view="1"]:has(> .msw-native-settings-toggle) > .msw-modern-systemextension {
-  margin-bottom:0;
- }
- #msw-modern-root > .msw-native-settings-toggle > button {
-  display:flex!important;align-items:center;justify-content:center;position:static!important;
-  float:none!important;transform:none!important;box-sizing:border-box;
-  width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;
-  pointer-events:auto;
-  border:0!important;border-radius:0!important;box-shadow:none!important;
-  color:var(--msw-muted,currentColor)!important;background:transparent!important;
-  cursor:pointer;padding:0!important;margin:0!important;line-height:1!important;
- }
- #msw-modern-root > .msw-native-settings-toggle > button svg {flex:none;width:32px;height:32px;opacity:.15}
- #msw-modern-root > .msw-native-settings-toggle > button:is(:focus-visible,[aria-expanded="true"]) svg {
-  color:var(--msw-accent,currentColor);opacity:1;
- }
- @media (hover:hover) {
-  #msw-modern-root > .msw-native-settings-toggle > button:hover svg {opacity:1;color:var(--msw-accent,currentColor)}
- }
- #msw-modern-root > .msw-native-settings-toggle > button:focus-visible {outline:2px solid var(--msw-accent,currentColor);outline-offset:2px}
- .msw-native-settings-panel {
-  display:flow-root!important;position:relative!important;float:none!important;clear:both;
-  width:100%!important;box-sizing:border-box;min-width:0;max-width:100%;
-  margin:8px 0 12px!important;padding:10px 8px;border:1px solid var(--msw-border,currentColor);
-  border-radius:10px;background:var(--msw-card,transparent);color:var(--msw-ink,inherit);
-  overflow-x:auto;overflow-wrap:anywhere;
- }
- .msw-native-settings-spacer {display:none!important}
- #content .msw-native-command-card {
-  display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:0!important;
-  position:relative!important;float:none!important;clear:both;
-  width:100%!important;box-sizing:border-box;min-width:0;max-width:100%;
-  margin:8px 0 0!important;padding:7px 10px!important;
-  border:1px solid var(--msw-border,currentColor);border-radius:10px;
-  background:var(--msw-card,transparent);color:var(--msw-ink,inherit);
-  overflow-wrap:anywhere;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-  font-size:12px!important;line-height:1.35!important;
- }
- #content .msw-native-command-card > :is(div,form,table) {
-  display:flow-root!important;position:relative!important;float:none!important;clear:both;
-  width:100%!important;min-width:0;max-width:100%;box-sizing:border-box;margin:0!important;
- }
- #content .msw-native-command-card > table {display:table!important}
- #content .msw-native-command-card :is(div,form)[cmd] {
-  display:flow-root!important;position:relative!important;float:none!important;clear:both;
-  width:100%!important;box-sizing:border-box;min-width:0;max-width:100%;
-  padding:7px 0!important;margin:0!important;border:0!important;border-radius:0!important;
-  background:transparent!important;overflow-wrap:anywhere;font-size:12px!important;
-  line-height:1.35!important;color:var(--msw-muted,inherit);
- }
- #content .msw-native-command-card :is(div,form)[cmd]+:is(div,form)[cmd] {
-  border-top:1px solid var(--msw-border,currentColor)!important;
- }
- #content .msw-native-command-card :is(div,form)[cmd] :is(select,textarea,input[type="text"],input[type="number"]):not(.slider *) {
-  box-sizing:border-box;min-width:0;max-width:100%;min-height:36px!important;
-  font-size:14px!important;line-height:1.3!important;color:var(--msw-accent,inherit)!important;
-  border:1px solid var(--msw-border,currentColor)!important;border-radius:6px!important;
-  background-color:var(--msw-bg,transparent)!important;padding:5px 8px!important;margin:3px 0!important;
- }
- #content .msw-native-command-card :is(div,form)[cmd] :is(select,textarea,input[type="text"]):not(.slider *) {width:100%!important}
- #content .msw-native-command-card :is(div,form)[cmd] :is(input[type="submit"],input[type="button"])[value="set" i],
- #content .msw-native-command-card :is(div,form)[cmd] :is(input[type="submit"],input[type="button"])[value="get" i],
- #content .msw-native-command-card :is(div,form)[cmd] :is(input[type="submit"],input[type="button"])[value="attr" i],
- #content .msw-native-command-card :is(div,form)[cmd] > button {
-  min-height:34px!important;min-width:48px!important;padding:4px 9px!important;
-  margin:0 6px 3px 0!important;border:1px solid var(--msw-border,currentColor)!important;
-  border-radius:6px!important;background:var(--msw-soft,transparent)!important;color:var(--msw-accent,inherit)!important;
-  font-size:13px!important;font-weight:650!important;line-height:1.25!important;
- }
- #content .msw-native-command-card :is(div,form)[cmd] a {color:var(--msw-accent,inherit);font-weight:600}
- #content .msw-native-command-card :is(div,form)[cmd] .slider input {min-height:0}
- #content .msw-native-command-card > .msw-help-toolbar-modern {
-  display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px!important;
-  border:0!important;border-top:1px solid var(--msw-border,currentColor)!important;
-  border-radius:0!important;background:transparent!important;padding:7px 0 0!important;
- }
- #content .msw-native-command-card > .msw-help-toolbar-modern input[type="button"] {
-  min-height:34px!important;font-size:11px!important;padding:4px 2px!important;
-  color:var(--msw-accent,inherit)!important;border:0!important;background:transparent!important;
- }
- .msw-native-settings-panel .msw-native-footer {
-  display:flow-root!important;float:none!important;clear:both;box-sizing:border-box;
-  width:100%;margin:6px 0 0;padding:8px 0 0;border-top:1px solid var(--msw-border,currentColor);
-  font-size:13px;line-height:1.5;
- }
- .msw-native-settings-panel .msw-native-footer > :is(a,label,select) {display:block;max-width:100%;margin:4px 0}
- .msw-native-settings-panel .msw-native-footer select {min-height:36px;max-width:100%}
- .msw-native-settings-panel.msw-native-settings-closed {display:none!important}
- .msw-native-settings-panel > :is(div,form,table) {max-width:100%;min-width:0;box-sizing:border-box}
- .msw-native-settings-panel :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea) {max-width:100%;box-sizing:border-box}
-}
-#msw-modern-root .msw-target-choice {width:min(540px,calc(100vw - 20px));max-width:calc(100vw - 20px);max-height:92dvh}
-#msw-modern-root .msw-target-choice :is(header,div,label,details,small,span){overflow-wrap:anywhere;min-width:0}
-#msw-modern-root .msw-target-choice .msw-repair-head {padding:14px 16px 10px;gap:3px}
-#msw-modern-root .msw-target-choice .msw-repair-head strong {font-weight:400;font-size:14px}
-#msw-modern-root .msw-target-choice .msw-repair-body {padding:0 14px 10px;gap:0;scroll-padding-top:62px}
-#msw-modern-root .msw-target-choice .msw-repair-body>*{flex:none}
-#msw-modern-root .msw-target-choice details{font-size:14px;line-height:1.55;padding:9px 0}
-#msw-modern-root .msw-target-choice summary{cursor:pointer;color:var(--msw-accent);font-weight:600}
-#msw-modern-root .msw-target-choice .msw-pick-search{box-sizing:border-box;position:sticky;top:0;z-index:1;align-self:stretch;width:100%;margin:0 0 6px;padding:10px 12px;min-height:44px;font-size:16px;border:1px solid var(--msw-border,#aaa);border-radius:7px;background:var(--msw-card,Canvas);color:inherit}
-#msw-modern-root .msw-target-choice .msw-pick-row{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:3px 9px;width:100%;margin:0;min-height:48px;box-sizing:border-box;padding:10px 8px;text-align:left;background:transparent;box-shadow:none;color:inherit;font:inherit;line-height:1.35;white-space:normal;border:0;border-bottom:1px solid var(--msw-border,#ddd);border-radius:0}
-#msw-modern-root .msw-target-choice .msw-pick-row::before{content:'';border:1px solid currentColor;width:15px;height:15px;border-radius:50%;opacity:.55}
-#msw-modern-root .msw-target-choice .msw-pick-row[aria-pressed=true]{background:rgba(70,140,75,.14);border-radius:7px}
-#msw-modern-root .msw-target-choice .msw-pick-row[aria-pressed=true]::before{background:var(--msw-accent,#286537);box-shadow:inset 0 0 0 3px var(--msw-card,Canvas);opacity:1;color:var(--msw-accent,#286537)}
-#msw-modern-root .msw-target-choice .msw-pick-meta{grid-column:2/-1;font-size:12px;opacity:.8}
-#msw-modern-root .msw-target-choice :is(.msw-pick-used,.msw-pick-hint){grid-column:3;font-size:11px;border-radius:5px;padding:3px 5px;background:rgba(198,140,23,.18)}
-#msw-modern-root .msw-target-choice .msw-pick-hint{background:rgba(70,140,75,.14)}
-#msw-modern-root .msw-target-choice [hidden]{display:none!important}
-#msw-modern-root .msw-target-choice .msw-target-remove{background:transparent;color:inherit;border:none;text-decoration:underline;text-underline-offset:3px;font-size:14px;margin:6px auto 0;padding:5px 12px;min-height:44px}
-#msw-modern-root .msw-target-choice .msw-repair-footer {display:grid;grid-template-columns:1fr 1.4fr;padding:10px 12px;gap:7px}
-#msw-modern-root .msw-target-choice .msw-repair-footer button{font-size:14px;min-width:0;white-space:normal;margin:0;padding:6px}
-#msw-modern-root .msw-target-choice .msw-repair-footer small {grid-column:1/-1;font-size:13px;line-height:1.35}
-#msw-modern-root .msw-target-choice .msw-repair-footer small:empty{display:none}
-#msw-modern-root .msw-target-choice button:disabled{opacity:.5}
-</style>
+<style id="msw-static-theme" type="text/css">#msw-modern-root [hidden]{display:none!important}</style>
 MSW_MODERN_CSS
+    # MSW_RELEASE_TEMP: dieselbe Desktop-Sperre im externen Stylesheet.
+    $html =~ s/id="msw-static-theme"/id="msw-static-theme" data-desktop="1"/ if $MSwitch_Blocked{mobile_ui};
+    $html .= '<link rel="preload" as="script" href="pgm2/MSwitch_Web.js?v='.$data{MSwitch}{assetBuild}.'">';
     # Statusfarbe und Deckkraft zentral halten; FHEM-Theme beachten.
     $html .= "<style>#msw-modern-root{--msw-section-color:$MSwitch_SectionColor;--msw-section-opacity:$MSwitch_SectionOpacity}</style>";
     my $native_overview = " data-msw-native-overview='1'";
@@ -19289,2877 +18306,8 @@ MSW_MODERN_CSS
         $html .= 'var mswReportStrings=' . MSwitch_UI_Text_JSON({flow=>MSwitch_Config_String('c927',$language),log=>MSwitch_Config_String('c851',$language),restriction=>MSwitch_Config_String('c960',$language),locked=>MSwitch_Config_String('c971',$language)}) . ';';
     }
     $html .= <<'MSW_MODERN_JS';
-    var root = document.getElementById('msw-modern-root');
-    if (!root) return;
-    var jump7=root.hasAttribute('data-msw-jump7');
-    if (jump7) {
-        var cleanURL=new URL(location.href);
-        cleanURL.searchParams.delete('mswDiag7');
-        history.replaceState(history.state,'',cleanURL.href);
-    }
-    function focusJumpLog() {
-        var log=root.querySelector('.msw-modern-debug-details');
-        if(!jump7 || !log || !root.isConnected)return;
-        log.open=true;
-        requestAnimationFrame(function(){
-            if(log.isConnected && log.open && root.hasAttribute('data-msw-diag-view'))
-                log.scrollIntoView({block:'start',behavior:'instant'});
-        });
-    }
-    var mswAbort=new AbortController(),mswExports={};
-    function mswListen(target,type,fn,opts){
-        target.addEventListener(type,fn,Object.assign({},typeof opts==='boolean'?{capture:opts}:opts,{signal:mswAbort.signal}));
-    }
-    var mswDetach=new MutationObserver(function(){
-        if(root.isConnected)return;
-        mswDetach.disconnect();mswAbort.abort();
-        if(window.mswReleaseIdFilter && !document.getElementById('msw-modern-root'))window.mswReleaseIdFilter();
-        if(themeObserver)themeObserver.disconnect();
-        if(triggerDistributorObserver)triggerDistributorObserver.disconnect();
-        if(branchObserver)branchObserver.disconnect();
-        actions().forEach(function(row){if(row.mswCleanup)row.mswCleanup()});
-        Object.keys(mswExports).forEach(function(k){if(window[k]===mswExports[k])delete window[k]});
-    });
-    mswDetach.observe(document.body,{childList:true,subtree:true});
-
-    if (!root) return;
-    // One-shot diagnostic: only the current run is polled; server owns the lock.
-    (function () {
-        var device = root.getAttribute('data-msw-device');
-        var german = root.getAttribute('data-language') === 'de';
-        var duration = root.querySelector('[data-msw-duration]');
-        var onlyScan = root.querySelector('[data-msw-scan-only]');
-        if(onlyScan && duration)onlyScan.onchange=function(){duration.disabled=onlyScan.checked||active};
-        var observing=false;
-        var start = root.querySelector('[data-msw-diag8-start]');
-        const knownButton=root.querySelector('#msw-known');
-        if(start && device!=='MSwitch_Config'){
-            let timer, pending=false;
-            const onDiag=()=>root.isConnected && root.hasAttribute('data-msw-diag-view');
-            function openView(action){
-                if(!onDiag() || pending)return;
-                pending=true;
-                request('set '+device+' diag8View '+action).then(v=>{
-                    if(!onDiag() || v.error)return;
-                    syncKnown(v);
-                    clearTimeout(timer);
-                    if(Number(v.temporary))timer=setTimeout(()=>openView('renew'),20000);
-                }).catch(()=>{if(onDiag())timer=setTimeout(()=>openView(action),5000)})
-                  .finally(()=>{pending=false});
-            }
-            function enter(){
-                clearTimeout(timer);
-                if(!onDiag())return;
-                const log=start.closest('details');
-                if(log)log.open=true;
-                openView('open');
-            }
-            const watch=new MutationObserver(enter);
-            watch.observe(root,{attributes:true,attributeFilter:['data-msw-diag-view']});
-            mswAbort.signal.addEventListener('abort',()=>{watch.disconnect();clearTimeout(timer)});
-            mswListen(root,'click',e=>{
-                if(e.target.closest('[data-msw-tab="diagnosis"],#msw-known'))enter();
-            });
-            mswListen(window,'pageshow',e=>{if(e.persisted)enter()});
-            mswListen(window,'pagehide',()=>clearTimeout(timer));
-            if(jump7)queueMicrotask(enter);
-        }
-        if(knownButton)mswListen(knownButton,'click',function(){
-            const log=root.querySelector('.msw-modern-debug-details');
-            const moduleView=root.getAttribute('data-msw-module-view')==='1';
-            if(!log || !start || (!moduleView && !availableTabs().includes('diagnosis'))){
-                // Der Befund kann erst nach dem Aufbau der Seite eingetroffen sein.
-                const url=new URL(location.pathname,location.href);
-                url.searchParams.set('detail',device);
-                url.searchParams.set('mswDiag7','1');
-                window.open(url.href,'_blank','noopener');
-                return;
-            }
-            if(!moduleView){
-                activate('diagnosis');
-                if(statisticsDetails && !respectDisclosureState)statisticsDetails.open=true;
-                refreshStatistics();
-            }
-            root.setAttribute('data-msw-diag-view','');
-            log.open=true;
-            initSupport();
-            requestAnimationFrame(()=>{
-                if(!log.isConnected || !root.hasAttribute('data-msw-diag-view'))return;
-                const controls=log.querySelector('.msw-diag-actions');
-                (controls || log).scrollIntoView({block:'center',behavior:'instant'});
-            });
-        });
-        function syncKnown(v){
-            if(!v||!knownButton)return;
-            knownButton.hidden=!v.known;
-            const badge=root.querySelector('[data-log-badge]');
-            if(!badge||active)return;
-            const mode=String(v.mode);
-            badge.previousElementSibling.textContent='Debug '+mode;
-            badge.textContent='Log-Level '+v.level;
-            if(logArea){
-                logArea.dataset.mswLevel=v.level;
-                if(v.treeEligible!=null)logArea.dataset.mswTreeEligible=String(v.treeEligible);
-                logArea.mswSyncTree?.();
-            }
-            if(start)start.hidden=!Number(v.eligible);
-            if(duration)duration.parentElement.hidden=!Number(v.eligible);
-            if(onlyScan)onlyScan.parentElement.hidden=!Number(v.eligible);
-            const note=root.querySelector('.msw-debug-note');
-            if(note && Number(v.temporary))note.textContent=(window.MSwitch_UI_Texts?.diag_known_note||'Debug 3 · Level 8')+(Number(v.simulation)?' Simulation bleibt aktiv.':'');
-            else if(note && (note.dataset.known || note.textContent.includes('Bekannter Fehler') || note.textContent===window.MSwitch_UI_Texts?.diag_known_note))note.textContent='Es gelten wieder die Geräteattribute.';
-            if(note)note.dataset.known=Number(v.temporary)?'1':'';
-        }
-        var fix = root.querySelector('[data-msw-diag8-fix]');
-        var fixLabel = fix ? fix.value : '';
-        function updateRepairButton(remaining, locked) {
-            if (!fix) return;
-
-            var count = Number(remaining);
-            var visible = Number.isInteger(count) && count > 0;
-            fix.value = fixLabel + (visible ? ' (' + count + ')' : '');
-            fix.disabled = !!locked;
-            fix.hidden = !visible;
-        }
-        var download = root.querySelector('[data-msw-diag8-download]');
-        var status = root.querySelector('[data-msw-diag8-status]');
-        var modal = root.querySelector('[data-msw-diag8-modal]');
-        var modalText = modal && modal.querySelector('[data-msw-diag8-message]');
-        if (!modal || !device) return;
-        var controls = modal.querySelector('[data-msw-diag8-controls]');
-        var stop = modal.querySelector('[data-msw-diag8-stop]');
-        var pendingStop = null;
-        // Position only. Native modal focus and the server lock stay in place.
-        var grip=root.querySelector('#msw-diag-title');
-        if (grip) {
-            var drag=null, moved=false;
-            function place(x,y) {
-                var rect=modal.getBoundingClientRect();
-                var w=document.documentElement.clientWidth, h=document.documentElement.clientHeight;
-                modal.style.position='fixed';
-                modal.style.margin='0';
-                modal.style.right=modal.style.bottom='auto';
-                modal.style.left=Math.max(0,Math.min(w-rect.width,x))+'px';
-                modal.style.top=Math.max(0,Math.min(h-rect.height,y))+'px';
-                moved=true;
-            }
-            function centerDialog() {
-                drag=null; moved=false;
-                ['position','margin','left','top','right','bottom'].forEach(function (k) {modal.style.removeProperty(k);});
-            }
-            grip.addEventListener('pointerdown',function (e) {
-                if (drag || !e.isPrimary || e.button!==0) return;
-                var r=modal.getBoundingClientRect();
-                grip.setPointerCapture(e.pointerId);
-                drag={id:e.pointerId,x:e.clientX-r.left,y:e.clientY-r.top};
-            });
-            grip.addEventListener('pointermove',function (e) {
-                if (drag && drag.id===e.pointerId) place(e.clientX-drag.x,e.clientY-drag.y);
-            });
-            ['pointerup','pointercancel','lostpointercapture'].forEach(function (type) {
-                grip.addEventListener(type,function (e) {
-                    if (drag && drag.id===e.pointerId) drag=null;
-                });
-            });
-            grip.addEventListener('keydown',function (e) {
-                if (e.key==='Home') {e.preventDefault();centerDialog();return;}
-                var delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
-                if (!delta) return;
-                e.preventDefault();
-                var r=modal.getBoundingClientRect(), step=e.shiftKey?60:12;
-                place(r.left+step*delta[0],r.top+step*delta[1]);
-            });
-            function keepVisible() {
-                if (!modal.open || !moved) return;
-                var r=modal.getBoundingClientRect();
-                place(r.left,r.top);
-            }
-            mswListen(window,'resize',keepVisible);
-            if (window.ResizeObserver) new ResizeObserver(keepVisible).observe(modal);
-            modal.addEventListener('close',centerDialog);
-        }
-        var liveBox=root.querySelector('#activelog'), previousLive=null;
-        // The modal stays open. Forward only scrolling over the exposed log.
-        var logArea=root.querySelector('textarea#log'), followLog=root.querySelector('#autoscroll');
-        if(logArea&&device!=='MSwitch_Config'&&typeof mswReportStrings!=='undefined'){
-            const toolbar=logArea.closest('details')?.querySelector('.msw-debug-actions');
-            if(toolbar){
-                // Live-Baum bei aktivem Debug nachladen.
-                let syncLive=null,loadingLive=false,liveLoadFailed=false;
-                logArea.mswSyncTree=()=>{
-                    if(syncLive){syncLive();return}
-                    if(loadingLive||liveLoadFailed||logArea.dataset.mswLevel!=='8'||logArea.dataset.mswTreeEligible!=='1')return;
-                    loadingLive=true;
-                    import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229f').then(ui=>{
-                        if(!logArea.isConnected)return;
-                        syncLive=ui.bindLive(toolbar,logArea,liveBox,mswReportStrings);
-                        syncLive();
-                    }).catch(()=>{liveLoadFailed=true}).finally(()=>{loadingLive=false});
-                };
-                logArea.mswSyncTree();
-            }
-        }
-        // Befundziele bleiben nur im geoeffneten Device. Keine schreibenden Befehle.
-        const links=document.createElement('div');
-        links.className='msw-finding-links';
-        if(logArea)logArea.before(links);
-        let findings=[], findingRun='';
-        function locate(f){
-            const m=/^Zweig (.+?) \(ID ([^)]+)\)(?: CMD([12]))?(.*)$/.exec(f.where);
-            let field,row;
-            if(m){
-                const branch=m[1],side=m[3]==='2'?'off':'on';
-                const named=key=>Array.from(document.getElementsByName(key+branch)).find(x=>root.contains(x)&&x.type!=='hidden');
-                const edit=document.getElementById(branch+'-BUTTON');
-                row=actions().find(x=>edit&&x.contains(edit));
-                if(!row)return {};
-                const id=named('idreihe');
-                if(id && id.value && id.value!==m[2])return {};
-                let key=/Bedingung/.test(m[4])?'condition'+side:/Argument|FreeCmd/.test(m[4])?'cmd'+side+'opt':
-                  /^(DELAY_MODUS)/.test(f.code)?side+'atdelay':/^(DELAY_|AT_)/.test(f.code)?'timeset'+side:
-                  /^REPEAT_/.test(f.code)?(f.code==='REPEAT_ANZAHL'?'repeatcount':'repeattime'):
-                  f.code==='ZWEIG_ID_FORMAT'?'idreihe':m[3]?'cmd'+side:'';
-                field=key&&named(key)||edit;
-            }else{
-                const tm=/^\.Trigger_time_([1-5])/.exec(f.where);
-                const key=tm?['','timeon','timeoff','timeononly','timeoffonly','timeonoffonly'][tm[1]]:
-                  {'.Trigger_condition':'triggercondition','.Trigger_on':'trigon','.Trigger_off':'trigoff','.Trigger_cmd_on':'trigcmdon','.Trigger_cmd_off':'trigcmdoff'}[f.where];
-                field=key?root.querySelector('[data-msw-panel] [id="'+key+'"]'):null;
-                if(!field&&f.where.startsWith('.Distributor'))field=root.querySelector('.msw-modern-distributor-details summary');
-                if(!field&&f.where.startsWith('.Trigger'))field=root.querySelector('.msw-modern-trigger-details summary');
-            }
-            return {field,row,panel:field?.closest('[data-msw-panel]')};
-        }
-        function paint(){
-            root.querySelectorAll('.msw-find-red').forEach(x=>x.classList.remove('msw-find-red'));
-            for(const f of findings){
-                const {field,row,panel}=locate(f);
-                if(!field||!panel)continue;
-                field.classList.add('msw-find-red');
-                row?.querySelector('input[id$="-BUTTON"]')?.classList.add('msw-find-red');
-                field.closest('details')?.querySelector('summary')?.classList.add('msw-find-red');
-                root.querySelector('[data-msw-tab="'+panel.dataset.mswPanel+'"]')?.classList.add('msw-find-red');
-            }
-        }
-        function go(f,reader){
-            const {field,row,panel}=locate(f);
-            if(!panel||!field||active){MSwitch_Dialog.notice('Feld nicht verfügbar oder Diagnose noch aktiv. '+f.where);return}
-            if(reader?.open)reader.close();
-            activate(panel.dataset.mswPanel);
-            for(let el=field.parentElement;el&&el!==root;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;
-            if(row){
-                const all=root.querySelector('#mswitch-id-filter [data-filter-id="all"]');
-                if(!row.getClientRects().length&&all&&!all.disabled)all.click();
-                const editor=branchEditor(row);
-                if(editor&&!editor.expanded&&!editor.button.disabled)editor.button.click();
-                refreshActionCards();
-            }
-            syncAllDisclosures();paint();
-            requestAnimationFrame(()=>requestAnimationFrame(()=>{
-                if(!field.isConnected||!field.getClientRects().length){MSwitch_Dialog.notice('Feld ausgeblendet. '+f.where);return}
-                field.focus({preventScroll:true});
-                field.scrollIntoView({block:'center',behavior:'instant'});
-            }));
-        }
-        function drawLinks(host,reader){
-            host.replaceChildren();
-            for(const f of findings){
-                const b=document.createElement('button');b.type='button';
-                b.title=texts?.diag_jump_field||'Zum betroffenen Feld';b.textContent=f.severity+' · '+f.where+' — '+f.message+' ↗';
-                b.onclick=()=>go(f,reader);host.append(b);
-            }
-        }
-        function bindLines(area,reader){
-            if(!area)return;
-            area.addEventListener('click',()=>{
-                if(!findings.length||area.selectionStart!==area.selectionEnd)return;
-                const line=area.value.slice(0,area.selectionStart).split('\n').pop()+area.value.slice(area.selectionStart).split('\n')[0];
-                const matches=findings.filter(f=>line.includes(f.where)&&line.includes(f.code));
-                if(matches.length===1)go(matches[0],reader);
-            });
-        }
-        bindLines(logArea);
-        function showFindings(data){
-            if(!data)return;
-            const version=data.runId+':'+(data.findingRevision||0);
-            if(version===findingRun)return;
-            findingRun=version;
-            findings=data.findings||[];
-            drawLinks(links);paint();
-        }
-        var scrollSession=null, logDrag=null;
-        function logPoint(e) {
-            if (!scrollSession || !modal.open || !logArea) return false;
-            var l=logArea.getBoundingClientRect(), m=modal.getBoundingClientRect();
-            var x=e.clientX,y=e.clientY;
-            return x>=l.left && x<l.right && y>=l.top && y<l.bottom &&
-                (x<m.left || x>=m.right || y<m.top || y>=m.bottom);
-        }
-        function moveLog(y) {
-            logArea.scrollTop=y;
-            if (followLog && scrollSession.follow) {
-                followLog.checked=logArea.scrollHeight-logArea.clientHeight-logArea.scrollTop<=2;
-            }
-        }
-        modal.addEventListener('wheel',function (e) {
-            if (e.ctrlKey || !logPoint(e)) return;
-            e.preventDefault();
-            var unit=e.deltaMode===1?18:e.deltaMode===2?logArea.clientHeight:1;
-            moveLog(logArea.scrollTop+e.deltaY*unit);
-            logArea.scrollLeft+=e.deltaX*unit;
-        },{passive:false});
-        modal.addEventListener('pointerdown',function (e) {
-            if (!logPoint(e) || e.button!==0 || !e.isPrimary) return;
-            e.preventDefault();
-            var r=logArea.getBoundingClientRect();
-            var bar=e.pointerType==='mouse' && e.clientX>=r.right-Math.max(14,logArea.offsetWidth-logArea.clientWidth);
-            logDrag={id:e.pointerId,y:e.clientY,top:logArea.scrollTop,
-                factor:bar?logArea.scrollHeight/Math.max(1,logArea.clientHeight):-1};
-            modal.setPointerCapture(e.pointerId);
-        });
-        modal.addEventListener('pointermove',function (e) {
-            if (logDrag && logDrag.id===e.pointerId) moveLog(logDrag.top+(e.clientY-logDrag.y)*logDrag.factor);
-        });
-        ['pointerup','pointercancel','lostpointercapture'].forEach(function (type) {
-            modal.addEventListener(type,function (e) {if (logDrag && logDrag.id===e.pointerId) logDrag=null;});
-        });
-        modal.addEventListener('keydown',function (e) {
-            if (!scrollSession || !logArea || (e.key!=='PageUp' && e.key!=='PageDown')) return;
-            e.preventDefault();
-            moveLog(logArea.scrollTop+(e.key==='PageUp'?-1:1)*logArea.clientHeight*0.9);
-        });
-        function diagnosticLive(on) {
-            if (logArea && logArea.dataset.mswLevel==='8') {
-                logArea.dataset.mswDiagnostic=on?'1':'0';
-                if(logArea.mswFilter)logArea.mswFilter.pause(on);
-            }
-            if (on && logArea && !scrollSession) scrollSession={follow:followLog && followLog.checked};
-            if (!on && scrollSession) {
-                if (followLog) followLog.checked=scrollSession.follow;
-                scrollSession=null; logDrag=null;
-            }
-            if (liveBox) {
-                if (on && !previousLive) {
-                    previousLive={checked:liveBox.checked,disabled:liveBox.disabled};
-                    liveBox.checked=true; liveBox.disabled=true;
-                } else if (!on && previousLive) {
-                    liveBox.checked=previousLive.checked; liveBox.disabled=previousLive.disabled; previousLive=null;
-                }
-            }
-        }
-        var poll = null, busy = false, report = null, runId = null, active = false;
-        function t(de,en) { return german ? de : en; }
-        function request(command) {
-            var url = new URL(location.pathname,location.href);
-            url.searchParams.set('cmd',command);
-            url.searchParams.set('XHR','1');
-            return window.MSwitchTransport.request(url.href,{credentials:'same-origin',cache:'no-store'}).then(function (res) {
-                if (!res.ok) throw new Error('HTTP '+res.status);
-                return res.json();
-            });
-        }
-        // A read-only status check must never restart the idle period.
-        var diagState=root.querySelector('[data-msw-extension="diag"]');
-        var testState=root.querySelector('[data-msw-extension="test"]');
-        if (diagState && testState) {
-            var extPending=false, extTimer=null;
-            mswAbort.signal.addEventListener('abort',function(){clearInterval(extTimer)});
-            function updateExtensions() {
-                if (extPending || !root.isConnected || document.hidden || !diagState.getClientRects().length) return;
-                extPending=true;
-                request('get '+device+' extensionStatus device').then(function (data) {
-                    var labels=window.MSwitch_UI_Texts || {};
-                    function render(el,v) {
-                        el.textContent=v==='off' ? labels.ext_off || 'Not loaded' :
-                            v==='active' ? labels.ext_active || 'Active' :
-                            /^\d+$/.test(String(v)) ? (labels.ext_idle || 'Loaded')+' ('+v+' s)' : '–';
-                    }
-                    render(diagState,data.diag);
-                    syncKnown(data.view);
-                    render(testState,data.test);
-                    if (!active && !busy && report && report.runId!==data.reportId && typeof data.reportId==='string') {
-                        setReport(null);
-                        updateRepairButton(0,false);
-                        if(data.reportId) check();
-                    }
-                    var learning=data.learning||{};
-                    var fallback={ready:'Ready for Level 8',inactive:'Single test unavailable',watch:'Waiting for events',observed:'Activity detected',setup:'Preparing',saved:'Saved',missing:'Not yet created',error:'Cannot read or invalid',runs:'tests for this device',enabled:'active rules'};
-                    function word(k){return labels['learn_'+k]||fallback[k]||'–';}
-                    root.querySelectorAll('[data-msw-learn]').forEach(function(el){
-                        var k=el.dataset.mswLearn, item=learning[k]||{}, state=k==='mode'?learning.mode:item.status;
-                        el.dataset.state=state||'';
-                        el.textContent=word(state)+(state==='saved'?' · '+item.bytes+' B · '+(k==='Learning'?item.runs+' '+word('runs'):item.enabled+' '+word('enabled')):'');
-                    });
-                    root.querySelectorAll('[data-msw-field]').forEach(function(el){
-                        var v=(data.fields||{})[el.dataset.mswField];
-                        el.textContent=v==null||v===''?'–':v;
-                    });
-                }).catch(function () {diagState.textContent=testState.textContent='–';
-                    root.querySelectorAll('[data-msw-learn],[data-msw-field]').forEach(function(el){el.textContent='–';el.dataset.state='';});})
-                  .finally(function () {extPending=false;});
-            }
-            function trackExtensions() {
-                if (extTimer) clearInterval(extTimer);
-                if (!root.isConnected) return;
-                updateExtensions();
-                extTimer=setInterval(function () {
-                    if (!root.isConnected) {clearInterval(extTimer); return;}
-                    updateExtensions();
-                },5000);
-            }
-            root.addEventListener('click',function (e) {
-                if (e.target.closest('[data-msw-tab="diagnosis"],#msw-known')) setTimeout(updateExtensions,0);
-            });
-            mswListen(window,'pagehide',function () {clearInterval(extTimer);});
-            mswListen(window,'pageshow',trackExtensions);
-            mswListen(document,'visibilitychange',updateExtensions);
-            trackExtensions();
-        }
-        function show(message) {
-            active = true;
-            if (!observing && status) status.textContent='';
-            if(duration)duration.disabled=true;
-            if(onlyScan)onlyScan.disabled=true;
-            if(observing){
-                if(status){status.removeAttribute('data-complete');status.textContent=message;if(runId && stop.parentNode!==status.parentNode)status.after(stop);}
-                if(start)start.disabled=true;
-                if(modal.open)modal.close();
-                return;
-            }
-            if(supportUI?.active()){if(start)start.disabled=true;return}
-            modalText.textContent = message;
-            if (stop.parentNode && stop.parentNode!==controls)controls.append(stop);
-            if (typeof modal.showModal === 'function') {if (!modal.open) modal.showModal();}
-            else {modal.setAttribute('open','');}
-            if (start) start.disabled = true;
-        }
-        function hide() {
-            diagnosticLive(false);
-            observing=false;
-            if(onlyScan)onlyScan.disabled=false;
-            if(duration)duration.disabled=!!onlyScan?.checked;
-            if(stop.parentNode && stop.parentNode!==controls)controls.append(stop);
-            active = false; pendingStop=null; controls.hidden=true;
-            if (typeof modal.close === 'function' && modal.open) modal.close();
-            else modal.removeAttribute('open');
-            if (start) {
-                start.disabled = false;
-
-            }
-        }
-        modal.addEventListener('cancel',function (e) {e.preventDefault();});
-        function schedule() {
-            if (poll) clearTimeout(poll);
-            if (root.isConnected) poll = setTimeout(check,1000);
-        }
-        var reportKey='MSwitch.diag8.viewed:'+location.pathname+':'+device;
-        var attempted='', reportNotice='';
-        try {attempted=sessionStorage.getItem(reportKey)||'';} catch(e) {}
-        function reportVersion(data) {
-            return data && data.runId && typeof data.report==='string' && data.report.trim()
-                ? data.runId+':'+data.report.length : '';
-        }
-        function setReport(data) {
-            report=data;
-            var version=reportVersion(data);
-            if(download) download.hidden=download.disabled=!version;
-            reportNotice='';
-            if(version && version!==attempted) {
-                reportNotice=data.status==='done' ?
-                    t('Diagnose abgeschlossen. Bericht verfügbar.','Diagnostic complete. Report available.') :
-                    t('Diagnose abgebrochen. Teilbericht verfügbar.','Diagnostic aborted. Partial report available.');
-            }
-            if(status){status.textContent=reportNotice;status.toggleAttribute('data-complete',!!reportNotice && data.status==='done');}
-        }
-        let resetSeq=0,seenReset='';
-        function clearLocal(data){
-            if(!data || data.device!==device || !data.stamp || seenReset===data.stamp)return;
-            seenReset=data.stamp;resetSeq++;
-            setReport(null);updateRepairButton(0,false);
-            document.querySelectorAll('dialog.msw-report-reader[open],dialog.msw-repair-dialog[open]').forEach(x=>x.close());
-            if(logArea){logArea.mswBuffer?.clear();logArea.value='';}
-        }
-        mswListen(window,'mswBranchStored',e=>{
-            if(e.detail!==device || active || (!report && !findings.length && knownButton?.hidden))return;
-            const epoch=++resetSeq;
-            request('get '+device+' diag8Status').then(d=>{
-                if(epoch!==resetSeq || !root.isConnected || active || d.device!==device)return;
-                syncKnown(d.view);
-                if(d.status==='done'||d.status==='aborted'){
-                    setReport(d);showFindings(d);
-                    updateRepairButton(d.repair?.remaining||0,false);
-                }else if(d.status==='idle'){
-                    findings=[];findingRun='';links.replaceChildren();paint();
-                    setReport(null);updateRepairButton(0,false);
-                }
-            }).catch(()=>{if(root.isConnected)check()});
-        });
-        mswListen(window,'mswLocalLogClear',e=>clearLocal(e.detail));
-        const localClear=root.querySelector('[data-msw-clear-local]');
-        if(localClear)localClear.onclick=async function(){
-            if(active||busy)return;
-            localClear.disabled=true;
-            try{
-                const result=await request('set '+device+' clearlog ui');
-                if(!result.stamp || result.device!==device)throw Error();
-                clearLocal(result);
-            }catch(e){if(status)status.removeAttribute('data-complete');if(status)status.textContent='Löschen nicht bestätigt. Laufende Tests und Dateizugriff prüfen.';}
-            finally{localClear.disabled=false}
-        };
-        mswListen(window,'mswReportsReset',function(e){
-            if(seenReset===e.detail)return;
-            seenReset=e.detail;resetSeq++;
-            clearTimeout(poll);runId=null;
-            setReport(null);updateRepairButton(0,false);
-            findings=[];findingRun='';links.replaceChildren();paint();
-            document.querySelectorAll('dialog.msw-report-reader[open],dialog.msw-repair-dialog[open]').forEach(x=>x.close());
-            if(logArea){logArea.mswBuffer?.clear();logArea.value='';}
-            if(knownButton)knownButton.hidden=true;
-            request('get '+device+' diag8Status').then(d=>syncKnown(d.view)).catch(()=>{});
-        });
-        function apply(data) {
-            if (!data || data.device !== device) throw new Error('invalid diagnostic response');
-            supportUI?.update(data);
-            if (data.status === 'running' || data.status === 'locked') {
-                setReport(null);
-                observing=data.phase==='observe';
-                if(duration && data.duration)duration.value=data.duration;
-                controls.hidden = data.status !== 'running' || !data.runId;
-                runId = controls.hidden ? null : data.runId;
-                diagnosticLive(!controls.hidden);
-                updateRepairButton(controls.hidden ? 0 : data.repairCount, true);
-                stop.disabled = !!pendingStop;
-                show(+data.supportWaiting?t('Warte auf ersten Auslöser · Zeitmessung noch nicht gestartet','Waiting for first trigger · Timer not started'):observing?t('Laufzeitbeobachtung · Konfiguration gesperrt · Restzeit ','Observing · Configuration locked · Remaining ')+Math.ceil(Number(data.remaining)||0)+' s':t('Konfigurationsprüfung läuft','Checking configuration'));
-                if (!observing && device==='MSwitch_Config' && data.batchRunId) {
-                    var panel=document.getElementById('msw-all-debug');
-                    if (panel && panel.attachAbort) panel.attachAbort(modal,data.batchRunId);
-                }
-                schedule();
-            } else if (data.status === 'done' || data.status === 'aborted') {
-                if (poll) clearTimeout(poll); poll=null;
-                hide(); runId=null;
-                syncKnown(data.view);
-                setReport(data);showFindings(data);
-                if (diagState && testState) updateExtensions();
-                updateRepairButton(data.status === 'done' && data.repair && data.repair.remaining, false);
-            } else if (data.status === 'idle') {
-                setReport(null);
-                updateRepairButton(0, false);
-                if (poll) clearTimeout(poll); poll=null;
-                hide(); runId=null;
-            } else if (data.status === 'error') {
-                setReport(null);
-                updateRepairButton(0, false);
-                runId=null; hide();
-                if (status) status.textContent=data.error || t('Diagnose konnte nicht gestartet werden.','Unable to start diagnostic.');
-            } else throw new Error('unknown state');
-        }
-        function ready() {
-            busy=false;
-            if (pendingStop && pendingStop.id===runId && active) finish(pendingStop.mode);
-            else pendingStop=null;
-        }
-        function finish(mode='abort') {
-            if (!runId || !active || controls.hidden) return false;
-            stop.disabled=true;
-            if (busy) { if(!pendingStop)pendingStop={id:runId,mode}; return true; }
-            pendingStop=null; busy=true;
-            if (poll) clearTimeout(poll);
-            request('set '+device+' '+(mode==='complete'?'diag8SupportFinish':'diag8Stop')+' '+runId).then(apply).catch(function () {
-                show(t('Abschluss wird geprüft …','Checking completion …')); schedule();
-            }).finally(ready);
-            return true;
-        }
-        stop.addEventListener('click',()=>{if(supportUI?.active())supportUI.complete();else finish()});
-        function check() {
-            if (busy || !root.isConnected) { if (active) schedule(); return; }
-            busy=true;
-            const epoch=resetSeq;
-            request('get '+device+' diag8Status'+(runId?' '+runId:'')).then(d=>{if(epoch===resetSeq)apply(d)}).catch(function () {
-                if (active) {supportUI?.disconnected();show(t('Verbindung unterbrochen. Diagnose-Status wird erneut abgefragt.','Connection lost. Checking diagnostic status again.'));schedule();}
-            }).finally(ready);
-        }
-        let supportUI=null,supportInit=false;
-        async function initSupport(){
-            if(!start||device==='MSwitch_Config'||supportInit||supportUI||!root.isConnected)return;
-            supportInit=true;
-            try{
-                const gate=await request('get MSwitch_Config developerAccess');
-                if(+gate.supportAllowed!==1)return;
-                const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229f');
-                const info=await request('get '+device+' diag8Support info');
-                if(+info.ok!==1||!root.isConnected)return;
-                supportUI=m.mountSupport({root,start,device,request,stopTest:(expected,mode)=>{if(!expected || expected!==runId)return false;return finish(mode)},labels:info.labels,begin:async(seconds)=>{
-                    if(!Number.isInteger(seconds)||seconds<100||seconds>3600||busy||active||!root.isConnected||dirtyGroups().length||window.MSwitch_Section_Conflict?.())return false;
-                    busy=true;runId=null;setReport(null);supportUI.arm();
-                    updateRepairButton(0,true);diagnosticLive(true);show(info.labels[34]);
-                    try{const d=await request('set '+device+' diag8SupportStart '+seconds);apply(d);return true}
-                    catch(e){supportUI?.disconnected();schedule();return true}
-                    finally{ready()}
-                }});
-                if(supportUI)root.querySelector('[data-msw-support-locked]')?.remove();
-            }catch(e){console.warn('MSwitch support',e)}
-            finally{supportInit=false}
-        }
-        const supportLog=start?.closest('details');
-        if(supportLog){
-            mswListen(supportLog,'toggle',()=>{if(supportLog.open)initSupport()});
-            if(supportLog.open&&supportLog.getClientRects().length)initSupport();
-        }
-        mswListen(root,'click',e=>{if(e.target.closest('[data-msw-tab="diagnosis"]'))initSupport()});
-        if (start) start.addEventListener('click',async function () {
-            if (busy || active) return;
-            var staticOnly=!!onlyScan?.checked;
-            if (!staticOnly && duration && !duration.reportValidity()) return;
-            var requestedDuration=duration?duration.valueAsNumber:null;
-            if (!(await MSwitch_Dialog.ask(staticOnly?onlyScan.dataset.ask:modal.getAttribute('data-confirm'),{titleKey:'dialog_diag_single',actionKey:'dialog_start'}))) return;
-            if (busy || active || !root.isConnected || staticOnly!==!!onlyScan?.checked || (!staticOnly && duration && duration.valueAsNumber!==requestedDuration)) return;
-            busy=true; setReport(null); runId=null;
-            updateRepairButton(0, true);
-            diagnosticLive(true);
-            show(t('Diagnose wird gestartet …','Starting diagnostic …'));
-            request('set '+device+' diag8Start'+(staticOnly?' scan':duration?' '+requestedDuration:'')).then(function(data){
-
-                apply(data);
-            }).catch(function () {
-                show(t('Startstatus wird geprüft …','Checking start status …')); schedule();
-            }).finally(ready);
-        });
-        // Bestaetigungsdialog: nur Vorschau, alle Werte als Text; kein HTML oder eval.
-        var reviewingRepair=false;
-        async function refreshTargetPanels(conflict){
-            var url=new URL(location.pathname,location.href);url.searchParams.set('detail',device);
-            var html=await window.MSwitchTransport.request(url.href,{cache:'no-store',credentials:'same-origin'}).then(r=>r.text());
-            var fresh=new DOMParser().parseFromString(html,'text/html').getElementById('msw-modern-root');
-            if(!fresh || fresh.dataset.mswDevice!==device || conflict())throw Error();
-            for(var key of ['affected_first_devices','affected_second_devices','affected_third_devices']){
-                var here=root.querySelector('#'+key),src=fresh.querySelector('#'+key);
-                if(here && src)here.replaceChildren(...Array.from(src.options,o=>document.importNode(o,true)));
-            }
-            window.MSwitch_Modern_RefreshSavedPanels(fresh,'devices');
-        }
-        function targetConflict(){
-            return !root.isConnected || active || busy || dirtyGroups().length ||
-                (window.MSwitch_Section_Conflict && window.MSwitch_Section_Conflict());
-        }
-        root.addEventListener('click',async function(event){
-            var button=event.target.closest('button[data-msw-target-check]');
-            if(!button || reviewingRepair || button.disabled)return;
-            var box=button.closest('.msw-missing'),notice=box.querySelector('[role=status]');
-            var branch=button.dataset.mswTargetCheck;
-            var base='set '+device+' mswTargetEditor '+branch+' ';
-            var changed=false;
-            var label=button.textContent;
-            if(targetConflict()){notice.textContent='Bitte offene Änderungen zuerst speichern und laufende Tests beenden.';return;}
-            button.disabled=true;reviewingRepair=true;
-            notice.textContent='';button.textContent='Prüfe …';
-            try {
-                var data=await request(base+'options');
-                if(!button.isConnected)return;
-                if(data.status!=='options'||data.device!==device||data.fields[0]!==branch){
-                    notice.textContent='Zweig nicht eindeutig oder Gerät inzwischen vorhanden. Bitte die Ansicht aktualisieren.';return;
-                }
-                var answer=await chooseTarget({branch:branch,id:data.fields[14]},data);
-                if(!answer || !button.isConnected)return;
-                if(targetConflict()){notice.textContent='Stand geändert. Bitte erneut prüfen.';return;}
-                var command='remove '+data.removeProof;
-                if(answer!=='remove'){
-                    var target=data.choices.find(c=>answer==='replace '+c.name);
-                    if(!target)throw Error();
-                    command='replace '+target.proof+' '+target.name;
-                }
-                button.textContent='Speichere …';
-                var result=await request(base+command);
-                if(result.status!=='applied'||result.device!==device){
-                    notice.textContent=result.status==='failed'?'Sicherung oder Änderung fehlgeschlagen. Gerätestand prüfen.':'Stand geändert oder Gerät gesperrt. Bitte erneut prüfen.';return;
-                }
-                changed=true;
-                syncKnown(result.view);
-                if(report && report.repair){report.repair=null;updateRepairButton(0,false);}
-                await refreshTargetPanels(targetConflict);
-                if(typeof MSwitch_UI_Feedback==='function')MSwitch_UI_Feedback('msw-target-feedback',answer==='remove'?'Zweig gelöscht und Konfiguration geprüft.':'Ziel ersetzt und Konfiguration geprüft.','success',6500);
-            } catch(e) {
-                notice.textContent=changed?'Gespeichert. Ansicht bitte aktualisieren.':'Stand konnte nicht bestätigt werden. Bitte Ansicht aktualisieren.';
-                if(typeof MSwitch_UI_Feedback==='function')MSwitch_UI_Feedback('msw-target-feedback',notice.textContent,'warning',8000);
-            } finally {reviewingRepair=false;button.disabled=changed;button.textContent=label;}
-        });
-        async function chooseTarget(plan,data) {
-            if(!data)data=await request('set '+device+' diag8Apply '+(plan.token || report.runId)+' options');
-            if(data.status!=='options'||data.device!==device)throw Error();
-            var dialog=document.createElement('dialog');
-            dialog.className='msw-repair-dialog msw-target-choice';
-            function add(parent,tag,text,cls){
-                var el=document.createElement(tag);el.textContent=text||'';
-                if(cls)el.className=cls;parent.append(el);return el;
-            }
-            var head=add(dialog,'header','','msw-repair-head');
-            add(head,'h3',data.choices.length?'Ersatzgerät wählen · '+data.choices.length:'Zielgerät fehlt');
-            add(head,'strong',device+' · ID '+plan.id);
-            var body=add(dialog,'div','','msw-repair-body');
-            var fields=data.fields;
-            var full=add(body,'details');
-            add(full,'summary','Fehlendes Ziel und Befehlszweig anzeigen');
-            var names=['Zweig','CMD1','CMD2','Argument 1','Argument 2','Verzögerung 1','Verzögerung 2','Zeit 1','Zeit 2','Bedingung 1','Bedingung 2','Wiederholungen','Intervall','Priorität','ID','Kommentar','Abbruch 1','Abbruch 2','Anzeige','Feld 19','Erneute Prüfung','Countdown 1','Countdown 2'];
-            fields.forEach(function(value,j){add(full,'div',names[j]+' · '+(value||'–'));});
-            if(data.refs.length)add(full,'p','Weitere Verweise bleiben unverändert · '+data.refs.join(', '));
-            var selected=null,replace,previous,notice;
-            function title(c){return (c.alias||'').trim()||c.name;}
-            function used(c){return Number(c.used)===1;}
-            function description(c){return (+c.preferred?'★ ':'')+(title(c)===c.name?'':c.name+' · ')+c.type;}
-            if(data.choices.length){
-                var choices=data.choices.slice().sort((a,b)=>(Number(b.preferred||0)-Number(a.preferred||0))||title(a).localeCompare(title(b),'de',{numeric:true,sensitivity:'base'}));
-                var duplicates=new Map();
-                choices.forEach(c=>duplicates.set(title(c).toLowerCase(),(duplicates.get(title(c).toLowerCase())||0)+1));
-                var hints=choices.filter(c=>c.why);
-                var search=add(body,'input','','msw-pick-search');
-                search.type='search';search.placeholder='Name oder Geräte-ID suchen';
-                search.setAttribute('aria-label',search.placeholder);search.autocomplete='off';
-                var list=add(body,'div','','msw-pick-list');
-                list.setAttribute('role','group');list.setAttribute('aria-label','Ersatzgerät');
-                var entries=choices.map(function(c){
-                    var row=add(list,'button','','msw-pick-row');
-                    row.type='button';row.setAttribute('aria-pressed','false');
-                    row.title=description(c);
-                    var name=add(row,'span',title(c),'msw-pick-name');
-                    if(used(c))add(row,'small','In Verwendung','msw-pick-used');
-                    if(hints.length===1 && c.why)add(row,'small','Vorschlag','msw-pick-hint');
-                    var meta=add(row,'small',description(c),'msw-pick-meta');
-                    var duplicate=duplicates.get(title(c).toLowerCase())>1;
-                    meta.hidden=!duplicate;
-                    var entry={row:row,text:[c.alias,c.name,c.type].join(' ').toLowerCase(),reset:function(){
-                        row.setAttribute('aria-pressed','false');meta.hidden=!duplicate;
-                    }};
-                    row.onclick=function(){
-                        if(previous)previous.reset();
-                        previous=entry;selected=c;row.setAttribute('aria-pressed','true');meta.hidden=false;
-                        replace.disabled=false;
-                        notice.textContent=used(c)?'Bereits Ziel in diesem Gerät. Doppelte Ausführung prüfen.':c.why||'';
-                        row.scrollIntoView({block:'nearest'});
-                    };
-                    return entry;
-                });
-                var empty=add(list,'p','Kein Treffer. Suchbegriff ändern.');empty.hidden=true;
-                search.oninput=function(){
-                    var terms=search.value.toLowerCase().trim().split(/\s+/);
-                    var count=0;
-                    entries.forEach(function(entry){
-                        entry.row.hidden=!terms.every(term=>entry.text.includes(term));
-                        if(!entry.row.hidden)count++;
-                    });
-                    if(previous && previous.row.hidden){
-                        previous.reset();previous=selected=null;replace.disabled=true;notice.textContent='';
-                    }
-                    empty.hidden=!!count;
-                };
-            }else add(body,'p','Kein passendes Ersatzgerät gefunden.');
-            var remove=add(body,'button','Befehlszweig löschen …','msw-target-remove');
-            remove.type='button';remove.onclick=()=>dialog.close('remove');
-            var footer=add(dialog,'footer','','msw-repair-footer');
-            function action(text,val,cls){
-                var b=add(footer,'button',text,cls);b.type='button';b.onclick=()=>dialog.close(val);return b;
-            }
-            notice=add(footer,'small');notice.setAttribute('role','status');
-            var cancel=action('Abbrechen','cancel');
-
-            if(data.choices.length){replace=action('Gerät ersetzen','replace','msw-repair-apply');replace.disabled=true;}
-            var op=await new Promise(function(resolve){
-                dialog.onclose=function(){dialog.remove();resolve(dialog.returnValue);};
-                root.append(dialog);dialog.showModal();cancel.focus();
-            });
-            if(op!=='remove' && !(op==='replace' && selected))return false;
-            if(op==='replace'&&!selected.newBranch)throw Error();
-            var question=op==='remove'?'Nur dieser Zweig wird gelöscht. Alle anderen Zweige und Geräte bleiben erhalten.':'Ziel durch '+title(selected)+' ('+description(selected)+') ersetzen? Befehle und Argumente bleiben erhalten.'+(used(selected)?' Dieses Ziel wird bereits verwendet. Doppelte Ausführung prüfen.':'');
-            var deleting=op==='remove', actionName=deleting?'Zweig löschen':'Gerät ersetzen';
-            const labels=window.MSwitch_UI_Texts.diag_group.split('~');
-            const steps=window.MSwitch_UI_Texts.diag_steps.split('~');
-            question=labels[7]+' · '+plan.branch+'\n'+labels[8]+' · '+(deleting?steps[48]:selected.newBranch)+'\n\n'+question;
-            var ok=await MSwitch_Dialog.ask(question,{
-                title:deleting?'Befehlszweig löschen?':'Zielgerät ersetzen?',action:actionName,tone:deleting?'danger':'warning',
-                branchInfo:{device:device,id:plan.id,number:plan.branch.split('-AbsCmd').pop(),target:plan.branch.replace(/-AbsCmd[0-9]+$/,''),
-                    commands:[fields[1]+' '+fields[3],fields[2]+' '+fields[4]]}
-            });
-            return ok && (op==='remove'?'remove':'replace '+selected.name);
-        }
-        if (fix) fix.addEventListener('click',async function () {
-            if(active||busy||reviewingRepair||!report?.repair)return;
-            const current=report,lang=window.MSwitch_UI_Texts||{};
-            const cmd='set '+device+' diag8Choose '+current.runId+' ';
-            let answer;
-            reviewingRepair=true;
-            try{
-                if((root.getAttribute('data-msw-module-view')!=='1'&&dirtyGroups().length)||window.MSwitch_Section_Conflict?.()){status.textContent=lang.diag_unsaved;return}
-                const first=current.repair;
-                const menu=+first.remaining>1?(await request(cmd+'list')).menu:[first];
-                if(!menu?.length)throw Error();
-                menu.initial={plan:first};
-                answer=await window.MSwitch_CompactFix(device,menu,async x=>{
-                    if(current!==report||active||busy)throw Error();
-                    const p=current.repair.pick===x.pick?current.repair:(await request(cmd+x.pick)).repair;
-                    if(!p||current!==report)throw Error();
-                    current.repair=p;
-                    let data={};
-                    if(['group','target'].includes(p.field)){
-                        data=await request('set '+device+' diag8Apply '+(p.token||current.runId)+' options');
-                        if(data.status!=='options'||data.device!==device)throw Error();
-                        if(data.fields)data.commands=data.fields.slice(1,5);
-                    }
-                    return {...data,plan:p};
-                },false);
-                if(!answer)return;
-                if(current!==report||answer.data.plan!==report.repair||active||busy)throw Error();
-                if(answer.reject){const z=await request(cmd+'reject');if(z.status!=='rejected')throw Error();return}
-            }catch(e){status.textContent=lang.diag_stale||'Check configuration';return}
-            finally{reviewingRepair=false}
-            var plan=report.repair;
-            var fieldKind=plan.field || 'condition';
-            var storage=fieldKind==='storage';
-            var guided=fieldKind==='guided';
-            var group=fieldKind==='group';
-            var target=fieldKind==='target'||group;
-            // Die Reparaturspalte ist serverseitig Teil der signierten Konfiguration.
-            // CMD allein identifiziert das Feld nicht (z.B. Wiederholungsanzahl/-abstand).
-            // Nach Bestätigung die gespeicherten Editoren abrufen, statt Rohwerte im DOM zu vergleichen.
-            const refreshBranch = !storage && !group && (!guided || plan.editKey==='.Device_Affected_Details_new'||plan.editKey==='.Device_Affected');
-            function conflict() {
-                if(storage && typeof mswEventSaveBusy!=='undefined' && mswEventSaveBusy)return true;
-                return !root.isConnected || (root.getAttribute('data-msw-module-view')!=='1' && dirtyGroups().length) || (window.MSwitch_Section_Conflict && window.MSwitch_Section_Conflict());
-            }
-            if (conflict()) {status.textContent=lang.diag_unsaved || 'Check unsaved changes.'; return;}
-            var reviewedReport=report, accepted=answer.op;
-            if (!accepted) return;
-            // Nach dem asynchronen Dialog Zustand erneut pruefen; Servervalidierung bleibt zusaetzlich bestehen.
-            if (!root.isConnected || active || busy || report!==reviewedReport || report.repair!==plan || conflict()) {
-                status.textContent=lang.diag_stale || 'Check configuration and run level 8 again.'; return;
-            }
-            busy=true; fix.disabled=true;
-            var nextRepair=null;
-            request('set '+device+' diag8Apply '+(plan.token || report.runId)+(guided?' confirm '+plan.pick:target?' '+accepted:'')).then(async function (res) {
-                if(res.status==='failed'){status.textContent='Sicherung oder Änderung fehlgeschlagen. Gerätestand prüfen.';return;}
-                if (res.device!==device || res.status!=='applied') throw new Error('not confirmed');
-                syncKnown(res.view);
-                if (res.report) report.report=res.report;
-                if (logArea && res.entry && !(logArea.value || '').includes(res.entry)) {
-                    if(logArea.mswBuffer) logArea.mswBuffer.append(res.entry);
-                    else logArea.value=(logArea.value+'\n\n'+res.entry+'\n').slice(-131072);
-                    if (followLog && followLog.checked) logArea.scrollTop=logArea.scrollHeight;
-                }
-                if(storage){
-                    if(typeof MSwitch_LiveEventInvalidate==='function')MSwitch_LiveEventInvalidate();
-                    if(typeof MSwitch_EventSave_Sync==='function')MSwitch_EventSave_Sync('off');
-                }
-                if(res.rechecked && Array.isArray(res.findings)){findings=res.findings;report.findings=findings}
-                drawLinks(links);paint();
-                nextRepair=res.repair || null;
-                status.textContent=nextRepair ? (lang.diag_more || 'Saved. Further corrections available')+' ('+nextRepair.remaining+')' :
-                    lang.diag_saved || 'Saved. Run level 8 again.';
-                if(!res.rechecked)status.textContent=lang.diag_recheck_failed||'Saved. Recheck failed.';
-                if(guided&&res.updatedField){
-                    const match=/^\.Trigger_time_([1-5])$/.exec(plan.editKey);
-                    const input=match?root.querySelector('#'+['','timeon','timeoff','timeononly','timeoffonly','timeonoffonly'][Number(match[1])]):null;
-                    if(input)input.value=res.updatedField.replaceAll('#[dp]',':').replaceAll('[NEXTTIMER]','␔');
-                }
-                if(group||guided)status.textContent+=' '+(lang.diag_group||'').split('~')[13];
-                if(refreshBranch && root.getAttribute('data-msw-module-view')!=='1'){
-                    try {
-                        if(conflict())throw Error();
-                        if(fieldKind==='timer'){
-                            const timerField=root.querySelector('#'+['','timeon','timeoff','timeononly','timeoffonly','timeonoffonly'][Number(plan.branch.slice(-1))]);
-                            if(timerField)timerField.value=plan.after.replaceAll('#[dp]',':').replaceAll('[NEXTTIMER]','␔');
-                            if(window.MSwitch_Modern_DirtySaved)window.MSwitch_Modern_DirtySaved(['trigger-0']);
-                        }else await refreshTargetPanels(conflict);
-                        paint();
-                    }catch(e){status.textContent=lang.diag_refresh_failed||'Saved. Refresh view.';return;}
-                }
-                if (typeof MSwitch_UI_Feedback==='function') MSwitch_UI_Feedback('msw-diag-repair-feedback',status.textContent,res.rechecked?'success':'warning',8000);
-            }).catch(function () {
-                status.textContent=lang.diag_stale || 'Check configuration and run level 8 again.';
-            }).finally(function () {if(report)report.repair=nextRepair;updateRepairButton(nextRepair && nextRepair.remaining, false);busy=false;});
-        });
-        if (download) download.addEventListener('click',function () {
-            var version=reportVersion(report);
-            if (!version || active || busy) return;
-            var labels=window.MSwitch_UI_Texts||{};
-            var panel=document.createElement('dialog');
-            panel.className='msw-report-reader';
-            function element(tag,text) {
-                var el=document.createElement(tag);
-                if(text)el.textContent=text;
-                panel.appendChild(el);
-                return el;
-            }
-            function button(text,action) {
-                var btn=element('button',text);
-                btn.type='button';
-                btn.addEventListener('click',action);
-                return btn;
-            }
-            var title=element('strong',device+' · Level 8');
-            panel.setAttribute('aria-label',title.textContent);
-            var close=button(labels.report_close||t('Schließen','Close'),function(){panel.close();});
-            const reportLinks=element('div');reportLinks.className='msw-finding-links';
-            drawLinks(reportLinks,panel);
-            var field=element('textarea');bindLines(field,panel);
-            field.readOnly=true;
-            field.value=window.MSwitchTransport.scrub(report.report);
-            field.setAttribute('aria-label',title.textContent);
-            var note=element('div');
-            note.setAttribute('role','status');
-            function manualCopy(){
-                field.focus();field.select();field.setSelectionRange(0,field.value.length);
-                var ok=false;
-                try {ok=document.execCommand('copy');}catch(e){}
-                note.textContent=ok?copied:(labels.report_manual||t('Text markiert. Im Textmenü „Kopieren“ wählen.','Select Copy in the text menu.'));
-            }
-            var copied=labels.report_copied||t('Bericht kopiert.','Report copied.');
-            button(labels.report_copy||t('Text kopieren','Copy text'),function(){
-                if(navigator.clipboard && navigator.clipboard.writeText){
-                    navigator.clipboard.writeText(field.value).then(function(){note.textContent=copied;},manualCopy);
-                }else manualCopy();
-            });
-            button(labels.report_print||t('Drucken / PDF','Print / PDF'),function(){
-                var frame=document.createElement('iframe');
-                frame.style.cssText='position:fixed;left:-10000px;top:0;width:800px;height:600px;border:0';
-                frame.title=title.textContent;
-                panel.appendChild(frame);
-                try {
-                    var doc=frame.contentDocument;
-                    doc.title=title.textContent;
-                    var pre=doc.createElement('pre');
-                    pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:10pt monospace';
-                    pre.textContent=title.textContent+'\n\n'+field.value;
-                    doc.body.appendChild(pre);
-                    frame.contentWindow.addEventListener('afterprint',function(){frame.remove();},{once:true});
-                    frame.contentWindow.print();
-                }catch(e){frame.remove();note.textContent=t('Drucken nicht verfügbar. Bitte Text kopieren.','Printing unavailable. Copy the text instead.');}
-            });
-            if(typeof mswReportStrings!=='undefined' && field.value.trim()){
-                const flowText=mswReportStrings.flow.split('~');
-                let viewerAllowed=false;
-                const openViewer=button(flowText[0],async function(){
-                    if(!viewerAllowed)return;
-                    openViewer.disabled=true;
-                    note.textContent='';
-                    try{
-                        const viewer=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229f');
-                        await viewer.openReport(field.value,mswReportStrings,()=>panel.open);
-                    }catch(e){
-                        if(e.message==='developer-access'){setViewerAccess(false);note.textContent=mswReportStrings.locked;}
-                        else note.textContent=flowText[79];
-                    }
-                    finally{openViewer.disabled=!viewerAllowed;}
-                });
-                function setViewerAccess(allowed){
-                    viewerAllowed=!!allowed;
-                    openViewer.disabled=!viewerAllowed;
-                    openViewer.title=mswReportStrings.restriction;
-                    openViewer.style.cssText=viewerAllowed?'background:#196240;color:white;border-color:#196240;font-weight:600':'opacity:.6;cursor:not-allowed;font-weight:600';
-                }
-                const viewerMark=document.createElement('span');
-                viewerMark.className='msw-restriction-icon';
-                viewerMark.textContent='ⓘ';viewerMark.title=mswReportStrings.restriction;
-                viewerMark.tabIndex=0;viewerMark.setAttribute('role','img');viewerMark.setAttribute('aria-label',mswReportStrings.restriction);
-                openViewer.after(viewerMark);
-                setViewerAccess(false);
-                import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261229f').then(m=>m.featureAccess()).then(g=>{
-                    setViewerAccess(+g?.allowed===1);
-                }).catch(()=>setViewerAccess(false));
-            }
-            if(window.isSecureContext)button(labels.report_file||t('Als Datei speichern','Save file'),function(){
-                var url=URL.createObjectURL(new Blob([field.value],{type:'text/plain;charset=utf-8'}));
-                var link=document.createElement('a');
-                link.href=url;
-                link.download='MSwitch-Debug8-'+device.replace(/[^A-Za-z0-9_.-]/g,'_')+'-'+version.split(':')[0]+'.log';
-                panel.appendChild(link);link.click();link.remove();
-                setTimeout(function(){URL.revokeObjectURL(url);},30000);
-            });
-            panel.addEventListener('close',function(){panel.remove();},{once:true});
-            document.body.appendChild(panel);
-            panel.showModal();
-            close.focus();
-            attempted=version;
-            try {sessionStorage.setItem(reportKey,version);} catch(e) {}
-            if(status && status.textContent===reportNotice) status.textContent='';
-            reportNotice='';
-        });
-        mswExports.mswitchDiag8Lock=window.mswitchDiag8Lock=function () { if (!busy) check(); else schedule(); };
-        // One status request when a diagnostic button is present, also recovers the last report.
-        if (start || device==='MSwitch_Config') check();
-        mswListen(window,'pagehide',function () {if(poll) clearTimeout(poll);});
-    }());
-
-    // MSW_RUNTIME_TILES_JS BEGIN
-    var runtimeTiles = root.querySelector('.msw-modern-stats');
-    {
-        var safeButton = root.querySelector('#msw-header-safemode');
-        var safeError = root.querySelector('#msw-safemode-error');
-        var safeGerman = root.getAttribute('data-language') === 'de';
-        function safeText(key,en,de) {return runtimeText(key,safeGerman ? de : en);}
-        var safeSnapshot = null, safeTimer = null, safeBusy = false, safeDeadline = 0;
-        var safeOverview = function () {
-            if (!safeSnapshot || safeSnapshot.safeStage === '1' || !safeSnapshot.deviceState ||
-                safeSnapshot.deviceState === 'disabled(safemode)') return;
-            var device = root.getAttribute('data-msw-device');
-            // Native Widget-Struktur und informid nicht ersetzen, nur den exakten alten Status.
-            var nodes = Array.from(document.querySelectorAll('[informid]')).filter(function(el) {
-                var id = el.getAttribute('informid');
-                return id === device || id === device+'-state';
-            }).concat(Array.from(root.querySelectorAll('.msw-native-overview-row')));
-            nodes.forEach(function(el) {
-                var walker = document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
-                for (var n=walker.nextNode(); n; n=walker.nextNode()) {
-                    if (n.nodeValue.trim() === 'disabled(safemode)') n.nodeValue = safeSnapshot.deviceState;
-                }
-            });
-        };
-        function safeTick() {
-            if (safeTimer !== null) clearTimeout(safeTimer);
-            safeTimer = null;
-            if (!safeSnapshot || !safeButton || !root.isConnected) return;
-            var stage = safeSnapshot.safeStage;
-            var seconds = stage === '2' ? Math.max(0,Math.ceil((safeDeadline-performance.now())/1000)) : 0;
-            safeButton.hidden = stage === '0' || (stage === '2' && seconds === 0);
-            safeButton.setAttribute('data-stage',stage);
-            safeButton.querySelector('[data-safe-heading]').textContent = stage === '2' ?
-                safeText('safemode_2','Safemode 2 - temporarily blocked','Safemode 2 - Device vorübergehend gesperrt') : safeText('safemode_1','Safemode 1 - device disabled','Safemode 1 - Device deaktiviert');
-            var countdown = safeButton.querySelector('[data-safe-countdown]');
-            countdown.hidden = stage !== '2';
-            countdown.textContent = safeText('safemode_remaining','Automatic release in {seconds} s','Automatische Freigabe in {seconds} s').replace('{seconds}',seconds);
-            if (stage === '2' && seconds > 0) safeTimer = setTimeout(safeTick,Math.min(1000,Math.max(1,safeDeadline-performance.now())));
-        }
-        function safeUpdate(data) {
-            if (!safeButton || typeof data.safeStage !== 'string') return;
-            safeSnapshot = data;
-            safeDeadline = performance.now() + Math.max(0,(Number(data.safeUntil)-Number(data.stamp))*1000);
-            var disabled = root.querySelector('.msw-header-disabled');
-            if (disabled) disabled.hidden = data.disabled !== '1' || data.safeStage === '1';
-            safeTick();
-            safeOverview();
-        }
-        if (safeButton) safeButton.addEventListener('click',async function () {
-            if (safeBusy || safeButton.hidden || !safeSnapshot) return;
-            var reviewedStage=safeSnapshot.safeStage, reviewedToken=safeSnapshot.safeToken;
-            if (!(await MSwitch_Dialog.ask(safeText('safemode_confirm','Reset protection? Correct the cause first.','Safemode zurücksetzen? Bitte zuerst die Ursache beheben.'),{titleKey:'dialog_safemode',actionKey:'dialog_apply',tone:'danger'}))) return;
-            if (safeBusy || safeButton.hidden || !safeSnapshot || !root.isConnected || safeSnapshot.safeStage!==reviewedStage || safeSnapshot.safeToken!==reviewedToken) return;
-            safeBusy = true; safeButton.disabled = true; safeError.hidden = true;
-            var url = new URL(location.pathname,location.href);
-            url.searchParams.set('cmd','set '+root.getAttribute('data-msw-device')+' safemodeReset '+safeSnapshot.safeStage+' '+safeSnapshot.safeToken);
-            url.searchParams.set('XHR','1');
-            window.MSwitchTransport.request(url.href,{credentials:'same-origin',cache:'no-store'}).then(function(response) {
-                if (!response.ok) throw new Error('HTTP '+response.status);
-                return response.json();
-            }).then(function(data) {
-                if (!data || data.error || data.device !== root.getAttribute('data-msw-device')) throw new Error('reset');
-                window.MSwitch_RuntimeTiles_Update(data);
-            }).catch(function() {
-                safeError.textContent = safeText('safemode_error','Reset failed or protection changed. Check the current state.','Rücksetzung fehlgeschlagen oder Schutzstatus geändert. Bitte aktuellen Status prüfen.');
-                safeError.hidden = false;
-                runtimeRefresh();
-            }).finally(function() {safeBusy = false; safeButton.disabled = false;});
-        });
-        var runtimeStamp = 0, runtimePending = false;
-        function runtimeText(key,fallback) {
-            var value = texts[key];
-            return value && value !== '['+key+']' ? value : fallback;
-        }
-        function runtimeTime(at) {
-            var date = new Date(Number(at)*1000), now = new Date();
-            var locale = root.getAttribute('data-language') || undefined;
-            var time = date.toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-            var day = date.toDateString() === now.toDateString() ?
-                runtimeText('runtime_today','Today') : date.toLocaleDateString(locale,{day:'2-digit',month:'2-digit',year:'numeric'});
-            return day+', '+time;
-        }
-        function runtimeDetail(cmd,id,source) {
-            var parts = [];
-            if (cmd === 'both') parts.push('CMD1 + CMD2');
-            else if (cmd === '1' || cmd === '2') parts.push('CMD'+cmd);
-            if (id !== '' && id != null) parts.push('ID '+id);
-            var fallback = {set:'Set command',event:'Event trigger',timer:'Time trigger',delay:'Delay',repeat:'Repeat'};
-            if (fallback[source]) parts.push(runtimeText('runtime_source_'+source,fallback[source]));
-            return parts.join(' · ');
-        }
-        mswExports.MSwitch_RuntimeTiles_Update=window.MSwitch_RuntimeTiles_Update= function (data) {
-            if (!data || data.device !== root.getAttribute('data-msw-device') || !root.isConnected ||
-                !Number.isFinite(Number(data.stamp)) || Number(data.stamp) < runtimeStamp) return;
-            runtimeStamp = Number(data.stamp);
-            safeUpdate(data);
-            if (!runtimeTiles) return;
-            ['last','next'].forEach(function (kind) {
-                var value = runtimeTiles.querySelector('[data-msw-runtime-value="'+kind+'"]');
-                var detail = runtimeTiles.querySelector('[data-msw-runtime-detail="'+kind+'"]');
-                var at = Number(data[kind+'At']);
-                if (at > 0) {
-                    value.textContent = runtimeTime(at);
-                    detail.textContent = runtimeDetail(data[kind+'Cmd'],data[kind+'Id'],data[kind+'Source']) || '\u00a0';
-                } else {
-                    value.textContent = kind === 'last' ? runtimeText('runtime_no_last','Not yet recorded') :
-                        data.disabled === '1' ? runtimeText('runtime_disabled','Disabled') : runtimeText('runtime_no_next','No scheduled action');
-                    detail.textContent = '\u00a0';
-                }
-                detail.hidden=!detail.textContent.trim();
-            });
-        };
-        try {window.MSwitch_RuntimeTiles_Update(JSON.parse(root.getAttribute('data-msw-runtime')));} catch (e) {}
-        // Kein Polling: einmalige Synchronisation beim Laden, nach Rueckkehr zum
-        // Tab oder Netz-Wiederverbindung. Weitere Aenderungen kommen per Longpoll.
-        function runtimeRefresh() {
-            if (runtimePending || !root.isConnected || document.hidden) return;
-            runtimePending = true;
-            var url = new URL(location.pathname,location.href);
-            url.searchParams.set('cmd','get '+root.getAttribute('data-msw-device')+' uiRuntimeTiles');
-            url.searchParams.set('XHR','1');
-            window.MSwitchTransport.request(url.href,{credentials:'same-origin',cache:'no-store'}).then(function (response) {
-                if (!response.ok) throw new Error('HTTP '+response.status);
-                return response.json();
-            }).then(window.MSwitch_RuntimeTiles_Update).catch(function () {}).finally(function () {runtimePending = false;});
-        }
-        mswListen(window,'load',runtimeRefresh,{once:true});
-        mswListen(window,'online',runtimeRefresh);
-        mswListen(document,'visibilitychange',function () {if (!document.hidden) runtimeRefresh();});
-    }
-    // MSW_RUNTIME_TILES_JS END
-    var debugDetails = root.querySelector('.msw-modern-debug-details');
-    if (debugDetails) {
-        debugDetails.addEventListener('toggle', function () {
-            if (!debugDetails.open) return;
-            var scroll = debugDetails.querySelector('#autoscroll');
-            var log = debugDetails.querySelector('textarea[id="log"]');
-            if (scroll && scroll.checked && log) log.scrollTop = log.scrollHeight;
-        });
-    }
-    function applyFhemTheme() {
-        if (!window.getComputedStyle || !root.parentElement || !root.style) return;
-        function style(el) { return el ? window.getComputedStyle(el) : null; }
-        function rgba(value) {
-            var match = String(value || '').trim().match(/^rgba?\(\s*([\d.]+%?)[,\s]+([\d.]+%?)[,\s]+([\d.]+%?)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/i);
-            if (!match) return null;
-            function channel(v) { return Math.max(0,Math.min(255,parseFloat(v)*(v.endsWith('%')?2.55:1))); }
-            var alpha = match[4] === undefined ? 1 : Math.max(0,Math.min(1,parseFloat(match[4])*(match[4].endsWith('%')?.01:1)));
-            return [channel(match[1]),channel(match[2]),channel(match[3]),alpha];
-        }
-        function mix(from,to,amount) {
-            return [0,1,2].map(function (i) { return from[i]*(1-amount)+to[i]*amount; });
-        }
-        function rgb(value) { return 'rgb('+value.map(function (v) { return Math.round(v); }).join(', ')+')'; }
-        function luminance(value) {
-            var c = value.map(function (v) { v=v/255; return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4); });
-            return .2126*c[0]+.7152*c[1]+.0722*c[2];
-        }
-        function contrast(a,b) { var x=luminance(a), y=luminance(b); return (Math.max(x,y)+.05)/(Math.min(x,y)+.05); }
-        function readable(value,bg,toward) {
-            for (var step=0;step<=10;step++) {
-                var candidate=mix(value,toward,step/10);
-                if (contrast(candidate,bg)>=4.5) return candidate;
-            }
-            return contrast([0,0,0],bg)>=contrast([255,255,255],bg)?[0,0,0]:[255,255,255];
-        }
-        // Transparente und halbtransparente FHEM-Flaechen auf den
-        // tatsaechlichen Hintergrund des Elternbaumes verrechnen.
-        var parentStyle=style(root.parentElement);
-        var parentInk=rgba(parentStyle && parentStyle.color);
-        var fallback=parentInk && luminance(parentInk.slice(0,3))>.5?[20,20,20]:[255,255,255];
-        function effectiveBackground(el) {
-            var layers=[];
-            for (var node=el;node;node=node.parentElement) {
-                var cs=style(node), layer=rgba(cs && cs.backgroundColor);
-                // Vollstaendig transparente Farben ueberspringen.
-                if (layer && layer[3]>0) {
-                    layers.push(layer);
-                    if (layer[3]>=1) break;
-                }
-            }
-            var out=fallback.slice();
-            for (var i=layers.length-1;i>=0;i--) out=mix(out,layers[i],layers[i][3]);
-            return out;
-        }
-        var page=effectiveBackground(root.parentElement);
-        var preferredInk=parentInk ? parentInk.slice(0,3) : (luminance(page)>.45?[0,0,0]:[255,255,255]);
-        var ink=readable(preferredInk,page,preferredInk);
-        // FHEM-eigene Tabellen ausserhalb des neuen Blocks verwenden;
-        // die eigenen CSS-Variablen duerfen NICHT zur Farbquelle werden.
-        var content=root.closest('#content') || document.body || document.documentElement;
-        function outside(el) { return !root.contains(el) && !el.contains(root); }
-        // MSW_THEME_STABLE_SAMPLE: feste native FHEM-Referenz, unabhaengig von sichtbaren Tabellen.
-        var probe=document.createElement('table');
-        probe.className='block';
-        probe.setAttribute('aria-hidden','true');
-        probe.style.cssText='position:absolute;visibility:hidden;pointer-events:none;width:1px;height:1px;overflow:hidden';
-        var probeRow=probe.insertRow();
-        probeRow.className='even';
-        var probeCell=probeRow.insertCell();
-        var sample=page;
-        try {
-            content.appendChild(probe);
-            sample=effectiveBackground(probeCell);
-        } finally { if (probe.parentNode) probe.parentNode.removeChild(probe); }
-        var card=mix(page,sample,.65);
-        // Auch bei monochromen Styles eine dezente Abgrenzung beibehalten.
-        var minimumCard=mix(page,ink,.06);
-        if (Math.abs(luminance(page)-luminance(card))<Math.abs(luminance(page)-luminance(minimumCard))) card=minimumCard;
-        ink=readable(ink,card,ink);
-        // Die native Akzentfarbe muss unabhaengig vom mobilen Klappzustand
-        // bleiben. Keine Farben aus unseren bereits gestalteten Karten lesen.
-        // Ein neutraler Textlink darf eine vorhandene native Akzentfarbe
-        // nicht verdraengen (z.B. schwarzer Link, gruene FHEM-Selects).
-        function nativeAccent() {
-            function isNative(el) {
-                return outside(el) && !el.closest('.msw-native-command-card,.msw-native-settings-toggle,.msw-help-toolbar-modern');
-            }
-            function chromatic(c) {
-                return c && c[3]>.05 && Math.max(c[0],c[1],c[2])-Math.min(c[0],c[1],c[2])>=12;
-            }
-            function getColor(el) {
-                var cs=style(el);
-                return rgba(cs && cs.color);
-            }
-            var candidates=[], nativeSelectors=['table.block a[href]','a[href]','select'];
-            nativeSelectors.forEach(function (selector) {
-                Array.from(content.querySelectorAll(selector)).filter(isNative).forEach(function (el) {
-                    var c=getColor(el);
-                    if (c && c[3]>.05) candidates.push(c);
-                });
-            });
-            // FHEMWEB kann die einzigen nativen Controls in das Modul
-            // verschieben. Die unsichtbare, kurzlebige Probe erhaelt den
-            // echten FHEM-Style ausserhalb aller MSwitch-CSS-Karten.
-            var probe=document.createElement('span');
-            probe.style.cssText='position:absolute!important;visibility:hidden!important;pointer-events:none!important;left:0;top:0;width:0;height:0;overflow:hidden;';
-            probe.setAttribute('aria-hidden','true');
-            try {
-                var a=document.createElement('a');
-                a.setAttribute('href','#msw-native-accent-probe');
-                a.textContent='x';
-                a.tabIndex=-1;
-                var select=document.createElement('select');
-                select.tabIndex=-1;
-                var option=document.createElement('option');
-                option.textContent='x';
-                select.appendChild(option);
-                probe.appendChild(a);probe.appendChild(select);
-                content.appendChild(probe);
-                [a,select].forEach(function(el) {
-                    var c=getColor(el);
-                    if (c && c[3]>.05) candidates.push(c);
-                });
-            } finally { if (probe.parentNode) probe.remove(); }
-            return candidates.find(chromatic) || candidates[0] || null;
-        }
-        var linkColor=nativeAccent();
-        var accent=readable(linkColor ? linkColor.slice(0,3) : ink,card,ink);
-        var soft=mix(card,accent,.13);
-        accent=readable(accent,soft,ink);
-        var muted=readable(mix(ink,card,.30),card,ink);
-        var palette={
-            '--msw-bg':page, '--msw-card':card, '--msw-ink':ink,
-            '--msw-muted':muted, '--msw-border':mix(card,ink,.27),
-            '--msw-accent':accent, '--msw-soft':soft
-        };
-        Object.keys(palette).forEach(function (key) { root.style.setProperty(key,rgb(palette[key])); });
-        // Auch bereits versetzte mobile FHEM-Bloecke synchronisieren.
-        Array.from(content.querySelectorAll('.msw-help-toolbar-modern,.msw-native-command-card,.msw-native-settings-panel,.msw-native-settings-toggle')).forEach(function (block) {
-            Object.keys(palette).forEach(function (key) {
-                block.style.setProperty(key,rgb(palette[key]));
-            });
-        });
-    }
-
-    var themePending=false;
-    function scheduleFhemTheme() {
-        if (themePending) return;
-        themePending=true;
-        var next=window.requestAnimationFrame || function (fn) { return window.setTimeout(fn,0); };
-        next.call(window,function () { themePending=false; applyFhemTheme(); });
-    }
-    // Normaler FHEM-Stylewechsel laedt die Seite neu. Auch dynamisch
-    // geladene / gewechselte Stylesheets und Theme-Klassen werden erfasst.
-    applyFhemTheme();
-    if (window.addEventListener) mswListen(window,'load',scheduleFhemTheme);
-    if (document.addEventListener) mswListen(document,'load',function (event) {
-        if (event.target && event.target.tagName === 'LINK') scheduleFhemTheme();
-    },true);
-    if (typeof MutationObserver !== 'undefined' && document.head) {
-        var themeObserver=new MutationObserver(scheduleFhemTheme);
-        themeObserver.observe(document.head,{childList:true,subtree:true,attributes:true,attributeFilter:['href','disabled','media','class','style']});
-        if (document.documentElement) themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['class','style','data-theme','data-bs-theme']});
-        if (document.body) themeObserver.observe(document.body,{attributes:true,attributeFilter:['class','style','data-theme','data-bs-theme']});
-    }
-    (function integrateNativeDeviceOverview() {
-        if (root.getAttribute('data-msw-native-overview') !== '1') return;
-        var device = root.getAttribute('data-msw-device');
-        var content = root.closest('#content');
-        if (!device || !content) return;
-        // Ausschliesslich die Detailseite des eigenen Devices, nie Raumlisten.
-        try {
-            if (new URL(window.location.href).searchParams.get('detail') !== device) return;
-        } catch (ignore) { return; }
-        var integrated = false, stopped = false;
-        function beforeRoot(node) {
-            return node && content.contains(node) && !root.contains(node) &&
-                !node.contains(root) && !!(node.compareDocumentPosition(root) & 4);
-        }
-        function normalized(value) {
-            return String(value || '').trim().replace(/\s+/g,'').toLowerCase();
-        }
-        function namedOverview(node) {
-            return ['id','name','data-name','data-group','group'].some(function (name) {
-                return normalized(node.getAttribute(name)) === 'deviceoverview';
-            });
-        }
-        function heading(node) {
-            return node && normalized(node.textContent) === 'deviceoverview' &&
-                !node.querySelector('input,select,textarea,[informid]');
-        }
-        function isDevice(node) {
-            var elements = [node].concat(Array.from(node.querySelectorAll('[informid],[id],[dev],[data-device],[data-name],a[href]')));
-            return elements.some(function (el) {
-                var inform = el.getAttribute('informid');
-                if (inform === device || inform === device+'-state') return true;
-                if (['id','dev','data-device','data-name'].some(function (attr) {
-                    return el.getAttribute(attr) === device;
-                })) return true;
-                if (!el.matches('a[href]')) return false;
-                try {
-                    var url = new URL(el.getAttribute('href'),window.location.href);
-                    return url.origin === window.location.origin &&
-                        url.searchParams.get('detail') === device;
-                } catch (ignore) { return false; }
-            });
-        }
-        function outsideTableText(node, table) {
-            if (node === table) return '';
-            if (node.nodeType === 3) return node.nodeValue || '';
-            if (node.nodeType !== 1 || node.matches('script,style')) return '';
-            return Array.from(node.childNodes).map(function (child) {
-                return outsideTableText(child,table);
-            }).join(' ');
-        }
-        function safeBlock(node, table) {
-            if (!beforeRoot(node) || !node.matches('div,section,table')) return false;
-            // Keine anderen Tabellen/Formulare oder Bedienelemente mitnehmen.
-            if (Array.from(node.querySelectorAll('table')).some(function (nested) {
-                return nested !== table && !table.contains(nested);
-            })) return false;
-            if (Array.from(node.querySelectorAll('form,input,select,textarea,button,[informid]')).some(function (el) {
-                return !table.contains(el);
-            })) return false;
-            var outside = normalized(outsideTableText(node,table));
-            return outside === '' || outside === 'deviceoverview';
-        }
-        function locateOverview() {
-            var matches = [];
-            Array.from(content.querySelectorAll('table')).filter(beforeRoot).forEach(function (table) {
-                var rows = Array.from(table.rows || []);
-                var deviceRows = rows.filter(isDevice);
-                if (deviceRows.length !== 1) return;
-                var row = deviceRows[0];
-                // Die DeviceOverview ist die einzelne Geraetezeile. Ein separater
-                // Titel-/Leer-TR ist erlaubt, eine mehrzeilige Raumliste nicht.
-                if (rows.some(function (other) {
-                    return other !== row && normalized(other.textContent) !== '' && !heading(other);
-                })) return;
-                var found = null, recognized = false;
-                for (var block=table; safeBlock(block,table); block=block.parentElement) {
-                    if (namedOverview(block) ||
-                        normalized(outsideTableText(block,table)) === 'deviceoverview' ||
-                        rows.some(function (r) { return r !== row && heading(r); }) ||
-                        (table.caption && heading(table.caption))) recognized = true;
-                    // Groessten eindeutig zugehoerigen Container behalten:
-                    // z.B. makeTable und ggf. dessen roomoverview-Wrapper.
-                    if (recognized) found = {nodes:[block],table:table,row:row};
-                }
-                // Manche FHEMWEB-Versionen benutzen eine separate Ueberschrift
-                // direkt vor der Tabelle/ihrem Wrapper.
-                if (!found) {
-                    for (var group=table; safeBlock(group,table); group=group.parentElement) {
-                        var title = group.previousElementSibling;
-                        if (beforeRoot(title) && heading(title) && title.matches('div,span,h1,h2,h3,h4,label,p')) {
-                            found = {nodes:[title,group],table:table,row:row};
-                        }
-                    }
-                }
-                if (found) matches.push(found);
-            });
-            // Im Zweifel nichts verschieben; kein generischer Tabellen-Umbau.
-            return matches.length === 1 ? matches[0] : null;
-        }
-        function tryMove() {
-            if (integrated || stopped || !root.isConnected) return;
-            var header = root.querySelector('.msw-modern-header');
-            if (!header || header.parentElement !== root) return;
-            var candidate = locateOverview();
-            if (!candidate) return;
-            var nodes = candidate.nodes, table = candidate.table, row = candidate.row;
-            // Respektiere FHEMWEB deviceOverview=never bzw. verdeckte Zeilen.
-            if (!table.getClientRects().length || !row.getClientRects().length) return;
-            var dock = document.createElement('div');
-            dock.className = 'msw-modern-native-overview';
-            dock.setAttribute('role','group');
-            dock.setAttribute('aria-label',texts.device_controls);
-            var positions = [], marks = [], translated = [], nativeSliderStyles = [], sliderStyleChanges = [];
-            // FHEMWEB hat die Original-Widgets zu diesem Zeitpunkt bereits aufgebaut.
-            // Vor dem Verschieben nur die relevanten, eventuell geerbten Angaben
-            // erfassen. Keine Breite, Griffposition, Farbe oder native Events aendern.
-            var sliderProperties = ['box-sizing','font-family','font-size','font-weight',
-                'font-style','line-height','letter-spacing','text-align'];
-            if (window.getComputedStyle) {
-                Array.from(row.querySelectorAll('.slider,.slider .handle')).forEach(function (el) {
-                    var computed = window.getComputedStyle(el);
-                    nativeSliderStyles.push({el:el,values:sliderProperties.map(function (prop) {
-                        return {prop:prop,value:computed.getPropertyValue(prop)};
-                    })});
-                });
-            }
-            function preserveNativeSliderStyles() {
-                nativeSliderStyles.forEach(function (entry) {
-                    var computed = window.getComputedStyle(entry.el);
-                    entry.values.forEach(function (saved) {
-                        if (!saved.value || computed.getPropertyValue(saved.prop) === saved.value) return;
-                        var style = entry.el.style;
-                        sliderStyleChanges.push({el:entry.el,prop:saved.prop,
-                            value:style.getPropertyValue(saved.prop),priority:style.getPropertyPriority(saved.prop)});
-                        // Nur Angaben wiederherstellen, die sich tatsaechlich durch
-                        // den neuen MSwitch-Container geaendert haben.
-                        style.setProperty(saved.prop,saved.value,style.getPropertyPriority(saved.prop));
-                    });
-                });
-            }
-            // Die Form-Zugehoerigkeit darf sich durch das Verschieben nicht aendern.
-            var controls = [];
-            nodes.forEach(function (node) {
-                controls = controls.concat(Array.from(node.querySelectorAll('input,select,textarea,button,output')).map(function (el) {
-                    return {el:el,form:el.form};
-                }));
-            });
-            function mark(node, cls) {
-                if (!node.classList.contains(cls)) {
-                    node.classList.add(cls);
-                    marks.push({node:node,cls:cls});
-                }
-            }
-            function undo() {
-                stopped = true;
-                // Geerbte Slider-Angaben wieder freigeben, falls der Umbau rueckgaengig wird.
-                sliderStyleChanges.forEach(function (item) {
-                    if (item.value) item.el.style.setProperty(item.prop,item.value,item.priority);
-                    else item.el.style.removeProperty(item.prop);
-                });
-                sliderStyleChanges = [];
-                // Position jedes Originalknotens ueber einen Kommentar wiederherstellen.
-                positions.forEach(function (pos) {
-                    if (pos.anchor.parentNode) {
-                        pos.anchor.parentNode.insertBefore(pos.node,pos.anchor);
-                        pos.anchor.parentNode.removeChild(pos.anchor);
-                    }
-                });
-                translated.forEach(function (item) { item.node.nodeValue=item.value; });
-                marks.forEach(function (item) { item.node.classList.remove(item.cls); });
-                if (dock.parentNode && !dock.childNodes.length) dock.parentNode.removeChild(dock);
-                integrated = false;
-            }
-            try {
-                header.insertAdjacentElement('afterend',dock);
-                nodes.forEach(function (node) {
-                    var anchor = document.createComment('MSW_EXPERIMENT_FHEMWEB_DEVICEOVERVIEW');
-                    node.parentNode.insertBefore(anchor,node);
-                    positions.push({node:node,anchor:anchor});
-                    // Keine Kopie, kein innerHTML: IDs, Events, jQuery-Widgets und
-                    // FHEMWEB-informid/setValueFn bleiben am Originalelement erhalten.
-                    dock.appendChild(node);
-                    mark(node,'msw-native-overview-block');
-                });
-                mark(table,'msw-native-overview-table');
-                mark(row,'msw-native-overview-row');
-                preserveNativeSliderStyles();
-                // Den Originaltitel beibehalten, damit eventuelle FHEMWEB-Toggle-
-                // Handler funktionsfaehig bleiben. Nur optisch modernisieren.
-                Array.from(dock.querySelectorAll('div,span,h1,h2,h3,h4,label,p,caption,th,td')).filter(function (el) {
-                    return !row.contains(el) && heading(el);
-                }).forEach(function (el) {
-                    mark(el,'msw-native-overview-heading');
-                    const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
-                    for(let n=walker.nextNode();n;n=walker.nextNode()){
-                        if(normalized(n.nodeValue)==='deviceoverview'){
-                            translated.push({node:n,value:n.nodeValue});
-                            n.nodeValue=texts.device_overview||'Geräteübersicht';
-                        }
-                    }
-                });
-                if (controls.some(function (entry) { return entry.el.form !== entry.form; })) {
-                    undo(); return;
-                }
-                integrated = true;
-                safeOverview();
-                // Sicherheitsleine auch ohne Dateiaenderung (optional Browser-Konsole).
-                mswExports.MSwitch_Modern_Restore_DeviceOverview=window.MSwitch_Modern_Restore_DeviceOverview= undo;
-            } catch (ignore) {
-                undo();
-            }
-        }
-        // Erst nach den nativen FHEMWEB-Load-Handlern / Widget-Initialisierungen.
-        // Kurze Wiederholungen nur fuer verzoegert aufgebaute Uebersichten.
-        function afterLoad() {
-            [0,200,800,1800].forEach(function (delay) {
-                window.setTimeout(tryMove,delay);
-            });
-        }
-        if (document.readyState === 'complete') afterLoad();
-        else mswListen(window,'load',afterLoad,{once:true});
-    })();
-    // Nur Original-Elemente der eigenen FHEMWEB-Detailseite, keine Kopien.
-    (function integrateMobileSettings() {
-        var device = root.getAttribute('data-msw-device');
-        var content = root.closest('#content');
-        if (!device || !content || !window.matchMedia) return;
-        try {
-            if (new URL(window.location.href).searchParams.get('detail') !== device) return;
-        } catch (ignore) { return; }
-        var media = window.matchMedia('(max-width:720px)');
-        var dock = null, toolbar = null, commandCard = null, footer = null, positions = [], controls = [];
-        var open = false, stopped = false;
-        var german = root.getAttribute('data-language') === 'de';
-        function identify(node) {
-            var elements = [node].concat(Array.from(node.querySelectorAll('select[id],select[name],form[id],div.makeTable,table,caption,th,td,h2,h3,h4,div,span,strong,label')));
-            var commands = false, details = false;
-            elements.forEach(function (el) {
-                var id = el.id || '', name = el.getAttribute('name') || '';
-                ['set','get','attr'].forEach(function (cmd) {
-                    if (id === 'sel_'+cmd+device || name === 'sel_'+cmd+device ||
-                        id === 'sel_'+cmd || name === 'sel_'+cmd) commands = true;
-                });
-                if (el.matches('div,span,strong,label,caption,th,td,h2,h3,h4,table')) {
-                    var title = String(el.textContent || '').trim().toLowerCase();
-                    if (/^(internals|readings|attributes|attribute|interne werte)$/.test(title)) details = true;
-                    if (/^(internals|readings|attributes)$/.test(id.toLowerCase())) details = true;
-                }
-            });
-            return {commands:commands,details:details};
-        }
-        function locate() {
-            var marker = document.getElementById('msw-native-settings-end');
-            if (!marker || !content.contains(marker)) return null;
-            // Die Endmarke steht hinter dem vollstaendigen Modul inkl. Hilfeleiste.
-            // Bei einem FHEMWEB-Wrapper auch eine Ebene weiter aussen suchen.
-            for (var edge=marker; edge && edge!==content; edge=edge.parentElement) {
-                var parent=edge.parentElement;
-                if (!parent || !parent.matches('div,section,main,article,form,td')) continue;
-                var nodes = Array.from(parent.children).slice(Array.from(parent.children).indexOf(edge)+1)
-                    .filter(function (el) {
-                        return !el.matches('script,style,link,template,meta,dialog,#rawDef,.ui-dialog,.ui-widget-overlay') &&
-                            !el.contains(root) && !root.contains(el);
-                    });
-                var flags = nodes.map(identify);
-                // Bei unbekannter Detailstruktur offen lassen statt fremde Felder ausblenden.
-                if (flags.some(function (f) {return f.commands;}) && flags.some(function (f) {return f.details;})) {
-                    return {parent:parent,nodes:nodes};
-                }
-            }
-            return null;
-        }
-        // Native div[cmd] enthalten auch die dynamisch erzeugten Widgets und Hilfe.
-        // Ganze Command-Container verschieben, nie einzelne Select-Boxen kopieren.
-        function commandContainers(node) {
-            var list = [node].concat(Array.from(node.querySelectorAll('div[cmd],form[cmd]')));
-            return list.filter(function (el) {
-                if (!el.matches('div[cmd],form[cmd]')) return false;
-                var cmd = el.getAttribute('cmd');
-                if (['set','get','attr'].indexOf(cmd)<0) return false;
-                return [el].concat(Array.from(el.querySelectorAll('select[id],select[name]'))).some(function (select) {
-                    return select.id==='sel_'+cmd+device || select.getAttribute('name')==='sel_'+cmd+device ||
-                        select.id==='sel_'+cmd || select.getAttribute('name')==='sel_'+cmd;
-                });
-            });
-        }
-        function moveOriginal(node,target) {
-            var anchor=document.createComment('MSW_EXPERIMENT_MOBILE_FHEM_SETTINGS');
-            node.parentNode.insertBefore(anchor,node);
-            positions.push({node:node,anchor:anchor});
-            target.appendChild(node);
-        }
-        function relocateNativeFooter() {
-            if (!dock || !commandCard) return;
-            var marker=document.getElementById('msw-native-settings-end');
-            if (!marker) return;
-            function outsideModule(node) {
-                return node && content.contains(node) && !root.contains(node) &&
-                    !dock.contains(node) &&
-                    !(commandCard.contains(node) && (node.nodeType===1?node:node.parentElement).closest('[cmd],.msw-help-toolbar-modern')) &&
-                    !!(marker.compareDocumentPosition(node)&Node.DOCUMENT_POSITION_FOLLOWING);
-            }
-            function footerLabel(text) {
-                text=String(text||'').trim().replace(/\s+/g,' ');
-                if (/^(?:hilfe\s+(?:zu|fuer|für)|help\s+(?:for|on|about))\s+mswitch\b|^mswitch\s+(?:help|hilfe)\b/i.test(text)) return 'help';
-                if (/forum\.fhem\.de/i.test(text) && /kopier|copy/i.test(text)) return 'forum';
-                return '';
-            }
-            // Textknoten erkennen, auch wenn FHEMWEB keine eigene ID oder
-            // keinen umschliessenden Container fuer die Fusszeile erzeugt.
-            var matches=[];
-            var walker=document.createTreeWalker(content,NodeFilter.SHOW_TEXT);
-            for (var t=walker.nextNode();t;t=walker.nextNode()) {
-                if (!outsideModule(t) || !footerLabel(t.nodeValue)) continue;
-                var parent=t.parentElement;
-                if (!parent || parent.closest('script,style,option,select,textarea,pre')) continue;
-                var label=parent.closest('a,button,label') || (parent!==content && parent.childNodes.length===1 ? parent : t);
-                if (outsideModule(label) && !matches.some(function(m){return m.node===label;})) {
-                    matches.push({node:label,kind:footerLabel(t.nodeValue)});
-                }
-            }
-            if (!matches.length) return;
-            function ensureFooter() {
-                if (!footer) {
-                    footer=document.createElement('div');
-                    footer.className='msw-native-footer';
-                    dock.appendChild(footer);
-                }
-                return footer;
-            }
-            function safeMove(node) {
-                if (!outsideModule(node)) return;
-                var el=node.nodeType===1?node:node.parentElement;
-                if (!el) return;
-                var form=el.closest('form');
-                if (form && form!==dock.closest('form') && form!==el) return;
-                if (node.nodeType===1 && (el===content || el.contains(root) || el.contains(commandCard) || el.contains(dock))) return;
-                moveOriginal(node,ensureFooter());
-            }
-            // Die Kopierauswahl wird anhand der zugehoerigen Forum-Beschriftung
-            // gefunden, nie anhand eines beliebigen Selects in den Readings.
-            matches.forEach(function (m) {
-                if (m.kind!=='forum') return;
-                var el=m.node.nodeType===1?m.node:m.node.parentElement;
-                var select=null, wrapper=null;
-                for (var p=el;p && p!==content && !p.contains(root) && !p.contains(commandCard) && !p.contains(dock);p=p.parentElement) {
-                    var opts=Array.from(p.querySelectorAll('select')).filter(outsideModule);
-                    if (opts.length===1 && !identify(p).commands && !identify(p).details &&
-                        String(p.textContent||'').trim().length<800) {select=opts[0];wrapper=p;break;}
-                    if (opts.length>1 || identify(p).commands || identify(p).details) break;
-                }
-                if (!select && m.node.nodeType===3) {
-                    for (var sibling=m.node.nextSibling, count=0;sibling && count<8;sibling=sibling.nextSibling,count++) {
-                        if (sibling.nodeType===3 && !String(sibling.nodeValue||'').trim()) continue;
-                        if (sibling.nodeType!==1) break;
-                        if (sibling.matches('br,wbr')) continue;
-                        if (outsideModule(sibling) && sibling.matches('select')) {select=sibling;wrapper=sibling;}
-                        break;
-                    }
-                }
-                if (!select) {
-                    var cursor=el;
-                    for (var depth=0;cursor && depth<3 && cursor!==content && !select;depth++,cursor=cursor.parentElement) {
-                        var next=cursor.nextElementSibling;
-                        for(var i=0;next && i<4;i++,next=next.nextElementSibling) {
-                            if (!outsideModule(next)) break;
-                            if (next.matches('br,wbr') || !String(next.textContent||'').trim() && !next.matches('select,input')) continue;
-                            if (identify(next).commands || identify(next).details) break;
-                            var opts=next.matches('select')?[next]:Array.from(next.querySelectorAll('select')).filter(outsideModule);
-                            if (opts.length===1) {select=opts[0];wrapper=next;break;}
-                            break;
-                        }
-                    }
-                }
-                m.select=select;m.wrapper=wrapper;
-            });
-            matches.forEach(function(m) {
-                // Behalte Beschriftung und native Auswahl in Originalreihenfolge.
-                if (m.kind==='forum' && m.wrapper && m.wrapper.contains(m.node)) {
-                    safeMove(m.wrapper);
-                } else {
-                    safeMove(m.node);
-                    if (m.kind==='forum' && m.select) safeMove(m.wrapper || m.select);
-                }
-            });
-        }
-        function update() {
-            if (!dock || !toolbar) return;
-            var button=toolbar.querySelector('button');
-            dock.classList.toggle('msw-native-settings-closed',!open);
-            button.setAttribute('aria-expanded',String(open));
-            var label = german ? (open?'FHEM-Einstellungen schliessen':'FHEM-Einstellungen oeffnen') :
-                (open?'Close FHEM settings':'Open FHEM settings');
-            button.setAttribute('aria-label',label);
-            button.title=label;
-        }
-        function restore() {
-            positions.forEach(function (p) {
-                if (p.anchor.parentNode) {
-                    p.anchor.parentNode.insertBefore(p.node,p.anchor);
-                    p.anchor.remove();
-                }
-            });
-            positions=[];
-            if (dock) dock.remove();
-            if (toolbar) toolbar.remove();
-            if (commandCard) commandCard.remove();
-            dock=null; toolbar=null; commandCard=null; footer=null; controls=[]; open=false;
-        }
-        function refreshTheme() {
-            if (!dock || !toolbar) return;
-            ['--msw-bg','--msw-card','--msw-ink','--msw-muted','--msw-border','--msw-accent','--msw-soft'].forEach(function (prop) {
-                var value=root.style.getPropertyValue(prop);
-                if (value) {dock.style.setProperty(prop,value); toolbar.style.setProperty(prop,value); if (commandCard) commandCard.style.setProperty(prop,value);}
-            });
-        }
-        function sync() {
-            if (stopped || !root.isConnected) {restore();return;}
-            if (!media.matches) {restore();return;}
-            if (document.readyState!=='complete') return;
-            if (dock) {relocateNativeFooter();refreshTheme();return;}
-            var group=locate();
-            if (!group || !group.nodes.length) return;
-            try {
-                dock=document.createElement('div');
-                dock.id='msw-native-settings-panel';
-                dock.className='msw-native-settings-panel';
-                dock.setAttribute('role','region');
-                dock.setAttribute('aria-label',german?'FHEM-Einstellungen':'FHEM settings');
-                toolbar=document.createElement('div');
-                toolbar.className='msw-native-settings-toggle';
-                var button=document.createElement('button');
-                button.type='button';
-                button.setAttribute('aria-controls',dock.id);
-                // Gemeinsames Zahnrad fuer alle mobilen Detailansichten einschliesslich Config.
-                button.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4l.6 2.5 2 .9 2.3-1.3 2 3.5-1.9 1.8v2.3l1.9 1.8-2 3.5-2.3-1.3-2 .9L14 21h-4l-.6-2.5-2-.9-2.3 1.3-2-3.5L5 13.6v-2.3L3.1 9.5l2-3.5 2.3 1.3 2-.9z"/><circle cx="12" cy="12" r="3"/></svg>';
-                button.addEventListener('click',function () {open=!open;update();});
-                toolbar.appendChild(button);
-                group.nodes.forEach(function (node) {
-                    controls=controls.concat(Array.from(node.querySelectorAll('input,select,textarea,button,output')).map(function (el) {return {el:el,form:el.form};}));
-                });
-                commandCard=document.createElement('div');
-                commandCard.className='msw-native-command-card';
-                commandCard.setAttribute('role','group');
-                commandCard.setAttribute('aria-label',german?'Set, Get und Attribute':'Set, Get and attributes');
-                group.parent.insertBefore(commandCard,group.nodes[0]);
-                // Werkzeugleiste innerhalb des Moduls, nicht zwischen nativen FHEM-Floats.
-                root.appendChild(toolbar);
-                group.parent.insertBefore(dock,group.nodes[0]);
-                // Nur vollstaendige native Befehls-Container abtrennen. Damit
-                // bleiben Hilfe/Forum und sonstige Detaildaten im Klappbereich.
-                // Keine Form-Grenze durchtrennen; unsichere Gruppen sichtbar lassen.
-                group.nodes.forEach(function (node) {
-                    var flags=identify(node);
-                    var commandNodes=commandContainers(node);
-                    var candidates=commandNodes.filter(function (el) {
-                        return !commandNodes.some(function (other) {return other!==el && other.contains(el);});
-                    });
-                    var units=[];
-                    candidates.forEach(function (el) {
-                        var form=el.closest('form');
-                        var unit=form && node.contains(form) && !identify(form).details ? form : el;
-                        if (form && form!==unit && node.contains(form)) return;
-                        if (units.indexOf(unit)<0) units.push(unit);
-                    });
-                    if (units.indexOf(node)>=0) {
-                        moveOriginal(node,commandCard);
-                        return;
-                    }
-                    units.forEach(function (unit) {
-                        if (node.contains(unit)) moveOriginal(unit,commandCard);
-                    });
-                    if (identify(node).commands) {
-                        // Fallback fuer unbekannte oder untrennbare native Formulare.
-                        moveOriginal(node,commandCard);
-                    } else {
-                        moveOriginal(node,dock);
-                    }
-                });
-                if (!commandCard.children.length) {restore();stopped=true;return;}
-                // Hilfe Set/Get/Attr kompakt in derselben Karte; nur eigene Toolbar.
-                var localHelp=root.parentElement.querySelector('.msw-help-toolbar-modern');
-                if (localHelp && !commandCard.contains(localHelp) && !root.contains(localHelp) &&
-                    localHelp.closest('form')===commandCard.closest('form')) moveOriginal(localHelp,commandCard);
-                relocateNativeFooter();
-                // Keine Form-Zugehoerigkeit veraendern; im Zweifel sofort zurueck.
-                if (controls.some(function (c) {return c.el.form!==c.form;})) {restore();stopped=true;return;}
-                refreshTheme();
-                update();
-            } catch (ignore) {restore();stopped=true;}
-        }
-        function afterLoad() {
-            // Erst nach nativer Widget-Initialisierung einklappen.
-            [0,200,800,1800].forEach(function (delay) {window.setTimeout(sync,delay);});
-        }
-        if (document.readyState==='complete') afterLoad();
-        else mswListen(window,'load',afterLoad,{once:true});
-        if (media.addEventListener) mswListen(media,'change',sync);
-        else if (media.addListener) {media.addListener(sync);mswAbort.signal.addEventListener('abort',function(){media.removeListener(sync)});}
-        // Sofortiger Ruecksetzpunkt fuer die laufende Seite.
-        mswExports.MSwitch_Modern_Restore_Mobile_FhemSettings=window.MSwitch_Modern_Restore_Mobile_FhemSettings=function () {stopped=true;restore();};
-    })();
-    function highlightResource(field,mark){
-        mark.classList.add('msw-event-jump');
-        requestAnimationFrame(()=>requestAnimationFrame(()=>{
-            if(!field.isConnected)return;
-            if(field.matches('input,select') && !field.disabled)field.focus({preventScroll:true});
-            mark.scrollIntoView({block:'center',behavior:'instant'});
-            setTimeout(()=>mark.classList.remove('msw-event-jump'),6000);
-        }));
-    }
-    function resourceAttribute(){
-        const url=new URL(location.href),name=root.getAttribute('data-msw-device');
-        if(url.searchParams.get('detail')!==name)return;
-        const key=url.searchParams.get('mswResource');
-        const attr=key==='history'?'MSwitch_HistoryLimit':key==='loglimit'?'MSwitch_LogMaxMB':null;
-        if(!attr)return;
-        function selectAttribute(){
-            if(!root.isConnected)return;
-            const form=Array.from(document.querySelectorAll('.makeSelect[cmd="attr"]')).find(el=>el.getAttribute('dev')===name);
-            const select=form?.querySelector('select[id^="sel_attr"]')||document.getElementById('sel_attr'+name.replace(/\./g,'_'));
-            if(!select||!Array.from(select.options).some(o=>o.value===attr))return;
-            const toggle=root.querySelector('.msw-native-settings-toggle button[aria-expanded="false"]');
-            if(toggle && !select.getClientRects().length)toggle.click();
-            select.value=attr;
-            select.dispatchEvent(new Event('change',{bubbles:true}));
-            url.searchParams.delete('mswResource');
-            history.replaceState(history.state,'',url.href);
-            highlightResource(select,select.closest('.makeSelect')||select);
-        }
-        const ready=()=>setTimeout(selectAttribute,250);
-        if(document.readyState==='complete')ready();else mswListen(window,'load',ready,{once:true});
-    }
-    resourceAttribute();
-    // MSW_MODULMODE_MODERN: only theme and native overview, no editor hooks.
-    if (root.getAttribute('data-msw-module-view') === '1') { if(jump7)focusJumpLog(); return; }
-    var active = null;
-    var lockedTabs = new Set();
-    var tabHistory = [];
-    var edited = {};
-    var tabs = Array.from(root.querySelectorAll('[data-msw-tab]'));
-    var panels = Array.from(root.querySelectorAll('[data-msw-panel]'));
-    var allLockButton = root.querySelector('[data-msw-lock-all]');
-    var allDisclosureButton = root.querySelector('[data-msw-disclosure-all]');
-    // Nach expliziter Sammelaktion sollen auch inaktive Bereiche ihren
-    // gewaehlten Zustand beim spaeteren Tabwechsel behalten.
-    var respectDisclosureState = false;
-    var distributorDetails = root.querySelector('.msw-modern-distributor-details');
-    var statisticsDetails = root.querySelector('.msw-modern-statistics-details');
-    var statisticsContent = root.querySelector('.msw-modern-statistics-content');
-    var statisticsRequest = 0;
-    var statisticsPending = false;
-    function statisticsText(key, german, english) {
-        var label = texts[key];
-        return typeof label === 'string' && label !== '['+key+']' ? label :
-            (root.getAttribute('data-language') === 'de' ? german : english);
-    }
-    function statisticsStatus(message) {
-        var status = document.createElement('span');
-        status.setAttribute('role','status');
-        status.textContent = message;
-        statisticsContent.replaceChildren(status);
-    }
-    function renderStatistics(response) {
-        // Originalausgabe von get DEVICE statistics: Tabellen und Auswahlfelder.
-        // Der alte Renderer hat drei fehlerhafte Select-Endmarker /<select>.
-        // Nur fuer diese eingebettete Ansicht korrigieren, GetFn unveraendert.
-        var source = document.createElement('template');
-        source.innerHTML = String(response == null ? '' : response).replace(/\/<select>/gi,'</select>');
-        // Keine Attribute aus Eventnamen/Antworten (onclick, style, usw.) und
-        // keinen ausfuehrbaren HTML-Code in die Seite uebernehmen.
-        var supported = new Set(['TABLE','TBODY','THEAD','TFOOT','TR','TD','TH','HR','SELECT','OPTION','SPAN','BR','B','STRONG']);
-        function transfer(from,to) {
-            Array.from(from.childNodes).forEach(function (node) {
-                if (node.nodeType === 3) {
-                    to.appendChild(document.createTextNode(node.textContent));
-                    return;
-                }
-                if (node.nodeType !== 1 || !supported.has(node.tagName)) return;
-                var clean = document.createElement(node.tagName.toLowerCase());
-                if (node.tagName === 'TD' || node.tagName === 'TH') {
-                    if (node.hasAttribute('colspan')) clean.colSpan = node.colSpan;
-                    if (node.hasAttribute('rowspan')) clean.rowSpan = node.rowSpan;
-                }
-                if (node.tagName === 'SELECT') {
-                    var row = node.closest('tr');
-                    var label = row && row.cells.length ? row.cells[0].textContent.trim() :
-                        statisticsText('statistics_heading','Statistik','Statistics');
-                    clean.setAttribute('aria-label',label);
-                }
-                transfer(node,clean);
-                to.appendChild(clean);
-            });
-        }
-        var fragment = document.createDocumentFragment();
-        transfer(source.content,fragment);
-        if (!fragment.textContent.trim()) {
-            statisticsStatus(statisticsText('statistics_error','Statistik konnte nicht geladen werden.','Unable to load statistics.'));
-            return;
-        }
-        statisticsContent.replaceChildren(fragment);
-    }
-    function refreshStatistics() {
-        if (!statisticsContent || statisticsPending) return;
-        var request = ++statisticsRequest;
-        statisticsPending = true;
-        statisticsContent.setAttribute('aria-busy','true');
-        statisticsStatus(statisticsText('statistics_loading','Statistik wird geladen ...','Loading statistics ...'));
-        function finish(response, failed) {
-            if (request !== statisticsRequest || !statisticsPending) return;
-            statisticsPending = false;
-            statisticsContent.setAttribute('aria-busy','false');
-            if (failed) statisticsStatus(statisticsText('statistics_error','Statistik konnte nicht geladen werden.','Unable to load statistics.'));
-            else renderStatistics(response);
-        }
-        var timeout = window.setTimeout(function () { finish('',true); },15000);
-        try {
-            // Der MSwitch-Adapter setzt das Token genau einmal.
-            window.MSwitchTransport.command(FW_root+'?cmd='+encodeURIComponent('get '+root.getAttribute('data-msw-device')+' statistics')+'&XHR=1',function (response) {
-                window.clearTimeout(timeout);
-                finish(response,false);
-            });
-        } catch (ignore) {
-            window.clearTimeout(timeout);
-            finish('',true);
-        }
-    }
-    // Locks betreffen nur die Sichtbarkeit, nicht die Felder, Event-Zuordnungen
-    // oder Schaltlogik. Jeder vorhandene Tab kann unabhaengig gesperrt werden.
-    function availableTabs() {
-        return tabs.filter(function (item) { return !item.hidden; })
-            .map(function (item) { return item.getAttribute('data-msw-tab'); });
-    }
-    function tabAfterUnlock(closed) {
-        var available = availableTabs().filter(function (name) { return name !== closed; });
-        var ordered = tabHistory.filter(function (name) { return available.includes(name); });
-        available.forEach(function (name) { if (!ordered.includes(name)) ordered.push(name); });
-        // Bereits gesperrte Bereiche sichtbar lassen, ohne einen zusaetzlichen
-        // ungesperrten Bereich zu oeffnen. Sonst zur letzten Ansicht zurueck.
-        return ordered.find(function (name) { return lockedTabs.has(name); }) || ordered[0] || null;
-    }
-    function allTabsLocked(available) {
-        return available.length > 0 && available.every(function (name) { return lockedTabs.has(name); });
-    }
-    function syncAllTabLock(available) {
-        if (!allLockButton) return;
-        var locked = allTabsLocked(available);
-        allLockButton.disabled = available.length === 0;
-        allLockButton.setAttribute('aria-pressed',String(locked));
-        allLockButton.setAttribute('data-msw-locked',String(locked));
-        var key = locked ? 'tab_unlock_all' : 'tab_lock_all';
-        var hint = texts[key];
-        if (typeof hint === 'string' && hint && hint !== '['+key+']') {
-            allLockButton.title = hint;
-            allLockButton.setAttribute('aria-label',hint);
-        } else {
-            allLockButton.removeAttribute('title');
-            allLockButton.removeAttribute('aria-label');
-        }
-    }
-    function toggleAllTabLocks() {
-        var available = availableTabs();
-        if (!available.length) return;
-        var selected = available.includes(active) ? active :
-            tabHistory.find(function (name) { return available.includes(name); }) || available[0];
-        if (allTabsLocked(available)) {
-            // Zur Einzelansicht zurueckkehren, ohne die zuletzt aktive Ansicht zu wechseln.
-            lockedTabs.clear();
-            activate(selected);
-        } else {
-            lockedTabs = new Set(available);
-            activate(selected);
-            // Alle Bereiche wie bei der Einzelauswahl oeffnen. Statistiken
-            // werden weiterhin ausschliesslich bei aktivierter Diagnose geladen.
-            if (!respectDisclosureState && available.includes('distributor') && distributorDetails) distributorDetails.open = true;
-            if (available.includes('diagnosis')) {
-                if (!respectDisclosureState && debugDetails) debugDetails.open = true;
-                if (!respectDisclosureState && statisticsDetails) statisticsDetails.open = true;
-                refreshStatistics();
-            }
-        }
-    }
-    function activate(tab) {
-        var available = availableTabs();
-        active = available.includes(tab) ? tab : null;
-        root.toggleAttribute('data-msw-diag-view',active === 'diagnosis');
-        if (active) {
-            tabHistory = [active].concat(tabHistory.filter(function (name) { return name !== active; }));
-        }
-        function visible(name) {
-            return name === active || lockedTabs.has(name);
-        }
-        panels.forEach(function (panel) {
-            panel.classList.toggle('msw-modern-tab-off', !visible(panel.getAttribute('data-msw-panel')));
-        });
-        tabs.forEach(function (item) {
-            var name = item.getAttribute('data-msw-tab');
-            var locked = lockedTabs.has(name);
-            item.setAttribute('aria-pressed', String(visible(name)));
-            item.setAttribute('data-msw-locked', String(locked));
-            var key = locked ? 'tab_unlock' : 'tab_lock';
-            var hint = texts[key];
-            if (typeof hint === 'string' && hint && hint !== '['+key+']') item.title = hint;
-            else item.removeAttribute('title');
-        });
-        syncAllTabLock(available);
-    }
-    function actions() {
-        return Array.from(root.querySelectorAll('.msw-modern-actions > div[t="1"][idnumber]'));
-    }
-    // Nur UI-Zustand, niemals Befehle, Readingwerte oder uneingespeicherte Eingaben ablegen.
-    // sessionStorage trennt Browser-Tabs; der Device-/Pfadabgleich verhindert Uebernahme
-    // auf ein anderes Device. Erst pagehide schreibt den Marker, nicht jeder Seitenwechsel.
-    var viewDevice = root.getAttribute('data-msw-device');
-    var viewKey = 'MSwitch.modern.save-view.v1';
-    var saveIntent = null;
-    var viewInitialized = false;
-    var saveControlSelector = '#aw_trig,#aw_md,#aw_dist,#aw_dev,#aw_new_dev,[onclick*="formsubmit("]';
-    // Auch unmittelbar speichernde Bedienvorgaenge im Modul erfassen.
-    var quickSaveSelector = '#aw_addevent,[onclick*="addevice("],[onclick*="deletedevice("],[onclick*="rename("]';
-    function disclosureSections() {
-        return Array.from(root.querySelectorAll('details[data-msw-view-key]'));
-    }
-    function disclosureLabel(expanded) {
-        var key = expanded ? 'disclosure_collapse_all' : 'disclosure_expand_all';
-        var value = texts[key];
-        if (typeof value === 'string' && value && value !== '['+key+']') return value;
-        if (root.getAttribute('data-language') === 'de') return expanded ? 'Alle zuklappen' : 'Alle aufklappen';
-        return expanded ? 'Collapse all' : 'Expand all';
-    }
-    function syncAllDisclosures() {
-        if (!allDisclosureButton) return;
-        var sections = disclosureSections();
-        var expanded = sections.length > 0 && sections.every(function (section) { return section.open; });
-        var label = allDisclosureButton.querySelector('[data-msw-disclosure-label]');
-        var caption = disclosureLabel(expanded);
-        allDisclosureButton.disabled = !formReady || sections.length === 0;
-        allDisclosureButton.setAttribute('data-msw-expanded',String(expanded));
-        allDisclosureButton.title = caption;
-        if (label) label.textContent = caption;
-    }
-    function toggleAllDisclosures() {
-        var sections = disclosureSections();
-        if (!formReady || !sections.length) return;
-        var open = !sections.every(function (section) { return section.open; });
-        respectDisclosureState = true;
-        sections.forEach(function (section) { section.open = open; });
-        syncAllDisclosures();
-        // Kein Statistik-Abruf fuer eine inaktive Diagnose.
-        if (open && statisticsDetails && (active === 'diagnosis' || lockedTabs.has('diagnosis'))) refreshStatistics();
-    }
-    function branchEditor(row) {
-        var editRow = row.querySelector('tr[name$="-EDIT"]');
-        var button = row.querySelector('input[type="button"][id$="-BUTTON"][name$="-BUTTON"]');
-        if (!editRow || !button) return null;
-        return {key:editRow.getAttribute('name'), button:button,
-            expanded:editRow.style.display !== 'none' && !editRow.hidden};
-    }
-    function snapshotView() {
-        var opened = disclosureSections().filter(function (details) { return details.open; })
-            .map(function (details) { return details.getAttribute('data-msw-view-key'); });
-        var branches = actions().map(branchEditor).filter(function (branch) { return branch && branch.expanded; })
-            .map(function (branch) { return branch.key; });
-        var filter = root.querySelector('#mswitch-id-filter [data-filter-id][aria-pressed="true"]');
-        return {device:viewDevice,path:window.location.pathname,tab:active || 'trigger',
-            opened:opened,branches:branches,filter:filter ? filter.getAttribute('data-filter-id') : null,
-            lockedTabs:Array.from(lockedTabs),tabHistory:tabHistory.slice(),respectDisclosureState:respectDisclosureState};
-    }
-    function rememberView(maxDelay) {
-        if (!viewDevice || jump7) return;
-        try {
-            saveIntent = {at:Date.now(),maxDelay:maxDelay,view:snapshotView()};
-        } catch (ignore) { saveIntent = null; }
-    }
-    // Der direkte detailsraw-Aufruf setzt den Marker erst nach erfolgreicher
-    // Aufbereitung des originalen Befehls, unmittelbar vor location=...
-    mswExports.MSwitch_Modern_Remember_View=window.MSwitch_Modern_Remember_View= function () { rememberView(20000); };
-    function sameDetail(url) {
-        try {
-            var target = new URL(url,window.location.href);
-            return target.origin === window.location.origin &&
-                target.pathname === window.location.pathname &&
-                target.searchParams.get('detail') === viewDevice;
-        } catch (ignore) { return false; }
-    }
-    // Kein dauerhaftes Merken der zuletzt besuchten Ansicht. Nur ein Klick
-    // auf eine echte Speichern-Funktion oder ein direkter Speicheraufruf.
-    mswListen(document,'click',function (event) {
-        if (!event.isTrusted) return;
-        var target = event.target && event.target.closest ?
-            event.target.closest('input[type="button"],input[type="checkbox"],button,a') : null;
-        if (target && root.contains(target) && !target.disabled) {
-            if (target.matches(saveControlSelector)) { rememberView(20000); return; }
-            if (target.matches(quickSaveSelector)) { rememberView(5000); return; }
-        }
-        // Naechster normaler Klick (auch Navigation nach einem abgebrochenen
-        // Speichern) verwirft den nicht verwendeten Marker.
-        saveIntent = null;
-    },true);
-    mswListen(document,'keydown',function (event) {
-        if (event.key === 'F5' || (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'r')
-            saveIntent = null;
-    },true);
-    // Browser mit Navigation API: niemals einen anderen Zielkontext oder
-    // Verlaufssprung als Speicher-Neuaufbau werten. Fallback: Abgleich beim Einlesen.
-    if (window.navigation && window.navigation.addEventListener) {
-        mswListen(window.navigation,'navigate',function (event) {
-            if (event.navigationType === 'traverse' ||
-                (!event.destination.sameDocument && !sameDetail(event.destination.url))) saveIntent = null;
-        });
-    }
-    mswListen(window,'pagehide',function () {
-        try {
-            window.sessionStorage.removeItem(viewKey);
-            if (!saveIntent || Date.now()-saveIntent.at > saveIntent.maxDelay) return;
-            saveIntent.view.departed = Date.now();
-            window.sessionStorage.setItem(viewKey,JSON.stringify(saveIntent.view));
-        } catch (ignore) { /* Storage gesperrt: normaler Start. */ }
-        finally { saveIntent = null; }
-    });
-    function consumeSavedView() {
-        try {
-            var raw = window.sessionStorage.getItem(viewKey);
-            window.sessionStorage.removeItem(viewKey); // einmalig, auch bei Fremd-Device
-            if (!raw) return null;
-            var saved = JSON.parse(raw);
-            var nav = window.performance && window.performance.getEntriesByType ?
-                window.performance.getEntriesByType('navigation')[0] : null;
-            if (nav && nav.type === 'back_forward') return null;
-            var age = Date.now()-saved.departed;
-            if (saved.device !== viewDevice || saved.path !== window.location.pathname ||
-                !Number.isFinite(age) || age < 0 || age > 120000 ||
-                !Array.isArray(saved.opened) || !Array.isArray(saved.branches)) return null;
-            // Bei location.reload() bleibt der Referrer der alten Navigation
-            // ggf. erhalten. Origin-only-Referrer enthaelt ebenfalls keine Device-ID.
-            if (document.referrer && (!nav || nav.type !== 'reload')) {
-                var previous = new URL(document.referrer,window.location.href);
-                var originOnly = previous.pathname === '/' && !previous.search;
-                if (previous.origin !== window.location.origin ||
-                    (!originOnly && !sameDetail(previous.href))) return null;
-            }
-            return saved;
-        } catch (ignore) { return null; }
-    }
-    var savedView = consumeSavedView();
-    if(jump7)savedView=null;
-    function restoreViewState(saved) {
-        respectDisclosureState = !!(saved && saved.respectDisclosureState);
-        var selected = jump7 ? 'diagnosis' : saved ? saved.tab : 'trigger';
-        if (!tabs.some(function (tab) { return !tab.hidden && tab.getAttribute('data-msw-tab') === selected; })) {
-            var first = tabs.find(function (tab) { return !tab.hidden; });
-            selected = first ? first.getAttribute('data-msw-tab') : 'trigger';
-        }
-        var opened = new Set(saved ? saved.opened : []);
-        var expanded = new Set(saved ? saved.branches : []);
-        // Original showedit nutzen, solange die Aktionskarte fuer jQuery
-        // sichtbar ist. Die Felder werden nicht deaktiviert oder entfernt.
-        var branches = root.querySelector('.msw-modern-branch-details');
-        if (branches && formReady) {
-            activate('actions');
-            branches.open = true;
-            actions().forEach(function (row) {
-                var branch = branchEditor(row);
-                if (branch && !branch.button.disabled && branch.expanded !== expanded.has(branch.key)) {
-                    branch.button.click();
-                }
-            });
-            refreshActionCards();
-        }
-        // Der bisherige farbige ID-Filter bleibt unveraendert. Nach Speichern
-        // dieselbe ID auswaehlen, sofern sie weiterhin vorhanden ist.
-        var filters = Array.from(root.querySelectorAll('#mswitch-id-filter [data-filter-id]'));
-        var filterId = saved && saved.filter !== null ? saved.filter : 'all';
-        var filter = filters.find(function (entry) { return entry.getAttribute('data-filter-id') === filterId; });
-        if (!filter) filter = filters.find(function (entry) { return entry.getAttribute('data-filter-id') === 'all'; });
-        if (filter && !filter.disabled && filter.getAttribute('aria-pressed') !== 'true') filter.click();
-        disclosureSections().forEach(function (details) {
-            var key = details.getAttribute('data-msw-view-key');
-            // Der Verteiler ist beim normalen Start standardmaessig ausgeklappt.
-            // Nach Speichern gilt der zuletzt gewaehlte Zustand.
-            details.open = (jump7 && key === 'log') || opened.has(key) || (!saved && key === 'distributor');
-        });
-        // Locks nur bei der vorhandenen Speicher-Wiederherstellung uebernehmen.
-        // Ein normaler neuer Seitenaufruf beginnt ohne Locks.
-        var available = availableTabs();
-        var savedLocks = saved && Array.isArray(saved.lockedTabs) ? saved.lockedTabs :
-            (saved && saved.distributorLocked === true ? ['distributor'] : []);
-        lockedTabs = new Set(savedLocks.filter(function (name) { return available.includes(name); }));
-        var savedHistory = saved && Array.isArray(saved.tabHistory) ? saved.tabHistory :
-            (saved && saved.returnTab ? [saved.returnTab] : []);
-        tabHistory = Array.from(new Set(savedHistory.filter(function (name) { return available.includes(name); })));
-        activate(selected);
-        syncAllDisclosures();
-        // Auch eine neben einem anderen Tab wiederhergestellte Diagnose aktualisieren.
-        if (active === 'diagnosis' || lockedTabs.has('diagnosis')) refreshStatistics();
-    }
-    // Zurueck-/Vorwaerts-Cache ist ein normaler Aufruf, kein Speichern.
-    mswListen(window,'pageshow',function (event) {
-        if (!event.persisted) return;
-        saveIntent = null;
-        consumeSavedView();
-        savedView = null;
-        restoreViewState(null);
-    });
-    function routeSelects() {
-        return Array.from(root.querySelectorAll('#Distributor select[id^="ideventID"]'));
-    }
-    function syncBranchTitle(header, table, expanded) {
-        // Eigene Develop_Affected-Vorlagen nicht automatisch umbauen.
-        if (!table.classList.contains('msw-branch-editor')) return;
-        var legacyButton = header.parentElement.querySelector('input[type="button"][id$="-BUTTON"][name$="-BUTTON"]');
-        var title = header.querySelector('.mswitch-id-title');
-        if (!legacyButton || !title) return;
-        var toggle = header.querySelector('button.msw-branch-title-toggle');
-        if (!toggle) {
-            toggle = document.createElement('button');
-            toggle.type = 'button';
-            toggle.className = 'msw-branch-title-toggle';
-            // Nur den eigentlichen Device-Namen umschliessen, niemals Gruppen-,
-            // Umbenennungs- oder Debug-Felder. Originalspan inkl. ID-Farbe erhalten.
-            title.parentNode.insertBefore(toggle,title);
-            toggle.appendChild(title);
-            toggle.addEventListener('click', function () {
-                if (legacyButton.disabled) return;
-                legacyButton.click();
-                // Auch wenn showedit die Weitergabe des Clicks unterbindet.
-                window.setTimeout(refreshActionCards,0);
-            });
-            // Alias und ID-Badge gehoeren ebenfalls zum Titel; andere Controls nicht.
-            header.addEventListener('click', function (event) {
-                var target = event.target;
-                if (!target || !target.closest || target.closest('button,input,select,textarea,a,label,[role="button"],[contenteditable="true"]')) return;
-                if (target.closest('.mswitch-id-title,.msw-modern-id-badge')) toggle.click();
-            });
-            header.classList.add('msw-branch-title-ready');
-            // Erst nach erfolgreichem Aufbau des neuen Schalters optisch ausblenden.
-            // Kein disabled/display:none: editall/closeall und showedit nutzen ihn weiter.
-            legacyButton.classList.add('msw-branch-edit-proxy');
-            legacyButton.tabIndex = -1;
-            legacyButton.setAttribute('aria-hidden','true');
-        }
-        toggle.disabled = legacyButton.disabled;
-        toggle.setAttribute('aria-expanded',String(expanded));
-        toggle.title = expanded ? (texts.branch_collapse)
-            : (texts.branch_expand);
-    }
-    function refreshActionCards() {
-        actions().forEach(function (row) {
-            var editRow = row.querySelector('tr[name$="-EDIT"]');
-            var table = row.querySelector('table');
-            var header = table && table.querySelector('tbody > tr:first-child > td:first-child');
-            if (!header || !editRow) return;
-            var expanded = editRow.style.display !== 'none' && !editRow.hidden;
-            row.classList.toggle('msw-modern-expanded',expanded);
-            row.classList.add('msw-modern-card-ready');
-            var select = row.querySelector("select[name^='idreihe']");
-            var option = select && select.options[select.selectedIndex];
-            var id = select ? select.value : row.getAttribute('idnumber');
-            var title = row.querySelector('.mswitch-id-title');
-            var color = (option && option.getAttribute('data-mswitch-id-color')) || (title && title.style.color) || 'inherit';
-            var badge = header.querySelector('.msw-modern-id-badge');
-            if (!badge) {
-                badge = document.createElement('span');
-                badge.className = 'msw-modern-id-badge';
-                header.appendChild(badge);
-            }
-            badge.textContent = 'ID ' + (id && id !== '0' ? id : '-');
-            badge.style.color = color;
-            syncBranchTitle(header,table,expanded);
-            var saveRow=table.querySelector('tr[id$="-SAVE-BUTTON"]');
-            if(saveRow && !header.querySelector('.msw-single-save')) {
-                var save=document.createElement('button');
-                save.type='button';save.className='msw-single-save';
-                save.textContent=texts.branch_save||'Save';
-                badge.after(save);
-                var hint=document.createElement('span');hint.style.marginLeft='6px';save.after(hint);
-                var key=saveRow.id.slice(0,-12);var base=document.getElementById(key+'-SAVE');
-                var fields=['cmdon','cmdoff','cmdonopt','cmdoffopt','onatdelay','offatdelay','timesetoff','timeseton','conditionon','conditionoff','repeatcount','repeattime','reihe','idreihe','cmdcomment','exit1','exit2','showreihe','repeatcond','countdownon','countdownoff'];
-                var liveSnapshot=function(){return JSON.stringify(fields.map(function(field){var els=document.getElementsByName(field+key);var el=els[0];if(!el)return null;return ['exit1','exit2','repeatcond'].includes(field)?el.checked:$(els).val();}));};
-                if(base){if(base.value==='empty')base.value=generatesaved(key);base.mswLiveSnapshot=liveSnapshot;base.mswLiveBaseline=liveSnapshot();}
-                var update=function(){var dirty=base && liveSnapshot()!==base.mswLiveBaseline;hint.textContent=dirty?(texts.branch_unsaved||'Unsaved'):'';save.style.background=dirty?'var(--msw-accent)':'var(--msw-card)';save.style.color=dirty?'white':'var(--msw-accent)';queueDirtyCheck();};
-                if(base)base.mswLiveUpdate=update;
-                save.style.cssText='margin-left:10px;padding:5px 10px;border:1px solid var(--msw-border);border-radius:5px;cursor:pointer';
-                var onEdit=function(e){if(row.contains(e.target)||fields.some(function(f){return e.target.name===f+key;}))setTimeout(update,0);};
-                document.addEventListener('input',onEdit,true);
-                document.addEventListener('change',onEdit,true);
-                document.addEventListener('click',onEdit,true);
-                var saveObserver = new MutationObserver(update);
-                saveObserver.observe(saveRow,{attributes:true,attributeFilter:['style']});
-                row.mswCleanup = function () {
-                    ['input','change','click'].forEach(function (type) { document.removeEventListener(type,onEdit,true); });
-                    saveObserver.disconnect();
-                };
-                save.addEventListener('click',function(e){e.stopPropagation();formsubmit(saveRow.id.slice(0,-12));});
-                saveRow.style.setProperty('visibility','collapse');update();
-            }
-            var all=document.getElementById('msw-save-all');if(all)all.value=texts.branch_save_all||'All branches save';
-        });
-    }
-    var formReady = false;
-    function enrich() {
-        if (formReady) refreshActionCards();
-        var routes = routeSelects();
-        routes.forEach(function (select) {
-            if (select.nextElementSibling && select.nextElementSibling.hasAttribute('data-msw-route')) return;
-            var button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'msw-modern-control msw-modern-route';
-            button.setAttribute('data-msw-route','');
-            button.textContent = texts.tab_actions;
-            button.title = texts.route_title;
-            button.addEventListener('click', function () {
-                activate('actions');
-                // Beim direkten Sprung aus dem Event-Verteiler den Zielbereich sichtbar machen.
-                var branches = root.querySelector('.msw-modern-branch-details');
-                if (branches) branches.open = true;
-                var filter = Array.from(root.querySelectorAll('#mswitch-id-filter [data-filter-id]')).find(function (entry) {
-                    return entry.getAttribute('data-filter-id') === select.value;
-                });
-                if (filter && !filter.disabled) filter.click();
-                else {
-                    var all = root.querySelector('#mswitch-id-filter [data-filter-id="all"]');
-                    if (all && !all.disabled) all.click();
-                }
-            });
-            select.insertAdjacentElement('afterend',button);
-        });
-    }
-    // Nur die vom Ausloeser abhaengigen Karten erneuern; Befehlszweige bleiben im DOM.
-    var triggerDistributorObserver;
-    function observeTriggerDistributor() {
-        if (triggerDistributorObserver) triggerDistributorObserver.disconnect();
-        var distributor = root.querySelector('#Distributor');
-        if (distributor && typeof MutationObserver !== 'undefined') {
-            triggerDistributorObserver = new MutationObserver(function () { enrich(); });
-            triggerDistributorObserver.observe(distributor,{childList:true,subtree:true});
-        }
-    }
-    mswExports.MSwitch_Modern_RefreshTriggerPanels=window.MSwitch_Modern_RefreshTriggerPanels= function (fresh, replaceDependents) {
-        if (!fresh || fresh.getAttribute('data-msw-device') !== viewDevice) throw new Error('MSwitch detail mismatch');
-        function detail(container,key) {
-            return container.querySelector('details[data-msw-view-key="'+key+'"]');
-        }
-        var trigger = detail(root,'trigger-0'), nextTrigger = detail(fresh,'trigger-0');
-        if (!trigger || !nextTrigger) throw new Error('MSwitch trigger missing');
-        var warnings = fresh.querySelector('#msw-trigger-notices');
-        if (!warnings) throw new Error('MSwitch notices missing');
-        var keys = ['trigger-1','distributor','trigger-3'];
-        if (!detail(fresh,'trigger-3')) throw new Error('MSwitch trigger details missing');
-        trigger.setAttribute('data-msw-configured',nextTrigger.getAttribute('data-msw-configured'));
-        trigger.querySelector('summary').replaceWith(document.importNode(nextTrigger.querySelector('summary'),true));
-        var oldAlert = trigger.querySelector('.msw-trig-alert'), newAlert = nextTrigger.querySelector('.msw-trig-alert');
-        if (oldAlert && newAlert) oldAlert.replaceWith(document.importNode(newAlert,true));
-        var oldWarnings = root.querySelector('#msw-trigger-notices');
-        if (oldWarnings) oldWarnings.replaceWith(document.importNode(warnings,true));
-        window.MSwitch_UndoReplace(root,fresh);
-        if (replaceDependents) {
-            var anchor = trigger.closest('[data-msw-panel]');
-            keys.forEach(function (key) {
-                var oldDetail = detail(root,key), newDetail = detail(fresh,key);
-                var oldPanel = oldDetail && oldDetail.closest('[data-msw-panel]');
-                if (newDetail) {
-                    var panel = document.importNode(newDetail.closest('[data-msw-panel]'),true);
-                    var inserted = detail(panel,key);
-                    if (oldDetail) inserted.open = oldDetail.open;
-                    if (oldPanel) oldPanel.remove();
-                    anchor.after(panel);
-                    anchor = panel;
-                    inserted.addEventListener('toggle',syncAllDisclosures);
-                } else if (oldPanel) oldPanel.remove();
-            });
-            distributorDetails = detail(root,'distributor');
-            panels = Array.from(root.querySelectorAll('[data-msw-panel]'));
-            tabs.forEach(function (item) {
-                var name = item.getAttribute('data-msw-tab');
-                item.hidden = !panels.some(function (panel) { return panel.getAttribute('data-msw-panel') === name; });
-                if (item.hidden) lockedTabs.delete(name);
-            });
-            // Nur Testevent-Listen der Befehlszweige aktualisieren, nie deren Konfiguration.
-            root.querySelectorAll('.msw-modern-actions select[id^="checkon"],.msw-modern-actions select[id^="checkoff"]').forEach(function (select) {
-                var source = fresh.querySelectorAll('.msw-modern-actions select[id^="checkon"],.msw-modern-actions select[id^="checkoff"]');
-                var match = Array.from(source).find(function (entry) { return entry.id === select.id; });
-                if (!match) return;
-                var value = select.value;
-                select.replaceChildren.apply(select,Array.from(match.options).map(function (option) { return document.importNode(option,true); }));
-                if (Array.from(select.options).some(function (option) { return option.value === value; })) select.value = value;
-            });
-            observeTriggerDistributor();
-            delete edited.distributor;
-            window.MSwitch_Modern_DirtySaved(['trigger-1','trigger-3','distributor']);
-        }
-        if (replaceDependents) delete edited.trigger;
-        tabs.forEach(function (item) {
-            if (!edited[item.getAttribute('data-msw-tab')] && item.hasAttribute('data-msw-edited')) {
-                item.removeAttribute('data-msw-edited');
-                var last = item.lastChild;
-                if (last && last.nodeType === 3 && last.textContent === ' *') last.remove();
-            }
-        });
-        activate(availableTabs().includes(active) ? active : 'trigger');
-        enrich();
-        syncAllDisclosures();
-        saveIntent = null;
-        syncHeaderIssues();
-    };
-    tabs.forEach(function (item) {
-        item.hidden = !panels.some(function (panel) {
-            return panel.getAttribute('data-msw-panel') === item.getAttribute('data-msw-tab');
-        });
-        item.addEventListener('click', function (event) {
-            var tab = item.getAttribute('data-msw-tab');
-            // Auch bei gesperrtem Verteiler kann dessen Tab den Inhalt aufklappen.
-            if (event.detail > 1) return;
-            if (!respectDisclosureState && tab === 'distributor' && distributorDetails) distributorDetails.open = true;
-            // Gesperrte Bereiche sind bereits sichtbar. Andere Bereiche nicht
-            // waehrend eines Doppelklicks ausblenden; Diagnose nur einmal laden.
-            if (lockedTabs.has(tab)) {
-                root.toggleAttribute('data-msw-diag-view',tab === 'diagnosis');
-                if (tab === 'diagnosis' && debugDetails) debugDetails.open=true;
-                return;
-            }
-            activate(tab);
-            if (!respectDisclosureState && tab === 'diagnosis' && debugDetails) debugDetails.open = true;
-            if (tab === 'diagnosis') {
-                if (!respectDisclosureState && statisticsDetails) statisticsDetails.open = true;
-                refreshStatistics();
-            }
-        });
-        item.addEventListener('dblclick', function (event) {
-            event.preventDefault();
-            var tab = item.getAttribute('data-msw-tab');
-            if (item.hidden) return;
-            if (lockedTabs.has(tab)) {
-                lockedTabs.delete(tab);
-                activate(active === tab ? tabAfterUnlock(tab) : active);
-            } else {
-                var wasActive = active === tab;
-                lockedTabs.add(tab);
-                activate(tab);
-                if (!respectDisclosureState && tab === 'distributor' && distributorDetails) distributorDetails.open = true;
-                // Beim normalen Doppelklick hat der erste Klick die Diagnose
-                // schon geoeffnet. Nur bei direktem Doppelklick nachholen.
-                if (tab === 'diagnosis' && !wasActive) {
-                    if (!respectDisclosureState && debugDetails) debugDetails.open = true;
-                    if (!respectDisclosureState && statisticsDetails) statisticsDetails.open = true;
-                    refreshStatistics();
-                }
-            }
-        });
-    });
-    if (allLockButton) {
-        allLockButton.addEventListener('click',function () { toggleAllTabLocks(); });
-    }
-    if (allDisclosureButton) {
-        allDisclosureButton.addEventListener('click',toggleAllDisclosures);
-        disclosureSections().forEach(function (section) {
-            section.addEventListener('toggle',syncAllDisclosures);
-        });
-        syncAllDisclosures();
-    }
-    root.addEventListener('click', function () {
-        // showedit/editall/closeall bleiben unveraendert. Ihre Darstellung danach abgleichen.
-        if (formReady) window.setTimeout(refreshActionCards,0);
-    });
-    root.addEventListener('change', function (event) {
-        if (formReady && event.target.matches("select[name^='idreihe']")) refreshActionCards();
-    });
-    // Gespeicherte Formwerte statt bloss angeklickter Bedienelemente vergleichen.
-    var dirtyButton = root.querySelector('#msw-header-dirty');
-    var dirtyBaselines = Object.create(null);
-    var trackedKeys = ['trigger-0','trigger-1','trigger-3','distributor','devices'];
-    var manualEventEdited = false;
-    var dirtyReady = false, dirtyTimer = null, navigationSave = null;
-    function dirtySnapshot(key) {
-        if (key === 'trigger-1') {
-            var manual = root.querySelector('#add_event');
-            return JSON.stringify(manualEventEdited && manual ? manual.value : '');
-        }
-        if (key === 'devices') {
-            var list = root.querySelector('#affected_third_devices');
-            return JSON.stringify(list ? Array.from(list.options).map(function (option) { return option.value; }) : []);
-        }
-        var selectors = {
-            'trigger-0':'#trigdevnew,#triggerwhite,#timeon,#timeoff,#timeononly,#timeoffonly,#timeonoffonly,#triggercondition',
-            'trigger-3':'#trigon,#trigoff,#trigcmdon,#trigcmdoff',
-            distributor:'#Distributor select[id^="ideventNR"],#Distributor select[id^="ideventID"],#Distributor select[id^="ideventCMD"]'
-        };
-        return JSON.stringify(Array.from(root.querySelectorAll(selectors[key])).map(function (field) { return [field.id,field.value]; }));
-    }
-    function dirtyGroups() {
-        if (!dirtyReady) return [];
-        var groups = trackedKeys.filter(function (key) { return dirtySnapshot(key) !== dirtyBaselines[key]; });
-        if (Array.from(root.querySelectorAll('.msw-modern-actions input[id$="-SAVE"]')).some(function (base) {
-            return typeof base.mswLiveSnapshot === 'function' && base.mswLiveSnapshot() !== base.mswLiveBaseline;
-        })) groups.push('branches');
-        return groups;
-    }
-    function updateDirtyHeader() {
-        dirtyTimer = null;
-        if (!dirtyReady) return;
-        var groups = dirtyGroups();
-        if (dirtyButton) dirtyButton.hidden = !groups.length;
-        edited.trigger = groups.some(function (key) { return key.indexOf('trigger-') === 0; });
-        edited.distributor = groups.includes('distributor');
-        edited.actions = groups.includes('devices') || groups.includes('branches');
-        tabs.forEach(function (item) {
-            var changed = !!edited[item.getAttribute('data-msw-tab')];
-            if (changed && !item.hasAttribute('data-msw-edited')) {
-                item.setAttribute('data-msw-edited','');
-                item.appendChild(document.createTextNode(' *'));
-            } else if (!changed && item.hasAttribute('data-msw-edited')) {
-                item.removeAttribute('data-msw-edited');
-                var last = item.lastChild;
-                if (last && last.nodeType === 3 && last.textContent === ' *') last.remove();
-            }
-        });
-        var status = root.querySelector('.msw-modern-dirty[data-msw-edited]');
-        if (status) status.textContent = groups.includes('branches') ? (texts.branch_unsaved || 'Unsaved changes') : '';
-    }
-    function queueDirtyCheck() {
-        if (!dirtyReady || dirtyTimer !== null) return;
-        dirtyTimer = window.setTimeout(updateDirtyHeader,0);
-    }
-    mswExports.MSwitch_Modern_DirtySaved=window.MSwitch_Modern_DirtySaved= function (keys) {
-        if (!dirtyReady) return;
-        keys.forEach(function (key) {
-            if (key === 'trigger-1') manualEventEdited = false;
-            if (trackedKeys.includes(key)) dirtyBaselines[key] = dirtySnapshot(key);
-        });
-        queueDirtyCheck();
-    };
-    // Eigener, lokalisierter Hinweis fuer Linknavigation und alte Speicheraufrufe.
-    // Bei Schliessen/Neuladen bleibt der native beforeunload-Dialog unveraendert.
-    async function confirmDirtyNavigation(savedKey) {
-        var pending = dirtyGroups().some(function (key) { return key !== savedKey; });
-        if (!pending) return true;
-        var message = texts.leave_unsaved_confirm;
-        if (!message || message === '[leave_unsaved_confirm]') {
-            message = 'There are changed, unsaved data. Leave this page? Unsaved changes will be lost.';
-        }
-        return MSwitch_Dialog.ask(message,{titleKey:'dialog_leave',actionKey:'dialog_leave_action',tone:'danger'});
-    }
-    function markNavigation(savedKey) {
-        var marker = {key:savedKey,confirmed:true,groups:dirtyGroups()};
-        navigationSave = marker;
-        window.setTimeout(function () { if (navigationSave === marker) navigationSave = null; },1500);
-        return marker;
-    }
-    mswExports.MSwitch_Modern_PrepareNavigationSave=window.MSwitch_Modern_PrepareNavigationSave= async function (key) {
-        if (!(await confirmDirtyNavigation(key))) return false;
-        markNavigation(key);
-        return true;
-    };
-    mswListen(document,'click',async function (event) {
-        if (!event.isTrusted || event.defaultPrevented || event.button !== 0 ||
-            event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !dirtyGroups().length) return;
-        var anchor = event.target && event.target.closest ? event.target.closest('a[href]') : null;
-        if (!anchor || anchor.hasAttribute('download') || (anchor.getAttribute('href') || '').trim().startsWith('#')) return;
-        var target = anchor.getAttribute('target') || '';
-        if (target && target.toLowerCase() !== '_self') return;
-        var url;
-        try { url = new URL(anchor.href,window.location.href); } catch (ignore) { return; }
-        if (!['http:','https:'].includes(url.protocol)) return;
-        var here = new URL(window.location.href);
-        if (url.origin === here.origin && url.pathname === here.pathname &&
-            url.search === here.search && url.hash && url.hash !== here.hash) return;
-        // Erst den echten Klick anhalten, dann nach ausdruecklicher Freigabe den Link neu ausloesen.
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        if (!(await confirmDirtyNavigation(null)) || !root.isConnected || !anchor.isConnected || anchor.href!==url.href) return;
-        markNavigation(null);
-        anchor.click();
-    },true);
-    function noteEdit(event) {
-        if (event.type === 'input' && event.isTrusted && event.target.id === 'add_event') manualEventEdited = true;
-        queueDirtyCheck();
-    }
-    mswListen(document,'input',noteEdit,true);
-    mswListen(document,'change',noteEdit,true);
-    mswListen(document,'click',queueDirtyCheck,true);
-    mswListen(document,'focusout',queueDirtyCheck,true);
-    mswListen(window,'beforeunload',function (event) {
-        var saving = navigationSave;
-        navigationSave = null;
-        if (saving && saving.confirmed && dirtyGroups().every(function (key) { return saving.groups.includes(key); })) return;
-        if (!dirtyGroups().some(function (key) { return !saving || key !== saving.key; })) return;
-        event.preventDefault();
-        event.returnValue = '';
-    });
-    if (dirtyButton) dirtyButton.addEventListener('click',function () {
-        var groups = new Set(dirtyGroups());
-        if (!groups.size) { updateDirtyHeader(); return; }
-        var sections = disclosureSections();
-        var changed = sections.filter(function (section) {
-            return groups.has(section.getAttribute('data-msw-view-key'));
-        });
-        if (!changed.length) return;
-        // Alle betroffenen Hauptreiter gleichzeitig sichtbar machen. Alte Sperren
-        // ersetzen, damit ausschliesslich geaenderte Bereiche aufgeklappt bleiben.
-        var changedTabs = Array.from(new Set(changed.map(function (section) {
-            var panel = section.closest('[data-msw-panel]');
-            return panel && panel.getAttribute('data-msw-panel');
-        }).filter(Boolean)));
-        respectDisclosureState = true;
-        lockedTabs.clear();
-        changedTabs.slice(1).forEach(function (tab) { lockedTabs.add(tab); });
-        activate(changedTabs[0]);
-        sections.forEach(function (section) {
-            section.open = groups.has(section.getAttribute('data-msw-view-key'));
-        });
-        // Unabhaengig vom bisherigen ID-Filter alle geaenderten Befehlszweige
-        // ermitteln und nur deren Editoren oeffnen. Keine Speicherung ausloesen.
-        var rows = actions().map(function (row) {
-            var base = row.querySelector('input[id$="-SAVE"]');
-            return {row:row, editor:branchEditor(row), changed:groups.has('branches') &&
-                !!base && typeof base.mswLiveSnapshot === 'function' && base.mswLiveSnapshot() !== base.mswLiveBaseline};
-        });
-        var all = root.querySelector('#mswitch-id-filter [data-filter-id="all"]');
-        if (all && !all.disabled && rows.some(function (entry) {
-            return entry.changed && entry.row.getClientRects().length === 0;
-        })) all.click();
-        rows.forEach(function (entry) {
-            if (entry.editor && entry.editor.expanded !== entry.changed && !entry.editor.button.disabled) {
-                entry.editor.button.click();
-            }
-        });
-        refreshActionCards();
-        syncAllDisclosures();
-        var firstBranch = rows.find(function (entry) { return entry.changed; });
-        var first = changed[0].getAttribute('data-msw-view-key') === 'branches' && firstBranch ? firstBranch.row : changed[0];
-        first.scrollIntoView({block:'nearest'});
-    });
-    var branchObserver;
-    function observeBranches() {
-        if (branchObserver) branchObserver.disconnect();
-        var branchArea = root.querySelector('.msw-modern-actions');
-        if (branchArea && typeof MutationObserver !== 'undefined') {
-            branchObserver = new MutationObserver(function (records) {
-                if (records.some(function (record) {
-                    return record.target.matches('tr[name$="-EDIT"],input.msw-branch-edit-proxy');
-                })) refreshActionCards();
-            });
-            branchObserver.observe(branchArea,{subtree:true,attributes:true,attributeFilter:['style','hidden','disabled']});
-        }
-    }
-    // MSW_SECTION_AJAX: Nur gespeicherte Abschnitte ersetzen, keine globale
-    // Initialisierung und keine Veraenderung von Eventmonitor, Tabs oder Fremdeingaben.
-    mswExports.MSwitch_Modern_DirtyGroups=window.MSwitch_Modern_DirtyGroups= dirtyGroups;
-    mswExports.MSwitch_Modern_RefreshSavedPanels=window.MSwitch_Modern_RefreshSavedPanels= function (fresh, kind) {
-        if (!fresh || fresh.getAttribute('data-msw-device') !== viewDevice) throw new Error('MSwitch detail mismatch');
-        function detail(container,key) { return container.querySelector('details[data-msw-view-key="'+key+'"]'); }
-        var keys = kind === 'devices' ? ['branches','distributor'] : [kind];
-        var pairs = [];
-        keys.forEach(function (key) {
-            var old = detail(root,key), next = detail(fresh,key);
-            if (!old && !next && key === 'distributor') return;
-            if (!old || !next) throw new Error('Section missing: '+key);
-            pairs.push({key:key,old:old,next:next});
-        });
-        var devices = kind === 'devices' ? detail(root,'devices') : null;
-        var nextDevices = kind === 'devices' ? detail(fresh,'devices') : null;
-        if (kind === 'devices' && (!devices || !nextDevices)) throw new Error('Device selection missing');
-        var branchStates = kind === 'devices' ? actions().map(branchEditor).filter(Boolean).filter(function (b) {return b.expanded;}).map(function (b) {return b.key;}) : [];
-        // Neue Knoten vor dem Einsetzen importieren und keine Skripte aus der Antwort ausfuehren.
-        pairs.forEach(function (pair) {
-            pair.nodes = Array.from(pair.next.childNodes).map(function (node) {return document.importNode(node,true);});
-            pair.nodes.forEach(function (node) { if (node.querySelectorAll) node.querySelectorAll('script').forEach(function (script) {script.remove();}); });
-            pair.nodes = pair.nodes.filter(function (node) {return node.nodeName !== 'SCRIPT';});
-        });
-        if (kind === 'devices') {
-            if (branchObserver) branchObserver.disconnect();
-            actions().forEach(function (row) { if (row.mswCleanup) row.mswCleanup(); });
-        }
-        pairs.forEach(function (pair) {
-            pair.old.replaceChildren.apply(pair.old,pair.nodes);
-            pair.old.setAttribute('data-msw-configured',pair.next.getAttribute('data-msw-configured'));
-        });
-        if (devices) {
-            devices.setAttribute('data-msw-configured',nextDevices.getAttribute('data-msw-configured'));
-            devices.querySelector('summary').replaceWith(document.importNode(nextDevices.querySelector('summary'),true));
-            // Die bereits bestaetigte Auswahl und den Filter der Geraeteverwaltung erhalten.
-            ALLDEVICESSELECTED = Array.from(root.querySelector('#affected_third_devices').options).map(function (option) {return option.value;}).filter(Boolean);
-            MSwitch_Init_RefreshedBranches();
-            if (window.MSwitch_Modern_RefreshIDFilter) window.MSwitch_Modern_RefreshIDFilter();
-            refreshActionCards();
-            // Offene Editoren nur fuer weiterhin vorhandene Zweige wiederherstellen.
-            actions().forEach(function (row) {
-                var branch = branchEditor(row);
-                if (branch && !branch.button.disabled && branchStates.includes(branch.key) !== branch.expanded) {
-                    if (branch.expanded) hideedit(branch.key.slice(0,-5));
-                    else showedit(branch.key.slice(0,-5));
-                }
-            });
-            refreshActionCards();
-            observeBranches();
-        }
-        if (kind === 'distributor' || kind === 'devices') {
-            distributorDetails = detail(root,'distributor');
-            DISTRIBUTLINES = Array.from(root.querySelectorAll('#Distributor select[id^="ideventNR"]')).reduce(function (max,element) {
-                var n = Number(element.id.slice('ideventNR'.length));
-                return Number.isInteger(n) ? Math.max(max,n+1) : max;
-            },0);
-            observeTriggerDistributor();
-        }
-        if (kind === 'trigger-3') {
-            MSwitch_Trigger_BindDetails(root);
-            var oldWarnings = root.querySelector('#msw-trigger-notices'), nextWarnings = fresh.querySelector('#msw-trigger-notices');
-            if (oldWarnings && nextWarnings) oldWarnings.replaceWith(document.importNode(nextWarnings,true));
-            // Testevent-Auswahl aktualisieren, dabei die aktuelle Auswahl erhalten.
-            root.querySelectorAll('.msw-modern-actions select[id^="checkon"],.msw-modern-actions select[id^="checkoff"]').forEach(function (select) {
-                var next = Array.from(fresh.querySelectorAll('.msw-modern-actions select[id^="checkon"],.msw-modern-actions select[id^="checkoff"]')).find(function (entry) {return entry.id === select.id;});
-                if (!next) return;
-                var value = select.value, old = select.options[select.selectedIndex];
-                var options = Array.from(next.options).map(function (option) {return document.importNode(option,true);});
-                if (old && !options.some(function (option) {return option.value === value;})) options.unshift(document.importNode(old,true));
-                select.replaceChildren.apply(select,options);
-                if (old) select.value = value;
-            });
-        }
-        window.MSwitch_UndoReplace(root,fresh);
-        root.setAttribute('data-msw-saved-config',fresh.getAttribute('data-msw-saved-config'));
-        MSwitch_Trigger_UpdateDependencyBaseline(kind);
-        window.MSwitch_Modern_DirtySaved(kind === 'devices' ? ['devices','distributor'] : [kind]);
-        enrich();
-        syncAllDisclosures();
-        saveIntent = null;
-        syncHeaderIssues();
-    };
-
-    // Undo/Redo: serverseitigen Stand der Editoren einsetzen, Diagnose/Monitor und Tabs bleiben erhalten.
-    mswExports.MSwitch_Modern_RefreshUndoPanels=window.MSwitch_Modern_RefreshUndoPanels=function(fresh){
-        if(!fresh||fresh.dataset.mswDevice!==viewDevice)throw Error('Gerät stimmt nicht überein');
-        const keys=['trigger-0','trigger-1','distributor','trigger-3','devices','branches'];
-        const find=(r,k)=>r.querySelector('details[data-msw-view-key="'+k+'"]');
-        const state=new Map(keys.map(k=>[k,find(root,k)?.open]));
-        const expanded=actions().map(branchEditor).filter(b=>b&&b.expanded).map(b=>b.key);
-        const oldMonitor=root.querySelector('#eventmonitor'),monitoring=!!oldMonitor?.checked,paused=mswEventMonitorPaused;
-        const priorEvents=monitoring&&Array.isArray(events)?events.slice():[];
-        const initialSource=DEVICETOTRIGGERSELECT;
-        // JSON-Daten aus dem serverseitigen Script lesen, niemals Script ausführen.
-        function data(name){
-            const pattern=new RegExp('^var[ ]+'+name+'[ ]*=');
-            for(const script of fresh.ownerDocument.scripts){for(const row of script.textContent.split(String.fromCharCode(10))){const line=row.trim();if(pattern.test(line)&&line.endsWith(';'))return JSON.parse(line.slice(line.indexOf('=')+1,-1));}}
-            throw Error('Ansichtsdaten fehlen: '+name);
-        }
-        const src=data('DEVICETOTRIGGERSELECT'),selected=data('ALLDEVICESSELECTED'),
-            devs=data('ALLDEVICES'),aliases=data('ALLDEVICESALIAS'),types=data('ALLDEVICESTYPE'),
-            triggerDevs=data('ALLDEVICESTOTRIGGER'),triggerLabels=data('ALLDEVICESTOTRIGGERZUSATZ');
-        const newPanels=keys.map(k=>{const detail=find(fresh,k);if(!detail)return null;const p=document.importNode(detail.closest('[data-msw-panel]'),true);
-            p.querySelectorAll('script').forEach(x=>x.remove());const d=find(p,k);if(state.get(k)!==undefined)d.open=state.get(k);return {p,d};}).filter(Boolean);
-        if(!newPanels.length||!find(fresh,'branches'))throw Error('Konfigurationsbereiche fehlen');
-        const oldUndo=root.querySelector('.msw-header-undo'),nextUndo=fresh.querySelector('.msw-header-undo');
-        if(!oldUndo||!nextUndo)throw Error('Undo-Anzeige fehlt');
-        const anchor=root.querySelector('#msw-trigger-notices'),nextAnchor=fresh.querySelector('#msw-trigger-notices');
-        if(!anchor||!nextAnchor)throw Error('Auslöserbereich fehlt');
-        if(branchObserver)branchObserver.disconnect();
-        if(triggerDistributorObserver)triggerDistributorObserver.disconnect();
-        actions().forEach(row=>{if(row.mswCleanup)row.mswCleanup()});
-        keys.forEach(k=>find(root,k)?.closest('[data-msw-panel]')?.remove());
-        anchor.replaceChildren(...Array.from(nextAnchor.childNodes).map(n=>document.importNode(n,true)));
-        let last=anchor;
-        newPanels.forEach(({p,d})=>{last.after(p);last=p;d.addEventListener('toggle',syncAllDisclosures)});
-        function options(id,values,labels,wanted){const sel=root.querySelector('#'+id);if(!sel)return;sel.replaceChildren(...values.filter(Boolean).map(v=>{const i=values.indexOf(v);return new Option(labels?.[i]||v,v)}));if(wanted!==undefined)sel.value=wanted;}
-        t=$('#MSwitchWebTR');DEVICETOTRIGGERSELECT=src;TRIGGERDEVICEHTML=src;ALLDEVICESSELECTED=selected;ALLDEVICES=devs;ALLDEVICESALIAS=aliases;ALLDEVICESALIAS.unshift('');ALLDEVICESTYPE=types;ALLDEVICESTOTRIGGER=triggerDevs;ALLDEVICESTOTRIGGERZUSATZ=triggerLabels;
-        options('trigdevnew',triggerDevs,triggerLabels,src);options('affected_third_devices',selected);
-        options('affected_second_devices',devs,devs.map((v,i)=>ALLDEVICESALIAS[i]?v+' (a:'+ALLDEVICESALIAS[i]+')':v));
-        options('modtype',['.*',...new Set(types.filter(Boolean))]);
-        distributorDetails=find(root,'distributor');DISTRIBUTLINES=Array.from(root.querySelectorAll('#Distributor select[id^="ideventNR"]')).reduce((n,e)=>Math.max(n,Number(e.id.slice(9))+1||0),0);
-        panels=Array.from(root.querySelectorAll('[data-msw-panel]'));
-        tabs.forEach(item=>{const name=item.dataset.mswTab;item.hidden=!panels.some(p=>p.dataset.mswPanel===name);if(item.hidden)lockedTabs.delete(name)});
-        root.setAttribute('data-msw-saved-config',fresh.getAttribute('data-msw-saved-config'));
-        root.setAttribute('data-msw-runtime',fresh.getAttribute('data-msw-runtime'));
-        // Native FHEMWEB-Tabellen enthalten die aktuellen serverseitigen Readings/Attribute.
-        // Nur deren Inhalt erneuern, keinen Seitenscriptcode ausführen.
-        for(const selector of ['.makeTable.internals','.makeTable.readings','.makeTable.attributes']){
-            const old=document.querySelector(selector),next=fresh.ownerDocument.querySelector(selector);
-            if(!old||!next)continue;
-            const copy=document.importNode(next,true);copy.querySelectorAll('script').forEach(n=>n.remove());
-            old.replaceWith(copy);if(typeof FW_replaceWidgets==='function')FW_replaceWidgets($(copy));
-        }
-        ['.msw-modern-sub'].forEach(sel=>{const old=root.querySelector(sel),next=fresh.querySelector(sel);if(old&&next)old.replaceChildren(...Array.from(next.childNodes).map(n=>document.importNode(n,true)))});
-        if(typeof FW_replaceWidgets==='function')newPanels.forEach(({p})=>FW_replaceWidgets($(p)));MSwitch_Init_RefreshedBranches();if(window.MSwitch_Modern_RefreshIDFilter)window.MSwitch_Modern_RefreshIDFilter();
-        refreshActionCards();actions().forEach(row=>{const b=branchEditor(row);if(b&&!b.button.disabled&&expanded.includes(b.key)!==b.expanded){if(b.expanded)hideedit(b.key.slice(0,-5));else showedit(b.key.slice(0,-5))}});
-        refreshActionCards();observeBranches();observeTriggerDistributor();MSwitch_Trigger_Bind();
-        const monitor=root.querySelector('#eventmonitor');if(monitor){monitor.checked=monitoring;MSwitch_EventMonitor_Set(monitor,src===initialSource?priorEvents:[],paused)}
-        MSwitch_EventSave_Sync(MSwitch_EventSave_State(fresh.ownerDocument));
-        window.MSwitch_UndoReplace(root,fresh);
-        window.MSwitch_Modern_DirtySaved(trackedKeys);enrich();syncAllDisclosures();saveIntent=null;syncHeaderIssues();
-        activate(availableTabs().includes(active)?active:availableTabs()[0]);if(MSwitch_EventSave_State(document)==='on')MSwitch_LiveEventSchedule();
-    };
-
-    function focusResourceSetting(){
-        const url=new URL(location.href),target=url.searchParams.get('mswResource');
-        if(url.searchParams.get('detail')!==viewDevice || !/^(events|timer[0-5])$/.test(target))return;
-        const events=target==='events';
-        const id=events?'eventsave':['','timeon','timeoff','timeononly','timeoffonly','timeonoffonly'][Number(target.slice(-1))];
-        const panel=root.querySelector('[data-msw-view-key="trigger-0"]');
-        const heading=panel?.querySelector('.msw-trig-hint')?.closest('tr')||panel?.querySelector('summary');
-        const field=(id && root.querySelector('[data-msw-panel="trigger"] #'+id))||(!events && heading);
-        if(!field)return;
-        url.searchParams.delete('mswResource');
-        history.replaceState(history.state,'',url.href);
-        activate('trigger');
-        for(let node=field.parentElement;node&&node!==root;node=node.parentElement){
-            if(node.tagName==='DETAILS')node.open=true;
-        }
-        syncAllDisclosures();
-        const focus=!events && (!field.getClientRects().length||getComputedStyle(field).visibility!=='visible')?heading:field;
-        if(focus)highlightResource(focus,focus.closest('.msw-evt-check,.msw-trig-field')||focus);
-    }
-    // Erst nach MSwitch_Web.js/teststart die gemeinsamen Formularfelder auswerten.
-    mswExports.MSwitch_Modern_Init=window.MSwitch_Modern_Init= function () {
-        applyFhemTheme();
-        formReady = true;
-        enrich();
-        if (!dirtyReady) {
-            trackedKeys.forEach(function (key) { dirtyBaselines[key] = dirtySnapshot(key); });
-            dirtyReady = true;
-        }
-        queueDirtyCheck();
-        if (!viewInitialized) {
-            viewInitialized = true;
-            restoreViewState(savedView);
-            focusResourceSetting();
-            if(jump7)focusJumpLog();
-            savedView = null;
-        }
-        syncAllDisclosures();
-        observeBranches();
-        // Neue Event-Verteiler aus rawcode werden weiterhin vom alten JS erzeugt.
-        observeTriggerDistributor();
-    };
-    if(jump7) {
-        activate('diagnosis');
-        mswListen(window,'pageshow',function(){if(active==='diagnosis')focusJumpLog();});
-    }
-    var issueButton = root.querySelector('#msw-header-issues'), issueIndex = 0, issueMark, issueTimer;
-    function syncHeaderIssues() {
-        if (!issueButton) return [];
-        var items = Array.from(root.querySelectorAll('[data-msw-panel] .msw-missing'));
-        issueButton.hidden = !items.length;
-        if (!items.length) { issueIndex = 0; return items; }
-        issueIndex %= items.length;
-        var trigger = items[issueIndex].classList.contains('msw-missing-trigger');
-        var de = issueButton.dataset.de === '1';
-        issueButton.querySelector('strong').textContent = trigger ? (de?'Auslöser fehlt':'Missing trigger') : (de?'Zielgerät fehlt':'Missing target');
-        issueButton.querySelector('small').textContent = (trigger ? (de?'Zum Auslöser':'Show trigger') : (de?'Zum Zweig':'Show branch')) +
-            (items.length > 1 ? ' · '+(issueIndex+1)+'/'+items.length : '');
-        return items;
-    }
-    function jumpToIssue() {
-        var items = syncHeaderIssues(), mark = items[issueIndex];
-        if (!mark) return;
-        activate(mark.closest('[data-msw-panel]').getAttribute('data-msw-panel'));
-        for (var el = mark.parentElement; el && el !== root; el = el.parentElement)
-            if (el.tagName === 'DETAILS') el.open = true;
-        var all = root.querySelector('#mswitch-id-filter [data-filter-id="all"]');
-        if (all && !mark.classList.contains('msw-missing-trigger') && !mark.getClientRects().length && !all.disabled) all.click();
-        syncAllDisclosures();
-        clearTimeout(issueTimer);
-        if (issueMark) issueMark.classList.remove('msw-issue-focus');
-        issueMark = mark;
-        mark.classList.add('msw-issue-focus');
-        mark.tabIndex = -1;
-        requestAnimationFrame(function(){
-            if (!mark.isConnected || issueMark !== mark) return;
-            mark.focus({preventScroll:true});
-            mark.scrollIntoView({block:'center',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
-        });
-        issueTimer = setTimeout(function(){mark.classList.remove('msw-issue-focus');issueMark=null;},3000);
-        issueIndex++;
-        syncHeaderIssues();
-    }
-    if (issueButton) mswListen(issueButton,'click',jumpToIssue);
-    syncHeaderIssues();
-    // Auch vor dem Laden des bestehenden Scripts bleiben die Tabs bedienbar.
-    enrich();
+    var root=document.getElementById('msw-modern-root');
+    if(root)root.mswBootArgs=[texts,typeof mswReportStrings==='undefined'?undefined:mswReportStrings];
 })();
 </script>
 MSW_MODERN_JS
@@ -22171,6 +18319,46 @@ MSW_MODERN_JS
 # ======================================================================
 # Aufbereitung der Befehlszweige
 # ======================================================================
+# Begrenzte FIFO-Speicher. Schlüssel sind Eingabedaten, keine Live-Ergebnisse.
+sub MSwitch_RuntimeRemember {
+    my ($pool,$key,$value,$limit)=@_;
+    my $queue=($pool->{queue}//=[]);
+    if (!exists $pool->{values}{$key}) {
+        delete $pool->{values}{shift @$queue} if @$queue >= $limit;
+        push @$queue,$key;
+    }
+    return $pool->{values}{$key}=$value;
+}
+my (%mswCommands,%mswConditions,%mswPatterns,%mswSubscriptions);
+sub MSwitch_Command_BuildHash($);
+sub MSwitch_CommandForget {
+    my ($name)=@_;
+    my $old=delete $mswCommands{values}{$name} or return;
+    $mswCommands{bytes}-=$old->{cost};
+    @{$mswCommands{queue}}=grep {$_ ne $name} @{$mswCommands{queue}};
+}
+sub MSwitch_CommandPrepared {
+    my ($Name)=@_;
+    my $wire=ReadingsVal($Name,'.Device_Affected_Details_new','no_device');
+    my $entry=$mswCommands{values}{$Name};
+    return $entry if $entry && $entry->{wire} eq $wire;
+    MSwitch_CommandForget($Name) if $entry;
+    my %details=MSwitch_Command_BuildHash($Name);
+    my $fresh={wire=>$wire,details=>\%details};
+    return $fresh if length($wire)>65536 || keys(%details)>1600;
+    # Nur bei einem Cache-Miss kalkulieren. Reserve für den Sortierplan.
+    my $limit=8+keys %{$modules{MSwitch}{defptr}};
+    $limit=512 if $limit>512;
+    my $cost=4096+3*length($wire)+256*keys(%details);
+    my $queue=($mswCommands{queue}//=[]);
+    while (@$queue && (@$queue>=$limit || $mswCommands{bytes}+$cost>8*1024*1024)) {
+        my $old=delete $mswCommands{values}{shift @$queue};
+        $mswCommands{bytes}-=$old->{cost};
+    }
+    $fresh->{cost}=$cost;
+    $mswCommands{bytes}+=$cost;
+    return MSwitch_RuntimeRemember(\%mswCommands,$Name,$fresh,$limit);
+}
 sub MSwitch_Command_BuildHash($) {
     # Vorher: MSwitch_makeCmdHash
     my $loglevel = 5;
@@ -22472,9 +18660,9 @@ my $argbridge = $hash->{helper}{argbridge};
 
     if ( !$execids ) { $execids = "0" }
     my $showevents = AttrVal( $name, "MSwitch_generate_Events", 0 );
-    if ( AttrVal( $name, 'MSwitch_Debug', '0' ) ne "0" ) { $showevents = 1 }
-
     my $debugmode      = AttrVal( $name, 'MSwitch_Debug',         "0" );
+    $showevents = 1 if $debugmode ne "0";
+
     my $expertmode     = AttrVal( $name, 'MSwitch_Expert',        "0" );
     my $delaymode      = AttrVal( $name, 'MSwitch_Delete_Delays', '0' );
     my $attrrandomtime = AttrVal( $name, 'MSwitch_RandomTime',    '' );
@@ -22521,19 +18709,21 @@ my $argbridge = $hash->{helper}{argbridge};
         MSwitch_Delete_Delay( $hash, $name );
     }
 
-    my %devicedetails = MSwitch_Command_BuildHash($name);
-    if (ReadingsVal($name,'.Device_Affected','no_device') eq 'no_device') { MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($comand)." | Keine Zielgeräte konfiguriert"); return; }
-
-    # betroffene geräte suchen
-    my @devices =
-      split( /,/, ReadingsVal( $name, '.Device_Affected', 'no_device' ) );
+    my $affected = ReadingsVal($name,'.Device_Affected','no_device');
+    if ($affected eq 'no_device') { MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,MSwitch_Log_Branch($comand)." | Keine Zielgeräte konfiguriert"); return; }
+    my $prepared=MSwitch_CommandPrepared($name);
+    # SetMagic und Laufzeitersetzungen dürfen die Vorlage nicht verändern.
+    my %devicedetails = %{$prepared->{details}};
+    my @devices = split( /,/, $affected );
 
     my $update     = '';
     my $testtoggle = '';
 
     # liste nach priorität ändern , falls expert
 
-    @devices = MSwitch_Priority( $hash, $execids, @devices );
+    if ( AttrVal($name, 'MSwitch_Expert', '0') eq '1' ) {
+        @devices = MSwitch_PreparedPriority($hash,$execids,$prepared,$affected,\@devices);
+    }
 
     my $lastdevice;
     my @execute;
@@ -22552,15 +18742,15 @@ my $argbridge = $hash->{helper}{argbridge};
             MSwitch_Delete_Delay( $hash, $device );
         }
 
-        my @devicesplit = split( /-AbsCmd/, $device );
-        my $devicenamet = $devicesplit[0];
+        my ($devicenamet) = split( /-AbsCmd/, $device );
 
         # teste auf on kommando
         my $key      = $device . "_" . $comand;
         my $timerkey = $device . "_time" . $comand;
-        my $logbranch = MSwitch_Log_Enabled($name,7)
+        my $logAction = MSwitch_Log_Enabled($name,7);
+        my $logbranch = $logAction
             ? MSwitch_Log_Branch($comand)." | $device | ID ".($devicedetails{$device."_id"} // "0") : "";
-        MSwitch_Log_Enabled($name,7) && MSwitch_LOG($name,7,"$logbranch | Prüfe Aktion: ".($devicedetails{$key} // ""));
+        $logAction && MSwitch_LOG($name,7,"$logbranch | Prüfe Aktion: ".($devicedetails{$key} // ""));
 
         my ( $evtparts1, $evtparts2, $evtparts3 ) = split( /:/, $event, 3 );
         my $evtfull = $event;
@@ -23500,34 +19690,21 @@ sub MSwitch_Condition_Evaluate($$$) {
 	
 	
 	
-	$condition =~ s/#\[dp\]/:/g;
-	$condition =~ s/#\[sp\]/ /g;
-
-    # Auf Klammerfehler prüfen.
-
-    my $anzahlk1 = $condition =~ tr/{//;
-    my $anzahlk2 = $condition =~ tr/}//;
-
-    if ( $anzahlk1 ne $anzahlk2 ) {
-        MSwitch_Condition_Report($name,$logcontext,$conditionorg,$event,"NICHT ERFÜLLT",undef,undef,"Syntaxfehler: ungleiche Anzahl geschweifte Klammern { }") if $trace7;
-        $hash->{helper}{conditioncheck} = "Klammerfehler";
-        return "false";
+    my $static=$mswConditions{values}{$condition};
+    unless ($static) {
+        my $text=$condition;
+        $text =~ s/#\[dp\]/:/g;
+        $text =~ s/#\[sp\]/ /g;
+        my $error= ($text =~ tr/{//) != ($text =~ tr/}//) ? 'geschweifte Klammern { }'
+                  : ($text =~ tr/(//) != ($text =~ tr/)//) ? 'runde Klammern ( )'
+                  : ($text =~ tr/[//) != ($text =~ tr/]//) ? 'eckige Klammern [ ]' : '';
+        $static=[$text,$error];
+        MSwitch_RuntimeRemember(\%mswConditions,$condition,$static,128) if length($condition)<=2048;
     }
-
-    $anzahlk1 = $condition =~ tr/(//;
-    $anzahlk2 = $condition =~ tr/)//;
-
-    if ( $anzahlk1 ne $anzahlk2 ) {
-        MSwitch_Condition_Report($name,$logcontext,$conditionorg,$event,"NICHT ERFÜLLT",undef,undef,"Syntaxfehler: ungleiche Anzahl runde Klammern ( )") if $trace7;
-        $hash->{helper}{conditioncheck} = "Klammerfehler";
-        return "false";
-    }
-
-    $anzahlk1 = $condition =~ tr/[//;
-    $anzahlk2 = $condition =~ tr/]//;
-
-    if ( $anzahlk1 ne $anzahlk2 ) {
-        MSwitch_Condition_Report($name,$logcontext,$conditionorg,$event,"NICHT ERFÜLLT",undef,undef,"Syntaxfehler: ungleiche Anzahl eckige Klammern [ ]") if $trace7;
+    $condition=$static->[0];
+    if ($static->[1]) {
+        MSwitch_Condition_Report($name,$logcontext,$conditionorg,$event,"NICHT ERFÜLLT",undef,undef,
+            "Syntaxfehler: ungleiche Anzahl ".$static->[1]) if $trace7;
         $hash->{helper}{conditioncheck} = "Klammerfehler";
         return "false";
     }
@@ -25745,7 +21922,13 @@ sub MSwitch_Trigger_Check(@) {
     }
 
 
-    if ( $eventcopy =~ m/^$triggerfield/ ) 
+    my $pattern=$mswPatterns{values}{$triggerfield};
+    if (!$pattern) {
+        $pattern=qr/^$triggerfield/;
+        MSwitch_RuntimeRemember(\%mswPatterns,$triggerfield,$pattern,128)
+            if length($triggerfield)<=512 && $triggerfield !~ /[{}]/;
+    }
+    if ( $eventcopy =~ $pattern )
 	{
         $answer = "wahr";
     }
@@ -25878,6 +22061,7 @@ sub MSwitch_Structure_NormalizeDevice {
             # Im selben FHEM-Task, ohne Ereignis; bisherige Felder/Zeiten bleiben unverändert.
             delete @{$data{MSwitch}{$name}}{qw(Device_Affected_Details TCond)};
             delete @{$h->{helper}}{qw(config mswConfigDiag)};
+            MSwitch_CommandForget($name);
             readingsSingleUpdate($h,'.Device_Affected_Details_new',$new,0);
             delete $h->{helper}{mswStructureRowsError};
             Log3($name,3,"$name MSwitch: $n V6.3-Zweige auf 23 Felder ergänzt (nur Endfelder). Sicherung: $path");
@@ -26407,7 +22591,7 @@ sub MSwitch_FullBackup(@) {
     }
     $newtime =~ s/($MONKEYS)/$MONATE{$1}/g;
 	$newtime =~ s/://g;
-    $BD .= "#T -> Fullrestore\n";
+    my $encoded = MSwitch_Hex("#T -> Fullrestore\n");
     # Beim Sichern und Löschen alle definierten MSwitch-Geräte erfassen, nicht nur defptr.
     my @devices = $arg eq "delete" ? devspec2array("TYPE=MSwitch") : keys %{ $modules{MSwitch}{defptr} };
     my @delete_after_backup;
@@ -26466,9 +22650,11 @@ my $uuid = $defs{$testdevice}{FUUID};
             $BD .= $inhalt . "\n";
         }
 
+        $encoded .= MSwitch_Hex($BD);
+        $BD = "";
         push @delete_after_backup, $testdevice if $arg eq "delete";
     }
-$BD = MSwitch_Hex($BD);
+    $BD = $encoded;
 
 my $pfad =  AttrVal( 'global', 'backupdir', $restoredirn ) ;
 $pfad.="/MSwitch/";
@@ -26557,12 +22743,14 @@ sub MSwitch_Get_BackupContents(@) {
 	
 	my $pfad =  AttrVal( 'global', 'backupdir', $restoredirn ) ;
 	$pfad.="/MSwitch/";
-    open( BACKUPDATEI, "<" . $pfad . $string )
-      || return "no Backupfile found!";
-    while (<BACKUPDATEI>) {
-        $Zeilen .= $_;
+    open(my $input, '<', $pfad.$string) or return "no Backupfile found!";
+    while (1) {
+        my $n=read($input,my $chunk,65536);
+        return "Backup-Lesefehler" unless defined $n;
+        last unless $n;
+        $Zeilen .= $chunk;
     }
-    close(BACKUPDATEI);
+    close($input) or return "Backup-Lesefehler";
     return $Zeilen;
 }
 
@@ -26656,13 +22844,14 @@ sub MSwitch_Backup_RestoreAll(@) {
 	}
 	else
 	{
-    open( BACKUPDATEI, "<" . $pfad . $string )
-      || return "no Backupfile found!";
-
-    while (<BACKUPDATEI>) {
-        $Zeilen .= $_;
+    open(my $input, '<', $pfad.$string) or return "no Backupfile found!";
+    while (1) {
+        my $n=read($input,my $chunk,65536);
+        return "Backup-Lesefehler" unless defined $n;
+        last unless $n;
+        $Zeilen .= $chunk;
     }
-    close(BACKUPDATEI);
+    close($input) or return "Backup-Lesefehler";
 }
 
 
@@ -27981,42 +24170,58 @@ sub MSwitch_Priority(@) {
     # Vorher: MSwitch_priority
     my ( $hash, $execids, @devices ) = @_;
     my $name = $hash->{NAME};
-    my @execids = split( /,/, $execids );
 
     if ( AttrVal( $name, 'MSwitch_Expert', "0" ) ne '1' ) {
         return @devices;
     }
     my %devicedetails = MSwitch_Command_BuildHash($name);
+    return MSwitch_PriorityFromDetails($hash, $execids, \%devicedetails, @devices);
+}
+
+sub MSwitch_PreparedPriority {
+    my ($hash,$ids,$entry,$affected,$devices)=@_;
+    my $plan=$entry->{plan};
+    my $details=$entry->{details};
+    if ($plan && $plan->{ids} eq $ids && $plan->{affected} eq $affected) {
+        for my $item (@{$plan->{rows}}) {
+            $hash->{helper}{priorityids}{$item->[0]}=$item->[1];
+        }
+        return @{$plan->{order}};
+    }
+    my @order=MSwitch_PriorityFromDetails($hash,$ids,$details,@$devices);
+    if (@$devices<=80 && length($affected)<=8192 && length($ids)<=1024
+        && !grep {$_ eq '' || $_ eq ' '} @$devices) {
+        $entry->{plan}={ids=>$ids,affected=>$affected,order=>\@order,
+            rows=>[map {[$_,$details->{$_."_priority"}]} @order]};
+    }
+    return @order;
+}
+sub MSwitch_PriorityFromDetails {
+    my ($hash, $execids, $details, @devices) = @_;
+    my %selected=map {$_=>1} split /,/, $execids;
     my %new;
     for my $device (@devices) {
 
         # $execids beinhaltet auszuführende ids gesetzt bei init
         my $key1 = $device . "_id";
 
-        if ( !grep { $_ eq $devicedetails{$key1} } @execids ) {
+        if ( !$selected{$details->{$key1}//''} ) {
 
             next;
         }
         my $key  = $device . "_priority";
-        my $prio = $devicedetails{$key};
+        my $prio = $details->{$key};
         $new{$device} = $prio;
         $hash->{helper}{priorityids}{$device} = $prio;
     }
-    my @new = %new;
 
     my @newlist;
     for my $key ( sort { $new{$a} <=> $new{$b} } keys %new ) {
         if ( $key ne "" && $key ne " " ) {
             push( @newlist, $key );
-            my $key = $key . "_priority";
-
         }
     }
-    my $anzahl = @newlist;
-
-    @devices = @newlist if $anzahl > 0;
-    @devices = ()       if $anzahl == 0;
-    return @devices;
+    return @newlist;
 }
 # ======================================================================
 # Reihenfolge festlegen und ID prüfen.
@@ -28067,13 +24272,13 @@ sub MSwitch_NotifyDev_Set {
     return;
 }
 
-sub MSwitch_Notify_SetDevice($) {
-    # Vorher: MSwitch_set_dev
+sub MSwitch_Notify_Target {
+    # Gemeinsame Sollberechnung ohne Änderung der Registrierung.
     my ($hash) = @_;
     my $name = $hash->{NAME};
     my $not = ReadingsVal($name,'.Trigger_device','');
     if (MSwitch_Trigger_IsEmpty($not)) {
-        MSwitch_NotifyDev_Set($hash,'no_trigger');
+        return 'no_trigger';
     } elsif ($not eq 'all_events') {
         my $argument = ReadingsVal($name,'.Trigger_Whitelist','');
         if ($argument ne '') {
@@ -28085,15 +24290,99 @@ sub MSwitch_Notify_SetDevice($) {
                 $argument = MSwitch_Command_ResolveSetMagic($hash,$argument);
                 last if !defined($argument) || $argument eq $previous;
             }
-            MSwitch_NotifyDev_Set($hash, $argument // 'no_trigger');
+            return $argument // 'no_trigger';
         } else {
-            MSwitch_NotifyDev_Set($hash,undef);
+            return undef;
         }
     } else {
-        MSwitch_NotifyDev_Set($hash, $not eq 'MSwitch_Self' ? $name : $not);
+        return $not eq 'MSwitch_Self' ? $name : $not;
     }
     return;
 }
+
+sub MSwitch_Notify_SetDevice($) {
+    # Vorher: MSwitch_set_dev
+    my ($h)=@_;
+    my $target=MSwitch_Notify_Target($h);
+    MSwitch_NotifyDev_Set($h,$target);
+    return;
+}
+
+sub MSwitch_Notify_Arm {
+    # Ein Timer pro FHEM-Start, auch bei HEX und fehlendem global-Empfang.
+    my ($phase)=@_;
+    my $s=$data{MSwitch}{notifyStartup};
+    return if $s && $s->{phase} eq $phase;
+    RemoveInternalTimer('MSwitch.notify.start');
+    $data{MSwitch}{notifyStartup}={phase=>$phase,start=>scalar gettimeofday()};
+    InternalTimer(gettimeofday()+5,'MSwitch_Notify_CheckTimer','MSwitch.notify.start',0);
+}
+
+sub MSwitch_Notify_CheckTimer {
+    my $s=$data{MSwitch}{notifyStartup} or return;
+    if (!$init_done || MSwitch_Undo_Blocked()) {
+        InternalTimer(gettimeofday()+5,'MSwitch_Notify_CheckTimer','MSwitch.notify.start',0);
+        return;
+    }
+    my $retry=$s->{retry};
+    my %again;
+    MSwitch_Notify_Audit($retry,\%again,undef,1);
+    if (!$retry && keys %again) {
+        $s->{retry}=\%again;
+        InternalTimer($s->{start}+30,'MSwitch_Notify_CheckTimer','MSwitch.notify.start',0);
+    } else {
+        delete $data{MSwitch}{notifyStartup};
+    }
+}
+
+sub MSwitch_Notify_Inspect {
+    my ($h,$apply)=@_;
+    my $n=$h->{NAME};
+    return ('skip') if IsDisabled($n) || ($h->{helper}{mode}//'') eq 'absorb'
+        || AttrVal($n,'MSwitch_Mode','') eq 'Dummy' || ReadingsVal($n,'.msconfig',0) eq '1';
+    my %safe=MSwitch_Safemode_Status($h);
+    return ('skip') if $safe{safeStage};
+    return ('warn','overrideNotifydev hat Vorrang') if AttrVal($n,'overrideNotifydev','');
+    return ('warn','Initialisierung unvollständig (.First_init)') unless ReadingsVal($n,'.First_init','') eq 'done';
+    return ('warn','Datenstruktur prüfen') if MSwitch_Structure_DeviceError($h,1);
+    return ('warn','.Trigger_device fehlt') unless defined ReadingsVal($n,'.Trigger_device',undef);
+    my $want=MSwitch_Notify_Target($h);
+    my $old=$h->{NOTIFYDEV};
+    my $all=ReadingsVal($n,'.Trigger_device','') eq 'all_events';
+    return ('warn','Whitelist nicht auflösbar') if $all && defined($want)
+        && ($want =~ /(?:^|,)\s*undef\s*(?:,|$)|\[[^\]]+:[^\]]+\]/ || !length($want));
+    return ('ok') if (!defined($want) && !defined($old))
+        || (defined($old) && defined($want) && $old eq $want);
+    MSwitch_NotifyDev_Set($h,$want) if $apply;
+    return ($apply?'fixed':'diff', 'NOTIFYDEV '.($old//'[alle]').' -> '.($want//'[alle]'));
+}
+
+sub MSwitch_Notify_Audit {
+    my ($subset,$again,$cl,$apply)=@_;
+    my %count=map {$_=>0} qw(skip ok fixed diff warn);
+    my @detail;
+    for my $n (sort keys %{$subset // \%defs}) {
+        my $h=$defs{$n};
+        next unless $h && ($h->{TYPE}//'') eq 'MSwitch';
+        next if $cl && !Authorized($cl,'devicename',$n,1);
+        my ($state,$msg)=eval { MSwitch_Notify_Inspect($h,$apply) };
+        ($state,$msg)=('warn','Prüfung fehlgeschlagen') if $@;
+        ++$count{$state};
+        next if $state eq 'skip';
+        $again->{$n}=1 if $again && ($state eq 'warn' || $state eq 'fixed'
+            || (ReadingsVal($n,'.Trigger_device','') eq 'all_events'
+            && ReadingsVal($n,'.Trigger_Whitelist','') =~ /\[.*:.*\]/));
+        next if $state eq 'ok';
+        $msg =~ s/[\r\n]/ /g;
+        my $line="$n: $msg";
+        push @detail,$line;
+        Log3($n,$state eq 'warn'?2:3,"MSwitch Triggerprüfung $line") if $apply;
+    }
+    %ntfyHash=() if $apply && !$subset;
+    return join("\n","Korrekt $count{ok}, korrigiert $count{fixed}, abweichend $count{diff}, Hinweise $count{warn}, ausgenommen $count{skip}",@detail);
+}
+
+
 
 # Zweite Schutzebene unabhängig vom FHEM-Notify-Cache. Explizite Testevents
 # und die interne Log-/Selbsttrigger-Schnittstelle behalten ihre native Bedeutung.
@@ -28124,7 +24413,15 @@ sub MSwitch_Notify_SourceAllowed {
     return 0 if MSwitch_Trigger_IsEmpty($subscription);
     # Die effektive Whitelist kann aus exakten Namen, Regex oder FHEM-Devspec bestehen.
     # Exakte Namen direkt prüfen, komplexe Ausdrücke mit FHEMs eigenem Resolver.
-    for my $part (split /,/, $subscription) {
+    my $parts=$mswSubscriptions{values}{$subscription};
+    if (!$parts) {
+        my @names=split /,/, $subscription;
+        $parts={names=>\@names,exact=>{map {$_=>1} @names}};
+        MSwitch_RuntimeRemember(\%mswSubscriptions,$subscription,$parts,64)
+            if length($subscription)<=4096 && @names<=128;
+    }
+    return 1 if $parts->{exact}{$source};
+    for my $part (@{$parts->{names}}) {
         return 1 if $part eq $source;
         next if exists($defs{$part});
         return 1 if grep { $_ eq $source } devspec2array($part);
@@ -29386,6 +25683,32 @@ sub MSwitch_Group_OutputCommand($$) {
 
 # ======================================================================
 
+my %mswTemplateCache;
+sub MSwitch_RemoteTemplate {
+    my ($url)=@_;
+    my $now=time;
+    for my $key (keys %mswTemplateCache) {
+        delete $mswTemplateCache{$key} if $mswTemplateCache{$key}{until} <= $now;
+    }
+    my $slot=$mswTemplateCache{$url};
+    return $slot->{result} // 'MSW_TEMPLATE_WAIT' if $slot;
+    return 'MSW_TEMPLATE_ERROR' if keys(%mswTemplateCache)>=24;
+    $slot=$mswTemplateCache{$url}={until=>$now+15};
+    my $param=MSwitch_HttpParams(undef,$url);
+    $param->{callback}=sub {
+        my ($p,$err,$body)=@_;
+        return unless $mswTemplateCache{$url} && $mswTemplateCache{$url} == $slot;
+        my $ok=!$err && ($p->{code}//200)==200 && length($body//'');
+        $slot->{result}=$ok ? $body : 'MSW_TEMPLATE_ERROR';
+        $slot->{until}=time+($ok ? ($url =~ m{/01_inhalt\.txt$} ? 300 : 15) : 5);
+        InternalTimer($slot->{until}+1,sub {
+            delete $mswTemplateCache{$url} if $mswTemplateCache{$url} && $mswTemplateCache{$url} == $slot;
+        },$url,0);
+    };
+    HttpUtils_NonblockingGet($param);
+    return 'MSW_TEMPLATE_WAIT';
+}
+
 sub MSwitch_Template_Get($$) {
     # Vorher: MSwitch_gettemplate
     my ( $hash, $template ) = @_;
@@ -29404,8 +25727,8 @@ sub MSwitch_Template_Get($$) {
         close(BACKUPDATEI);
     }
     else {
-        my $param = MSwitch_HttpParams($hash, $adress);
-        ( $err, $data ) = HttpUtils_BlockingGet($param);
+        return 'MSW_TEMPLATE_ERROR' unless $template =~ /\A[A-Za-z0-9_-]+\.txt\z/;
+        return MSwitch_RemoteTemplate($adress);
     }
 
     return "$data";
@@ -29561,21 +25884,26 @@ sub MSwitch_PerformHttpRequest($$) {
     # Vorher: MSwitch_PerformHttpRequest
     my ( $hash, $def ) = @_;
     my $name        = $hash->{NAME};
+    my $serial = ++$hash->{helper}{mswHttpSerial};
+    fhem("deletereading $name FullHTTPResponse");
+    my $param = MSwitch_HttpParams($hash, $def);
+    $param->{callback}=sub {
+        my ($p,$err,$body)=@_;
+        return unless $defs{$name} && $defs{$name} == $hash && $hash->{NAME} eq $name
+            && ($hash->{helper}{mswHttpSerial}//0) == $serial;
+        MSwitch_ApplyHttpResponse($hash,$err//'',$body//'');
+    };
+    HttpUtils_NonblockingGet($param);
+    return;
+}
+
+sub MSwitch_ApplyHttpResponse {
+    my ($hash,$err,$data)=@_;
+    my $name=$hash->{NAME};
     my $showevents  = AttrVal( $name, "MSwitch_generate_Events", 0 );
     my $maxreadings = AttrVal( $name, "MSwitch_ExtraktHTTP_max", '1000' );
     if ( AttrVal( $name, 'MSwitch_Debug', '0' ) ne "0" ) { $showevents = 1 }
-    my $data;
-    my $err = "";
-    fhem("deletereading $name FullHTTPResponse");
-    my $param = MSwitch_HttpParams($hash, $def);
-
-#HttpUtils_NonblockingGet($param);  	# Starten der HTTP Abfrage. Es gibt keinen Return-Code.
-
-    ( $err, $data ) = HttpUtils_BlockingGet($param);
-    if (
-        length($err) >
-        1 )    # wenn ein Fehler bei der HTTP Abfrage aufgetreten ist
-    {
+    if (length $err) {
         MSwitch_LOG $name, 1, "$err";
 		
 		$showevents = MSwitch_Event_IsSelected( $hash, "FullHTTPResponse" );
@@ -30094,6 +26422,8 @@ sub MSwitch_Set_ExtractBackupPart($@) {
 sub MSwitch_Hex($) {
     # Vorher: MSwitch_Hex
 	my ($savedetaills) = @_;
+    # Bytefolgen direkt umsetzen. Breite Unicode-Zeichen behalten das bisherige Format.
+    return unpack('H*',$savedetaills) if defined($savedetaills) && utf8::downgrade($savedetaills,1);
 	($savedetaills) =~ s/(.|\n)/sprintf("%02lx", ord $1)/eg;
 	return $savedetaills;
 	
@@ -30108,11 +26438,13 @@ sub MSwitch_Asc($) {
 		 return $org; 
 	 }
 	
-	my (@test) = $org =~ m/(\w{2})/g;
-    my $savedetails ="";
-	#my $Name = "test";
-    for (@test) {
-        $savedetails  .=  chr( hex $_ );
+    my $savedetails = "";
+    if (defined($org) && length($org)%2==0 && $org =~ /\A[0-9a-fA-F]*\z/) {
+        for (my $offset=0; $offset<length($org); $offset+=65536) {
+            $savedetails .= pack('H*',substr($org,$offset,65536));
+        }
+    } else {
+        while ($org =~ /(\w{2})/g) { $savedetails .= chr(hex $1) }
     }
 	
 	$savedetails =~ s/#\[se\]/;/g;
@@ -30133,6 +26465,7 @@ sub MSwitch_Save_Details($$) {
 my ($hash,$savedetails)=@_;
 my ($complete,undef,$error)=MSwitch_Structure_Rows($savedetails,1);
 return "MSW_SAVE_ERROR: $error" if $error;
+MSwitch_CommandForget($hash->{NAME});
 readingsSingleUpdate( $hash, ".Device_Affected_Details_new", MSwitch_Hex($complete), 1 );
 return;
 }
@@ -30145,7 +26478,8 @@ my $test = ReadingsVal( $Name, '.Device_Affected_Details_new', 'no_device' );
 
 return if $test eq "no_device";
 
-if (exists $data{MSwitch}{$Name}{Device_Affected_Details} )
+if (exists $data{MSwitch}{$Name}{Device_Affected_Details}
+    && ($data{MSwitch}{$Name}{mswDetailsWire}//'') eq $test )
 	{
 		my $data = $data{MSwitch}{$Name}{Device_Affected_Details};
 		my @testidsdev = split( /#\[ND\]/, $data );
@@ -30155,6 +26489,7 @@ else
 	{
 	my $data = 	MSwitch_Asc($test);
 	$data{MSwitch}{$Name}{Device_Affected_Details}=$data;
+	$data{MSwitch}{$Name}{mswDetailsWire}=$test;
 	my @testidsdev = split( /#\[ND\]/, $data  );
 	
 	
@@ -30261,6 +26596,11 @@ sub MSwitch_Test_IsDevice {
 sub MSwitch_Test_ModuleDefaults {
     # Vorher: MSwitch_Test_ModuleDefaults
     return ($vupdate,join(' ',@doignore));
+}
+sub MSwitch_Test_Boot {
+    my $err=MSwitch_Test_Load();
+    die ($err || 'Startprüfung fehlt') if $err || !$mswTestAPI->{Boot};
+    return $mswTestAPI->{Boot}->(@_);
 }
 sub MSwitch_Test_Load {
     # Vorher: MSwitch_Test_Load
@@ -30729,6 +27069,11 @@ sub MSwitch_Test_Observe {
 # ======================================================================
 
 # ======================================================================
+# Triggerregistrierungen: get MSwitch_Config notifyCheck liest, set MSwitch_Config notifyRepair korrigiert.
+# Zentraler Timer nach INITIALIZED/REREADCFG (Fallback Define): 5 s alle, bei 30 s
+# dynamische Whitelists und auffällige Fälle. Bei Tests/Backups erst nach Freigabe.
+# Nur NOTIFYDEV und FHEM-Verteilercache; keine Wiederholung verpasster Events.
+# Unvollständige Initialisierung und overrideNotifydev prüfen, gespeicherte Daten bleiben erhalten.
 # KURZ-COMMANDREF: MSwitch Diagnose und Testlauf (2026-12-25)
 # Debug 0/1: kein laufendes Diagnoselog. Debug 2/3: Level 8 inklusive Live-Baum.
 # attr <Device> MSwitch_Debug 3      - echte Ausfuehrung und separates Log
@@ -30758,6 +27103,11 @@ sub MSwitch_Test_Observe {
 # FHEM/MSwitch/MSwitch_Regression.pm: Testgeraete, Testplaene und Soll-Ist-Vergleich.
 # Laden bei Installation oder Testbefehl (auch testList), unabhaengig von Level 8.
 # AJAX v2: POST mit fwcsrf, acht separat hexkodierte UTF-8-Felder.
+# get <Gerät> mswSaveLock meldet MSW_SAVE_FREE oder MSW_SAVE_LOCK_<Grund>.
+# Die Oberfläche liest nur den Status. Der Server prüft unmittelbar vor der Änderung erneut.
+# AJAX: get <Gerät> uiSaveCheck triggerCompare <v2-Daten> vergleicht nur lesend.
+# Erfolg MSW_TRIGGER_OK, sonst JSON mit diff = [[Feld,Soll,Ist],...] oder MSW_TRIGGER_INVALID.
+# Bei unklarer Antwort keine automatische Wiederholung eines Schreibbefehls.
 # uiSaveCheck prueft Werte oder die letzte Quittung (90 s, max. 64 KiB).
 # Bei unklarer Antwort keinen zweiten Schreibbefehl senden.
 # Regression T5001 ff.: Perl, Moduldateien und Speicherprotokoll.
@@ -30839,6 +27189,9 @@ sub MSwitch_Test_Observe {
 # Nach Ende/Abbruch werden die sechs temporären Geräte entfernt.
 # get MSwitch_Config regressionPlan zeigt den letzten Bericht auch danach.
 # set MSwitch_Test testList
+# Optionaler isolierter FHEM-Start: set MSwitch_Config diag8AllStart scan-boot oder 100-boot
+# set MSwitch_Config regressionStart T6017 create (bei vorhandenem Testgerät: existing)
+# set MSwitch_Test testRun allBoot / standardBoot / T6017
 # set MSwitch_Test testRun all
 # set MSwitch_Test testRun standard
 # set MSwitch_Test testRun group_FreeCmd

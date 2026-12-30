@@ -372,3 +372,67 @@ Die Gesamtliste übernimmt Konfigurationshinweise mit Fundstelle und vorhandener
 - Nach dem Gesamttest lassen sich Geräte aktivieren und deaktivieren. Bei Fehlern, Warnungen oder deaktivierten Geräten ist das Löschen nach Bestätigung möglich. MSwitch-Undo kann gelöschte Geräte nicht wiederherstellen.
 - Die Diagnoseansicht unterstützt temporäres Debug 3. Die bisherigen define-Varianten mit wizard und wizard VORLAGE entfallen.
 - Nach dem Update die Geräteseite mit Strg + F5 neu laden.
+
+MSW_RELEASE_TEMP · Funktionsstatus auf dem Verwaltungsgerät. Suche nach Name, Kennung oder Gruppe. Anklicken speichert den lokalen Entwurf und sortiert die Kachel sofort um. Die JSON-Vorschau enthält immer alle Einträge. Die installierte Datei entscheidet über die Bedienfreigabe.
+
+MSW_RELEASE_TEMP · Funktionsfreigaben und Rückbau
+Der private Entwurf ändert keine laufende Installation. Erst nach Übernahme der JSON-Datei beim regulären Release und Neuladen des Moduls gelten die Schalter. Kein Netzwerkabruf. Bei Standardfunktionen ohne Eintrag gilt public. Die sechs optionalen Funktionen bleiben ohne gültige Freigabe hardwaregebunden.
+Das Zeichen ⓘ bezeichnet eine installierte Sperre, auch bei berechtigter Hardware. Öffentliche Funktionen erhalten kein Sperrsymbol. Normale Hilfesymbole bleiben bestehen.
+Die Sperren steuern die MSwitch-Bedienung. Bestehende Geräte und Automationen werden nicht gelöscht. Allgemeine FHEM-Administrationsrechte, direkte Perl-Aufrufe, Fremdmodule und externe Zugriffe sind separat abzusichern.
+Rückbau in dieser Reihenfolge
+1. Alle Funktionen auf public setzen und die beiden MSwitch_Features.json beim Release synchronisieren. Test ohne Hardwarefreigabe durchführen.
+2. FHEM/98_MSwitch.pm – MSW_RELEASE_TEMP, MSwitch_Release*, MSwitch_Restricted, MSwitch_Blocked sowie registrierte Feature- und Manager-Einstiege entfernen. Eventaufzeichnung in www/pgm2/MSwitch_Web.js und mswRecordEvents zusammen behandeln. Abbruch und Speicherwege prüfen.
+3. FHEM/MSwitch/MSwitch_Diag8.pm – Freigabe- und Hardwarelogik, FeatureSet und privaten Katalog ausbauen. Normale Datei- und Geräteprüfungen behalten. www/pgm2/MSwitch_Diagnose.js – mswRestrictionMark, mswMarkControl und Freigabeabfragen entfernen. Sprachtexte und Hilfen bereinigen.
+4. Erst danach die private MSwitch_LocalPublisher.pm, log/MSwitch_PublisherDraft.json und Statusdateien sichern und entfernen. Hardwaredatei und Feature-JSON aus der Auslieferung sowie controls_mswitch.txt nehmen. Hauptmodul und Webdateien mit gemeinsamer Buildkennung aktualisieren. Ohne Verwaltung und ohne Hardwaredatei testen.
+
+
+Laufzeitoptimierung Phase 1 (29.12.2026)
+Die Prioritätssortierung verwendet die Befehlsdaten des laufenden Aufrufs. Kein geräteübergreifender Cache. Direkte Aufrufe von MSwitch_Priority bleiben möglich. Sequenzen und Historienzeit werden nur bei Bedarf vorbereitet. Debug-Abfragen werden nur lokal zusammengefasst.
+
+Phase 2 (29.12.2026)
+Versionsprüfung, Vorlagen und loadHTTP laufen über HttpUtils_NonblockingGet. Bei loadHTTP auf die Aktualisierung der Readings warten. Bei überlappenden Anfragen desselben Geräts zählt die zuletzt gestartete Anfrage. Bei Löschung oder Umbenennung werden alte Antworten verworfen.
+Externe Vorlagen über set ... template bei MSW_TEMPLATE_WAIT erneut abfragen. Fehlerkennung MSW_TEMPLATE_ERROR. Der Wizard übernimmt die Abfrage. Verzeichnis 300 s, Inhalte 15 s, Fehler 5 s zwischengespeichert, maximal 24 Einträge.
+Fullbackup kodiert geräteweise. Lesen und Hex-Dekodierung in 64-KiB-Blöcken. Dateiverarbeitung bleibt synchron. Bestehende Rückgaben, Abschluss vor Löschung und Shutdown sowie Platzhalterersetzung über Blockgrenzen bleiben erhalten.
+
+Regressionstest · Zeitmessung
+MSwitch-Zeitabweichung kennzeichnet einen fehlerhaften Timerplan. FHEM-Systemverzögerung bedeutet, dass ein korrekt geplanter Aufruf verspätet eintraf und zeitlich zum gemessenen Schleifenverzug passt. Eine einmalige Zeitabweichung setzt einen erfolgreichen Kontrolllauf ohne weiteren Befund voraus. Sonst bleibt die Ursache ungeklärt. Bereits aktive apptime-Messungen können einen möglichen Aufruf zeigen. Die Zuordnung ist kein Beweis.
+Abgleich bei mindestens 350 ms Schleifenverzug, Fälligkeit im Messfenster mit 120 ms Vorlauf und höchstens 250 ms Abstand zwischen Messende und Ausführung. apptime wird nur gelesen. Keine Änderung der Fehlergrenzen.
+
+Phase 3 · Ereignisverarbeitung (29.12.2026)
+Nur im Arbeitsspeicher. Befehlsvorlagen nach Bedarf, Anzahl registrierter MSwitch-Geräte plus 8, höchstens 512. FIFO-Verdrängung bei geschätzten 8 MiB für diesen Cache (kein RSS-Limit). Freigabe bei Löschung, Umbenennung oder erkanntem Inhaltswechsel. Einzelgrenze je Vorlage (maximal 65536 Zeichen und 1600 Felder pro Vorlage). Vergleich des Rohwerts bei jedem Zugriff. Die letzte Sortierung wird nur bei identischer Geräteliste und ID-Auswahl wiederverwendet. Ersetzungen erfolgen in einer eigenen Kopie pro Aufruf.
+Bis zu 64 effektive Whitelists, 128 Triggermuster und 128 statische Bedingungsteile. Dynamische Devspec-Auflösung, Readingwerte, Zeit und Perl bleiben live. Supportempfang vor Quellfilter. Keine Änderung des V6.3-Formats. Beim Neuladen werden die Laufzeitpuffer verworfen.
+
+Phase 4.1 – Geräteverzeichnis, Timer und statische Bedingungsteile gelten nur im synchronen Prüfschritt. Referenzen und Ressourcen gelten je Gerät. Vorschläge werden vor Verwendung erneut geprüft. Keine dauerhafte Wiederverwendung von Livebefunden.
+
+Phase 4.2 – diag8AllStatus optional mit Laufkennung und Index. Bei neuer Kennung und am Ende vollständiger Stand. Lernstatistik gesammelt unter Sperre, identische Ausgabe überspringen. Einzelbericht maximal 8192 Laufzeiteinträge und 524288 Zeichen, Auslassungen werden gezählt.
+
+Phase 4.3 – Gemeinsame laufende Statusanfragen im Config-Device, längere Intervalle im Leerlauf. Bei Sichtbarkeit erneut abgleichen. Ergebniszeilen über Gerätekennung wiederverwenden, höchstens 60 pro Bildaufbau. Exporte verwenden alle Befunde.
+
+Phase 4.4 – MSwitch_Web.js enthält die statische moderne Ansicht samt CSS. Versionskennung bei Änderungen der Browserdateien gemeinsam aktualisieren. MSW_RELEASE_TEMP umfasst auch data-desktop und den Medienfilter in MSwitch_Web.js. Vorlagenhilfe erst beim Öffnen erzeugen. Live-Baum per msw-log-update mit 2,5 s Kontrollintervall, Listener beim Schließen entfernen.
+
+Phase 5 · Laufzeit und Speicher
+Beim Speichern und bei der Strukturmigration werden alte Befehlsvorlagen vor dem Schreiben verworfen. Laufende Aufrufe behalten ihre lokale Vorlage.
+MSW_RELEASE_TEMP · Der private Publisher wird erst für die Verwaltung nach positiver Hardwareprüfung geladen. Hauptmodul und Diagnose teilen das Prüfergebnis je Dateistand. Der Modul-Reload erneuert die Freigaben und den HTML-Vorrat für die Markierungen. Nach dem initialen Seitenscan werden nur eingefügte Elemente und ihre Unterelemente geprüft. Beim Rückbau auch MSwitch_ReleaseHardware und den Aufruf in Diag8 entfernen.
+
+Event-Verteiler · Aktionen öffnet den Reiter, filtert nach ID und scrollt zum ersten passenden CMD. Bei minimierten Zweigen bleibt die Karte geschlossen. Ohne passenden Befehl wird die erste Karte der ID oder die Filterleiste angezeigt.
+
+Live-Beobachtung im Config-Device
+Im Hinweis zum laufenden Test öffnet „Live-Beobachtung öffnen“ die Debug-Ansicht. Regression und Gesamtprüfung nutzen die vorhandenen Ergebnislisten und laden Änderungen anhand von Lauf-ID und Position nach. Während der gesperrten Geräteprüfung erscheint der Fortschritt im Dialog. Einzeltests und Support zeigen das begrenzte Level-8-Protokoll ab Testbeginn einschließlich der protokollierten Auslöser. Nur zur Anzeige dient get <Gerät> diag8Status <Lauf-ID> <Position>. Die Position zählt Protokolleinträge. Ausgeblendete Browserseiten pausieren die Abfrage. Das Schließen beendet keinen Test. Der Supportentwurf bleibt im ursprünglichen Browser. Abbrechen beendet den Lauf auf allen Geräten.
+
+Regression – Triggerprüfung
+T6001–T6013 prüfen Einzelregeln. T6014 (INITIALIZED), T6015 (REREADCFG) und T6016 (Fallback mit Testsperre) prüfen die Timerplanung nach 5 und 30 Sekunden, die Reparatur und eine erst später verfügbare Whitelist. Die Uhr und der Timerdienst werden lokal ersetzt. FHEM verteilt Testevents mit DoTrigger an isolierte Geräte. Die Prüfung endet an der MSwitch-Quellenfreigabe vor den Aktionen. Sie prüft weder den realen Start von FHEM noch die Ladezeit der gespeicherten Readings. Enthalten in Standard und Gesamtregression, unabhängig von der Level-8-Laufzeitbeobachtung.
+
+Optionale Startprüfung T6017
+Im Debug-Reiter zusätzlich zur Geräteprüfung wählbar. Nach dem Scan folgt der isolierte Starttest, danach ggf. die Laufzeitbeobachtung. Beispiel: set MSwitch_Config diag8AllStart scan-boot oder 100-boot. get MSwitch_Config diag8AllStatus liefert bootStatus.
+Entwicklerregression: set MSwitch_Config regressionStart T6017 create (existing bei installiertem Testgerät). allBoot und standardBoot schließen T6017 ein. all und standard bleiben ohne Neustart. Das Ergebnis steht im Testbericht.
+Die erste Instanz schreibt eine private Zustandsdatei und endet. Eine zweite lädt sie, kontrolliert INITIALIZED und prüft nach 7 und 32 Sekunden die Korrekturen und die Eventzustellung. Keine produktive Konfiguration, keine Netzwerklistener. Erforderlich sind Linux mit /proc, fork, ein beschreibbares temporäres Verzeichnis und eine lokale FHEM-Installation. Abbruch und Zeitlimit (75 s) beenden den Testprozess. Die Prüfung deckt keine kundenspezifischen Module oder externe Hardware ab.
+
+AJAX-Speicherdiagnose für die Geräteansicht
+Gerät und Zeitsteuerung verwenden set_trigger_ajax und die Bestätigung MSW_TRIGGER_OK. Bei unklarer Antwort liest uiSaveCheck triggerCompare die acht Felder erneut. Bei einer akzeptierten Timerkorrektur wird zuerst die Quittung der Anfrage geprüft. Der Vergleich ändert keine Readings. Die Quittung ist pro Gerät auf die letzte bestätigte Anforderung und 90 Sekunden begrenzt. Ohne Bestätigung den aktuellen Stand prüfen. Ein verlorener Rückkanal beweist keinen Schreibfehler.
+Triggerdetails, Geräteauswahl und Verteiler werden mit den gespeicherten Feldern der Detailansicht verglichen. Lokale Soll- und Istwerte können private Inhalte enthalten. Der kopierbare Diagnoseblock enthält Zeitpunkt, Vorgang, Programmstände, Fehlerart und ggf. Feldnamen, keine vollständigen Befehle oder Feldwerte. Nach erfolgreichem Schreiben und fehlgeschlagener Anzeige nur die Anzeige aktualisieren. Bei Versionskonflikt JavaScript und Modul zusammen aktualisieren und die Ansicht neu laden.
+
+Speichersperren · Browserstand 20261230b
+get <Gerät> mswSaveLock liefert MSW_SAVE_FREE oder MSW_SAVE_LOCK_REGRESSION, _BACKUP, _BOOT, _OBSERVE bzw. _DIAG. Die Geräteansicht prüft bei Änderungen den Status alle zwölf Sekunden, bei Sperre alle drei Sekunden. Der Server prüft vor dem AJAX-Schreibzugriff erneut. Eine Sperre ist eine Ablehnung vor dem Schreibvorgang. Bei fehlender Verbindung gibt es keine automatische Freigabe. Die Seite geöffnet lassen und nach Freigabe erneut speichern. Kein automatischer Schreibversuch.
+
+8.0.33 Beta – 30.12.2026
+Triggerkontrolle T6001–T6016, optionale isolierte Startprüfung T6017 und Speichervergleiche T6100–T6109 sowie Speichersperren T6110–T6115. Browserstand 20261230b. Nach dem Update geöffnete Geräteseiten neu laden.
