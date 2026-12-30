@@ -2027,6 +2027,151 @@ CATALOG
         my (undef,$lines)=MSwitch_Diag_ConfigScan($h,$rr,{});
         return grep(/FELDANZAHL/,@$lines)?1:0;
     });
+    $next=6199;
+    $probe->('ID-Schutz','Auswahl behält hohe und gemeinsame IDs','0,1,2,417',sub {
+        my @rows=map {join('#[NF]',@{MSwitch_Test_Row('FreeCmd',$_,417,{})})} 1,2;
+        return join(',',MSwitch_BranchIDs(2,\@rows));
+    });
+    for my $sample (
+        ['Experte aus','417','417','',0,''],
+        ['Experte an','417','417','',1,''],
+        ['ID 0 beibehalten','0','0','',0,''],
+        ['Andere ID ausdrücklich gewählt','417','1','1',1,''],
+        ['Bewusst auf null','417','0','0',1,''],
+        ['Versteckter Wechsel','417','0','0',0,'MSW_ID_UNCONFIRMED'],
+        ['Keine Auswahl','417','0','',1,'MSW_ID_UNCONFIRMED'],
+        ['Veraltete Seite','3','3','',1,'MSW_ID_STALE'],
+        ['Auswahl fehlt','417','undefined','',1,'MSW_ID_INVALID'],
+        ['ID leer','417','','',1,'MSW_ID_INVALID'],
+        ['ID negativ','417','-1','',1,'MSW_ID_INVALID'],
+        ['Alte Oberfläche','417','0','',1,'MSW_ID_UNCONFIRMED'],
+        ['Defekte Daten','417','417','',1,'MSW_BRANCH_STRUCTURE'],
+        ['Defekte Anfrage','417','417','',1,'MSW_ID_REQUEST']
+    ) {
+        my ($label,$old,$new,$chosen,$expert,$want)=@$sample;
+        $probe->('ID-Schutz',$label,$want||'OK',sub {
+            my $h=shift;my $n=$h->{NAME};my $key='FreeCmd-AbsCmd1';
+            local $attr{$n}{MSwitch_Expert}=$expert;
+            my @f=split /#\[NF\]/,MSwitch_Structure_BlankRow($key),-1;
+            shift @f;$f[13]=$old eq '0'?'0':'417';
+            my $stored=$label eq 'Defekte Daten'?'xx':MSwitch_Hex(join('#[NF]',$key,@f));
+            local $h->{READINGS}={'.Device_Affected'=>{VAL=>$key},'.Device_Affected_Details_new'=>{VAL=>$stored}};
+            $f[13]=$new;
+            my $proof=$label eq 'Alte Oberfläche'?undef:$label eq 'Defekte Anfrage'?'[':MSwitch_UI_JSON([[$key,$old,$chosen]]);
+            return MSwitch_BranchGuard($n,'detailsrawsingle',join('#[DN]',$key,join('#[NF]',@f),''),$proof)||'OK';
+        });
+    }
+    $probe->('ID-Schutz','Level 8 hohe ID und passender Timer',1,sub {
+        my $h=shift;my ($r,$a)=MSwitch_Diag_ConfigSnapshot($h);
+        $r->{'.Device_Affected'}='FreeCmd-AbsCmd1';
+        $r->{'.Device_Affected_Details_new'}=MSwitch_Hex(join('#[NF]',@{MSwitch_Test_Row('FreeCmd',1,417,{})}));
+        $r->{'.Trigger_time_3'}='TIME=12:00|ID=417';
+        my (undef,$lines)=MSwitch_Diag_ConfigScan($h,$r,$a);
+        return (grep {/ \| ID_BESTAND \| /} @$lines) && !(grep {/ \| TIMER_ID_FEHLT \| /} @$lines)?1:0;
+    });
+    for my $check (
+        ['Historie prüfen','MSW_UNDO_CONFLICT'],['Zweigdaten','MSW_UNDO_STRUCTURE'],
+        ['Undo-Format','MSW_UNDO_DATA'],['Datei nicht lesbar','MSW_UNDO_STORAGE'],
+        ['Paket nicht verfügbar','MSW_UNDO_MODULE']
+    ) {
+        $probe->('ID-Schutz',"Undo-Fehler $check->[1]",$check->[1],sub {MSwitch_Undo_SaveCode($check->[0])});
+    }
+    $probe->('ID-Schutz','Alle Zweige bei veralteter zweiter ID schützen','MSW_ID_STALE',sub {
+        my $h=shift;my $n=$h->{NAME};
+        my @rows=map {MSwitch_Test_Row('FreeCmd',$_,417,{})} 1,2;
+        my $raw=join('#[ND]',map {join('#[NF]',@$_)} @rows);
+        local $h->{READINGS}={'.Device_Affected'=>{VAL=>join(',',map {$_->[0]} @rows)},'.Device_Affected_Details_new'=>{VAL=>MSwitch_Hex($raw)}};
+        my $wire=join('',map {$_->[0].'#[DN]'.join('#[NF]',@$_[1..22]).'#[DN]'} @rows);
+        my $proof=MSwitch_UI_JSON([[$rows[0][0],'417',''],[$rows[1][0],'1','']]);
+        return MSwitch_BranchGuard($n,'detailsrawall',$wire,$proof);
+    });
+    # Reale Vergleiche und Vorschau auf einem flüchtigen Gerät des Testplans.
+    # Keine Schreibvorgänge oder Sperren auf Geräten der Installation.
+    $next=6299;
+    for my $case (
+        ['Geänderten Zweig bei gleicher ID ablehnen','same','MSW_EDIT_CONFLICT'],
+        ['Fremden Zweig bei Gesamtspeicherung erhalten','other','OK'],
+        ['Ganzer Auftrag bei einem Konflikt abgewiesen','batch','MSW_EDIT_CONFLICT'],
+        ['Zwei geänderte Zweige zusammen übernehmen','both','OK'],
+        ['Reihenfolge der Zweige erhalten','order','OK'],
+        ['Fehlender Ausgangsstand','absent','MSW_BASE_INVALID'],
+        ['Beschädigter Ausgangsstand','bad','MSW_BASE_INVALID'],
+        ['Fremde Prüfsumme','wrong','MSW_EDIT_CONFLICT'],
+        ['Änderung der Geräteliste','layout','MSW_EDIT_CONFLICT'],
+        ['Einzelzweig bei fremder Änderung speichern','single','OK'],
+        ['Doppelter Zweig abgelehnt','dup','MSW_SAVE_ERROR: unknown branch'],
+        ['Erneutes Speichern mit altem Stand','again','MSW_EDIT_CONFLICT']
+    ){
+        my ($title,$mode,$want)=@$case;
+        $probe->('Speicherkonflikte',$title,$want,sub {
+            no warnings 'once';
+            my $h=shift; my $n=$h->{NAME};
+            local $h->{MSwitch_Init}='ready';
+            my @rows=map {MSwitch_Test_Row('FreeCmd',$_,417,{})} 1,2;
+            my ($a,$b)=map {$_->[0]} @rows;
+            my $pack=sub {MSwitch_Hex(join('#[ND]',map {join('#[NF]',@$_)} @rows))};
+            local $h->{READINGS}={'.Device_Affected'=>{VAL=>"$a,$b"},'.Device_Affected_Details_new'=>{VAL=>$pack->()}};
+            my $v=MSwitch_EditState($n,qw(layout rows));
+            my @indices=$mode=~/^(batch|both)$/?(0,1):$mode eq 'dup'?(0,0):(0);
+            delete $v->{rows}{$b} if @indices==1;
+            $v->{rows}{$a}='wrong' if $mode eq 'wrong';
+            my $base=$mode eq 'absent'?'':$mode eq 'bad'?'{':MSwitch_UI_JSON($v);
+            my $proof=MSwitch_UI_JSON([map {[$rows[$_][0],'417','']} @indices]);
+            my $wire='';
+            for my $i (@indices) {
+                my @f=@{$rows[$i]};$f[9]='2==2';
+                $wire.=$f[0].'#[DN]'.join('#[NF]',@f[1..22]).'#[DN]';
+            }
+            $rows[0][10]='9==9' if $mode eq 'same';
+            $rows[1][10]='8==8' if $mode=~/^(other|single|batch)$/;
+            @rows=reverse @rows if $mode eq 'order';
+            $h->{READINGS}{'.Device_Affected'}{VAL}="$b,$a" if $mode eq 'layout';
+            $h->{READINGS}{'.Device_Affected_Details_new'}{VAL}=$pack->();
+            my $cmd=$mode=~/^(single|same)$/?'detailsrawsingle':'detailsrawall';
+            my $check=sub {MSwitch_EditGuard($n,$cmd,$wire,$base,$proof)};
+            my $plan=$check->();
+            return $plan unless ref $plan;
+            local $main::MSwitch_UI_Patch=$cmd eq 'detailsrawall';
+            local $main::MSwitch_PreviewOnly=1;
+            my $preview=MSwitch_Set_DetailsRaw($h,$n,$cmd,$wire);
+            return 'Vorschau fehlt' unless ref $preview;
+            my @got=split /#\[ND\]/,$preview->{raw};
+            return 'Anzahl' unless @got==2;
+            for my $i (0,1) {
+                my @f=split /#\[NF\]/,$got[$i],-1;
+                return 'Reihenfolge' unless $f[0] eq $rows[$i][0];
+                if($f[0] eq $a || $mode eq 'both'){return 'Auswahl' unless $f[9] eq '2==2'}
+                else{return 'Fremder Zweig' unless $got[$i] eq join('#[NF]',@{$rows[$i]})}
+            }
+            if($mode eq 'again'){
+                $h->{READINGS}{'.Device_Affected_Details_new'}{VAL}=MSwitch_Hex($preview->{raw});
+                return $check->();
+            }
+            return 'OK';
+        });
+    }
+    for my $item (
+        (map {['set_trigger_ajax',".Trigger_$_"]} qw(device condition time_1 time_2 time_3 time_4 time_5 Whitelist)),
+        (map {['trigger',".Trigger_$_"]} qw(on off cmd_on cmd_off device)),
+        ['setbridge','.Distributor'],['devices','.Device_Affected'],['sort_device','.sortby'],
+        ['mswRecordEvents','.Trigger_log'],['del_trigger','.Device_Events'],['addevent','.Trigger_device'],
+        ['set_trigger_ajax','.Distributor','Wechsel'],['set_trigger_ajax','.Device_Events','Wechsel'],
+        ['set_trigger_ajax','.Trigger_on','Wechsel'],['set_trigger_ajax','.Trigger_log','Wechsel']
+    ){
+        my ($cmd,$field,$switch)=@$item;
+        $probe->('Speicherkonflikte',"$cmd $field".($switch?' bei Quellenwechsel':''),'MSW_EDIT_CONFLICT',sub {
+            my $h=shift;my $n=$h->{NAME};
+            local $h->{READINGS}={'.Trigger_device'=>{VAL=>'Quelle'}};
+            my $base=MSwitch_UI_JSON(MSwitch_EditState($n));
+            my $arg=MSwitch_Hex(join(' ',$switch?'Neu':'Quelle',('NoTimer')x5,'NoCondition'));
+            my $ok=MSwitch_EditGuard($n,$cmd,$arg,$base);
+            return 'Ausgangsstand abgewiesen' unless ref $ok;
+            $h->{READINGS}{$field}{VAL}='parallel';
+            return MSwitch_EditGuard($n,$cmd,$arg,$base);
+        });
+    }
+
+
     $next=6109;
     for my $mode (qw(REGRESSION BACKUP BOOT OBSERVE DIAG FREE)) {
         $probe->('Speicherbestätigung',"Speichersperre $mode",$mode eq 'FREE'?'':'MSW_SAVE_LOCK_'.$mode,sub {

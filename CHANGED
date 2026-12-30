@@ -1,3 +1,14 @@
+MSwitch 8.0.34 Beta
+30.12.2026
+
+- Bei paralleler Bearbeitung prüft MSwitch vor dem Speichern den Ausgangsstand. „Alle Befehlszweige speichern“ überträgt nur geänderte Zweige. Bei einem Konflikt bleibt der Entwurf erhalten und der gesamte betroffene Auftrag wird abgewiesen. Öffne den aktuellen Stand in einem zweiten Fenster und übernimm deine Änderungen gezielt.
+- Hohe und gemeinsam genutzte Zweig-IDs bleiben auch außerhalb des Expertenmodus erhalten. MSwitch prüft bewusste ID-Wechsel, meldet veraltete Zuordnungen und zeigt Speicher- und Undo-Fehler genauer an.
+- Unter MSwitch_Config → Systemkorrekturen zeigt das NOTIFYDEV-Protokoll die registrierten Eventquellen, Whitelists und Gründe für Ausnahmen. Level 8 und der Supportdialog prüfen die Triggerregistrierung.
+- „Backup starten und Devices löschen“ liest die Sicherung vor der ersten Löschung erneut ein und prüft Inhalt, Struktur und Geräteliste. Bei Abweichungen bricht MSwitch vor dem Löschen ab. Erstelle vorher eine separate Sicherung.
+- Fehlende Sicherungsordner werden beim Auflisten abgefangen. Beim Löschen prüft MSwitch die ausgewählten Dateipfade vorab.
+- Die Regression umfasst 35 neue Prüfungen zu Speicherkonflikten und fünf zusätzliche Browserprüfungen. Nach erfolgreichem Nachladen verschwindet die zugehörige Warnung.
+- Vor dem Update offene Entwürfe sichern und anschließend alle MSwitch-Seiten vollständig neu laden. Die Datenstruktur bleibt V6.3.
+
 MSwitch 8.0.33 Beta
 30.12.2026
 

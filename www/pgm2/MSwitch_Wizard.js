@@ -1,4 +1,4 @@
-// MSwitch_AssetBuild='20261230c'
+// MSwitch_AssetBuild='20261230f'
 // MSwitch_Wizard.js
 // Autor:Byte09
 // #########################

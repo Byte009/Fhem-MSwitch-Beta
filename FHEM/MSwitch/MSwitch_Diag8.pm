@@ -1300,6 +1300,42 @@ $api->{FeatureSet}=sub {
 };
 # Supportberichte werden im Browser als kopierbare Definitionen aufbereitet. Kein automatischer Geräteimport.
 our $featurelevel;
+our %ntfyHash;
+my $registration=sub {
+ my ($h)=@_;
+ my $n=$h->{NAME};
+ return unless exists $defs{$n} && $defs{$n}==$h;
+ my $src=ReadingsVal($n,'.Trigger_device','');
+ return if MSwitch_Trigger_IsEmpty($src);
+ my ($status,$why)=eval { MSwitch_Notify_Inspect($h,0) };
+ return ('WARNUNG','Status nicht ermittelbar') if $@ || !$status;
+ return ('HINWEIS','ausgenommen (Gerätemodus oder deaktiviert)') if $status eq 'skip';
+ return ('FEHLER','NOTIFYDEV weicht von der konfigurierten Quelle ab') if $status eq 'diff';
+ return ('WARNUNG',$why) if $status eq 'warn';
+ return ('WARNUNG','FHEM-Empfängerliste noch nicht aufgebaut') unless keys %ntfyHash;
+ my $spec=$h->{NOTIFYDEV};
+ my @sources;
+ if ($src ne 'all_events') {
+  @sources=($src eq 'MSwitch_Self' ? $n : $src);
+  return ('FEHLER','Triggerquelle fehlt in FHEM') unless exists $defs{$sources[0]};
+ } elsif (defined $spec) {
+  @sources=eval {devspec2array($spec)};
+  return ('WARNUNG','Whitelist ohne auflösbare Quelle') if $@ || !@sources;
+ } else {
+  @sources=keys %ntfyHash;
+ }
+ my $missing=0;
+ for my $s (@sources) {
+  my $list=$ntfyHash{$s} // $ntfyHash{'*'} // [];
+  ++$missing unless grep {$_ eq $n} @$list;
+ }
+ return ('FEHLER',"FHEM-Empfänger fehlt in $missing von ".scalar(@sources)." Listen") if $missing;
+ return ('OK','NOTIFYDEV und FHEM-Empfängerliste stimmen überein');
+};
+my $regText=sub {
+ my ($level,$msg)=$registration->(@_);
+ return 'FHEM-Trigger: '.($level?"$level – $msg":'kein Ereignistrigger konfiguriert');
+};
 my $supportSnapshot=sub {
  my ($h,$last,$roles,$mask,$t)=@_;
  my $n=$h->{NAME};my @lines;
@@ -1352,7 +1388,10 @@ $api->{Support}=sub {
  push @t,map {MSwitch_Config_String('c'.$_)} 1103..1108,1110..1125,1150..1165;
  # Die Kennzeichnung bleibt unabhängig von der aktuellen Freigabe sichtbar.
  $t[51]=MSwitch_Config_String('c960');
- return {ok=>1,labels=>\@t} if $run eq 'info';
+ if ($run eq 'info') {
+  $t[4]=$regText->($h).". ".$t[4];
+  return {ok=>1,labels=>\@t};
+ }
  if($run eq 'start'){
   $seconds=101 unless defined $seconds; # kompatibel zu älteren Browserseiten
   return {device=>$n,status=>'error',error=>$t[76]} unless !ref($seconds) && $seconds=~/\A[0-9]{3,4}\z/ && $seconds>=100 && $seconds<=3600;
@@ -1477,7 +1516,7 @@ $api->{Support}=sub {
  utf8::encode($text) if utf8::is_utf8($text);my $hex=MSwitch_Hex($text);my $err=MSwitch_Structure_Error($hex,0);
  return {ok=>0,error=>$err} if $err;
  push @blocks,{file=>"$copy.cfg",text=>"define $copy MSwitch HEX $hex\nattr $copy room 00_Usertest\nattr $copy disable 1"};
- return {ok=>1,device=>$n,version=>$h->{MSwitch_Modulversion},run=>$run,events=>$last->{runtimeEntries},copy=>$copy." disable",config=>$text,snapshot=>$supportSnapshot->($h,$last,\%roles,$mask,\@t),report=>$mask->($last->{report}),index=>\@index,blocks=>\@blocks,warnings=>[sort keys %warnings]};
+ return {ok=>1,device=>$n,version=>$h->{MSwitch_Modulversion},run=>$run,events=>$last->{runtimeEntries},copy=>$copy." disable",config=>$text,snapshot=>$regText->($h)."\n".$supportSnapshot->($h,$last,\%roles,$mask,\@t),report=>$mask->($last->{report}),index=>\@index,blocks=>\@blocks,warnings=>[sort keys %warnings]};
 };
 
 $api->{ViewerAllowed}=sub {return $panelAccess->()->{panelAllowed}};
@@ -4464,7 +4503,7 @@ $api->{ConfigScan}=sub {
         return $raw;
     };
     $add->('WARNUNG','DATENVERSION','.V_Check',"Erwartet $vupdate, gespeichert ".($r->{'.V_Check'}||'(fehlt)')) if ($r->{'.V_Check'}//'') ne $vupdate;
-    my $trigger=$r->{'.Trigger_device'};
+    my $trigger=$r->{'.Trigger_device'}//'';
     if (!exists $defs{$trigger} && !MSwitch_Trigger_IsEmpty($trigger)) {
         for my $k (qw(.Trigger_on .Trigger_off .Trigger_cmd_on .Trigger_cmd_off)) {
             my $pattern=$r->{$k}//'';
@@ -4690,7 +4729,7 @@ $api->{ConfigScan}=sub {
         $add->('WARNUNG','ZWEIG_ID_FEHLT',$where,'Keine ID eingetragen. Zuordnung vor einer Vergabe prüfen.') if !defined($f[14]) || $f[14] eq '';
         if (defined($f[14]) && $f[14] ne '') {
             if ($f[14] =~ /\A[0-9]+\z/) {
-                $ids{$f[14]}=1;
+                $ids{$f[14]}=1 if $listed{$branch} && @f>=19 && @f<=23;
             }
             else {
                 $add->('FEHLER','ZWEIG_ID_FORMAT',$where,'Zweig-ID ist keine nichtnegative ganze Zahl',$f[14],
@@ -4799,6 +4838,12 @@ $api->{ConfigScan}=sub {
     for my $branch (sort keys %listed) {
         $add->('WARNUNG','ZWEIGDETAIL_FEHLT','.Device_Affected',"Keine Detailzeile fuer $branch") unless exists $rows{$branch};
     }
+    # Nur referenzierbare IDs zählen. Verwaiste Detailzeilen sind kein gültiges Ziel.
+    my @extra=sort grep {$_>scalar(keys %listed)} keys %ids;
+    if (@extra) {
+        $add->('HINWEIS','ID_BESTAND','Zweig-IDs',
+            'ID oberhalb der Zweiganzahl bleibt erhalten: '.join(', ',@extra).'. Keine Neunummerierung erforderlich.');
+    }
     for my $pair (@timerIds) {
         $add->('WARNUNG','TIMER_ID_FEHLT',$pair->[0],"Keine gespeicherte Zweig-ID $pair->[1] gefunden",undef,
             'Ziel-ID und Befehlszweige kontrollieren. Keine ID automatisch ersetzen.') unless exists $ids{$pair->[1]};
@@ -4857,11 +4902,17 @@ $api->{ConfigScan}=sub {
             }
         }
     }
+    my ($reg,$detail)=$registration->($h);
+    if ($reg) {
+        push @notes,"FHEM-Trigger: $reg – $detail";
+        $add->($reg,'TRIGGER_REGISTRIERUNG','FHEM-Trigger',$detail) if $reg eq 'FEHLER' || $reg eq 'WARNUNG';
+    }
     if ($meta) {
         $meta->{missing}=[sort keys %missing] if %missing;
         $meta->{notes}=\@notes if @notes;
     }
     my $summary=sprintf('Zweige %d | FEHLER %d | WARNUNG %d | HINWEIS %d',$nrows,map {$count{$_}//0} qw(FEHLER WARNUNG HINWEIS));
+    $summary.=" | FHEM-Trigger: $reg – $detail" if $reg;
     push @findings,'HINWEIS | AUSGABE_BEGRENZT | Weitere Befunde nur in Anzahl enthalten' if scalar(@findings)<($count{FEHLER}//0)+($count{WARNUNG}//0)+($count{HINWEIS}//0);
     return ($summary,\@findings);
 };

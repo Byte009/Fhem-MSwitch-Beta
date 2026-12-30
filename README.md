@@ -1,9 +1,9 @@
-# MSwitch für FHEM · 8.0.33 Beta
+# MSwitch für FHEM · 8.0.34 Beta
 
 Mit MSwitch verknüpfst du Geräteereignisse, Zeitpläne und Bedingungen mit Schaltbefehlen in FHEM. Ein MSwitch kann etwa auf einen Taster reagieren, nach Sonnenuntergang eine Lampe einschalten und sie mit Verzögerung wieder ausschalten.
 
 > **Stand der Dokumentation vom 30.12.2026**  
-> [Testversion 8.0.33 vom 30.12.2026](CHANGED) verwendet die Datenstruktur V6.3. **Beim Umstieg von einer Version vor 8.0.24** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
+> [Testversion 8.0.34 vom 30.12.2026](CHANGED) verwendet die Datenstruktur V6.3. **Beim Umstieg von einer Version vor 8.0.24** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
 
 | Was möchtest du tun? | Einstieg |
 |---|---|
@@ -46,6 +46,16 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 - **Bedienung.** Befehlszweige, Triggerdetails, Event-Verteiler und Geräteauswahl lassen sich in der modernen Ansicht ohne vollständigen Seitenaufbau speichern. Ungespeicherte Eingaben werden markiert. Der Eventmonitor lässt sich pausieren und leeren. Die mobile Config-Ansicht nutzt den verfügbaren Platz besser.
 - **Ausführung.** Verzögerte FreeCmd-Aufrufe und Wiederholungen behalten den benötigten Perl- und Eventkontext. Die Protokolle zeigen zusammengehörige Aufrufe, Bedingungswerte und Entscheidungen. Interne Benachrichtigungen werden für den Schleifenschutz von tatsächlichen Auslösern unterschieden.
 - **Einrichtung und Wartung.** Der Wizard bietet eine durchsuchbare Vorlagenhilfe, kopierbare Beispiele und den Dummy-Modus. Der frühere PRECONF-Import entfällt im Wizard, der separate Get-Befehl bleibt verfügbar. Der Config-Service prüft Updates und bietet bei Problemen einen kopierbaren Supportbericht. Die Versionshistorie steht in [CHANGED](CHANGED).
+
+### Neu in 8.0.34
+
+- Bei paralleler Bearbeitung prüft MSwitch vor dem Speichern den Ausgangsstand. „Alle Befehlszweige speichern“ überträgt nur geänderte Zweige. Bei einem Konflikt bleibt der Entwurf erhalten und der gesamte betroffene Auftrag wird abgewiesen. Öffne den aktuellen Stand in einem zweiten Fenster und übernimm deine Änderungen gezielt.
+- Hohe und gemeinsam genutzte Zweig-IDs bleiben auch außerhalb des Expertenmodus erhalten. MSwitch prüft bewusste ID-Wechsel, meldet veraltete Zuordnungen und zeigt Speicher- und Undo-Fehler genauer an.
+- Unter MSwitch_Config → Systemkorrekturen zeigt das NOTIFYDEV-Protokoll die registrierten Eventquellen, Whitelists und Gründe für Ausnahmen. Level 8 und der Supportdialog prüfen die Triggerregistrierung.
+- „Backup starten und Devices löschen“ liest die Sicherung vor der ersten Löschung erneut ein und prüft Inhalt, Struktur und Geräteliste. Bei Abweichungen bricht MSwitch vor dem Löschen ab. Erstelle vorher eine separate Sicherung.
+- Fehlende Sicherungsordner werden beim Auflisten abgefangen. Beim Löschen prüft MSwitch die ausgewählten Dateipfade vorab.
+- Die Regression umfasst 35 neue Prüfungen zu Speicherkonflikten und fünf zusätzliche Browserprüfungen. Nach erfolgreichem Nachladen verschwindet die zugehörige Warnung.
+- Vor dem Update offene Entwürfe sichern und anschließend alle MSwitch-Seiten vollständig neu laden. Die Datenstruktur bleibt V6.3.
 
 ### Neu in 8.0.33
 
@@ -131,7 +141,7 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 
 **Automatisierung, Schaltung und Verarbeitung von Ereignissen in FHEM**
 
-MSwitch 8.0.33 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
+MSwitch 8.0.34 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
 
 Dieses Handbuch richtet sich an Anwender von MSwitch – vom ersten Schaltvorgang bis zur umfangreichen Automatisierung. Es beschreibt die Bedienung und die verfügbaren Funktionen, einschließlich der nur über Attribute zugänglichen Möglichkeiten. Programmierkenntnisse sind für den Einstieg nicht erforderlich.
 

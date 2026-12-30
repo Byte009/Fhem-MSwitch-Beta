@@ -1,4 +1,4 @@
-// MSwitch_AssetBuild='20261230c'; optional diagnosis UI, scoped submodules.
+// MSwitch_AssetBuild='20261230f'; optional diagnosis UI, scoped submodules.
 
 // Copy from the actual visible text field, including on insecure FHEMWEB HTTP.
 async function mswCopySelectedText(field){
@@ -1377,7 +1377,7 @@ return {download,bindLive,live};
 
 // ---- Learning ----
 const __mswLearning=(()=>{
-// MSwitch_AssetBuild='20261230c'
+// MSwitch_AssetBuild='20261230f'
 // Optional MSwitch_Config panel. Use textContent even for locally learned values.
 function attach(root) {
  if(root.learningReady)return;
@@ -1778,7 +1778,7 @@ return {attach};
 
 // ---- Regression ----
 const __mswRegression=(()=>{
-// MSwitch_AssetBuild='20261230c'
+// MSwitch_AssetBuild='20261230f'
 // Loaded on the first expansion of the regression panel.
 function openPanel(panel) {
   if (!panel.isConnected || !panel.open) return;
@@ -1856,9 +1856,33 @@ function openPanel(panel) {
     function add(ok,label,optional=false){
       lines.push([ok===null?'SKIP':ok?'PASS':optional?'WARN':'FAIL',label]);
     }
-    const build='20261230c';
+    const build='20261230f';
     try{
       add(true,'JavaScript · '+navigator.userAgent);
+      // Nur ein separates DOM und Testwerte verwenden. Kein Schreibzugriff auf FHEM.
+      try{
+        const doc=document.implementation.createHTMLDocument('Test'), root=doc.createElement('div');
+        const box=doc.createElement('div');box.id='msw-save-diagnostic';box.dataset.refreshScope='trigger';doc.body.append(box);
+        window.MSwitch_EditRefreshOK('section',doc);
+        const kept=box.isConnected;
+        window.MSwitch_EditRefreshOK('trigger',doc);
+        add(kept&&!box.isConnected,'Speichern · nur erledigte Aktualisierungswarnung entfernen');
+        root.dataset.mswEditState=JSON.stringify({layout:'v1',rows:{A:'alt',B:'fremd'},trigger:'t1'});
+        const a={id:'A-SAVE',mswIdProof:{entry:['A']},mswLiveBaseline:'1',mswLiveSnapshot:()=>'2'};
+        const b={id:'B-SAVE',mswIdProof:{entry:['B']},mswLiveBaseline:'1',mswLiveSnapshot:()=>'1'};
+        const selection=[a,b].filter(x=>window.MSwitch_EditBranchSelected(x)).map(x=>[x]);
+        const request=JSON.parse(window.MSwitch_EditBase('set Probe detailsrawall',selection,root));
+        add(request.rows.A==='alt'&&!('B' in request.rows)&&selection.length===1,'Speichern · nur geänderte Zweige senden');
+        const receipt='MSW_SAVED '+JSON.stringify({id:'r',state:{rows:{A:'neu'}},result:'MSW_SAVE_OK'});
+        let refused=false;
+        try{window.MSwitch_EditReceipt(receipt,'falsch',root)}catch(e){refused=true}
+        add(refused&&window.MSwitch_EditRead(root).rows.A==='alt','Speichern · falsche Quittung abweisen');
+        window.MSwitch_EditReceipt(receipt,'r',root);
+        const state=window.MSwitch_EditRead(root);
+        add(state.rows.A==='neu'&&state.rows.B==='fremd'&&state.trigger==='t1','Speichern · fremde Ausgangswerte erhalten');
+        a.mswLiveBaseline='2';
+        add(!window.MSwitch_EditBranchSelected(a)&&window.MSwitch_EditBranchSelected(b,'B'),'Speichern · Einzelwahl und leere Gesamtauswahl');
+      }catch(e){add(false,'Speichern · Browserprüfung '+e.name)}
       add(window.MSwitch_ClientBuild===build && window.MSwitch_ServerBuild===build && window.MSwitch_SaveProtocol===2,
         'Web.js / Perl / Regression.js · '+[window.MSwitch_ClientBuild||'?',window.MSwitch_ServerBuild||'?',build].join(' / '));
       for(const key of ['fetch','URLSearchParams','AbortController','TextEncoder','DOMParser','Promise','MutationObserver']){

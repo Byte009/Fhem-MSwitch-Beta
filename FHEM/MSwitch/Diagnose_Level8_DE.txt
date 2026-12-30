@@ -436,3 +436,14 @@ get <Gerät> mswSaveLock liefert MSW_SAVE_FREE oder MSW_SAVE_LOCK_REGRESSION, _B
 
 8.0.33 Beta – 30.12.2026
 Triggerkontrolle T6001–T6016, optionale isolierte Startprüfung T6017 und Speichervergleiche T6100–T6109 sowie Speichersperren T6110–T6115. Browserstand 20261230b. Nach dem Update geöffnete Geräteseiten neu laden.
+
+Zweig-IDs und Speichern
+ID_BESTAND nennt gültige IDs oberhalb der Zweiganzahl. Auch gemeinsame IDs sind zulässig.
+Einzel- und Gesamttest prüfen fehlende und ungültige IDs sowie statische Ziele von Timern und Event-Verteilern. Verwaiste Detailzeilen zählen nicht als Ziel. Dynamische Ziele können erst zur Laufzeit feststehen.
+MSW_ID_STALE bedeutet, dass die Zuordnung seit dem Öffnen geändert wurde. Eingaben sichern und die Seite neu laden. MSW_ID_UNCONFIRMED verhindert einen unbeabsichtigten ID-Wechsel. Die ID im Expertenmodus ausdrücklich auswählen.
+MSW_DEVICE_STRUCTURE und MSW_BRANCH_STRUCTURE blockieren unpassende Gerätedaten bzw. beschädigte Zweige. Die Diagnose benennt betroffene Zweige. Bei Undo-Meldungen vor einem neuen Versuch den gespeicherten Stand prüfen. Supportdetails enthalten den Vorgang, die Build-Kennungen, den HTTP-Status und den Fehlercode ohne Eingabewerte.
+MSW_UNDO_CONFLICT meldet einen abweichenden Undo-Stand. Keinen weiteren Schreibversuch starten, bevor der aktuelle Stand geprüft und separat gesichert wurde.
+
+8.0.34 Beta – 30.12.2026
+Unter Systemkorrekturen zeigt das NOTIFYDEV-Protokoll die Eventquellen je Gerät. Bei all_events die Whitelist beachten. Ausgenommene Geräte werden mit Grund getrennt aufgeführt.
+Die Regressionstests T6300 bis T6334 prüfen Konflikte beim Speichern. Bei MSW_EDIT_CONFLICT den Entwurf sichern, den aktuellen Stand in einem zweiten Fenster öffnen und die Änderungen gezielt übernehmen.

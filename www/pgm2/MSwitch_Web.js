@@ -2893,6 +2893,7 @@ $(document).on('click', '#aw_addevent', function (click) {
         return MSwitch_SaveReadHtml(url.href).then(function (html) {
             var fresh = new DOMParser().parseFromString(html,'text/html');
             MSwitch_EventAdd_RefreshChoices(fresh,expected);
+            MSwitch_EditRefreshOK('event');
             mswEventAddPendingRefresh = null;
             // Zwischenzeitlich neu eingegebenes bzw. aus dem Monitor uebertragenes Event behalten.
             if (field.value === entered) {
@@ -2900,7 +2901,7 @@ $(document).on('click', '#aw_addevent', function (click) {
                 if (window.MSwitch_Modern_DirtySaved) window.MSwitch_Modern_DirtySaved(['trigger-1']);
             }
             MSwitch_EventAdd_Status('js_eventadd_success','Event added. Event choices updated.','success');
-        }).catch(function (error) { MSwitch_SaveNotice('refresh',error,false);
+        }).catch(function (error) { error.refreshScope='event';MSwitch_SaveNotice('refresh',error,false);
             MSwitch_EventAdd_Status('js_eventadd_refresh_failed','Event command accepted, but event choices could not be refreshed. Click Add event again to retry only the refresh.','warning');
         });
     }
@@ -2943,19 +2944,79 @@ function MSwitch_Section_Conflict(ignoreUndo) {
 }
 // Identische V6.3-Reihenfolge wie das bisher serverseitig generierte JavaScript.
 // Die Liste der Zweige stammt jetzt aus dem aktuellen DOM, nicht vom Seitenaufruf.
-function MSwitch_SerializeBranches(singleBranch) {
+// Ausgangsstand gehört zu den angezeigten Feldern, nicht zur letzten GET-Antwort.
+// Eine Quittung aktualisiert nur den tatsächlich geschriebenen Teil.
+function MSwitch_EditRead(root=document.getElementById('msw-modern-root')){
+    if(!root?.dataset.mswEditState)throw Error('MSW_BASE_INVALID');
+    return JSON.parse(root.dataset.mswEditState);
+}
+function MSwitch_EditAdopt(fresh,keys){
+    const root=document.getElementById('msw-modern-root'),state=MSwitch_EditRead(root),next=MSwitch_EditRead(fresh);
+    for(const key of keys)state[key]=next[key];
+    root.dataset.mswEditState=JSON.stringify(state);
+}
+function MSwitch_EditReceipt(text,id,root=document.getElementById('msw-modern-root')){
+    if(!text.startsWith('MSW_SAVED '))return text;
+    const ack=JSON.parse(text.slice(10));
+    if(ack.id!==id||typeof ack.result!=='string'||!ack.state)throw Error('MSW_BASE_INVALID');
+    const state=MSwitch_EditRead(root);
+    if(ack.state.rows)ack.state.rows=Object.assign({},state.rows,ack.state.rows);
+    root.dataset.mswEditState=JSON.stringify(Object.assign(state,ack.state));
+    return ack.result;
+}
+function MSwitch_EditBase(command,snapshots,root){
+    const op=command.split(' ')[2];
+    const fields={
+        detailsrawsingle:['layout','rows'],detailsrawall:['layout','rows'],
+        set_trigger_ajax:['trigger','source','detail','route','events','record'],
+        trigger:['detail'],setbridge:['route','layout'],devices:['layout','rows','route'],
+        del_trigger:['events','detail','route'],addevent:['source'],mswRecordEvents:['record'],
+        sort_device:['sort','layout'],logging:['logging']
+    }[op];
+    if(!fields)return '';
+    const state=MSwitch_EditRead(root),base={};
+    for(const key of fields)base[key]=state[key];
+    if(snapshots){
+        base.rows={};
+        for(const [el] of snapshots){
+            const key=el.mswIdProof?.entry[0];
+            if(!key||!state.rows?.[key])throw Error('MSW_BASE_INVALID');
+            base.rows[key]=state.rows[key];
+        }
+    }
+    return JSON.stringify(base);
+}
+function MSwitch_EditRefreshOK(scope,doc=document){
+    const box=doc.getElementById('msw-save-diagnostic');
+    if(box?.dataset.refreshScope===scope)box.remove();
+}
+
+
+function MSwitch_EditBranchSelected(base,singleBranch){
+    const key=base.id.slice(0,-5);
+    if(singleBranch)return key===singleBranch;
+    return typeof base.mswLiveSnapshot==='function' ? base.mswLiveSnapshot()!==base.mswLiveBaseline :
+        base.value!=='empty' && generatesaved(key)!==base.value;
+}
+function MSwitch_SerializeBranches(singleBranch,selected=new Set()) {
     var result = '';
     Array.from(document.querySelectorAll('#msw-modern-root .msw-modern-actions input[id$="-SAVE"]')).forEach(function (base) {
         var key = base.id.slice(0,-5);
-        if (singleBranch && key !== singleBranch) return;
+        if(!MSwitch_EditBranchSelected(base,singleBranch))return;
+        selected.add(base);
         function value(name) { return String($(document.getElementsByName(name+key)).val()); }
         function checked(name) { return $(document.getElementsByName(name+key)).prop('checked') ? '1' : '0'; }
         var first = [value('cmdon'),value('cmdoff'),value('cmdonopt'),value('cmdoffopt')].join('#[NF]')+'#[NF]';
+        const row=base.closest('[idnumber]');
+        const choice=row?.querySelector("select[name^='idreihe']");
+        const original=row?.getAttribute('idnumber') ?? '';
+        const id=choice ? choice.value : original;
+        base.mswIdProof={row,choice,id,entry:[value('devicename'),original,choice?.mswChosenID??'']};
         result += value('devicename')+'#[DN]'+first;
         result = result.replace(/\|/g,'#[SR]');
         result += [value('onatdelay'),value('offatdelay'),value('timesetoff'),value('timeseton'),
             value('conditionon').replace(/\|/g,'(DAYS)'),value('conditionoff').replace(/\|/g,'(DAYS)'),
-            value('repeatcount'),value('repeattime'),value('reihe'),value('idreihe'),value('cmdcomment'),
+            value('repeatcount'),value('repeattime'),value('reihe'),id,value('cmdcomment'),
             checked('exit1'),checked('exit2'),value('showreihe'),'0',checked('repeatcond'),
             value('countdownon'),value('countdownoff')].join('#[NF]')+'#[DN]';
     });
@@ -3048,10 +3109,12 @@ function MSwitch_Section_Save(kind, command, expected) {
             if (!fresh || fresh.getAttribute('data-msw-device') !== devicename ||
                 !MSwitch_Section_Verify(fresh,kind,expected)) throw new Error('Saved configuration not confirmed');
             window.MSwitch_Modern_RefreshSavedPanels(fresh,kind);
+            MSwitch_EditAdopt(fresh,kind==='devices'?['layout','rows','route']:kind==='distributor'?['route']:['detail']);
+            MSwitch_EditRefreshOK('section');
             mswSectionPending = null;
             setLocked(false);
             feedback('js_section_success','Saved. Dependent data updated.','success',3500);
-        }).catch(function (error) { MSwitch_SaveNotice('refresh',error,false);
+        }).catch(function (error) { error.refreshScope='section';MSwitch_SaveNotice('refresh',error,false);
             // Der Set-Befehl wird NICHT erneut gesendet. Abhaengige Karten bleiben
             // solange gesperrt, bis der Serverstand geladen und initialisiert ist.
             if(error.mswDiff)MSwitch_UI_Feedback('msw-section-status',error.mswReason,'error',0);
@@ -3093,7 +3156,7 @@ var mswTriggerDependencyBaseline, mswTriggerSavedSource, mswTriggerBusy = false;
 var mswTriggerPendingRefresh = null;
 // MSwitch AJAX v2. Exactly one write, then read-only reconciliation.
 window.MSwitch_SaveClient=2;
-window.MSwitch_ClientBuild='20261230c';
+window.MSwitch_ClientBuild='20261230f';
 function MSwitch_SaveNotice(op,err,verified){
     if(MSwitch_Diag_BlockText(err)) return;
     var box=document.getElementById('msw-save-diagnostic')||document.createElement('div');
@@ -3103,10 +3166,22 @@ function MSwitch_SaveNotice(op,err,verified){
     var tr=MSwitch_Trigger_Text;
     const msg=String(err.message||err);
     const diff=err.mswDiff||[];
-    const code=(msg.match(/MSW_[A-Z_]+|HTTP [0-9]{3}|JS\/Perl version|HTML response|empty response|AbortError|Failed to fetch/i)||[''])[0];
+    const undo=/^Undo:/i.test(msg);
+    const category=undo?(/Historie|Stand geändert|Unterbrochene/i.test(msg)?'MSW_UNDO_CONFLICT':/Zweig|Datenstruktur|Felder|Konfigurationsformat/i.test(msg)?'MSW_UNDO_STRUCTURE':
+        /Paket|verfügbar/i.test(msg)?'MSW_UNDO_MODULE':
+        /Prüfsumme|Format|unvollständig|Transaktion/i.test(msg)?'MSW_UNDO_DATA':'MSW_UNDO_STORAGE'):
+        /^MSwitch: Datenstruktur/.test(msg)?'MSW_DEVICE_STRUCTURE':'';
+    const code=category||(msg.match(/MSW_[A-Z_]+|HTTP [0-9]{3}|JS\/Perl version|HTML response|empty response|AbortError|Failed to fetch/i)||[''])[0];
     const fields=diff.map(row=>row[0]).filter(key=>/^(device|time_[1-5]|condition|Whitelist|trigger_(cmd_)?(on|off)|devices|distributor|Trigger_log)$/.test(key));
     const reason=/^MSW_SAVE_ERROR:\s*(Gesperrter Bereich|Diagnose aktiv|Stand geändert|Prüfung fehlgeschlagen|Einstellung geändert|storage verification failed|Zugriff verweigert)/.exec(msg);
-    const why=/MSW_SAVE_ERROR: (unknown branch|branch missing|invalid record|invalid fields)/.test(msg)?tr('js_save_branch','Befehlszweig prüfen'):
+    const help={
+        MSW_EDIT_CONFLICT:'edit_conflict',MSW_BASE_INVALID:'base_invalid',MSW_ID_INVALID:'id_invalid',MSW_ID_REQUEST:'id_request',MSW_ID_STALE:'id_stale',
+        MSW_ID_UNCONFIRMED:'id_unconfirmed',MSW_BRANCH_STRUCTURE:'branch_structure',
+        MSW_DEVICE_STRUCTURE:'device_structure',MSW_UNDO_STRUCTURE:'undo_structure',
+        MSW_UNDO_CONFLICT:'undo_conflict',MSW_UNDO_MODULE:'undo_module',MSW_UNDO_DATA:'undo_data',MSW_UNDO_STORAGE:'undo_storage'
+    };
+    const why=help[code]?tr('js_save_'+help[code],code):
+        /MSW_SAVE_ERROR: (unknown branch|branch missing|invalid record|invalid fields)/.test(msg)?tr('js_save_branch','Befehlszweig prüfen'):
         /MSW_SAVE_ERROR: (invalid storage|storage verification failed)/.test(msg)?tr('js_save_storage','Gespeicherte Daten prüfen'):
         /MSW_SAVE_ERROR: invalid request/.test(msg)?tr('js_save_request','Unvollständige Anfrage'):
         reason?reason[1]:diff.length?tr('js_save_diff','Abweichende Felder')+' · '+fields.join(', '):
@@ -3123,6 +3198,8 @@ function MSwitch_SaveNotice(op,err,verified){
     const headline=verified?tr('js_save_recovered','Nachträglich bestätigt'):
         op==='refresh'&&!diff.length?tr('js_save_refresh','Ansicht konnte nicht aktualisiert werden'):tr('js_save_check','Gespeicherte Werte prüfen');
     err.mswReason=headline+' · '+why+(code?' ('+code+')':'');
+    if(code==='MSW_EDIT_CONFLICT'||code==='MSW_BASE_INVALID')err.mswReason=why+' ('+code+')';
+    box.dataset.refreshScope=err.refreshScope||'';
     box.textContent=err.mswReason;
     if(diff.length){
         const local=document.createElement('pre');
@@ -3135,7 +3212,8 @@ function MSwitch_SaveNotice(op,err,verified){
     area.readOnly=true;area.rows=5;area.style.width='100%';
     area.value=[new Date().toISOString(),'MSwitch AJAX '+(window.MSwitch_SaveProtocol||'?')+' · '+op,
         'JS '+window.MSwitch_ClientBuild+' / Perl-Build '+window.MSwitch_ServerBuild,
-        err.mswReason,err.mswCheckCode||''].filter(Boolean).join('\n');
+        err.mswReason,err.mswCheckCode||'',err.mswStage||'',
+        'Code '+(code||'MSW_REPLY_UNKNOWN')].filter(Boolean).join('\n');
     details.append(title,area);
     var copy=document.createElement('button');copy.type='button';copy.textContent=tr('js_save_copy','Details kopieren');
     copy.onclick=async function(){
@@ -3151,7 +3229,7 @@ function MSwitch_SaveNotice(op,err,verified){
 }
 async function MSwitch_SaveRequest(url,op,verify,snapshots){
     const review=['branch','section','trigger'].includes(op);
-    let decision='',accepted=[],notice='';
+    let decision='',accepted=[],notice='',stage='POST',http=0,replyKind='-';
     function updateReview(){
         if(notice)MSwitch_UI_Feedback('msw-review-status',notice,notice.startsWith('HINWEIS')?'info':'warning',12000);
         for(const f of accepted){
@@ -3172,19 +3250,25 @@ async function MSwitch_SaveRequest(url,op,verify,snapshots){
     }
     document.getElementById('msw-save-diagnostic')?.remove();
     var cmd=url.searchParams.get('cmd'),name=cmd.split(' ')[1],id=Date.now().toString(36)+Math.random().toString(36).slice(2);
+    let editBase='';
     async function post(command,write){
         var body=new URLSearchParams(url.searchParams);
         body.set('cmd',command);
+        if(!write)body.delete('mswBranchIds');
         if(write)body.set('mswRequest',id);
+        if(write&&editBase)body.set('mswBase',editBase);
         if(write&&review){body.set('mswReview','1');if(decision)body.set('mswDecision',decision)}
         var ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),20000);
         try{
             var r=await window.MSwitchTransport.request(url.pathname,{method:'POST',body,signal:ctrl.signal,credentials:'same-origin',cache:'no-store'});
+            if(write)http=r.status;
             if(!r.ok)throw Error('HTTP '+r.status);
             var text=(await r.text()).trim();
+            if(write)replyKind=!text?'empty':text.startsWith('<')?'HTML':text.startsWith('{')?'JSON':text.startsWith('MSW_')?'MSwitch':'text';
             if(/^\s*</.test(text))throw Error('HTML response');
             MSwitch_Diag_CheckBlocked(text);
-            return text;
+            if(/^MSW_(?:EDIT_CONFLICT|BASE_INVALID)$/.test(text))throw Error(text);
+            return MSwitch_EditReceipt(text,id);
         }finally{clearTimeout(timer);}
     }
     function valid(t){
@@ -3194,17 +3278,18 @@ async function MSwitch_SaveRequest(url,op,verify,snapshots){
     }
     try{
         if(window.MSwitch_SaveProtocol!==2||window.MSwitch_ClientBuild!==window.MSwitch_ServerBuild)throw Error('JS/Perl version');
+        editBase=MSwitch_EditBase(cmd,snapshots);
         var reply=await post(cmd,true);
         if(review && reply.startsWith('MSW_REVIEW ')){
             const data=JSON.parse(reply.slice(11));
             let picks=[];
             if(data.fixes.length||data.lines.some(x=>x.startsWith('FEHLER'))){
-                try{const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230c');picks=await m.reviewSave(data)}catch(e){throw Object.assign(Error(data.labels[6]),{reviewStop:true})}
+                try{const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230f');picks=await m.reviewSave(data)}catch(e){throw Object.assign(Error(data.labels[6]),{reviewStop:true})}
                 if(picks===null)throw Object.assign(Error(data.labels[6]),{reviewStop:true});
             }else notice=data.lines.map(x=>x.replace(' | MSW_INPUT_1542 | ',' · ')).join('\n');
             if(snapshots?.some(s=>!s[0].isConnected||generatesaved(s[1])!==s[2]||(s[0].mswLiveSnapshot&&s[0].mswLiveSnapshot()!==s[3])))throw Object.assign(Error(data.labels[7]),{reviewStop:true});
             accepted=picks.map(i=>data.fixes[i]);
-            decision=data.token+':'+picks.join(',');
+            stage='POST Review';decision=data.token+':'+picks.join(',');
             reply=await post(cmd,true);
         }
         if(review&&reply.startsWith('MSW_SAVE_ERROR:'))throw Error(reply);
@@ -3216,9 +3301,14 @@ async function MSwitch_SaveRequest(url,op,verify,snapshots){
         if(error.reviewStop)throw error;
         if(!error.message)error=Error(String(error));
         if(MSwitch_Diag_BlockText(error)){if(op==='branch'){MSwitch_Diag_ShowBlocked(error,'msw-branch-save-status');error.mswReason=MSwitch_Diag_BlockText(error)}throw error;}
-        if(!/^(JS\/Perl version|HTTP 4|MSW_.*(?:INVALID|ERROR))/.test(error.message)){
+        error.mswStage=stage+' · HTTP '+(http||'-')+' · '+replyKind;
+        if(!/^(JS\/Perl version|HTTP 4|MSW_EDIT_CONFLICT|MSW_ID_|MSW_(?:BRANCH|DEVICE)_STRUCTURE|MSW_.*(?:INVALID|ERROR))/.test(error.message)){
             try{
-                if(verify){
+                // Ein verlorener POST wird nur nachgelesen, niemals erneut gesendet.
+                const receipt=editBase ? await post('get '+name+' uiSaveCheck '+id,false) : null;
+                if(receipt!==null&&valid(receipt)){
+                    reply=receipt;
+                }else if(verify){
                     var u=new URL(location.pathname,location.href);u.searchParams.set('detail',name);
                     var abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),20000);
                     try{
@@ -3229,7 +3319,7 @@ async function MSwitch_SaveRequest(url,op,verify,snapshots){
                 }else{
                     if(op==='trigger'){
                         // Nach bestätigter Autokorrektur kann der endgültige Timer vom Entwurf abweichen.
-                        if(accepted.length)reply=await post('get '+name+' uiSaveCheck '+id,false);
+                        if(accepted.length)reply=receipt;
                         if(!valid(reply)){
                             reply=await post('get '+name+' uiSaveCheck triggerCompare '+cmd.split(' ')[3],false);
                             if(reply.startsWith('{')){
@@ -3237,7 +3327,7 @@ async function MSwitch_SaveRequest(url,op,verify,snapshots){
                                 if(Array.isArray(result.diff)&&result.diff.length)throw Object.assign(Error('MSW_TRIGGER_MISMATCH'),{mswDiff:result.diff});
                             }
                         }
-                    }else reply=await post('get '+name+' uiSaveCheck '+(op==='help'?'help':op==='logging'?'logging '+cmd.split(' ')[3]:id),false);
+                    }else reply=receipt??await post('get '+name+' uiSaveCheck '+(op==='help'?'help':op==='logging'?'logging '+cmd.split(' ')[3]:id),false);
                     if(op==='help'&&!reply)reply=await post('get '+name+' uiSaveCheck help',false);
         if(!valid(reply))throw Error(reply||'empty response');
                 }
@@ -3255,7 +3345,16 @@ async function MSwitch_SaveRequest(url,op,verify,snapshots){
 function MSwitch_SaveBranch(name,command,snapshots){
     var url=new URL(location.pathname,location.href);
     url.searchParams.set('cmd','set '+name+' '+command);url.searchParams.set('XHR','1');
-    return MSwitch_SaveRequest(url,'branch',null,snapshots);
+    const ids=(snapshots||[]).map(s=>s[0].mswIdProof);
+    if(ids.length && ids.every(Boolean))url.searchParams.set('mswBranchIds',JSON.stringify(ids.map(p=>p.entry)));
+    return MSwitch_SaveRequest(url,'branch',null,snapshots).then(reply=>{
+        for(const proof of ids){
+            if(!proof?.row?.isConnected)continue;
+            proof.row.setAttribute('idnumber',proof.id);
+            if(proof.choice?.value===proof.id)delete proof.choice.mswChosenID;
+        }
+        return reply;
+    });
 }
 
 
@@ -3354,6 +3453,7 @@ async function MSwitch_Trigger_Save(transfer, selectedSource) {
             // Die bisherige Liste nur bei unveraendertem Ausloesegeraet weiterfuehren.
             var previousEvents = monitoring && !changedSource && Array.isArray(events) ? events.slice() : [];
             window.MSwitch_Modern_RefreshTriggerPanels(fresh,replaceDependents);
+            MSwitch_EditAdopt(fresh,replaceDependents?['detail','route','record','events']:['record']);
             DEVICETOTRIGGERSELECT = selectedSource;
             TRIGGERDEVICEHTML = selectedSource;
             mswTriggerSavedSource = selectedSource;
@@ -3370,11 +3470,12 @@ async function MSwitch_Trigger_Save(transfer, selectedSource) {
                 MSwitch_Trigger_Bind();
             }
             MSwitch_EventSave_Sync(MSwitch_EventSave_State(fresh.ownerDocument || document));
+            MSwitch_EditRefreshOK('trigger');
             mswTriggerPendingRefresh = null;
             setBusy(false,false);
             status.textContent = '✓ ' + MSwitch_Trigger_Text('trigger_saved','Device and time control saved');
             if (MSwitch_EventSave_State(document) === 'on') MSwitch_LiveEventSchedule();
-        }).catch(function (error) { MSwitch_SaveNotice('refresh',error,false);
+        }).catch(function (error) { error.refreshScope='trigger';MSwitch_SaveNotice('refresh',error,false);
             // Der Set-Befehl war erfolgreich. Nicht nochmals speichern, sondern nur die Ansicht nachladen.
             mswTriggerPendingRefresh = refresh;
             setBusy(false,true);
@@ -4234,7 +4335,7 @@ function hext2str(arg) {
    };
    const open=()=>{
      if(!panel.open||panel.learningReady||!document.documentElement.classList.contains('msw-learning-enabled'))return;
-     import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230c').then(m=>m.attach(panel)).catch(e=>{panel.querySelector('summary').title=String(e)});
+     import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230f').then(m=>m.attach(panel)).catch(e=>{panel.querySelector('summary').title=String(e)});
    };
    panel.addEventListener('toggle',open);
  }
@@ -4676,7 +4777,7 @@ window.MSwitch_UndoMove=async function(button,action){
                     if(syncLive){syncLive();return}
                     if(loadingLive||liveLoadFailed||logArea.dataset.mswLevel!=='8'||logArea.dataset.mswTreeEligible!=='1')return;
                     loadingLive=true;
-                    import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230c').then(ui=>{
+                    import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230f').then(ui=>{
                         if(!logArea.isConnected)return;
                         syncLive=ui.bindLive(toolbar,logArea,liveBox,mswReportStrings);
                         syncLive();
@@ -5072,7 +5173,7 @@ window.MSwitch_UndoMove=async function(button,action){
             try{
                 const gate=await request('get MSwitch_Config developerAccess');
                 if(+gate.supportAllowed!==1)return;
-                const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230c');
+                const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230f');
                 const info=await request('get '+device+' diag8Support info');
                 if(+info.ok!==1||!root.isConnected)return;
                 supportUI=m.mountSupport({root,start,device,request,stopTest:(expected,mode)=>{if(!expected || expected!==runId)return false;return finish(mode)},labels:info.labels,begin:async(seconds)=>{
@@ -5426,7 +5527,7 @@ window.MSwitch_UndoMove=async function(button,action){
                     openViewer.disabled=true;
                     note.textContent='';
                     try{
-                        const viewer=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230c');
+                        const viewer=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230f');
                         await viewer.openReport(field.value,mswReportStrings,()=>panel.open);
                     }catch(e){
                         if(e.message==='developer-access'){setViewerAccess(false);note.textContent=mswReportStrings.locked;}
@@ -5446,7 +5547,7 @@ window.MSwitch_UndoMove=async function(button,action){
                 viewerMark.tabIndex=0;viewerMark.setAttribute('role','img');viewerMark.setAttribute('aria-label',mswReportStrings.restriction);
                 if(window.MSwitchRestricted?.viewer)openViewer.after(viewerMark); // MSW_RELEASE_TEMP
                 setViewerAccess(false);
-                import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230c').then(m=>m.featureAccess()).then(g=>{
+                import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230f').then(m=>m.featureAccess()).then(g=>{
                     setViewerAccess(+g?.allowed===1);
                 }).catch(()=>setViewerAccess(false));
             }
@@ -7317,6 +7418,7 @@ window.MSwitch_UndoMove=async function(button,action){
         panels=Array.from(root.querySelectorAll('[data-msw-panel]'));
         tabs.forEach(item=>{const name=item.dataset.mswTab;item.hidden=!panels.some(p=>p.dataset.mswPanel===name);if(item.hidden)lockedTabs.delete(name)});
         root.setAttribute('data-msw-saved-config',fresh.getAttribute('data-msw-saved-config'));
+        root.dataset.mswEditState=fresh.dataset.mswEditState;
         root.setAttribute('data-msw-runtime',fresh.getAttribute('data-msw-runtime'));
         // Native FHEMWEB-Tabellen enthalten die aktuellen serverseitigen Readings/Attribute.
         // Nur deren Inhalt erneuern, keinen Seitenscriptcode ausführen.

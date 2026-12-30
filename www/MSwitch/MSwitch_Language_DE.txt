@@ -1,4 +1,4 @@
-# MSwitch 8.0.33
+# MSwitch 8.0.34
 # Combined MSwitch language and help file (DE).
 # Translate the VALUES after -> in the UI sections; retain technical keys.
 # The final [help] section contains multiline help text. Translate its prose,
@@ -250,7 +250,7 @@ branch_unsaved->Ungespeicherte Änderungen
 header_unsaved_show->Änderungen anzeigen
 leave_unsaved_confirm->Es wurden Daten geändert, die noch nicht gespeichert sind. Möchtest du die Seite wirklich verlassen? Ungespeicherte Änderungen gehen verloren.
 branch_save_all->Alle Befehlszweige speichern
-branch_all_saved->Alle Befehlszweige gespeichert
+branch_all_saved->Geänderte Befehlszweige gespeichert
 trigger_saving->Wird gespeichert …
 trigger_refreshing->Gespeichert – abhängige Bereiche werden aktualisiert …
 trigger_saved->Gerät und Zeitsteuerung gespeichert
@@ -282,6 +282,21 @@ js_save_html->Webseite statt Speicherbestätigung erhalten. Anmeldung prüfen.
 js_save_receipt->Keine passende Speicherbestätigung vorhanden
 js_save_want->Soll
 js_save_got->Ist
+js_save_id_invalid->Ungültige oder leere Zweig-ID. Im Expertenmodus eine gültige ID wählen.
+js_save_id_request->ID-Prüfdaten fehlen oder sind ungültig. Eingaben sichern und Seite neu laden.
+js_save_edit_conflict->Nicht gespeichert. Die Daten wurden inzwischen geändert. Ihre Eingaben bleiben hier erhalten. Öffnen Sie den aktuellen Stand in einem zweiten Fenster und übernehmen Sie Ihre Änderungen gezielt.
+js_save_base_invalid->Nicht gespeichert. Der Ausgangsstand fehlt oder ist ungültig. Eingaben sichern und die Seite neu laden.
+js_save_clean->Keine geänderten Befehlszweige vorhanden.
+js_save_pending->Der gesendete Stand ist gespeichert. Weitere Änderungen sind noch offen.
+js_save_id_stale->Die gespeicherte ID hat sich geändert. Eingaben sichern und aktuellen Stand neu laden.
+js_save_id_unconfirmed->ID-Wechsel ohne bewusste Auswahl verhindert. Seite neu laden und ID im Expertenmodus auswählen.
+js_save_branch_structure->Zweigdaten unvollständig oder mehrdeutig. Speichern gestoppt. Level-8-Diagnose und Sicherung prüfen.
+js_save_device_structure->Gerät gesperrt. Datenstruktur nicht kompatibel. Eine gültige V6.3-Sicherung prüfen.
+js_save_undo_structure->Rückgängig-Funktion kann die Zweigdaten nicht verarbeiten. Datenstruktur mit Level 8 prüfen.
+js_save_undo_module->Modul der Rückgängig-Funktion nicht verfügbar. Dateistatus in MSwitch_Config prüfen.
+js_save_undo_conflict->Gespeicherte Konfiguration und Undo-Historie stimmen nicht überein. Aktuellen Stand und Historie prüfen. Vor einem Zurücksetzen eine separate Sicherung erstellen.
+js_save_undo_data->Undo-Datei unvollständig oder beschädigt. Datei sichern und prüfen lassen.
+js_save_undo_storage->Undo-Sicherung fehlgeschlagen. Speicherplatz, Dateirechte und Sicherungsverzeichnis prüfen.
 js_save_report->Supportdetails ohne Feldwerte
 js_save_copied->Kopiert
 js_save_auth->Sitzung, Rechte oder CSRF prüfen. Vor erneutem Speichern aktuelle Werte prüfen und ggf. Seite neu laden.
@@ -905,6 +920,7 @@ c45->Ihr Browser kann leider keine eingebetteten Frames anzeigen:
 c48->allgemeine Einstellungen
 c1992->FHEM-Startprüfung in separater Testinstanz (ca. 40 s)
 c1990->Triggerregistrierungen prüfen und reparieren
+c1993->Prüfung läuft …~Keine Bestätigung. Bitte zuerst den Status prüfen.~MSwitch-Geräte~geprüft~korrekt~Korrigiert~Abweichungen~Hinweise~Ausgenommen~Mit fester Eventquelle~Modus all_events~Ohne Ereignistrigger~Deaktiviert~Dummy~Konfigurationsgerät~Sicherheitsmodus~Einrichtungsassistent~Keine Reparatur erforderlich.~Prüfung abgeschlossen~Gespeicherte Trigger bleiben unverändert.~Quelle:~Whitelist:~Keine Einschränkung~Keine Registrierung
 c1991->Gleicht die Eventquellen aktiver MSwitch-Geräte mit ihrer Konfiguration ab. Gespeicherte Trigger bleiben unverändert.
 c49->Systemkorrekturen
 c50->Modulversion
@@ -1920,16 +1936,16 @@ c927->Ablauf-Viewer öffnen~Ablauf-Viewer~Importiert~Vollbild~Schließen~Device~
 c851->Datei auswählen oder hier ablegen~Kein lesbares MSwitch-Protokoll (UTF-8, max. 16 MiB)~Fehler~Warnungen~Hinweise~Alle~Device~Testlauf~Zweig~IDs (Strg für mehrere)~CMD~Aufruf~Ablauf verfolgen~Auslöser~Event~Meldung~Bedingung (+ erfüllt, − nicht erfüllt)~Typ~Verzögerung / Timer~Wiederholung~Fehler und Warnungen~Von~Bis~Freitext~Allgemeine Meldungen der Aufrufe ergänzen~Filter zurücksetzen~Treffer herunterladen~Datei entfernen~Originalprotokoll~Gewählte IDs ausblenden~Bericht gekürzt oder abgebrochen~Protokoll oder Testbericht hier einfügen~Text einlesen~Textfeld leeren~Testgruppe~Testnummer~Übersprungen~Bestanden~Browserprüfung~Regressionstests~Unbekannt~Älterer Bericht – Gruppen aus Testplan 8.0.26 abgeleitet, Abweichungen möglich.~Keine Treffer~Browser-Treffer herunterladen~Regressionstreffer herunterladen~Datei laden oder Text einfügen~Logfilter~Aufruf-ID anklicken, um dem Ablauf zu folgen. Mehrere Zweig-IDs können gleichzeitig ausgewählt werden.~Zweig-IDs · Aktivität~Letzter Eingang~Keine Übergabe im Log~Weitere Filter~Einträge~Übergeben
 c852->Testbericht herunterladen
 [configref]
-Commandref
+Hilfe
 Schließen
 Hilfe
-Backup/Restore
-Autobackup sichert MSwitch an den gewählten Wochentagen zur eingestellten Uhrzeit. Ein Fullbackup enthält die MSwitch-Geräte. Für eine vollständige FHEM-Sicherung brauchst du ein separates Backup.
-„Sichern und Devices löschen“ entfernt die Geräte nach der Sicherung. Prüfe vorher die Auswahl. Wähle zum Wiederherstellen ein Fullbackup oder Devicebackup nach Zeitstempel. „Device extrahieren“ zeigt den Code eines einzelnen Geräts. Du kannst Dateien herunterladen, lokal wiederherstellen oder auf den Server laden. Das bestätigte Löschen markierter Sicherungen ist endgültig.
+Sichern und Wiederherstellen
+Die automatische Sicherung erstellt an den ausgewählten Wochentagen zur eingestellten Uhrzeit eine Gesamtsicherung aller MSwitch-Geräte außer MSwitch_Config. Sie ersetzt keine vollständige FHEM-Sicherung.
+„Backup starten“ erstellt eine Sicherung. Mit „Backup starten und Devices löschen“ werden die Geräte erst gelöscht, wenn MSwitch die Datei erneut eingelesen, dekodiert und alle exportierten Gerätedaten und Strukturen geprüft hat. Bei einer Abweichung wird kein Gerät gelöscht. Lade vorher eine separate Sicherung herunter und prüfe sie. Zum Wiederherstellen kannst du eine Datei auswählen oder hochladen und einzelne Geräte daraus entnehmen. Gleichnamige Geräte können überschrieben werden. Verwende nur vertrauenswürdige Sicherungen, da sie ausführbare Aktionen enthalten können.
 Allgemeine Einstellungen
 Lege Vorgaben für neue Geräte fest oder lade Werte aus einem vorhandenen Gerät. Markiere Attribute und Ziele und prüfe das Vorgangsprotokoll. Ein ausgewähltes leeres Feld entfernt das Attribut. Übertrage Betriebsart und Selftrigger jeweils nur auf ein Gerät. Öffne MSwitch_Config → Debug. Entferne den Haken bei „Lernfunktion Level 8“. Er gilt sofort für alle Geräte. Die Lernfunktion und der optionale Perl-Lernmodus sind standardmäßig ausgeschaltet. Gespeicherte Einstellungen bleiben erhalten. Während eines Tests oder einer Sicherung warte bitte bis zum Ende.
 Systemkorrekturen
-Nach dem Start prüft MSwitch die Eventquellen nach fünf Sekunden und auffällige Geräte sowie dynamische Whitelists nach 30 Sekunden erneut. Die manuelle Reparatur korrigiert NOTIFYDEV und leert den FHEM-Verteilercache. Ohne Whitelist ist bei all_events ein fehlendes NOTIFYDEV korrekt. Deaktivierte Geräte, Dummy, Safemode, Wizard und Config sind ausgenommen. Bei Hinweisen auf .First_init, Datenstruktur oder overrideNotifydev prüfe die Konfiguration. Verpasste Events werden nicht nachgeholt. Der Devicetausch ersetzt Verweise vom bisherigen auf das neue Gerät in MSwitch. Sichere vorher die Konfiguration und prüfe anschließend die betroffenen Zweige und Readings.
+Nach dem Start prüft MSwitch die Eventquellen nach fünf Sekunden und auffällige Geräte sowie dynamische Whitelists nach 30 Sekunden erneut. Das Prüfprotokoll zeigt die geprüften Geräte, Ausnahmen nach Ursache und etwaige Korrekturen. Tippe auf eine Gruppe, um die Gerätenamen und bei geprüften Ereignistriggern die registrierte Quelle zu sehen. Bei all_events steht darunter die konfigurierte Whitelist. Die manuelle Reparatur korrigiert NOTIFYDEV und leert den FHEM-Verteilercache. Ohne Whitelist ist bei all_events ein fehlendes NOTIFYDEV korrekt. Deaktivierte Geräte, Dummy, Safemode, Wizard und Config sind ausgenommen. Bei Hinweisen auf .First_init, Datenstruktur oder overrideNotifydev prüfe die Konfiguration. Verpasste Events werden nicht nachgeholt. Der Devicetausch ersetzt Verweise vom bisherigen auf das neue Gerät in MSwitch. Sichere vorher die Konfiguration und prüfe anschließend die betroffenen Zweige und Readings.
 Hilfseinstellungen
 MSwitch aktive Fehlerkorrektur steht standardmäßig auf off. Bei on prüft MSwitch vor dem Speichern der Gerätekonfiguration neue Fehler und Warnungen. Vorschläge einzeln auswählen, unverändert speichern oder zur Bearbeitung zurückkehren. Es wird kein Laufzeittest gestartet.
 Inforoom und Kommentare steuern die Raumansicht. Rename unterstützt Umbenennungen. Undo speichert standardmäßig fünf Konfigurationsänderungen pro Gerät dauerhaft unter backupdir/MSwitch/Undo. Zurück und Vor wechseln serverbestätigte Stände ohne Seiten-Reload. Bei fehlender Bestätigung zuerst den aktuellen Stand abrufen; nicht blind erneut schreiben. Die kompakte Leiste unter der Geräteübersicht zeigt die Anzahl der möglichen Schritte; Verlauf öffnet die Änderungshistorie. Der Papierkorb daneben löscht nach Bestätigung alle Rückwärts- und Vorwärtsschritte nur dieses Geräts. Die aktuelle Konfiguration und normale Backups bleiben erhalten. Jeder verfügbare Stand einschließlich Stand 0 (ältester verfügbarer Ausgangsstand) kann direkt ausgewählt werden. Der Sprung wird einmal bestätigt; Zwischenstände werden nicht ausgeführt. Beim Abschalten werden nach ausdrücklicher Bestätigung sämtliche Undo-/Redo-Dateien aller Geräte einschließlich ehemaliger Geräte endgültig gelöscht. Normale Backups bleiben bestehen. Bei abweichendem Stand wird die Historie gesperrt. Neue Änderungen verwerfen die Vorwärtsversionen. Die Anzahl ist unter Hilfseinstellungen direkt bei MSwitch Undo änderbar. Laufende Schaltzustände werden nicht wiederhergestellt. Die Sprache dieser Hilfe folgt dem Attribut MSwitch_Language von MSwitch_Config, sonst der globalen Sprache.
@@ -2452,6 +2468,13 @@ weiterhin kann auf diverse Devicedate zugegriffen werden:
 ->
 #################################################################################################
 <- trigger-
+<strong>Speichern bei mehreren geöffneten Ansichten</strong><br>
+„Ungespeicherte Änderungen“ öffnet die betroffenen Bereiche. Gespeichert wird über die Schaltfläche im jeweiligen Bereich. „Alle Befehlszweige speichern“ überträgt nur geänderte Zweige. Eine Änderung in einem anderen Zweig bleibt erhalten.<br>
+Wenn sich derselbe Zweig oder die bearbeitete Triggerkonfiguration inzwischen geändert hat, lehnt MSwitch den gesamten betroffenen Auftrag vor dem Schreiben ab. Der Entwurf bleibt in der geöffneten Ansicht. Öffnen Sie den aktuellen Stand in einem zweiten Fenster, vergleichen Sie die Werte und übernehmen Sie Ihre Änderungen dort. Ein Neuladen der alten Ansicht verwirft den Entwurf.<br>
+„Aktualisierung wiederholen“ liest nach einer bestätigten Speicherung nur die Ansicht neu ein. Bei unklarer Antwort prüfen Sie vor einem erneuten Versuch den aktuellen Stand.<br>
+<strong>Zweig-IDs und Speicherschutz</strong><br>
+Eine ID darf höher sein als die Anzahl der Zweige. Mehrere Zweige dürfen dieselbe ID verwenden. Auch bei ausgeschaltetem Expertenmodus bleiben die IDs erhalten. Zum Ändern den Expertenmodus aktivieren und die ID im betreffenden Zweig auswählen. Nach einem Wechsel auch Timer und Event-Verteiler prüfen.<br>
+Bei einem veralteten Stand die eigenen Eingaben zuerst kopieren, die Seite neu laden und die ID vergleichen. Bei Strukturfehlern in Level 8 die betroffenen Zweige prüfen. Bei Undo-Fehlern die gespeicherten Werte und den Dateistatus kontrollieren. Für den Support nur die aufklappbaren Details ohne Feldwerte kopieren.<br>
 <strong>Speichern prüfen</strong><br>
 Während eines Regressionstests, einer Diagnose oder einer Sicherung kann die Konfiguration gesperrt sein. Lass die Seite geöffnet. Der Hinweis wechselt nach dem Ende der Sperre automatisch. Speichere anschließend selbst. Die Schaltfläche für ungespeicherte Änderungen öffnet die betroffenen Kacheln.<br>
 Bei fehlender Bestätigung prüft MSwitch den gespeicherten Stand, soweit die Verbindung und die Berechtigungen das zulassen. Bei „Nachträglich bestätigt“ ist kein zweites Speichern nötig. Bei Abweichungen zeigt der Vergleich die eingereichten und die gespeicherten Werte. „Supportdetails ohne Feldwerte“ aufklappen und „Details kopieren“ wählen. Vor Weitergabe prüfen. Bei einem Fehler beim Aktualisieren zuerst nur die Ansicht nachladen.<br><br>
