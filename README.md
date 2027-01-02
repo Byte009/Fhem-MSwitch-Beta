@@ -1,9 +1,9 @@
-# MSwitch für FHEM · 8.0.35 Beta
+# MSwitch für FHEM · 8.0.36 Beta
 
 Mit MSwitch verknüpfst du Geräteereignisse, Zeitpläne und Bedingungen mit Schaltbefehlen in FHEM. Ein MSwitch kann etwa auf einen Taster reagieren, nach Sonnenuntergang eine Lampe einschalten und sie mit Verzögerung wieder ausschalten.
 
 > **Stand der Dokumentation vom 02.01.2027**  
-> [Testversion 8.0.35 vom 02.01.2027](CHANGED) verwendet die Datenstruktur V6.3. **Beim Umstieg von einer Version vor 8.0.24** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
+> [Testversion 8.0.36 vom 02.01.2027](CHANGED) verwendet die Datenstruktur V6.3. **Beim Umstieg von einer Version vor 8.0.24** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
 
 | Was möchtest du tun? | Einstieg |
 |---|---|
@@ -26,7 +26,7 @@ In der FHEM-Befehlszeile ausführen und den Abschluss des Updates abwarten.
 update all https://raw.githubusercontent.com/Byte009/Fhem-MSwitch-Beta/master/controls_mswitch.txt
 ```
 
-Danach FHEM neu starten und die Browseransicht neu laden. Öffne **MSw Global** oben rechts in einer MSwitch-Geräteansicht. Ein separates Config-Device ist für 8.0.35 nicht erforderlich.
+Danach FHEM neu starten und die Browseransicht neu laden. Öffne **MSw Global** oben rechts in einer MSwitch-Geräteansicht. Ein separates Config-Device ist für 8.0.36 nicht erforderlich.
 
 **Sicherung vor dem Update.** Sichere Moduldateien, FHEM-Konfiguration, Zustandsdatei und die Datei `log/MSwitch_Config.json`, sofern vorhanden. Die MSwitch-Gerätesicherung allein deckt diese Dateien nicht ab.
 
@@ -46,6 +46,15 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 - **Bedienung.** Befehlszweige, Triggerdetails, Event-Verteiler und Geräteauswahl lassen sich in der modernen Ansicht ohne vollständigen Seitenaufbau speichern. Ungespeicherte Eingaben werden markiert. Der Eventmonitor lässt sich pausieren und leeren. Die mobile Config-Ansicht nutzt den verfügbaren Platz besser.
 - **Ausführung.** Verzögerte FreeCmd-Aufrufe und Wiederholungen behalten den benötigten Perl- und Eventkontext. Die Protokolle zeigen zusammengehörige Aufrufe, Bedingungswerte und Entscheidungen. Interne Benachrichtigungen werden für den Schleifenschutz von tatsächlichen Auslösern unterschieden.
 - **Einrichtung und Wartung.** Der Wizard bietet eine durchsuchbare Vorlagenhilfe, kopierbare Beispiele und den Dummy-Modus. Der frühere PRECONF-Import entfällt im Wizard, der separate Get-Befehl bleibt verfügbar. Der Config-Service prüft Updates und bietet bei Problemen einen kopierbaren Supportbericht. Die Versionshistorie steht in [CHANGED](CHANGED).
+
+### Neu in 8.0.36
+
+- Neue Vollsicherungen enthalten die Einstellungen von MSw Global einschließlich des automatischen Sicherungsplans. Einzelgerätesicherungen und die persönliche Entwicklerfreigabe bleiben davon getrennt.
+- Bei der vollständigen Wiederherstellung vom Server oder aus einer hochgeladenen Datei ist „MSw Global mit wiederherstellen“ zunächst ausgeschaltet. Ohne Häkchen bleiben die lokalen Einstellungen erhalten. Bei einzelnen Geräten und älteren Sicherungen ohne globale Daten entfällt die Auswahl.
+- Vor der Übernahme werden Prüfsumme, Format, zulässige Werte und Berechtigungen geprüft. Erst nach erfolgreichem Geräteimport werden die Einstellungen übernommen. Zwischenzeitliche Änderungen an der lokalen Konfiguration verhindern das Überschreiben. Bei Problemen das FHEM-Protokoll prüfen.
+- Über die FHEM-Befehlszeile übernimmt mswconfig2restore DATEI PRÜFCODE global auch die globalen Einstellungen. Ohne den Zusatz global werden nur Geräte importiert. Nur vertrauenswürdige Sicherungen verwenden.
+- Die Geräte aus dem neuen Format ließen sich in isolierten Tests mit 7.8 und 8.0.33 importieren. Diese Versionen ignorieren den globalen Abschnitt. Vor einem Versionswechsel weiterhin FHEM-Konfiguration, Zustandsdatei, Module und log/MSwitch_Config.json separat sichern.
+- Nach erfolgreicher Versionsprüfung verschwindet der Hinweis auf eine unbestätigte Aktualisierung. Lange Beta-Änderungslisten sind separat scrollbar. Der Browser lädt die Oberfläche von MSw Global bei Änderungen an der Skriptdatei neu.
 
 ### Neu in 8.0.35
 
@@ -160,7 +169,7 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 
 **Automatisierung, Schaltung und Verarbeitung von Ereignissen in FHEM**
 
-MSwitch 8.0.35 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
+MSwitch 8.0.36 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
 
 Dieses Handbuch richtet sich an Anwender von MSwitch – vom ersten Schaltvorgang bis zur umfangreichen Automatisierung. Es beschreibt die Bedienung und die verfügbaren Funktionen, einschließlich der nur über Attribute zugänglichen Möglichkeiten. Programmierkenntnisse sind für den Einstieg nicht erforderlich.
 

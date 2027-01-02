@@ -288,11 +288,20 @@ return sub {
   my ($raw,$members,$rev)=$fileInfo->($dir,$file,$id);
   return {hex=>MSwitch_Hex($raw)} if $a eq 'extract';
   my $token=$digest->($rev,map {[$_,exists($defs{$_})?($defs{$_}{FUUID}//''):'-']} @$members);
-  return {members=>$members,erase=>$eraseProof->($dir,$file),proof=>$token,format=>($raw=~/^#T -> Einzelrestore/?'single':'full')} if $a eq 'inspect';
+  my $section=MSwitch_GlobalSection($raw);
+  my $status=!defined($section)?'invalid':length($section)?'available':'none';
+  return {globalConfig=>$status,members=>$members,erase=>$eraseProof->($dir,$file),proof=>$token,format=>($raw=~/^#T -> Einzelrestore/?'single':'full')} if $a eq 'inspect';
   $confirm->($token);
   $allow->(qw(define delete attr set setreading));
+  my $job;
+  if($req->{withGlobal}){
+   $fail->('Keine gültigen globalen Einstellungen in der Sicherung') unless $status eq 'available' && !length($id);
+   my $revision=eval {MSwitch_GlobalArchive('validateGlobal','',$section)};
+   $fail->('MSw Global nicht kompatibel oder gesperrt. Ohne globale Einstellungen erneut versuchen.') unless $revision;
+   $job={rev=>$revision,hex=>$section};
+  }
   my $safety=$secureBackup->();
-  my $err=MSwitch_Backup_RestoreAll($defs{global},'extract',MSwitch_Hex($raw));
+  my $err=MSwitch_Backup_RestoreAll($defs{global},'extract',MSwitch_Hex($raw),$job);
   $fail->('Import konnte nicht gestartet werden') if defined $err && length $err;
   return {started=>1,before=>$safety,count=>scalar @$members};
  }

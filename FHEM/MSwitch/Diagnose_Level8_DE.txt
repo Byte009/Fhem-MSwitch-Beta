@@ -527,7 +527,7 @@ fest hinterlegten Projektquellen und benötigen eine explizite Bestätigung.
 Ein älterer Stand kann MSw Global nicht enthalten. Vorher Rücksetzungspunkt
 anlegen. Bei unbestätigtem Download wird kein Modul-Reload ausgelöst.
 
-MSwitch 8.0.35 Beta
+MSwitch 8.0.36 Beta
 02.01.2027
 
 - MSw Global ist oben rechts in der Geräteansicht erreichbar. Die Schaltfläche behält ihren Platz, wenn Warnungen erscheinen. Für die globalen Einstellungen ist kein separates Config-Device mehr erforderlich. Im Dialog wechselt „Vollbild“ zur gesamten verfügbaren Fläche und „Verkleinern“ zurück.

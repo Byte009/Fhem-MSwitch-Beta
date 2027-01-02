@@ -1,5 +1,5 @@
 Version
-8.0.35
+8.0.36
 ACHTUNG: Experimentelle Beta. Vor dem Update Entwürfe speichern und FHEM einschließlich Zustandsdatei, Moduldateien und log/MSwitch_Config.json sichern.
-Neu sind MSw Global ohne eigenes Config-Device, die Diagnosepause und der überarbeitete Safemode 1. Level 8 zeigt aktive Sperren an. Die Versionsauswahl enthält den ausführlichen Änderungsverlauf.
+Vollsicherungen enthalten MSw Global. Die Übernahme inklusive Sicherungsplan ist optional und standardmäßig ausgeschaltet. Ältere Versionen 7.8 und 8.0.33 ignorieren den Zusatz.
 Alle Dateien aktualisieren, FHEM neu starten und Browserseiten neu laden. Datenstruktur V6.3. Für Downgrades die Kompatibilitätsdateien behalten. Details und Hinweise für Versionen vor 8.0.24 stehen in CHANGED.

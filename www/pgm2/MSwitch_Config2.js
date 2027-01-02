@@ -45,13 +45,20 @@ export async function openConfig(){
   const r=askBox.getBoundingClientRect();
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)pending?.(false);
  }});
- const ask=message=>new Promise(resolve=>{
+ const ask=(message,choice)=>new Promise(resolve=>{
   if(pending)return resolve(false);
   const pos=d.scrollTop,previous=document.activeElement;
   const title=document.createElement('h3');title.id='c2question';title.textContent='Bestätigung';
   const body=document.createElement('div');body.id='c2message';body.textContent=message;body.tabIndex=0;
   const pair=document.createElement('div');pair.className='c2pair';
   askBox.replaceChildren(title,body,pair);
+  if(choice){
+   const label=document.createElement('label'),cb=document.createElement('input');
+   cb.type='checkbox';cb.checked=false;cb.onchange=()=>{choice.checked=cb.checked};
+   label.style.cssText='display:flex;align-items:center;gap:8px;margin:12px 0';
+   label.append(cb,'MSw Global mit wiederherstellen (ersetzt auch den Sicherungsplan)');
+   pair.before(label);
+  }
   pending=ok=>{
    pending=null;askBox.close();
    if(previous?.isConnected)previous.focus({preventScroll:true});
@@ -648,7 +655,7 @@ export async function openConfig(){
    const download=(name,text)=>{const a=el(d,'a');a.download=name;a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000)};
    const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
    const choose=(s,items)=>{s.replaceChildren(new Option('Bitte auswählen',''));for(const n of items)s.add(new Option(n,n))};
-   const access=()=>import(location.pathname.replace(/\/$/,'')+'/pgm2/MSwitch_Diagnose.js?v=20270102b8035&c2='+encodeURIComponent(dev));
+   const access=()=>import(location.pathname.replace(/\/$/,'')+'/pgm2/MSwitch_Diagnose.js?v=20270102b8036&c2='+encodeURIComponent(dev));
    const pauseCard=group('Trigger vorübergehend pausieren');
    pauseCard.classList.add('c2pause');
    {
@@ -798,7 +805,10 @@ function mswBackupCompare(a,b) {
     if(!file)return;
     try{
      const r=await api('inspect',{file},true);
-     if(rev===revision&&file===files.value)choose(members,r.members.slice().sort(deviceSort.compare));
+     if(rev===revision&&file===files.value){
+      choose(members,r.members.slice().sort(deviceSort.compare));
+      if(r.format==='full')fileNote.textContent=r.globalConfig==='available'?'MSw Global enthalten · Übernahme beim Restore optional.':r.globalConfig==='invalid'?'Globale Einstellungen beschädigt. Nur Geräte wiederherstellbar.':'Nur Geräte · keine globalen Einstellungen enthalten.';
+     }
     }catch(e){if(rev===revision)fileNote.textContent=showError(e)}
    };
    files.onchange=showMembers;
@@ -827,8 +837,9 @@ function mswBackupCompare(a,b) {
    bind(node('uploadbackup'),()=>uploadBackup(upload.files[0]));
    const restoreBackup=async(file,id)=>{
     const r=await api('inspect',{file,id},true);
-    if(!await ask('Nur vertrauenswürdige Sicherungen verwenden. '+file+' · '+(id||r.members.length+' Geräte')+' jetzt wiederherstellen? Gleichnamige Geräte werden überschrieben. Bei einer kompletten Wiederherstellung kann bis zum Speichern und Neustart von FHEM die Automatisierung ausfallen.'))return 'Abgebrochen';
-    const z=await api('restore',{file,id,proof:r.proof});
+    const choice=!id&&r.globalConfig==='available'?{checked:false}:null;
+    if(!await ask('Nur vertrauenswürdige Sicherungen verwenden. '+file+' · '+(id||r.members.length+' Geräte')+' jetzt wiederherstellen? Gleichnamige Geräte werden überschrieben. Bei einer kompletten Wiederherstellung kann bis zum Speichern und Neustart von FHEM die Automatisierung ausfallen. '+(r.globalConfig==='invalid'?'Globale Einstellungen beschädigt. Nur Geräte werden übernommen.':'Ohne Auswahl bleibt MSw Global unverändert.'),choice))return 'Abgebrochen';
+    const z=await api('restore',{file,id,proof:r.proof,withGlobal:choice?.checked?1:0});
     return 'Import gestartet · '+z.count+' Geräte. Fortschritt und Fehler im FHEM-Protokoll prüfen.'+(z.before?' Sicherung vorher · '+z.before:'');
    };
    bind(node('loadbackup'),()=>files.value?restoreBackup(files.value,''):'Bitte eine Datei auswählen.');
@@ -1023,22 +1034,50 @@ function mswBackupCompare(a,b) {
     current=r.version;versionText.textContent='Installiert · '+current;
    };
    const checkButton=el(version,'button','Version prüfen');checkButton.type='button';
-   const previousUpdate=localStorage.getItem(updateKey);
-   if(previousUpdate)el(version,'p','Letzte Aktualisierung nicht bestätigt. Bitte installierte Version prüfen.');
+   const updateNotice=el(version,'p');
+   updateNotice.setAttribute('role','status');
+   const pendingNotice=()=>{updateNotice.textContent='Aktualisierung noch nicht bestätigt. Bitte „Version prüfen“ wählen.'};
+   if(localStorage.getItem(updateKey))pendingNotice();
+   const verifyInstalled=(record,manual)=>{
+    if(localStorage.getItem(updateKey)!==record)return false;
+    let target='';
+    if(record){
+     if(record.startsWith('{')){
+      try{target=JSON.parse(record).target}catch{}
+      if(!target){pendingNotice();return false}
+     }else{
+      // Ältere Browserstände speicherten nur Kanal, ggf. Commit und Zeit.
+      const hash=record.match(/\b[a-f0-9]{40}\b/i)?.[0];
+      if(hash)target=releases.get(hash)?.number;
+      if(!target&&!manual){pendingNotice();return false}
+      if(!target&&hash){updateNotice.textContent='Installiert · '+current+' · Gewählter Beta-Stand nicht mehr in der Liste.';return false}
+     }
+     if(target&&current!==target){
+      updateNotice.textContent='Erwartet · '+target+' · Aktiv · '+current+' · Bitte FHEM-Log und Neustart prüfen.';
+      return false;
+     }
+     localStorage.removeItem(updateKey);
+    }
+    updateNotice.textContent=manual||record?'✓ Aktive Version '+current+' geprüft.':'';
+    return true;
+   };
    const installUpdate=async id=>{
     if(dirty)return 'Zuerst die Eingaben speichern oder verwerfen.';
     const arg=id==='beta'?history.value:'';
     if(checking || (id==='beta' ? !/^[0-9a-f]{40}$/.test(arg) : !stable))return 'Bitte zuerst die Version prüfen.';
     if(!await ask('Moduldateien über den Kanal '+(id==='beta'?history.selectedOptions[0].textContent:'Offiziell '+stable)+' aktualisieren und anschließend 98_MSwitch neu laden? Vorher einen vollständigen Rücksetzungspunkt anlegen.'))return 'Abgebrochen';
-    const record=id+' · '+new Date().toLocaleString();
-    localStorage.setItem(updateKey,record+' · Download');
+    const target=id==='beta'?releases.get(arg)?.number:stable;
+    if(!target)return 'Zielversion unbekannt. Bitte erneut prüfen.';
+    const record=JSON.stringify({target,id,time:Date.now()});
+    localStorage.setItem(updateKey,record);pendingNotice();
     const x=await api('update',{id,arg,proof:'update-'+id});
     if(!x.downloaded)return 'Download nicht bestätigt. Kein Reload.';
-    localStorage.setItem(updateKey,record+' · Reload');
+
     const r=await window.MSwitchTransport.request(location.pathname,{method:'POST',credentials:'same-origin',cache:'no-store',body:new URLSearchParams({cmd:'reload 98_MSwitch',XHR:'1'})});
     if(!r.ok||(await r.text()).trim())return 'Reload nicht bestätigt. Bitte Modulstatus prüfen.';
     await readVersion();if(!current)throw Error('Version nicht bestätigt.');
-    localStorage.removeItem(updateKey);return 'Update geladen · '+current+' · Bitte die Geräteseite neu laden.';
+    if(!verifyInstalled(record,true))return 'Zielversion noch nicht bestätigt.';
+    return 'Update geladen · '+current+' · Bitte die Geräteseite neu laden.';
    };
    const stableInstall=op(normal,'Normale Version installieren',()=>installUpdate('normal'));
    const advanced=group('Einstellungen übertragen');
@@ -1352,8 +1391,11 @@ function mswBackupCompare(a,b) {
     return uploadBackup(new File([editor.value.trim()],'MSwitch_Einzel.txt'),true);
    });
    const history=input(beta,'Verfügbare Beta-Stände','',{},'');
-   const notes=el(beta,'div'),releases=new Map();
-   notes.style.cssText='overflow-wrap:anywhere;line-height:1.5;margin:12px 0';
+   const noteTitle=el(beta,'strong'),notes=el(beta,'div'),releases=new Map();
+   noteTitle.id='c2-release-title';
+   notes.tabIndex=0;notes.setAttribute('role','region');notes.setAttribute('aria-labelledby',noteTitle.id);
+   notes.hidden=true;
+   notes.style.cssText='box-sizing:border-box;max-width:100%;max-height:min(30vh,260px);max-height:min(30dvh,260px);overflow-y:auto;overflow-wrap:anywhere;line-height:1.5;margin:8px 0 12px;padding:4px 10px;border:1px solid var(--msw-border,#aaa);border-radius:7px;scrollbar-gutter:stable';
    let changes=new Map();
    function parseChanges(raw){
     const text=raw.replace(/\r/g,'');
@@ -1368,10 +1410,10 @@ function mswBackupCompare(a,b) {
     return entries;
    }
    history.onchange=()=>{
-    notes.replaceChildren();
+    notes.replaceChildren();notes.scrollTop=0;
     const x=releases.get(history.value);if(!x)return;
     const entry=changes.get(x.number);
-    el(notes,'strong','Änderungen in Beta '+x.number+(entry?.date?' · '+entry.date:''));
+    noteTitle.textContent='Änderungen in Beta '+x.number+(entry?.date?' · '+entry.date:'');notes.hidden=false;
     if(entry){
      const ul=el(notes,'ul');ul.style.cssText='padding-left:1.3em;margin:10px 0';
      for(const point of entry.points)el(ul,'li',point).style.marginBottom='9px';
@@ -1429,19 +1471,25 @@ function mswBackupCompare(a,b) {
     checkButton.disabled=checking;history.disabled=checking||!history.value;
     stableInstall.disabled=checking||!stable;betaInstall.disabled=checking||!history.value;
    };
-   const checkVersions=async()=>{
+   const checkVersions=async(manual=false)=>{
     if(checking)return;
-    const prior=history.value;checking=true;stable='';history.replaceChildren();notes.textContent='';releases.clear();changes=new Map();
+    const record=localStorage.getItem(updateKey);
+    current='';checkButton.textContent='Prüfe …';
+    if(manual)updateNotice.textContent='Installierte Version wird geprüft …';
+    const prior=history.value;checking=true;stable='';history.replaceChildren();notes.hidden=true;noteTitle.textContent='';notes.textContent='';releases.clear();changes=new Map();
     stableInstall.textContent='Offizielle Version installieren';stableText.textContent='Offizielle Version wird ermittelt …';stableNotes.textContent='';
     betaStatus.textContent='Beta-Versionen werden geladen …';syncVersions();
     await Promise.all([
-     readVersion().catch(()=>{versionText.textContent='Installierte Version nicht ermittelbar.'}),
+     readVersion().then(()=>{
+      if(!record?.match(/\b[a-f0-9]{40}\b/i))verifyInstalled(record,manual);
+     }).catch(()=>{current='';versionText.textContent='Installierte Version nicht ermittelbar.';updateNotice.textContent='Keine Bestätigung von FHEM. Bitte erneut prüfen.'}),
      fetchStable().catch(()=>{stableText.textContent='Offizielle Version nicht abrufbar. Bitte erneut prüfen.'}),
      fetchBeta(prior).catch(()=>{betaStatus.textContent='Beta-Versionen nicht abrufbar. Bitte erneut prüfen.'})
     ]);
-    checking=false;syncVersions();
+    if(current&&record?.match(/\b[a-f0-9]{40}\b/i))verifyInstalled(record,manual);
+    checkButton.textContent='Version prüfen';checking=false;syncVersions();
    };
-   checkButton.onclick=()=>{if(!busy&&!pending)checkVersions()};
+   checkButton.onclick=()=>{if(!busy&&!pending)checkVersions(true)};
    syncVersions();once(version,checkVersions);
    const info=group('System, Dateien und Protokolle');
    op(info,'Aktiven Sicherungstimer prüfen',async()=>{

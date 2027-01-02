@@ -139,10 +139,22 @@ return sub {
  }
  if($op eq 'start'){ $state->{C2}=$doc?$doc->{values}:$seed->();return }
  my $rev=sub { Digest::SHA::sha256_hex($json->encode($doc||$seed->())) };
- if($op eq 'set'){
+ if($op eq 'exportGlobal'){
+  my $v=$doc?$doc->{values}:($state->{C2}||$seed->());
+  $check->($v);
+  return unpack('H*',$json->encode($v));
+ }
+ my $import=$op eq 'importGlobal' || $op eq 'validateGlobal';
+ if($import){
+  die if -e "$path.legacy" || $locked->{config_help} || $locked->{autofix};
+  die if $op eq 'importGlobal' && $args[0] ne $rev->();
+  $args[0]=$rev->();
+ }
+ if($op eq 'set' || $import){
   return '{"error":"Konflikt. Bitte neu laden."}' unless @args==2 && $args[0] eq $rev->();
   {
-   die unless $args[1]=~/\A(?:[a-f0-9]{2}){1,24000}\z/;
+   die if !$import && length($args[1])>48000;
+   die unless $args[1]=~/\A(?:[a-f0-9]{2}){1,64000}\z/;
    my $v=JSON->new->utf8->decode(pack('H*',$args[1]));
    $check->($v);
    if($v->{learning}){
@@ -155,6 +167,8 @@ return sub {
    die if ($locked->{config_defaults} && exists $v->{defaults}) || ($locked->{backup_full} && exists $v->{auto}) || ($locked->{undo_redo} && exists $v->{MSwitch_Undo});
    $valid->($old,1) unless $doc;
    my $next={schema=>'2',before=>$doc?$doc->{before}:$old,values=>$v};
+   die if length($json->encode($next))>64000;
+   return $rev->() if $op eq 'validateGlobal';
    if(!$doc || $json->encode($next) ne $json->encode($doc)){
     $write->("$path.prev",$raw) if $doc;
     my $out=$json->encode($next);die if length($out)>64000;

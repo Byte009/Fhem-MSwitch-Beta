@@ -107,7 +107,7 @@ my $restoredirn= "restoreDir";
 
 my $support      = "Support Mail: Byte009\@web.de";
 my $autoupdate   = 'off';                                 # off/on
-my $version      = '8.0.35';                               # version
+my $version      = '8.0.36';                               # version
 my $wizard       = 'on';                                 # on/off   - not in use
 my $vupdate      = 'V6.3'
   ; # ausschließlich unterstützte Datenstruktur; keine automatische Migration.
@@ -135,7 +135,7 @@ my $MSwitch_generate_Events = "1";
 my $statistic;
 $data{MSwitch}{updateinfolink} = $updateinfolink;
 $data{MSwitch}{version}        = $version;
-$data{MSwitch}{assetBuild}     = '20270102b8035';
+$data{MSwitch}{assetBuild}     = '20270102b8036';
 $data{MSwitch}{Log}            = "all";
 
 my $startmessage = "";
@@ -1075,9 +1075,9 @@ sub MSwitch_C2Value {
 sub MSwitch_C2RestoreCommand {
     my ($cl,$line)=@_;
     return 'Keine globale Berechtigung' if $cl && grep {!Authorized($cl,'devicename',$_,1)} devspec2array('TYPE=MSwitch');
-    my ($file,$proof,@rest)=split /\s+/,$line//'';
-    return 'mswconfig2restore MSwitch_Full_DDMMYYYY_HHMMSS.txt [Pruefcode]' if @rest || !defined $file;
-    my $req={action=>defined($proof)?'restore':'inspect',file=>$file,proof=>$proof};
+    my ($file,$proof,$option,@rest)=split /\s+/,$line//'';
+    return 'mswconfig2restore MSwitch_Full_DDMMYYYY_HHMMSS.txt [Pruefcode [global]]' if @rest || !defined $file || (defined $option && $option ne 'global');
+    my $req={action=>defined($proof)?'restore':'inspect',file=>$file,proof=>$proof,withGlobal=>defined($option)?1:0};
     return MSwitch_C2Tools($defs{global},$cl,defined($proof)?'set':'get',unpack('H*',JSON->new->ascii->encode($req)));
 }
 sub MSwitch_C2Developer {
@@ -1179,7 +1179,7 @@ sub MSwitch_Config2 {
                 return '{"ok":0}';
             }
             if($args[0] eq 'env'){
-                return MSwitch_UI_JSON({perl=>"$^V",module=>$version,protocol=>2,build=>'20270102b8035',echo=>$FW_webArgs{mswProbe}//''});
+                return MSwitch_UI_JSON({perl=>"$^V",module=>$version,protocol=>2,build=>'20270102b8036',echo=>$FW_webArgs{mswProbe}//''});
             }
             if($args[0] eq 'labels'){
                 return MSwitch_UI_JSON({map {('c'.$_)=>MSwitch_Config_String('c'.$_,'DE')} (44,61,65,70,72,132..137,323,430..469,500..599,850..852,927,960,971,972,1076,1102,1125,1147,1148)});
@@ -5039,7 +5039,7 @@ MSW_ADAPTER
 # Gemeinsame, bestaetigte Schreibschnittstelle auch in normalen Geraeteansichten.
 sub MSwitch_UI_DeviceClientJS {
     my ($language,$page_texts)=@_;
-    return '<script type="text/javascript">'.MSwitch_UI_SaveAdapter($language).'window.MSwitch_SaveProtocol=2;window.MSwitch_ServerBuild="20270102b8035";window.MSwitch_UI_Texts = '
+    return '<script type="text/javascript">'.MSwitch_UI_SaveAdapter($language).'window.MSwitch_SaveProtocol=2;window.MSwitch_ServerBuild="20270102b8036";window.MSwitch_UI_Texts = '
         . MSwitch_UI_Text_JSON($page_texts) . ";</script>";
 }
 sub MSwitch_UI_Receipt {
@@ -16232,7 +16232,9 @@ MSW_THEME_START
     }
     my $c2title=MSwitch_Modern_Escape(MSwitch_Config_String('c2008') || 'MSw Global');
     my $c2sub=MSwitch_Modern_Escape(MSwitch_Config_String('c2010') || 'Einstellungen');
-    my $c2action=q{onclick="import(location.pathname.replace(/\/$/,'')+'/pgm2/MSwitch_Config2.js?v=20270102b8035').then(m=>m.openConfig()).catch(()=>this.querySelector('small').textContent='Ladefehler')"};
+    my @c2file=stat(AttrVal('global','modpath','.').'/www/pgm2/MSwitch_Config2.js');
+    my $c2build=join('-', $version, $c2file[9]//0, $c2file[7]//0);
+    my $c2action=q{onclick="import(location.pathname.replace(/\/$/,'')+'/pgm2/MSwitch_Config2.js?v=}.$c2build.q{').then(m=>m.openConfig()).catch(()=>this.querySelector('small').textContent='Ladefehler')"};
     $html .= q{<button type="button" class="msw-header-config" id="msw-header-config2" }.$c2action.q{><span class="msw-header-config-icon" aria-hidden="true">&#9881;</span><span class="msw-header-config-text"><strong>}.$c2title.q{</strong><small style="display:block;font-size:.8em">}.$c2sub.q{</small></span></button>};
     my $issue_de = $language eq 'DE' ? 1 : 0;
     $html .= "<button type='button' id='msw-header-issues' class='msw-header-config' data-de='$issue_de' hidden><span class='msw-header-config-icon' aria-hidden='true'>&#9888;</span><span class='msw-header-config-text'><strong></strong><small></small></span></button>";
@@ -20672,6 +20674,26 @@ sub MSwitch_VerifyDeleteBackup {
     }
     return 1;
 }
+# Globale Daten stehen vor dem ersten #N. Alte Leser finden nur echte Geräte.
+sub MSwitch_GlobalArchive {
+    my ($mode,@args)=@_;
+    my $base=AttrVal('global','modpath','.');
+    my $fn=do "$base/FHEM/MSwitch/MSwitch_Config2.pm";
+    die "Konfigurationsmodul fehlt" unless ref($fn) eq 'CODE';
+    my $result=$fn->(\%MSwitch_C2State,"$base/log/MSwitch_Config.json",\%MSwitch_Blocked,$mode,@args);
+    MSwitch_C2Schedule() if $mode eq 'importGlobal';
+    return $result;
+}
+sub MSwitch_GlobalSection {
+    my ($raw)=@_;
+    return '' unless defined $raw && $raw=~/^#MSWGLOBAL/m;
+    my @lines=($raw=~/^(#MSWGLOBAL[^\n]*)/mg);
+    return undef unless @lines==1 && $raw=~/\A#T -> Fullrestore\n#MSWGLOBAL 1 ([a-f0-9]{64}) ([a-f0-9]+)\n/;
+    my ($digest,$hex)=($1,$2);
+    require Digest::SHA;
+    return undef if length($hex)>128000 || length($hex)%2 || Digest::SHA::sha256_hex($hex) ne $digest;
+    return $hex;
+}
 sub MSwitch_FullStamp {
     require POSIX;
     return POSIX::strftime('%d%m%Y_%H%M%S',localtime($_[0]));
@@ -20689,11 +20711,18 @@ sub MSwitch_FullBackup(@) {
     my $INFO = "";
     $arg //= '';
     my $newtime=MSwitch_FullStamp(time);
-    my $encoded = MSwitch_Hex("#T -> Fullrestore\n");
+    my $header="#T -> Fullrestore\n";
+    if($arg ne 'save'){
+        my $hex=eval {MSwitch_GlobalArchive('exportGlobal')};
+        return 'MSwitch-Backup fehlgeschlagen: MSw Global konnte nicht gesichert werden.' unless $hex && $hex=~/\A[a-f0-9]+\z/ && length($hex)<=128000;
+        require Digest::SHA;
+        $header.='#MSWGLOBAL 1 '.Digest::SHA::sha256_hex($hex)." $hex\n";
+    }
+    my $encoded=MSwitch_Hex($header);
     # Beim Sichern und Löschen alle definierten MSwitch-Geräte erfassen, nicht nur defptr.
     my @devices = $arg eq "delete" ? devspec2array("TYPE=MSwitch") : keys %{ $modules{MSwitch}{defptr} };
     my @delete_after_backup;
-    my $source="#T -> Fullrestore\n";
+    my $source=$header;
     for my $testdevice ( @devices )
     {
         if ( ReadingsVal( $testdevice, '.msconfig', 'undef' ) eq "1" ) {
@@ -20756,6 +20785,7 @@ my $uuid = $defs{$testdevice}{FUUID};
         $BD = "";
         push @delete_after_backup, $testdevice;
     }
+    return 'MSwitch-Backup fehlgeschlagen: mehr als 8 MiB.' if $arg ne 'save' && length($encoded)>8388608;
     my $invalid=MSwitch_Structure_RawError($source,1);
     if($invalid || pack('H*',$encoded) ne $source){
         my $msg=$invalid || 'Zeichen nicht verlustfrei kodierbar';
@@ -20972,6 +21002,13 @@ sub MSwitch_Backup_RestoreAll(@) {
 
 my $raw=MSwitch_Structure_Decode($Zeilen);
 my $error=MSwitch_Structure_RawError($raw,1); return $error if $error;
+my $globalJob=$_[3];
+return 'Wiederherstellung läuft bereits' if $data{MSwitch}{$Name}{globalRestoreJob};
+if($globalJob){
+    return 'Ungültige globale Einstellungen' unless ref($globalJob) eq 'HASH' && (MSwitch_GlobalSection($raw)//'') eq $globalJob->{hex};
+    $data{MSwitch}{$Name}{globalRestoreJob}=$globalJob;
+}
+$raw=~s/\A(#T -> Fullrestore\n)#MSWGLOBAL[^\n]*\n/$1/;
 $Zeilen=MSwitch_Structure_CompleteRaw($raw);
 
 	
@@ -21245,6 +21282,16 @@ sub MSwitch_Backup_RestoreFinish($) {
     my $devnames   = $data{MSwitch}{$Name}{backupdeviceskompl};
     my @devices    = split( /\|/, $devnames );
     my $anzdevices = @devices;
+    if(my $job=delete $data{MSwitch}{$Name}{globalRestoreJob}){
+        my $ok=!length($data{MSwitch}{runningbackuperror}//'') && eval {
+            MSwitch_GlobalArchive('importGlobal',$job->{rev},$job->{hex});
+            1;
+        };
+        if(!$ok){
+            $data{MSwitch}{runningbackuperror}.="\nMSw Global nicht übernommen. Gerätefehler oder Konfiguration zwischenzeitlich geändert.";
+        }
+        Log3('global',$ok?3:1,$ok?'MSw Global aus Vollsicherung wiederhergestellt':'MSw Global nicht übernommen. Wiederherstellung prüfen.');
+    }
     my $restore_errors = "\n" . $data{MSwitch}{runningbackuperror};
 
     $data{MSwitch}{$Name}{backupdeviceskompl} = "";
@@ -25360,6 +25407,8 @@ sub MSwitch_Test_Observe {
 # Vorgaben für neue Geräte werden links bearbeitet. Vorgaben speichern ändert keine bestehenden Geräte. Zurücksetzen stellt die zuletzt gespeicherten Werte wieder her. Unter Weitere Optionen lassen sich Modulvorgaben als Entwurf laden. Rechts wählst du gespeicherte Vorgaben, den aktuellen Entwurf oder ein Gerät als Quelle. Markiere Attribute und danach Zielgeräte. Alle markieren und Auswahl aufheben gelten für alle Suchtreffer über sämtliche Seiten. Nur bei einer Gerätequelle kann ein markierter leerer Wert ein Attribut löschen. Prüfe die Zusammenfassung vor der Bestätigung.
 # Speichern wirkt pro Kachel. Beim Neuladen gilt der gespeicherte Stand aller Kacheln.
 # KURZ-COMMANDREF: MSw Global und Vollsicherung
+# Full Backups enthalten globale Einstellungen. Nur bei ausdrücklicher Auswahl wiederherstellen.
+# mswconfig2restore <Datei> <Pruefcode> global übernimmt auch MSw Global. Ohne global bleiben Einstellungen erhalten.
 # Fehlt log/MSwitch_Config.json beim Start, übernimmt MSw Global den Sicherungsplan eines markierten MSwitch_Config einmalig. Bestehende Einstellungen in der Datei haben Vorrang. Die alten Sicherungs- und Versionsprüftimer entfallen. Vollsicherungen verwenden TTMMJJJJ_HHMMSS. Ältere Dateinamen mit einstelligem Tag bleiben lesbar.
 # Nur im Export erhalten leere Neugeräte die aktuelle Strukturversion.
 # Bei ungültigen Strukturdaten wird vor Schreiben und Löschen abgebrochen.

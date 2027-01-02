@@ -3001,7 +3001,7 @@ var mswTriggerDependencyBaseline, mswTriggerSavedSource, mswTriggerBusy = false;
 var mswTriggerPendingRefresh = null;
 // MSwitch AJAX v2. Exactly one write, then read-only reconciliation.
 window.MSwitch_SaveClient=2;
-window.MSwitch_ClientBuild='20270102b8035';
+window.MSwitch_ClientBuild='20270102b8036';
 function MSwitch_SaveNotice(op,err,verified){
     if(MSwitch_Diag_BlockText(err)) return;
     var box=document.getElementById('msw-save-diagnostic')||document.createElement('div');
@@ -3165,7 +3165,7 @@ async function MSwitch_SaveRequest(url,op,verify,snapshots){
             const data=JSON.parse(reply.slice(11));
             let picks=[];
             if(data.fixes.length||data.lines.some(x=>x.startsWith('FEHLER'))){
-                try{const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20270102b8035');picks=await m.reviewSave(data)}catch(e){throw Object.assign(Error(data.labels[6]),{reviewStop:true})}
+                try{const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20270102b8036');picks=await m.reviewSave(data)}catch(e){throw Object.assign(Error(data.labels[6]),{reviewStop:true})}
                 if(picks===null)throw Object.assign(Error(data.labels[6]),{reviewStop:true});
             }else notice=data.lines.map(x=>x.replace(' | MSW_INPUT_1542 | ',' · ')).join('\n');
             if(snapshots?.some(s=>!s[0].isConnected||generatesaved(s[1])!==s[2]||(s[0].mswLiveSnapshot&&s[0].mswLiveSnapshot()!==s[3])))throw Object.assign(Error(data.labels[7]),{reviewStop:true});
@@ -4426,7 +4426,7 @@ window.MSwitch_UndoMove=async function(button,action){
                     if(syncLive){syncLive();return}
                     if(loadingLive||liveLoadFailed||logArea.dataset.mswLevel!=='8'||logArea.dataset.mswTreeEligible!=='1')return;
                     loadingLive=true;
-                    import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20270102b8035').then(ui=>{
+                    import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20270102b8036').then(ui=>{
                         if(!logArea.isConnected)return;
                         syncLive=ui.bindLive(toolbar,logArea,liveBox,mswReportStrings);
                         syncLive();
@@ -4842,7 +4842,7 @@ window.MSwitch_UndoMove=async function(button,action){
             try{
                 const gate=await request('get '+device+' config2 access');
                 if(+gate.supportAllowed!==1)return;
-                const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20270102b8035');
+                const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20270102b8036');
                 const info=await request('get '+device+' diag8Support info');
                 if(+info.ok!==1||!root.isConnected)return;
                 supportUI=m.mountSupport({root,start,device,request,stopTest:(expected,mode)=>{if(!expected || expected!==runId)return false;return finish(mode)},labels:info.labels,begin:async(seconds)=>{
@@ -5196,7 +5196,7 @@ window.MSwitch_UndoMove=async function(button,action){
                     openViewer.disabled=true;
                     note.textContent='';
                     try{
-                        const viewer=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20270102b8035');
+                        const viewer=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20270102b8036');
                         await viewer.openReport(field.value,mswReportStrings,()=>panel.open);
                     }catch(e){
                         if(e.message==='developer-access'){setViewerAccess(false);note.textContent=mswReportStrings.locked;}
@@ -5216,7 +5216,7 @@ window.MSwitch_UndoMove=async function(button,action){
                 viewerMark.tabIndex=0;viewerMark.setAttribute('role','img');viewerMark.setAttribute('aria-label',mswReportStrings.restriction);
                 if(window.MSwitchRestricted?.viewer)openViewer.after(viewerMark); // MSW_RELEASE_TEMP
                 setViewerAccess(false);
-                import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20270102b8035').then(m=>m.featureAccess()).then(g=>{
+                import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20270102b8036').then(m=>m.featureAccess()).then(g=>{
                     setViewerAccess(+g?.allowed===1);
                 }).catch(()=>setViewerAccess(false));
             }
