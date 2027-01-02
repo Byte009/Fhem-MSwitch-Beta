@@ -1,6 +1,5 @@
 Version
-8.0.34
-ACHTUNG: Hochexperimentelle Testversion – möglicherweise instabil. Vor dem Update sichern.
-Neu in 8.0.34 sind der Konfliktschutz beim Speichern, der Schutz bestehender Zweig-IDs, das ausführliche Triggerprotokoll und die Prüfung der Sicherung vor dem Löschen. Offene Entwürfe vor dem Update sichern.
-Datenstruktur V6.3 erforderlich. Deutsche Oberfläche, Dateistatus, Undo-Verlauf, erweiterte Diagnose und experimenteller Supportdialog und Live-Baum für alle Anwender freigegeben. Funktionsfreigaben werden ausschließlich mit dem Modulupdate ausgeliefert; kein automatischer GitHub-Abruf. Browser vollständig neu laden.
-Bei Umstieg von vor 8.0.24 die Hinweise zu Wiederholungen in CHANGED beachten.
+8.0.35
+ACHTUNG: Experimentelle Beta. Vor dem Update Entwürfe speichern und FHEM einschließlich Zustandsdatei, Moduldateien und log/MSwitch_Config.json sichern.
+Neu sind MSw Global ohne eigenes Config-Device, die Diagnosepause und der überarbeitete Safemode 1. Level 8 zeigt aktive Sperren an. Die Versionsauswahl enthält den ausführlichen Änderungsverlauf.
+Alle Dateien aktualisieren, FHEM neu starten und Browserseiten neu laden. Datenstruktur V6.3. Für Downgrades die Kompatibilitätsdateien behalten. Details und Hinweise für Versionen vor 8.0.24 stehen in CHANGED.

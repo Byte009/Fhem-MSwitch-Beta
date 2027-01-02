@@ -290,7 +290,7 @@ my $derive=sub {
         }
         next unless @types;
         $new->({family=>'comparison',context=>$g->{ctx},types=>\@types},\@ex,'TESTREGEL_INTELLIGENZ_VERGLEICH');
-        last if @out>=(!$demo && main::ReadingsVal('MSwitch_Config','MSwitch_LearningProfile','standard') eq 'aggressive'?23:8);
+        last if @out>=(!$demo && main::MSwitch_C2Learning("profile",'standard') eq 'aggressive'?23:8);
     }
     my (@pos,@ex);
     for my $i(0..2){

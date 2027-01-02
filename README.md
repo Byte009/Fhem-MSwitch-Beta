@@ -1,9 +1,9 @@
-# MSwitch für FHEM · 8.0.34 Beta
+# MSwitch für FHEM · 8.0.35 Beta
 
 Mit MSwitch verknüpfst du Geräteereignisse, Zeitpläne und Bedingungen mit Schaltbefehlen in FHEM. Ein MSwitch kann etwa auf einen Taster reagieren, nach Sonnenuntergang eine Lampe einschalten und sie mit Verzögerung wieder ausschalten.
 
-> **Stand der Dokumentation vom 30.12.2026**  
-> [Testversion 8.0.34 vom 30.12.2026](CHANGED) verwendet die Datenstruktur V6.3. **Beim Umstieg von einer Version vor 8.0.24** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
+> **Stand der Dokumentation vom 02.01.2027**  
+> [Testversion 8.0.35 vom 02.01.2027](CHANGED) verwendet die Datenstruktur V6.3. **Beim Umstieg von einer Version vor 8.0.24** bitte verzögerte Aktionen und Wiederholungen prüfen. Die erste Wiederholung erfolgt ein Intervall früher. Bei verzögerten Aktionen können bisher ausgebliebene Wiederholungen erstmals ausgeführt werden.
 
 | Was möchtest du tun? | Einstieg |
 |---|---|
@@ -26,14 +26,14 @@ In der FHEM-Befehlszeile ausführen und den Abschluss des Updates abwarten.
 update all https://raw.githubusercontent.com/Byte009/Fhem-MSwitch-Beta/master/controls_mswitch.txt
 ```
 
-Danach FHEM neu starten und die Browseransicht neu laden. Ein vorhandenes `MSwitch_Config` übernimmt die aktualisierte Vorlage automatisch. Persönliche Einstellungen bleiben erhalten. Ohne Config-Device wird keines angelegt.
+Danach FHEM neu starten und die Browseransicht neu laden. Öffne **MSw Global** oben rechts in einer MSwitch-Geräteansicht. Ein separates Config-Device ist für 8.0.35 nicht erforderlich.
 
-Eine neuere, kompatible Beta-Vorlage kannst du über **Vorlage aktualisieren** separat übernehmen. Diese Schaltfläche erscheint nur bei einer passenden neuen Vorlage. Für ein Modulupdate öffnest du **Modulversion**. Dort stehen die Änderungen zur jeweils angebotenen neueren Version.
+**Sicherung vor dem Update.** Sichere Moduldateien, FHEM-Konfiguration, Zustandsdatei und die Datei `log/MSwitch_Config.json`, sofern vorhanden. Die MSwitch-Gerätesicherung allein deckt diese Dateien nicht ab.
 
-Unter **Modulversion** lassen sich Normal (7.x) und Beta (8.x) prüfen und nach Bestätigung installieren. Das gilt auch für eine gleiche oder ältere Versionsnummer. Die Schilde zeigen die verfügbaren Versionen. Der installierte Zweig ist fett markiert. Grün bedeutet aktuell, Rot zeigt ein Update für diesen Zweig an. Blau kennzeichnet den anderen Zweig und Grau eine ausstehende oder fehlgeschlagene Abfrage.
+Unter **MSw Global → Modulversion** zeigt die Oberfläche den installierten Stand und die offizielle Version. Beim Öffnen lädt sie bis zu fünf Beta-Stände von GitHub. Die Auswahl zeigt den passenden Abschnitt aus CHANGED und die Update-Hinweise. **Version prüfen** aktualisiert die Angaben. Eine Installation erfordert deine Bestätigung.
 
-**Versionsauswahl in 8.0.24**  
-Unter **MSwitch_Config → Modulversion → Beta** stehen bis zu fünf unterschiedliche Beta-Versionen zur Auswahl. Die Änderungen und die Installation beziehen sich auf denselben GitHub-Commit. Die Anzeige oben nennt den aktuellen Beta-Stand, der Installationsbutton nennt die ausgewählte Version. Beim Öffnen fragt der Browser die Änderungshistorie von `controls_mswitch.txt` auf `master` ab. Er liest die Versionsnummer, prüft den Eintrag für das Hauptmodul in `controls_mswitch.txt` und zeigt den passenden Abschnitt aus `CHANGED` oder die Versionsinfo an. **Beide Versionen prüfen** aktualisiert die Auswahl. Bei einem Ausfall der GitHub-API kennzeichnet die Oberfläche die integrierte Ersatzliste. Ohne abrufbare Versions- und Updateinformationen bleibt die Installation gesperrt.
+**Rückkehr zu älteren Versionen**
+Beim Wechsel auf 7.8 oder 8.0.33 die Datei `FHEM/99_MSwitchCompat.pm`, beide Vorlagen `FHEM/MSwitch/Config-v7.txt` und `FHEM/MSwitch/Config-v8.txt` sowie die globalen Einstellungen behalten. Nach jedem Wechsel FHEM neu starten. Die Altversion benötigt für ihre globalen Einstellungen ein Config-Device. Bei fehlendem Gerät verwendet die Kompatibilitätsschicht die passende Vorlage. Änderungen an gemeinsamen Einstellungen werden beim Rückweg abgeglichen. Andere Altversionen sind nicht verifiziert.
 
 Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalten. Vor einer Installation die Moduldateien und Geräte sichern und FHEM speichern. Ältere Betas können die Versionsauswahl entfernen. Die Rückkehr zur veröffentlichten Beta über den normalen FHEM-Updatebefehl stellt unveröffentlichte Änderungen nicht wieder her.
 
@@ -46,6 +46,25 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 - **Bedienung.** Befehlszweige, Triggerdetails, Event-Verteiler und Geräteauswahl lassen sich in der modernen Ansicht ohne vollständigen Seitenaufbau speichern. Ungespeicherte Eingaben werden markiert. Der Eventmonitor lässt sich pausieren und leeren. Die mobile Config-Ansicht nutzt den verfügbaren Platz besser.
 - **Ausführung.** Verzögerte FreeCmd-Aufrufe und Wiederholungen behalten den benötigten Perl- und Eventkontext. Die Protokolle zeigen zusammengehörige Aufrufe, Bedingungswerte und Entscheidungen. Interne Benachrichtigungen werden für den Schleifenschutz von tatsächlichen Auslösern unterschieden.
 - **Einrichtung und Wartung.** Der Wizard bietet eine durchsuchbare Vorlagenhilfe, kopierbare Beispiele und den Dummy-Modus. Der frühere PRECONF-Import entfällt im Wizard, der separate Get-Befehl bleibt verfügbar. Der Config-Service prüft Updates und bietet bei Problemen einen kopierbaren Supportbericht. Die Versionshistorie steht in [CHANGED](CHANGED).
+
+### Neu in 8.0.35
+
+- MSw Global ist oben rechts in der Geräteansicht erreichbar. Die Schaltfläche behält ihren Platz, wenn Warnungen erscheinen. Für die globalen Einstellungen ist kein separates Config-Device mehr erforderlich. Im Dialog wechselt „Vollbild“ zur gesamten verfügbaren Fläche und „Verkleinern“ zurück.
+- Die globalen Einstellungen liegen in log/MSwitch_Config.json. Fehlt die Datei, übernimmt MSwitch beim Start gültige Einstellungen und den Backupplan eines vorhandenen, markierten MSwitch_Config. Die JSON-Datei zusätzlich zur FHEM-Konfiguration, Zustandsdatei und den Modulen sichern.
+- Unter Debug lassen sich die Event-Trigger aller MSwitch-Geräte, ausgewählter Geräte oder aller außer der Auswahl pausieren. Für die Fehlersuche an einem einzelnen Gerät dieses auswählen und die übrigen pausieren. Die Konfiguration bleibt sichtbar. Die Pause betrifft die Ereignisregistrierung. Zeitsteuerungen und direkte Schaltbefehle können weiterhin wirken.
+- Die Diagnosepause endet über die zentrale Auswahl, die Schaltfläche am betroffenen Gerät oder einen FHEM-Neustart. Die Freigabe prüft, ob die angezeigte Pause noch aktuell ist. Eine manuelle Deaktivierung bleibt erhalten.
+- Safemode 1 unterbricht bei einer Ereignisschleife die Triggerregistrierung, ohne disable auf 1 zu setzen. Die bisherigen Auslöser bleiben zur Fehlersuche sichtbar. Nach Behebung der Ursache lassen sich die Trigger im Gerätekopf oder durch Speichern der Trigger wieder registrieren. Auch ein FHEM-Neustart hebt die Sperre auf. Bei unveränderter Ursache kann die Schleife erneut auftreten.
+- Level 8 meldet eine aktive Safemode-Sperre im Fehlerbericht. Einzel- und Gesamttest unterscheiden „Nur Geräteprüfung“ von der anschließenden Laufzeitprüfung. Dauer und Einheit stehen am Eingabefeld. Die Schaltflächen für Deaktivieren und Löschen im Bericht sind kompakter.
+- Bei schmalen Fenstern bis 550 Pixeln kann die Einzelprüfung das angeheftete F18-Menü vorübergehend einklappen. Das Menü bleibt über den Menüknopf erreichbar. Beim Verlassen der Diagnose wird der vorherige Zustand wiederhergestellt.
+- Nach dem Löschen von Sicherungen aktualisiert MSw Global die Auswahllisten für Löschen und Wiederherstellen. Bereits gelöschte Dateien sollen nicht erneut angeboten werden.
+- Unter Hilfseinstellungen haben „Handy · Auswahlfelder und Scrollschutz“ und „Trigger und Aktionen prüfen“ eigene Speicherknöpfe. Die Empfindlichkeit erscheint nur bei Scrollschutz, Doppeltippen und Gedrückthalten. Die Eingabeprüfung betrifft das Speichern von Triggern und Aktionen.
+- Unter Modulversion zeigt MSw Global den installierten Stand und die offizielle Version am Installationsbutton. „Version prüfen“ aktualisiert die Angaben. Beim Öffnen lädt der Browser die Beta-Historie von GitHub. Bis zu fünf Stände sind auswählbar. Datum und Änderungen stammen aus CHANGED, zusätzliche Update-Hinweise lassen sich aufklappen. Die interne Commit-ID muss nicht eingegeben werden.
+- Der Funktionsstatus ist als Entwicklerbereich gekennzeichnet. Ohne Hardwarefreigabe wird der Zugang ausgeblendet und direkte Anfragen werden abgewiesen. Das Bearbeiten der Freigaben erfordert zusätzlich die private Verwaltungsfreigabe.
+- Vor einem Downgrade einen vollständigen Rücksetzungspunkt anlegen. FHEM nach dem Dateiaustausch neu starten. FHEM/99_MSwitchCompat.pm, FHEM/MSwitch/Config-v7.txt und Config-v8.txt sowie log/MSwitch_Config.json beim Wechsel erhalten. Die Kompatibilitätsschicht gleicht gemeinsame Einstellungen mit dem alten Config-Device ab. Bei der Rückkehr übernimmt sie gültige Änderungen. Bei widersprüchlichen Änderungen hat die JSON-Datei Vorrang.
+- Die automatische Wiederherstellung eines fehlenden Config-Devices wurde für 7.8 und 8.0.33 mit den passenden Vorlagen geprüft. Unter 7.8 wird die Ereignisregistrierung nach dem Start neu aufgebaut. Andere Altversionen wurden nicht verifiziert. Die Kompatibilitätsschicht kann nicht arbeiten, wenn beim Zurückspielen des alten Verzeichnisses die neuen Hilfsdateien entfernt werden.
+- Regression für Entwickler. T6017 prüft den Neustart nach Safemode und Diagnosepause. T6700 bis T6709 prüfen Auswahl, Freigabe und ungültige Anfragen. T6720 und T6721 testen die Rückstufung auf 7.8 und 8.0.33 und die Rückkehr mit und ohne vorher vorhandenes Config-Device. Diese optionalen Tests benötigen Python 3 und lokale historische Testdateien.
+- Die Datenstruktur bleibt V6.3. Alle Dateien zusammen aktualisieren, FHEM neu starten und offene Browserseiten vollständig neu laden. Vor dem Umstieg von Versionen vor 8.0.24 die Hinweise zu Verzögerungen und Wiederholungen beachten.
+
 
 ### Neu in 8.0.34
 
@@ -141,7 +160,7 @@ Auch eine identische Versionsnummer kann einen anderen Entwicklungsstand enthalt
 
 **Automatisierung, Schaltung und Verarbeitung von Ereignissen in FHEM**
 
-MSwitch 8.0.34 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
+MSwitch 8.0.35 Beta · Datenstruktur V6.3 · Moderne Weboberfläche
 
 Dieses Handbuch richtet sich an Anwender von MSwitch – vom ersten Schaltvorgang bis zur umfangreichen Automatisierung. Es beschreibt die Bedienung und die verfügbaren Funktionen, einschließlich der nur über Attribute zugänglichen Möglichkeiten. Programmierkenntnisse sind für den Einstieg nicht erforderlich.
 
@@ -236,7 +255,7 @@ Speichere einen geänderten Zweig einzeln oder über die gemeinsame Speicherfunk
 
 Im Eventmonitor hält **Pause** die Anzeige an. Das Leeren des Fensters ist von der Löschung der gespeicherten Eventliste zu unterscheiden. Dauerhafte Eventspeicherung kann den Speicherbedarf erhöhen. Bei aktiver Speicherung werden abhängige Auswahllisten aktualisiert.
 
-Ein vorhandenes `MSwitch_Config` bündelt unter anderem Backup, Einstellungen, Systemkorrektur, Hilfe, Modulversion und **Debug**. Prüfe bei einem fehlgeschlagenen Update zunächst die gemeldete Phase, die betroffenen Dateien und das FHEM-Log. Kontrolliere den Supportbericht auf private Daten, bevor du ihn weitergibst.
+**MSw Global** bündelt Backup, Einstellungen, Systemkorrekturen, Hilfe, Modulversion und Debug. Kontrolliere Supportberichte auf private Daten, bevor du sie weitergibst.
 
 ## 4. Die erste Automatisierung
 
@@ -966,7 +985,7 @@ Bei mehrzeiligen Inhalten empfiehlt sich der Attributeditor in FHEMWEB. Werte in
 | MSwitch_Selftrigger_always | 0 passiver Dummy, 1 aktiver Dummy. 2 wird angeboten, ist aber nicht durchgängig als eigene Betriebsart definiert. |
 | disable | 0/1: Deaktivieren; beim Setzen auf 1 werden anstehende Delays und Zeittrigger gelöscht. |
 | disabledForIntervals | FHEM-Zeitintervalle für zeitabhängige Deaktivierung. |
-| MSwitch_Safemode | 0 aus, 1 automatische Deaktivierung, 2 zeitweilige Blockade bei Schleifenverdacht. |
+| MSwitch_Safemode | 0 aus, 1 temporäre Triggersperre, 2 zeitweilige Blockade bei Schleifenverdacht. |
 | MSwitch_Startdelay | 0, 10, 20, 30, 60, 90, 120 Sekunden Wartezeit für Notify-Verarbeitung nach FHEM-Start. |
 | MSwitch_Wait | Allgemeine Sperrzeit nach passenden Auslösern, in Sekunden bzw. unterstützter Readingangabe. |
 | MSwitch_Event_Wait | Individuelle Ereignissperren im Format Event->Sekunden, je eine Regel pro Zeile. |
@@ -1037,7 +1056,7 @@ Bei mehrzeiligen Inhalten empfiehlt sich der Attributeditor in FHEMWEB. Werte in
 | MSwitch_use_WebWidgets | 0/1: FHEMWEB-Widgets in den Einstellungen der Aktionsbefehle nutzen. |
 | MSwitch_Comments | 0/1: Kommentarfelder anzeigen. |
 | MSwitch_Comment_to_Room | 0/1: Kommentar auch in der Raumansicht anzeigen. |
-| MSwitch_LogMaxMB | Grenze je Debugdatei in MB. 1, 2, 5, 10, 20 oder 50. 0 hebt die Grenze auf. Ohne Gerätewert gilt der Wert von MSwitch_Config, sonst 5 MB. |
+| MSwitch_LogMaxMB | Grenze je Debugdatei in MB. 1, 2, 5, 10, 20 oder 50. 0 hebt die Grenze auf. Ohne Gerätewert gilt der Wert aus MSw Global, sonst 5 MB. |
 | MSwitch_LogLevel | Pro Gerät wählbar. `6`, `7` (Standard), `6+7`, `8` oder `6+8`. Siehe [Debug-Modi](#debug-modi). |
 | MSwitch_Help | 0/1: Integrierte kontextsensitive Hilfe anzeigen. |
 | MSwitch_Debug | 0 aus, 1 Prüfoptionen, 2 erweiterte Protokollierung mit unterdrückter Ausführung in zentralen Pfaden, 3 Protokollierung mit Ausführung. Wert 4 ist teilweise im aktiven Dummy vorhanden, ohne festgelegte allgemeine Anwenderfunktion. |
@@ -1124,9 +1143,9 @@ Die folgenden Beispiele verwenden `MS_Test` als Gerätenamen. Ersetze `<Lauf-ID>
 | Einzeltest für 100 Sekunden starten | `set MS_Test diag8Start 100` |
 | Status des Einzeltests lesen | `get MS_Test diag8Status` |
 | Einzeltest in der Beobachtungsphase beenden | `set MS_Test diag8Stop <Lauf-ID>` |
-| Gesamttest für fünf Minuten starten | `set MSwitch_Config diag8AllStart 300` |
-| Gesamtergebnis lesen | `get MSwitch_Config diag8AllStatus` |
-| Gesamttest abbrechen | `set MSwitch_Config diag8AllAbort <Lauf-ID>` |
+| Gesamttest für fünf Minuten starten | `set <Gerät> config2 diag 300` |
+| Gesamtergebnis lesen | MSw Global → Debug → Teststatus und Ergebnisse |
+| Gesamttest abbrechen | `set <Gerät> config2 abort <Lauf-ID>` |
 | Ladestatus der Erweiterungen lesen | `get MS_Test extensionStatus` |
 
 Für Korrekturen und die Rücksetzung einer Schutzsperre empfiehlt sich die Oberfläche. Dort siehst du vor der Bestätigung, welches Gerät und welcher Befund betroffen sind.
@@ -1181,10 +1200,10 @@ MSwitch_Safemode überwacht deshalb die Auslösungshäufigkeit. Der vorliegende 
 | Wert | Verhalten |
 |---|---|
 | 0 | Schleifenschutz aus. |
-| 1 | Bemerkte Schleife beendet die Verarbeitung durch Deaktivieren des Gerätes. |
+| 1 | Pausiert die Ereignisregistrierung bis zur Freigabe oder zum FHEM-Neustart. |
 | 2 | Gerät wird vorübergehend blockiert (60 Sekunden). |
 
-Prüfe bei einer Auslösung zuerst die letzten Events, globale Trigger, Eventmapping und gegenseitige Schaltabhängigkeiten. Bei Stufe 1 werden anstehende Delays und Zeittrigger gelöscht. Behebe die Ursache vor dem Zurücksetzen und kontrolliere anschließend die Timer. Bei Stufe 2 zeigt der Countdown die verbleibende Schutzpause.
+Prüfe zuerst die letzten Events, globale Trigger, Eventmapping und gegenseitige Schaltabhängigkeiten. Behebe die Ursache. Bei Stufe 1 registrierst du die Auslöser über den Hinweis im Gerätekopf oder über **Trigger speichern** erneut. Bei Stufe 2 zeigt der Countdown die verbleibende Schutzpause.
 
 **Sperre oder alter Eintrag?** Der Gesamttest erfasst den Schutz beim Start, bei einer Auslösung und beim Abschluss oder Abbruch. Eine konfigurierte Schutzstufe oder eine gewöhnliche Wartezeit zählt nicht als Treffer. Das FHEM-Log nennt bei einer Auslösung die Zugriffszahl, den letzten Zugriff und die häufigsten Quellen.
 
@@ -1240,7 +1259,7 @@ Für die Fehlersuche verfolge einen Aufruf anhand seiner ID von Beginn bis Ende.
 
 #### Alle Geräte prüfen
 
-Öffne **MSwitch_Config → Debug**, wähle die Gesamtdauer und bestätige **Test starten**. MSwitch prüft die Geräte in kleinen Gruppen. Die eingestellte Dauer gilt für den gesamten Lauf. Starte bei einem auffälligen Gerät anschließend die Einzelprüfung.
+Öffne **MSw Global → Debug**. Wähle **Nur Geräteprüfung** oder stelle die Dauer der anschließenden Laufzeitprüfung ein. Klicke auf **Gesamttest starten**. Untersuche auffällige Geräte anschließend im Einzeltest.
 
 | Phase | Was bleibt bedienbar? |
 |---|---|
@@ -1266,7 +1285,7 @@ Der Verfügbarkeitshinweis verschwindet nach dem ersten Öffnen in der Browsersi
 
 ### Korrekturen und Lernfunktion
 
-Unter **MSwitch_Config → Hilfseinstellungen → MSwitch aktive Fehlerkorrektur** schaltet `on` die Prüfung beim Speichern ein. Ohne Config-Gerät bleibt die Speicherprüfung aus. Die manuelle Level-8-Diagnose bleibt verfügbar.
+Unter **MSw Global → Hilfseinstellungen → Trigger und Aktionen prüfen** aktivierst du die Korrekturvorschläge vor dem Speichern. Der Scrollschutz in der benachbarten Kachel steuert ausschließlich die Touch-Bedienung.
 
 Beispiel für **R012** ist `1=1`. Der Vorschlag `1 == 1` korrigiert die Schreibweise, der Vergleich bleibt immer wahr. Prüfe deshalb, ob du überhaupt eine Bedingung brauchst. Bei unklaren Eingaben wie `1=1xxxxxxccc` meldet **R101** den Fehler ohne einen Wert zu erraten. Suche in der Regelverwaltung nach der Nummer, um die Regel zu prüfen oder zu deaktivieren.
 
@@ -1345,7 +1364,7 @@ Bei `delay1` ist zum Beispiel beim Planen eine Bedingung wahr, bei Fälligkeit f
 
 #### Auswahl und Start in der Oberfläche
 
-1. Öffne **MSwitch_Config → Debug → Regressionstest · Modulfunktionen**.
+1. Öffne **MSw Global → Entwicklerfunktion** und dort den Regressionstest.
 2. **Umfang** zeigt alle Fälle, die Fälle ohne FreeCmd, die FreeCmd-Fälle sowie Gruppen und einzelne Testnummern bereits vor der Installation an. Das Öffnen und der Wechsel der Auswahl legen keine Geräte an.
 3. Wähle **Alle Tests**, eine Gruppe oder einen einzelnen Fall. Über **Test suchen** findest du einzelne Fälle nach Nummer, Gruppe, Attribut oder Bezeichnung. Leere die Suche für einen Gruppenlauf. Bei einem vorhandenen Testgerät steht auch **Nur fehlgeschlagene Tests** zur Verfügung.
 4. Wähle **Test starten** und prüfe die Rückfrage. Beim ersten bestätigten Start legt MSwitch das gemeinsame Testgerät und die fünf zugehörigen Dummys mit den Endungen `_In`, `_Gate`, `_A`, `_B` und `_Other` an. Abbrechen im Bestätigungsdialog lässt die Installation unverändert.
@@ -1365,7 +1384,7 @@ Unter **Logdateiverwaltung** lassen sich Debugdateien und Sicherungen prüfen, h
 
 Im Einzelgerät zeigt **Logausgabe** die Debug-Einstellung und das Log-Level. In Level 7 grenzt der Logfilter die Ausgabe nach Zweig, Auslöser und weiteren Merkmalen ein. Klicke auf eine Aufruf-ID, um zugehörige Folgeschritte zu verfolgen. Die Liveansicht hält einen begrenzten Ausschnitt im Browser.
 
-Unter **MSwitch_Config → Debug → Ressourcen und Performance** erscheint beim Öffnen eine Momentaufnahme. **Aktualisieren** liest sie erneut ein. Der Bereich startet keine periodische Abfrage und lädt keine Testmodule. Der Speicherwert (RSS) gehört zum gesamten FHEM-Prozess. Die Ladezähler erfassen erfolgreiche Ladevorgänge ab Initialisierung der Zähler. Die Abfrage ist auch über `get MSwitch_Config resourceStatus` verfügbar.
+Der Dateistatus unter **MSw Global → Dateistatus** zeigt die verwendeten Dateien und den Ladestatus der Erweiterungen.
 
 | Attribut | Standard | Wirkung |
 |---|---|---|
@@ -1399,11 +1418,11 @@ Die Liste zeigt Fehler und übersprungene Fälle zuerst. **Nur Fehler und übers
 **Nur fehlgeschlagene Tests** verwendet den letzten gespeicherten Befund jeder Testnummer. Nach einem Teillauf können dazu Fehler aus früheren Läufen gehören. Die sichtbaren Laufzähler beziehen sich hingegen auf den angezeigten Lauf. Ein bestandener Plan deckt die definierten Fälle ab. Er garantiert weder alle Kombinationen noch das Verhalten einer bestimmten produktiven Installation.
 
 #### FHEM-Befehle für Entwickler
+Für die optionalen Versionswechseltests T6720 und T6721 werden Python 3 und lokale Teststände unter `backup/MSwitch-Versionstests/v7/` und `v8/` benötigt. Lege dort jeweils `FHEM/98_MSwitch.pm` und `www/MSwitch/MSwitch_Conf.txt` aus 7.8 beziehungsweise 8.0.33 ab. Diese historischen Modulstände sind nicht im normalen Update enthalten.
 
-Die folgende Abfrage liest den Testplan, ohne ein Testgerät anzulegen.
 
 ```text
-get MSwitch_Config regressionPlan
+set MSwitch_Test testRun group_Versionswechsel
 ```
 
 Für das **bereits eingerichtete** Testgerät sind die folgenden Befehle einzeln nutzbar. Die direkte Kommandozeile startet den gewählten Test ohne den Bestätigungsdialog der Weboberfläche. Prüfe daher zuerst die Testumgebung.
@@ -1427,23 +1446,17 @@ Für die Fehlersuche am Test selbst stehen die Readings `test_status`, `test_cur
 |---|---|
 | `FHEM/98_MSwitch.pm` | Hauptmodul für Konfiguration, Ereignisse, Zeitsteuerung und Befehlsausführung. Enthält die Schnittstellen zu den Erweiterungen. |
 | `FHEM/MSwitch/MSwitch_Diag8.pm` | Konfigurationsprüfung, Laufzeitanalyse, Berichte und Korrekturvorschläge. Wird bei Bedarf für Level 8 geladen. Enthält Lernstatistik und Regelprüfung. |
-| `FHEM/MSwitch/MSwitch_Test.pm` | Installation des Testgeräts und der Dummys, Testplan und Soll-Ist-Vergleich. Lädt bei einer Testanforderung, auch beim Abrufen eines Plans. Eine gewöhnliche Level-8-Diagnose benötigt diese Datei nicht. |
+| `FHEM/MSwitch/MSwitch_Regression.pm` | Installation des Testgeräts und der Dummys, Testplan und Soll-Ist-Vergleich. Lädt bei einer Testanforderung, auch beim Abrufen eines Plans. Eine gewöhnliche Level-8-Diagnose benötigt diese Datei nicht. |
 | `FHEM/MSwitch/MSwitch_PerlAsync.pm` | Asynchrone Perl-Prüfungen. |
-| `FHEM/MSwitch/MSwitch_PerlLearning.pm` | Optionaler Perl-Lernmodus. |
+| `FHEM/MSwitch/MSwitch_DevLearning.pm` | Optionale Lernfunktionen. |
 | `FHEM/MSwitch/MSwitch_DevHardware.pm` | Lokale Hardware-Freigabeliste; öffentlich leer. |
-| `FHEM/MSwitch/MSwitch_PerlIntelligence.pm` | Experimentelle Erkennung begrenzter Korrekturmuster. |
-| `FHEM/MSwitch/MSwitch_IntelligenceControl.pm` | Experimentelle Regelverwaltung und Prüfsteuerung. |
-| `FHEM/MSwitch/MSwitch_Diag8_Demo.pm` | Markierte Testregel-Simulation. |
 | `FHEM/MSwitch/MSwitch_PerlWorker.pl` | Separater Prüfprozess. |
-| `www/pgm2/MSwitch_Learning.js` | Oberfläche der Lernfunktion. |
-| `www/pgm2/MSwitch_Ablauf.js` | Aufrufe, Folgeaufrufe und Diagnoseansichten. |
-| `www/pgm2/MSwitch_Baum.js` | Interaktive Baumansicht und Wiedergabe. |
-| `www/pgm2/MSwitch_DiagnoseUI.js` | Live-Baum und HTML-Testbericht. |
-| `www/pgm2/MSwitch_Viewer.js` | Lokaler Viewer für Protokolle und Testberichte. |
-| `www/pgm2/MSwitch_Regression.js` | Bedienelemente und Ergebnisanzeige des Regressionstests. Der Browser lädt die Datei beim Aufklappen. |
 | `www/pgm2/MSwitch_Web.js` | Bedienung der Detailansicht in FHEMWEB. |
 | `www/pgm2/MSwitch_Wizard.js` | Assistent für Einrichtung, Vorlagen und Import. |
-| `www/MSwitch/MSwitch_Conf.txt` | Vorlage für das zentrale Konfigurationsgerät. |
+| `FHEM/99_MSwitchCompat.pm`, `FHEM/MSwitch/Config-v7.txt`, `Config-v8.txt` | Startabgleich und Vorlagen für den Versionswechsel. |
+| `FHEM/MSwitch/MSwitch_Config2.pm`, `MSwitch_Config2Tools.pm` | Globale Einstellungen und Werkzeuge. |
+| `www/pgm2/MSwitch_Config2.js`, `MSwitch_Web.css`, `MSwitch_Diagnose.js` | Globale Bedienung, Gestaltung und Diagnose. |
+| `FHEM/MSwitch/MSwitch_Versions.py` | Isolierte Versionswechseltests. |
 | `www/MSwitch/MSwitch_Language_DE.txt` | Deutsche Oberflächentexte und kontextbezogene Hilfe. |
 
 **Ladestatus.** Die beiden Perl-Erweiterungen haben einen unabhängigen Nachlauf von standardmäßig 60 Sekunden nach der letzten Nutzung beziehungsweise dem Ende des aktiven Laufs. **Nicht geladen** ist im Leerlauf normal. Die Abfrage `extensionStatus` lädt die Erweiterungen nicht und verlängert den Nachlauf nicht. Ein Abruf des Testplans benötigt dagegen die Testlogik. Perl kann freigegebenen Speicher für spätere Aufrufe wiederverwenden.

@@ -67,6 +67,37 @@ function MSwitch_Help_Text(key,fallback) {
     var value = MSwitch_UI_Text(key);
     return !value || value === '['+key+']' ? fallback : value;
 }
+async function MSwitch_Help_Read(url,device,language,kind,key,request){
+    for(let attempt=0;attempt<2;attempt++){
+        const ctl=new AbortController();
+        const timer=setTimeout(()=>ctl.abort(),attempt?10000:6000);
+        let code='NET',retry=true;
+        try{
+            const response=await request(url,{credentials:'same-origin',cache:'no-store',signal:ctl.signal});
+            if(!response.ok){
+                code='HTTP_'+response.status;retry=[408,502,503,504].includes(response.status);throw Error();
+            }
+            code='JSON';
+            const result=await response.json();
+            code='DATA';retry=false;
+            if(!result||result.device!==device||result.kind!==kind||result.key!==key||
+              (language&&String(result.language).toLowerCase()!==language.toLowerCase())||
+              typeof result.text!=='string'||!['0','1'].includes(result.found))throw Error();
+            return result.found==='1'?result.text:null;
+        }catch(e){
+            if(ctl.signal.aborted)code='TIMEOUT';
+            const http=/^HTTP (400|401|403)\b/.exec(e.message||'');
+            if(http){retry=false;code='HTTP_'+http[1]}
+            if(attempt||!retry)throw Object.assign(Error(code),{helpCode:code});
+        }finally{clearTimeout(timer)}
+        await new Promise(resolve=>setTimeout(resolve,300));
+    }
+}
+function MSwitch_Help_Error(error,kind){
+    const code=error?.helpCode||'VIEW';
+    console.warn('MSwitch Help',kind,code,error?.name);
+    return MSwitch_Help_Text(code==='VIEW'?'js_help_view_failed':'js_help_failed',code==='VIEW'?'Hilfetext konnte nicht angezeigt werden.':'Hilfeabruf fehlgeschlagen.')+' [MSW_HELP_'+code+']';
+}
 function MSwitch_Help_Request(kind,key) {
     key = key || '';
     var root = document.getElementById('msw-modern-root');
@@ -76,23 +107,11 @@ function MSwitch_Help_Request(kind,key) {
     var url = new URL(location.pathname,location.href);
     url.searchParams.set('cmd','get '+devicename+' uiHelp '+kind+(key ? ' '+key : ''));
     url.searchParams.set('XHR','1');
-    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    var timeout = controller ? setTimeout(function () {controller.abort();},15000) : null;
-    var options = {credentials:'same-origin',cache:'no-store'};
-    if (controller) options.signal = controller.signal;
-    var promise = window.MSwitchTransport.request(url.href,options).then(function (response) {
-        if (!response.ok) throw new Error('HTTP '+response.status);
-        return response.json();
-    }).then(function (result) {
-        if (!result || result.device !== devicename || result.kind !== kind || result.key !== key ||
-            (language && String(result.language).toLowerCase() !== language.toLowerCase()) ||
-            typeof result.text !== 'string' || (result.found !== '0' && result.found !== '1'))
-            throw new Error('Invalid help response');
-        return result.found === '1' ? result.text : null;
-    }).catch(function (error) {
-        mswHelpCache.delete(cacheKey); // Fehler werden beim naechsten Klick erneut versucht.
+    var promise = MSwitch_Help_Read(url.href,devicename,language,kind,key,
+        (url,options)=>window.MSwitchTransport.request(url,options)).catch(function(error){
+        mswHelpCache.delete(cacheKey);
         throw error;
-    }).finally(function () {if (timeout) clearTimeout(timeout);});
+    });
     mswHelpCache.set(cacheKey,promise);
     return promise;
 }
@@ -111,9 +130,9 @@ function MSwitch_Help_Native(kind,select) {
         if (ticket !== mswNativeHelpTicket || select.value !== key) return;
         if (raw === null) target.text(MSwitch_UI_Text('js_help_missing'));
         else target.html(MSwitch_Help_Inline(raw));
-    }).catch(function () {
+    }).catch(function (error) {
         if (ticket === mswNativeHelpTicket && select.value === key)
-            target.text(MSwitch_Help_Text('js_help_failed','Help could not be loaded. Please try again.'));
+            target.text(MSwitch_Help_Error(error,kind));
     });
 }
 // Delegiert, damit von FHEMWEB erneuerte SET/GET/Attribut-Dropdowns weiter funktionieren.
@@ -1167,97 +1186,6 @@ function MSwitch_Modern_HelpDialog(root, field, raw) {
     if (!formatted) formatted = '<section class="msw-help-section"><p>' +
         MSwitch_Modern_HelpEscape(MSwitch_UI_Text('js_help_missing')) + '</p></section>';
 
-    if (!document.getElementById('msw-modern-help-style')) {
-        var style = document.createElement('style');
-        style.id = 'msw-modern-help-style';
-        style.textContent = `
-.ui-dialog.msw-modern-help-dialog:has(#msw-modern-help-content) {
-    box-sizing:border-box; max-width:calc(100vw - 24px);
-    padding:0!important; border:1px solid var(--msw-border)!important;
-    border-radius:12px!important; background:var(--msw-card)!important;
-    color:var(--msw-ink)!important; box-shadow:0 12px 36px rgba(0,0,0,.24);
-    font:14px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-}
-.msw-modern-help-dialog .ui-dialog-titlebar {
-    box-sizing:border-box; display:block!important; min-height:44px;
-    padding:10px 14px!important; background:var(--msw-soft)!important;
-    background-image:none!important; color:var(--msw-accent)!important;
-    border:0!important; border-bottom:1px solid var(--msw-border)!important;
-    border-radius:11px 11px 0 0!important;
-}
-.msw-modern-help-dialog .ui-dialog-titlebar .ui-dialog-title {
-    display:block!important; color:var(--msw-accent)!important;
-    font-weight:650; font-size:16px; white-space:normal; overflow-wrap:anywhere;
-}
-.msw-modern-help-dialog .ui-dialog-content {
-    box-sizing:border-box; padding:12px!important; min-width:0!important;
-    max-height:calc(100vh - 136px); max-height:calc(100dvh - 136px);
-    overflow:auto!important; overscroll-behavior:contain;
-    background:var(--msw-card)!important; color:var(--msw-ink)!important;
-}
-#msw-modern-help-content, #msw-modern-help-content * {box-sizing:border-box}
-#msw-modern-help-content {
-    display:grid; gap:9px; width:100%; min-width:0;
-    text-align:left; color:var(--msw-ink); white-space:normal;
-    font:14px/1.6 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-    overflow-wrap:anywhere;
-}
-#msw-modern-help-content .msw-help-section {
-    min-width:0; margin:0; padding:13px;
-    border:1px solid var(--msw-border); border-radius:8px;
-    background:var(--msw-bg); color:var(--msw-ink);
-    display:flow-root;
-}
-#msw-modern-help-content .msw-help-section > :first-child {margin-top:0!important}
-#msw-modern-help-content .msw-help-section > :last-child {margin-bottom:0!important}
-#msw-modern-help-content p {margin:0 0 10px; white-space:pre-line}
-#msw-modern-help-content h3 {
-    margin:15px 0 7px; color:var(--msw-accent);
-    font:650 15px/1.4 system-ui,sans-serif; overflow-wrap:anywhere;
-}
-#msw-modern-help-content ul, #msw-modern-help-content ol {
-    margin:0 0 10px; padding-left:22px; list-style-position:outside;
-}
-#msw-modern-help-content ul {list-style-type:disc}
-#msw-modern-help-content ol {list-style-type:decimal}
-#msw-modern-help-content li {margin:0 0 5px}
-#msw-modern-help-content .msw-help-code {
-    display:block; min-width:0; max-width:100%; margin:0 0 10px; padding:9px 10px;
-    background:var(--msw-card); color:var(--msw-ink); border:1px solid var(--msw-border);
-    border-radius:5px; font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;
-    white-space:pre-wrap; overflow-wrap:anywhere; word-break:normal; overflow:visible;
-}
-#msw-modern-help-content .msw-help-note {
-    background:var(--msw-soft); padding:9px 11px; border-radius:6px;
-    border-inline-start:3px solid var(--msw-accent);
-}
-#msw-modern-help-content small {font-size:inherit}
-.msw-modern-help-dialog .ui-dialog-buttonpane {
-    margin:0!important; padding:10px 12px!important; border:0!important;
-    border-top:1px solid var(--msw-border)!important; border-radius:0 0 11px 11px;
-    background:var(--msw-card)!important;
-}
-.msw-modern-help-dialog .ui-dialog-buttonpane button {
-    min-width:88px; min-height:36px; margin:0!important; padding:8px 18px!important;
-    border:1px solid var(--msw-accent)!important; border-radius:6px!important;
-    background:var(--msw-accent)!important; background-image:none!important;
-    color:var(--msw-bg)!important; font:inherit!important; font-weight:600!important;
-}
-.msw-modern-help-dialog .ui-dialog-buttonpane button:focus-visible {
-    outline:2px solid var(--msw-accent); outline-offset:2px;
-}
-.ui-widget-overlay.msw-modern-help-overlay {
-    background:rgba(0,0,0,.32)!important; background-image:none!important; opacity:1!important;
-}
-@media (max-width:720px) {
-    .msw-modern-help-dialog .ui-dialog-content {padding:9px!important}
-    #msw-modern-help-content .msw-help-section {padding:11px}
-    .msw-modern-help-dialog .ui-dialog-buttonpane .ui-dialog-buttonset {float:none!important; width:100%}
-    .msw-modern-help-dialog .ui-dialog-buttonpane button {width:100%; min-height:44px}
-}
-`;
-        document.head.appendChild(style);
-    }
     var previousOverlays = Array.from(document.querySelectorAll('.ui-widget-overlay'));
     FW_okDialog('<div id="msw-modern-help-content">' + formatted + '</div>');
     function decorate() {
@@ -1328,18 +1256,15 @@ function MSwitch_Help_Open(kind,field) {
         if (root) MSwitch_Modern_HelpDialog(root,field,raw);
         else FW_okDialog('<div>'+MSwitch_Modern_HelpEscape(MSwitch_UI_Text('js_help')+' '+field)+':<br>'+
             (raw === null ? MSwitch_Modern_HelpEscape(MSwitch_UI_Text('js_help_missing')) : MSwitch_Help_Inline(raw))+'</div>');
-    }).catch(function () {
+    }).catch(function (error) {
         if (ticket === mswHelpDialogTicket)
-            MSwitch_UI_Feedback('msw-help-status',MSwitch_Help_Text('js_help_failed','Help could not be loaded. Please try again.'),'error',10000);
+            MSwitch_UI_Feedback('msw-help-status',MSwitch_Help_Error(error,kind),'error',10000);
     });
 }
 function hilfe(field) {
     return MSwitch_Help_Open('topic',field);
 }
 // Der bestehende Config-Service ruft hilfeconfig dynamisch beim Klick auf.
-// Die gespeicherte .sysconf und die Config-Datei bleiben unveraendert.
-if (typeof CONFIGD !== 'undefined' && CONFIGD === devicename && typeof window.hilfeconfig === 'function')
-    window.hilfeconfig = function (field) {return MSwitch_Help_Open('attr',field);};
 
 function MSwitch_Help_VariablesMarkup(texts) {
     var groups = [["date",[["$we / !$we",1],["isday / !isday",2],["$year",3],["$month",4],["$day",5],["$wday",6],["$yday",7],["$hms",8],["$timestamp",9],["$hour / [HOUR]",25],["$min / [MIN]",26],["$sec",27],["$time",28],["[YEAR] / [MONTH] / [DAY] / [YDAY] / [WDAY] / [HMS]",29]]],["device",[["$SELF",10],["$ARG",11],["$EVENT",15],["$EVTFULL",15],["$EVTPART* (1,2,3)",16],["[EV(ENT/TFULL/TPART1,2,3):h*]",17],["$NAME",30],["$ALIAS",31],["MSwitch_Self",32]]],["time",[["[HH:MM-HH:MM]",12],["[HH:MM-HH:MM|1234567]",13],["[!HH:MM-HH:MM]",14]]],["reading",[["[Device:Reading]",18],["[Device:Reading:d]",19],["[ReadingsVal:Device:Reading:Standard]",20],["[ReadingsNum:Device:Reading:Standard]",21],["[ReadingsAge:Device:Reading:Standard]",22],["[AttrVal:Device:Attr:Standard]",23],["[InternalVal:Device:Reading:Standard]",24],["[Device:Reading0::3]",34],["[Device:Reading0::3_time]",35]]],["ops",[["AND / OR / =",33]]]];
@@ -1369,9 +1294,9 @@ function MSwitch_Help_LoadVariables(details) {
         if (!texts || typeof texts !== 'object') throw new Error('Invalid variable help');
         target.innerHTML = MSwitch_Help_VariablesMarkup(texts);
         details.dataset.mswHelp = 'loaded';
-    }).catch(function () {
+    }).catch(function (error) {
         delete details.dataset.mswHelp;
-        target.textContent = MSwitch_Help_Text('js_help_failed','Help could not be loaded. Please try again.');
+        target.textContent = MSwitch_Help_Error(error,'variables');
         var retry = document.createElement('button');
         retry.type = 'button';retry.classList.add('msw-modern-control');
         retry.textContent = MSwitch_Help_Text('js_help_retry','Retry');
@@ -1723,7 +1648,9 @@ function reload() {
     if (debug == 'on') {
         console.debug('reload')
     }
-    window.location.href = "/fhem?detail=" + devicename;
+    const target = new URL(window.location.pathname, window.location.href);
+    target.searchParams.set('detail', devicename);
+    window.location.href = target.href;
 }
 
 function newname() {
@@ -1820,88 +1747,6 @@ function MSwitch_Modern_BigWindow(root, previousOverlays) {
     var content = textarea && textarea.closest('.ui-dialog-content');
     if (!root || !dialog || !content) return false;
 
-    if (!document.getElementById('msw-bigwindow-style')) {
-        var style = document.createElement('style');
-        style.id = 'msw-bigwindow-style';
-        style.textContent = `
-.ui-dialog.msw-bigwindow-dialog:has(#valtrans) {
-    box-sizing:border-box; max-width:calc(100vw - 24px);
-    padding:0!important; border:1px solid var(--msw-border)!important;
-    border-radius:12px!important; background:var(--msw-card)!important;
-    color:var(--msw-ink)!important;
-    box-shadow:0 12px 36px rgba(0,0,0,.24);
-    font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-    font-size:14px; line-height:1.45;
-}
-.msw-bigwindow-dialog:has(#valtrans) .ui-dialog-titlebar {
-    box-sizing:border-box; min-height:24px;
-    border:0!important; border-bottom:1px solid var(--msw-border)!important;
-    border-radius:11px 11px 0 0!important; background:var(--msw-soft)!important;
-    color:var(--msw-ink)!important;
-}
-.msw-bigwindow-dialog:has(#valtrans) .ui-dialog-content {
-    box-sizing:border-box; padding:14px!important;
-    max-height:calc(100vh - 112px); max-height:calc(100dvh - 112px);
-    overflow:auto!important; min-width:0!important;
-    background:var(--msw-card)!important; color:var(--msw-ink)!important;
-}
-.msw-bigwindow-dialog:has(#valtrans) div:has(> #valtrans) {
-    width:100%; min-width:0; white-space:normal!important;
-}
-.msw-bigwindow-dialog:has(#valtrans) div:has(> #valtrans) > br {display:none}
-.msw-bigwindow-dialog #valtrans {
-    box-sizing:border-box!important; display:block; width:100%!important;
-    max-width:100%; min-width:0; height:clamp(150px,34vh,380px);
-    padding:12px; margin:0; resize:vertical;
-    border:1px solid var(--msw-border)!important; border-radius:7px;
-    background:var(--msw-bg)!important; color:var(--msw-ink)!important;
-    font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;
-}
-.msw-bigwindow-dialog #valtrans:focus {
-    outline:2px solid var(--msw-accent)!important; outline-offset:1px;
-    border-color:var(--msw-accent)!important;
-}
-.msw-bigwindow-dialog:has(#valtrans) .ui-dialog-buttonpane {
-    margin:0!important; padding:9px 14px!important;
-    border:0!important; border-top:1px solid var(--msw-border)!important;
-    border-radius:0 0 11px 11px; background:var(--msw-card)!important;
-}
-.msw-bigwindow-dialog:has(#valtrans) .ui-dialog-buttonpane button {
-    min-width:80px; min-height:34px; margin:0!important; padding:6px 16px!important;
-    border:1px solid var(--msw-accent)!important; border-radius:6px!important;
-    background:var(--msw-accent)!important; color:var(--msw-bg)!important;
-    font:inherit!important; font-weight:600!important; cursor:pointer;
-}
-.msw-bigwindow-dialog:has(#valtrans) .ui-dialog-buttonpane button:hover {filter:brightness(.92)}
-.msw-bigwindow-dialog:has(#valtrans) :is(button,input[type="button"]):focus-visible {
-    outline:2px solid var(--msw-accent); outline-offset:2px;
-}
-.msw-bigwindow-dialog:has(#valtrans) input[type="button"] {
-    border:1px solid var(--msw-border)!important; border-radius:5px;
-    background:var(--msw-bg)!important; color:var(--msw-accent)!important;
-    font:inherit; padding:4px 8px; cursor:pointer;
-}
-.msw-bigwindow-dialog .msw-vars-help {margin-top:12px;border:1px solid var(--msw-border);border-radius:8px;overflow:hidden;white-space:normal}
-.msw-bigwindow-dialog .msw-vars-help summary {padding:12px;cursor:pointer;background:var(--msw-soft);color:var(--msw-accent);font-weight:600}
-.msw-bigwindow-dialog .msw-vars-grid {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:8px}
-.msw-bigwindow-dialog .msw-vars-group {border:1px solid var(--msw-border);border-radius:6px;min-width:0;overflow:hidden}
-.msw-bigwindow-dialog .msw-vars-heading {padding:6px 10px;background:var(--msw-soft);color:var(--msw-accent);font-weight:600}
-.msw-bigwindow-dialog .msw-vars-entry {display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:10px;padding:5px 10px;overflow-wrap:anywhere;line-height:1.35;color:var(--msw-ink);align-items:start;background:var(--msw-card)}
-.msw-bigwindow-dialog .msw-vars-entry:nth-child(even) {background:var(--msw-bg)}
-.msw-bigwindow-dialog .msw-vars-entry + .msw-vars-entry {border-top:1px solid var(--msw-border)}
-.msw-bigwindow-dialog .msw-vars-entry code {display:block;color:var(--msw-accent);font-weight:600;white-space:normal;overflow-wrap:anywhere}
-.msw-bigwindow-dialog .msw-vars-ki {font-weight:normal;opacity:.65;font-size:.75em}
-@media(max-width:600px){.msw-bigwindow-dialog .msw-vars-entry {grid-template-columns:minmax(0,1fr);gap:2px}}
-.ui-widget-overlay.msw-bigwindow-overlay {
-    background:rgba(0,0,0,.32)!important; background-image:none!important; opacity:1!important;
-}
-@media (max-width:600px) {
-    .msw-bigwindow-dialog:has(#valtrans) .ui-dialog-content {padding:10px!important}
-    .msw-bigwindow-dialog #valtrans {font-size:16px; padding:9px; height:clamp(130px,35vh,300px)}
-}
-`;
-        document.head.appendChild(style);
-    }
 
     // FHEM legt jQuery-UI-Dialog und Overlay ausserhalb von #msw-modern-root an.
     // Deshalb gezielt nur diesen Dialog mit den ermittelten Theme-Variablen versorgen.
@@ -3156,13 +3001,13 @@ var mswTriggerDependencyBaseline, mswTriggerSavedSource, mswTriggerBusy = false;
 var mswTriggerPendingRefresh = null;
 // MSwitch AJAX v2. Exactly one write, then read-only reconciliation.
 window.MSwitch_SaveClient=2;
-window.MSwitch_ClientBuild='20261230f';
+window.MSwitch_ClientBuild='20270102b8035';
 function MSwitch_SaveNotice(op,err,verified){
     if(MSwitch_Diag_BlockText(err)) return;
     var box=document.getElementById('msw-save-diagnostic')||document.createElement('div');
     box.id='msw-save-diagnostic';
-    box.style.cssText='position:fixed;bottom:1em;left:3%;max-width:90%;max-height:45vh;overflow:auto;background:#fff;color:#222;border:2px solid #ad5900;padding:12px;z-index:99999;overflow-wrap:anywhere';
-    box.setAttribute('role','alert');
+    box.style.cssText='position:fixed;inset:auto 0 max(12px,env(safe-area-inset-bottom));margin:auto;box-sizing:border-box;width:min(440px,calc(100% - 24px));max-height:46vh;overflow:auto;background:#fffde9;color:#23372e;border:1px solid #b9bca6;border-left:4px solid '+(verified?'#24733a':'#aa660e')+';border-radius:12px;padding:12px 14px;box-shadow:0 4px 20px #0003;z-index:99999;overflow-wrap:anywhere;font:14px/1.45 system-ui,sans-serif';
+    box.setAttribute('role',verified?'status':'alert');
     var tr=MSwitch_Trigger_Text;
     const msg=String(err.message||err);
     const diff=err.mswDiff||[];
@@ -3200,7 +3045,13 @@ function MSwitch_SaveNotice(op,err,verified){
     err.mswReason=headline+' · '+why+(code?' ('+code+')':'');
     if(code==='MSW_EDIT_CONFLICT'||code==='MSW_BASE_INVALID')err.mswReason=why+' ('+code+')';
     box.dataset.refreshScope=err.refreshScope||'';
-    box.textContent=err.mswReason;
+    const row=document.createElement('div'),heading=document.createElement('strong'),body=document.createElement('div');
+    row.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px';
+    heading.style.cssText='font-size:15px;color:'+(verified?'#216821':'#854807');
+    heading.textContent=verified?tr('js_save_recovered','Nachträglich bestätigt'):op==='refresh'?tr('js_save_refresh','Ansicht nicht aktualisiert'):tr('js_save_title','Speichern nicht bestätigt');
+    body.textContent=verified?'':why+(/fetch|network|abort|timeout/i.test(msg)&&op!=='refresh'?' '+tr('js_save_compare','Vor erneutem Speichern Werte prüfen.'):'');
+    if(!verified&&op==='trigger')err.mswReason=heading.textContent;
+    row.append(heading);box.replaceChildren(row,body);
     if(diff.length){
         const local=document.createElement('pre');
         local.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:12em;overflow:auto';
@@ -3225,7 +3076,11 @@ function MSwitch_SaveNotice(op,err,verified){
     details.append(copy);
     var close=document.createElement('button');close.type='button';close.textContent='×';close.onclick=()=>box.remove();
     [copy,close].forEach(function(btn){btn.style.cssText='font:inherit;font-weight:400;line-height:1.3;min-height:34px;padding:6px 10px;border:1px solid #aeb8a9;border-radius:5px;color:inherit;background:#f4f6ed;cursor:pointer';});
-    box.append(' ',close,details);document.body.append(box);
+    close.setAttribute('aria-label','Schließen');
+    close.style.cssText+=';flex:none;width:38px;height:38px;font-size:21px;padding:0;border-radius:8px;color:#14513b';
+    title.style.cssText='color:#14513b;font-size:13px;cursor:pointer;padding:7px 0 2px';
+    area.style.cssText='width:100%;box-sizing:border-box;font:12px/1.4 monospace;margin:6px 0';
+    row.append(close);box.append(details);document.body.append(box);
 }
 async function MSwitch_SaveRequest(url,op,verify,snapshots){
     const review=['branch','section','trigger'].includes(op);
@@ -3251,6 +3106,21 @@ async function MSwitch_SaveRequest(url,op,verify,snapshots){
     document.getElementById('msw-save-diagnostic')?.remove();
     var cmd=url.searchParams.get('cmd'),name=cmd.split(' ')[1],id=Date.now().toString(36)+Math.random().toString(36).slice(2);
     let editBase='';
+    function triggerStatus(key,fallback){
+        const node=document.getElementById('msw-trigger-save-status');
+        if(node)node.textContent=MSwitch_Trigger_Text(key,fallback);
+    }
+    async function readBack(command){
+        if(op!=='trigger')return post(command,false);
+        triggerStatus('trigger_verifying','Verbindung unterbrochen. Speicherstand wird geprüft …');
+        for(const delay of [0,1500,4000,6000]){
+            if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+            try{return await post(command,false)}
+            catch(err){
+                if(delay===6000||!(err.name==='AbortError'||err instanceof TypeError||/^HTTP 50[234]$/.test(err.message)))throw err;
+            }
+        }
+    }
     async function post(command,write){
         var body=new URLSearchParams(url.searchParams);
         body.set('cmd',command);
@@ -3258,7 +3128,7 @@ async function MSwitch_SaveRequest(url,op,verify,snapshots){
         if(write)body.set('mswRequest',id);
         if(write&&editBase)body.set('mswBase',editBase);
         if(write&&review){body.set('mswReview','1');if(decision)body.set('mswDecision',decision)}
-        var ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),20000);
+        var ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),!write&&op==='trigger'?4000:20000);
         try{
             var r=await window.MSwitchTransport.request(url.pathname,{method:'POST',body,signal:ctrl.signal,credentials:'same-origin',cache:'no-store'});
             if(write)http=r.status;
@@ -3279,12 +3149,23 @@ async function MSwitch_SaveRequest(url,op,verify,snapshots){
     try{
         if(window.MSwitch_SaveProtocol!==2||window.MSwitch_ClientBuild!==window.MSwitch_ServerBuild)throw Error('JS/Perl version');
         editBase=MSwitch_EditBase(cmd,snapshots);
+        if(op==='trigger'&&(navigator.onLine===false||/Connection lost/i.test(document.getElementById('errmsg')?.textContent||''))){
+            triggerStatus('trigger_connecting','Verbindung zu FHEM wird geprüft …');
+            let lock;
+            try{lock=await post('get '+name+' mswSaveLock',false)}
+            catch(err){
+                if(MSwitch_Diag_BlockText(err))throw err;
+                lock='';
+            }
+            if(lock!=='MSW_SAVE_FREE')throw Object.assign(Error(MSwitch_Trigger_Text('trigger_unsent','Nicht gesendet. Verbindung zu FHEM prüfen. Eingaben bleiben erhalten.')),{reviewStop:true});
+            triggerStatus('trigger_saving','Wird gespeichert …');
+        }
         var reply=await post(cmd,true);
         if(review && reply.startsWith('MSW_REVIEW ')){
             const data=JSON.parse(reply.slice(11));
             let picks=[];
             if(data.fixes.length||data.lines.some(x=>x.startsWith('FEHLER'))){
-                try{const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230f');picks=await m.reviewSave(data)}catch(e){throw Object.assign(Error(data.labels[6]),{reviewStop:true})}
+                try{const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20270102b8035');picks=await m.reviewSave(data)}catch(e){throw Object.assign(Error(data.labels[6]),{reviewStop:true})}
                 if(picks===null)throw Object.assign(Error(data.labels[6]),{reviewStop:true});
             }else notice=data.lines.map(x=>x.replace(' | MSW_INPUT_1542 | ',' · ')).join('\n');
             if(snapshots?.some(s=>!s[0].isConnected||generatesaved(s[1])!==s[2]||(s[0].mswLiveSnapshot&&s[0].mswLiveSnapshot()!==s[3])))throw Object.assign(Error(data.labels[7]),{reviewStop:true});
@@ -3305,7 +3186,7 @@ async function MSwitch_SaveRequest(url,op,verify,snapshots){
         if(!/^(JS\/Perl version|HTTP 4|MSW_EDIT_CONFLICT|MSW_ID_|MSW_(?:BRANCH|DEVICE)_STRUCTURE|MSW_.*(?:INVALID|ERROR))/.test(error.message)){
             try{
                 // Ein verlorener POST wird nur nachgelesen, niemals erneut gesendet.
-                const receipt=editBase ? await post('get '+name+' uiSaveCheck '+id,false) : null;
+                const receipt=editBase ? await readBack('get '+name+' uiSaveCheck '+id) : null;
                 if(receipt!==null&&valid(receipt)){
                     reply=receipt;
                 }else if(verify){
@@ -3321,7 +3202,7 @@ async function MSwitch_SaveRequest(url,op,verify,snapshots){
                         // Nach bestätigter Autokorrektur kann der endgültige Timer vom Entwurf abweichen.
                         if(accepted.length)reply=receipt;
                         if(!valid(reply)){
-                            reply=await post('get '+name+' uiSaveCheck triggerCompare '+cmd.split(' ')[3],false);
+                            reply=await readBack('get '+name+' uiSaveCheck triggerCompare '+cmd.split(' ')[3]);
                             if(reply.startsWith('{')){
                                 const result=JSON.parse(reply);
                                 if(Array.isArray(result.diff)&&result.diff.length)throw Object.assign(Error('MSW_TRIGGER_MISMATCH'),{mswDiff:result.diff});
@@ -3433,6 +3314,7 @@ async function MSwitch_Trigger_Save(transfer, selectedSource) {
         '[data-msw-view-key="trigger-1"],[data-msw-view-key="trigger-3"],[data-msw-view-key="distributor"]'
     )).map(function (node) { return node.closest('[data-msw-panel]'); });
     function setBusy(busy, lockDependent) {
+        delete status.dataset.saved;
         mswTriggerBusy = busy;
         trigger.inert = busy;
         trigger.setAttribute('aria-busy',String(busy));
@@ -3453,6 +3335,8 @@ async function MSwitch_Trigger_Save(transfer, selectedSource) {
             // Die bisherige Liste nur bei unveraendertem Ausloesegeraet weiterfuehren.
             var previousEvents = monitoring && !changedSource && Array.isArray(events) ? events.slice() : [];
             window.MSwitch_Modern_RefreshTriggerPanels(fresh,replaceDependents);
+            if(window.MSwitch_RuntimeTiles_Update && fresh.dataset.mswRuntime)
+                window.MSwitch_RuntimeTiles_Update(JSON.parse(fresh.dataset.mswRuntime));
             MSwitch_EditAdopt(fresh,replaceDependents?['detail','route','record','events']:['record']);
             DEVICETOTRIGGERSELECT = selectedSource;
             TRIGGERDEVICEHTML = selectedSource;
@@ -3473,6 +3357,7 @@ async function MSwitch_Trigger_Save(transfer, selectedSource) {
             MSwitch_EditRefreshOK('trigger');
             mswTriggerPendingRefresh = null;
             setBusy(false,false);
+            status.dataset.saved='1';
             status.textContent = '✓ ' + MSwitch_Trigger_Text('trigger_saved','Device and time control saved');
             if (MSwitch_EventSave_State(document) === 'on') MSwitch_LiveEventSchedule();
         }).catch(function (error) { error.refreshScope='trigger';MSwitch_SaveNotice('refresh',error,false);
@@ -3760,53 +3645,6 @@ function hideedit(data) {
 
 // Config-Service ueber vorhandene lokale Installationsroutine anlegen.
 // Nur nach ausdruecklicher Serverbestaetigung den Kopfzeilen-Button umschalten.
-function instconf(button) {
-    button = button || document.getElementById('msw-header-config-service');
-    if (!button || button.disabled) return;
-    if (button.dataset.mswConfigDevice) { openconf(button); return; }
-    var caption = button.querySelector('small');
-    if (!caption) return;
-    var oldText = caption.textContent;
-    var oldTitle = button.title;
-    var pending = MSwitch_Trigger_Text('js_config_installing','Installing Config-Service…');
-    button.disabled = true;
-    button.setAttribute('aria-busy','true');
-    caption.textContent = pending;
-    button.title = pending;
-    MSwitch_UI_Feedback('msw-config-status',pending,'pending',0);
-    var url = new URL(location.pathname,location.href);
-    url.searchParams.set('cmd','set '+devicename+' createconf ajax');
-    url.searchParams.set('XHR','1');
-    return MSwitch_SaveRequest(url,'config').then(function (response) {
-        MSwitch_Diag_CheckBlocked(response);
-        var match = response.trim().match(/^MSW_CONFIG_OK:([^\s<>]+)$/);
-        if (!match) throw new Error('Installation not confirmed');
-        CONFIGD = match[1];
-        button.dataset.mswConfigDevice = CONFIGD;
-        button.classList.add('is-installed');
-        caption.textContent = MSwitch_Trigger_Text('js_openconf','Installed – open device');
-        button.title = caption.textContent;
-        MSwitch_UI_Feedback('msw-config-status',MSwitch_Trigger_Text('js_config_installed','Config-Service installed successfully.'),'success',6500);
-    }).catch(function (error) {
-        caption.textContent = oldText;
-        button.title = oldTitle;
-        if (MSwitch_Diag_ShowBlocked(error,'msw-config-status')) return;
-        if(error.mswReason)MSwitch_UI_Feedback('msw-config-status',error.mswReason,'error',12000);
-        else MSwitch_UI_Feedback('msw-config-status',MSwitch_Trigger_Text('js_config_failed','Installation could not be confirmed. Check FHEM log before retrying.'),'error',12000);
-    }).finally(function () {
-        button.disabled = false;
-        button.removeAttribute('aria-busy');
-    });
-}
-
-// Oeffnet das vorhandene Konfigurationsgeraet in einem neuen Tab.
-function openconf(button) {
-    var nm = (button && button.dataset.mswConfigDevice) || CONFIGD;
-    if (!nm) return;
-    var co = new URL(location.pathname,location.href);
-    co.searchParams.set('detail',nm);
-    window.open(co.href);
-}
 
 // -----------------------------------------------------------------------------
 // Befehlsdetails und Vergleich des Bearbeitungsstands
@@ -3856,97 +3694,6 @@ function MSwitch_Modern_BranchInfo(root, values) {
     }
     panel.appendChild(repeat);
 
-    if (!document.getElementById('msw-branch-info-style')) {
-        var style = document.createElement('style');
-        style.id = 'msw-branch-info-style';
-        style.textContent = `
-.ui-dialog.msw-branch-info-dialog:has(#msw-branch-info) {
-    box-sizing:border-box; max-width:calc(100vw - 24px);
-    padding:0!important; border:1px solid var(--msw-border)!important;
-    border-radius:12px!important; background:var(--msw-card)!important;
-    color:var(--msw-ink)!important; box-shadow:0 12px 36px rgba(0,0,0,.24);
-    font:14px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-}
-.msw-branch-info-dialog .ui-dialog-titlebar {
-    box-sizing:border-box; display:block!important; min-height:44px;
-    padding:10px 14px!important; background:var(--msw-soft)!important;
-    background-image:none!important; color:var(--msw-accent)!important;
-    border:0!important; border-bottom:1px solid var(--msw-border)!important;
-    border-radius:11px 11px 0 0!important;
-}
-.msw-branch-info-dialog .ui-dialog-titlebar .ui-dialog-title {
-    display:block!important; color:var(--msw-accent)!important; font-weight:650;
-    font-size:16px; white-space:normal; overflow-wrap:anywhere;
-}
-.msw-branch-info-dialog .ui-dialog-content {
-    box-sizing:border-box; padding:12px!important; min-width:0!important;
-    max-height:calc(100vh - 128px); max-height:calc(100dvh - 128px);
-    overflow:auto!important; background:var(--msw-card)!important;
-    color:var(--msw-ink)!important;
-}
-#msw-branch-info, #msw-branch-info * {box-sizing:border-box}
-#msw-branch-info {
-    width:100%; min-width:0; display:grid;
-    grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px;
-    text-align:left; white-space:normal; color:var(--msw-ink);
-}
-#msw-branch-info .msw-branch-info-card {
-    min-width:0; overflow:hidden; background:var(--msw-card);
-    border:1px solid var(--msw-border); border-radius:8px;
-}
-#msw-branch-info .msw-branch-info-card-title {
-    margin:0; padding:9px 11px; background:var(--msw-soft);
-    color:var(--msw-accent); font:650 15px/1.4 system-ui,sans-serif;
-    border-bottom:1px solid var(--msw-border);
-}
-#msw-branch-info .msw-branch-info-fields {display:grid; gap:11px; padding:11px; min-width:0}
-#msw-branch-info .msw-branch-info-field {min-width:0}
-#msw-branch-info .msw-branch-info-label {
-    margin:0 0 4px; color:var(--msw-muted); font-weight:600; font-size:12px;
-}
-#msw-branch-info .msw-branch-info-code {
-    margin:0; padding:8px; max-width:100%; min-width:0;
-    background:var(--msw-bg); color:var(--msw-ink);
-    border:1px solid var(--msw-border); border-radius:6px;
-    font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;
-    white-space:pre-wrap; overflow-wrap:anywhere; word-break:normal;
-    overflow:visible; max-height:none;
-}
-#msw-branch-info .msw-branch-info-value {
-    color:var(--msw-ink); font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere;
-}
-#msw-branch-info .msw-branch-info-repeat {
-    grid-column:1/-1; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));
-    gap:10px; padding:10px 12px; background:var(--msw-bg);
-    border:1px solid var(--msw-border); border-radius:6px;
-}
-#msw-branch-info .msw-branch-info-repeat .msw-branch-info-value {font-weight:600; font-size:15px}
-.msw-branch-info-dialog .ui-dialog-buttonpane {
-    margin:0!important; padding:10px 12px!important; border:0!important;
-    border-top:1px solid var(--msw-border)!important;
-    border-radius:0 0 11px 11px; background:var(--msw-card)!important;
-}
-.msw-branch-info-dialog .ui-dialog-buttonpane button {
-    min-width:88px; min-height:36px; margin:0!important; padding:8px 18px!important;
-    border:1px solid var(--msw-accent)!important; border-radius:6px!important;
-    background:var(--msw-accent)!important; background-image:none!important;
-    color:var(--msw-bg)!important; font:inherit!important; font-weight:600!important;
-}
-.msw-branch-info-dialog .ui-dialog-buttonpane button:focus-visible {
-    outline:2px solid var(--msw-accent); outline-offset:2px;
-}
-.ui-widget-overlay.msw-branch-info-overlay {
-    background:rgba(0,0,0,.32)!important; background-image:none!important; opacity:1!important;
-}
-@media (max-width:720px) {
-    #msw-branch-info {grid-template-columns:minmax(0,1fr)}
-    .msw-branch-info-dialog .ui-dialog-content {padding:10px!important}
-    .msw-branch-info-dialog .ui-dialog-buttonpane .ui-dialog-buttonset {float:none!important; width:100%}
-    .msw-branch-info-dialog .ui-dialog-buttonpane button {width:100%; min-height:44px}
-}
-`;
-        document.head.appendChild(style);
-    }
     var previousOverlays = Array.from(document.querySelectorAll('.ui-widget-overlay'));
     // Textwerte wurden ausschliesslich per textContent eingesetzt; keine Befehlsausfuehrung.
     FW_okDialog(panel.outerHTML);
@@ -4218,128 +3965,12 @@ function hext2str(arg) {
 }
 
 
-/* MSW_MODERN_STABLE_WIDTH: only the modern detail view. */
-(function () {
-    var style = document.createElement('style');
-    style.id = 'msw-modern-stable-width';
-    style.textContent = [
-        'html:has(#msw-modern-root) {scrollbar-gutter:stable}',
-        '#msw-modern-root {display:block;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box}',
-        '#content :is(table,div):has(#msw-modern-root) {min-width:0;box-sizing:border-box}',
-        '#content table:has(#msw-modern-root) {width:100%!important;max-width:100%!important;table-layout:fixed}',
-        '#content div:has(#msw-modern-root) {width:100%;max-width:100%}',
-        '#msw-modern-root :is(select,input,textarea) {min-width:0;max-width:100%}',
-        '#msw-modern-root :is(.msw-modern-card,.msw-modern-actions) {min-width:0;max-width:100%}'
-    ].join('\n');
-    if (!document.getElementById(style.id)) document.head.appendChild(style);
-})();
 
 
 ;(()=>{
- const panel=document.querySelector('#msw-all-debug [data-rule-admin]');
- if(!panel&&!document.querySelector('[data-msw-learn]'))return;
- if(document.getElementById('msw-learning-style'))return;
+ if(!document.querySelector('[data-msw-learn]'))return;
  const t=window.MSwitch_UI_Texts||{};
- const style=document.createElement('style');style.id='msw-learning-style';
- style.textContent=[
- '#msw-all-debug [data-rule-admin]','#msw-all-debug [data-learning-stats]',
- '#msw-all-debug .msw-load>div:has([data-load="mode"])',
- '#msw-all-debug .msw-load>div:has([data-load="Learning"])',
- '#msw-all-debug .msw-load>div:has([data-load="Rules"])',
- 'dt:has(+dd[data-msw-learn])','dd[data-msw-learn]'
- ].map(x=>'html:not(.msw-learning-enabled) '+x).join(',')+'{display:none!important}';
- document.head.append(style);
- let pending=false,box,notice;
- const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('msw-learning-'+location.pathname):null;
- async function ask(cmd){
-   const u=new URL(location.pathname,location.href);
-   u.searchParams.set('XHR','1');u.searchParams.set('cmd',cmd);
-   const res=await window.MSwitchTransport.request(u,{cache:'no-store',credentials:'same-origin'});
-   if(!res.ok)throw Error();
-   return res.json();
- }
- function display(on){
-   document.documentElement.classList.toggle('msw-learning-enabled',on);
-   if(panel&&!on){
-     panel.open=false;
-     const stats=document.querySelector('#msw-all-debug [data-learning-stats]');
-     if(stats)stats.open=false;
-   }
-   if(box){box.checked=on;box.disabled=false;notice.textContent=on?t.learn_on_msg:t.learn_off_msg}
- }
- async function refresh(){
-   if(pending)return;
-   pending=true;
-   try{
-     const data=await ask('jsonlist2 MSwitch_Config MSwitch_Learning');
-     const row=data.Results?.find(x=>x.Name==='MSwitch_Config');
-     if(!row)throw Error();
-     display(row.Readings?.MSwitch_Learning?.Value==='on');
-   }catch(e){if(notice)notice.textContent=t.learn_unavailable}
-   finally{pending=false}
- }
- if(channel)channel.onmessage=()=>refresh();
- window.addEventListener('pageshow',e=>{if(e.persisted)refresh()});
- if(panel){
-   const debug=panel.closest('#msw-all-debug');
-   const row=document.createElement('div');
-   row.style.cssText='padding:12px;margin:10px 0;border:1px solid var(--msw-border,#aaa);border-radius:8px;display:flex;align-items:center;gap:12px;flex-wrap:wrap';
-   const label=document.createElement('label');
-   label.style.cssText='display:flex;align-items:center;gap:10px;font-weight:bold;cursor:pointer';
-   box=document.createElement('input');box.type='checkbox';box.disabled=true;
-   box.style.cssText='width:21px;height:21px;accent-color:var(--msw-accent,#22673b)';
-   label.append(box,' '+t.learn_title);
-   const help=document.createElement('button');help.type='button';help.textContent='ⓘ';help.title=t.learn_guide;
-   help.setAttribute('aria-label',help.title);help.style.cssText='min-height:32px;min-width:32px;cursor:pointer;font-size:21px';
-   notice=document.createElement('span');notice.setAttribute('role','status');notice.style.cssText='flex:1 1 270px;line-height:1.45';
-   row.append(label,help,notice);
-   row.id='msw-learning-switch';
-   debug.insertBefore(row,debug.querySelector('[data-safe-current]') || panel);
-   box.onchange=async()=>{
-      const on=box.checked;
-      if(pending){box.checked=!on;return}
-      pending=true;box.disabled=true;
-      try{
-        const mode=on?'on':'off';
-        const r=await window.MSwitch_AjaxWrite('set MSwitch_Config diag8Learning switch '+mode,'learning');
-        if(+r.ok!==1||r.mode!==mode)throw Error();
-        display(on);channel?.postMessage('refresh');
-      }catch(e){pending=false;await refresh();notice.textContent=t.learn_unavailable+' '+e.message}
-      finally{pending=false}
-   };
-   const format=host=>{
-     const doc=host.shadowRoot?.querySelector('#MSwitch_Config');
-     if(!doc||doc.dataset.learnGuide)return;
-     doc.dataset.learnGuide='1';
-     for(const p of doc.querySelectorAll('p')){
-       if(!p.textContent.includes(' ¶ '))continue;
-       const block=document.createElement('section');block.id='msw-learning-guide';
-       for(const entry of p.textContent.split(' ¶ ')){
-         const bits=entry.split(' » ');
-         const line=document.createElement('p');
-         if(bits.length>1){
-            const strong=document.createElement('strong');strong.textContent=bits.shift();
-            line.append(strong,document.createElement('br'));
-         }
-         line.append(bits.join(' » '));line.style.lineHeight='1.55';block.append(line);
-       }
-       p.replaceWith(block);
-     }
-   };
-   new MutationObserver(records=>{for(const r of records)for(const host of r.addedNodes)if(host.shadowRoot)format(host)})
-    .observe(document.body,{childList:true});
-   help.onclick=()=>{
-     window.MSwitch_Config_OpenCommandref();
-     const host=document.body.lastElementChild;format(host);
-     host.shadowRoot?.getElementById('msw-learning-guide')?.scrollIntoView({block:'start'});
-   };
-   const open=()=>{
-     if(!panel.open||panel.learningReady||!document.documentElement.classList.contains('msw-learning-enabled'))return;
-     import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230f').then(m=>m.attach(panel)).catch(e=>{panel.querySelector('summary').title=String(e)});
-   };
-   panel.addEventListener('toggle',open);
- }
- refresh();
+ document.documentElement.classList.toggle('msw-learning-enabled',document.getElementById('msw-learning-state')?.dataset.enabled==='on');
 })();
 
 
@@ -4568,12 +4199,6 @@ window.MSwitch_UndoMove=async function(button,action){
 ;window.MSwitch_BootModern=function(){
     const node=document.getElementById('msw-modern-root');
     if(!node || !node.mswBootArgs || node.mswBound)return;
-    const style=document.getElementById('msw-static-theme');
-    if(style){
-        let sheet="#msw-modern-root {\n /* Vor dem JS-Themeabgleich die nativen Browser-/Umgebungsfarben nutzen. */\n --msw-bg:transparent; --msw-card:transparent; --msw-ink:currentColor; --msw-muted:currentColor;\n --msw-border:currentColor; --msw-accent:LinkText; --msw-soft:transparent;\n font-family:system-ui,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;\n color:var(--msw-ink); background:var(--msw-bg); padding:16px; border:1px solid var(--msw-border);\n border-radius:12px; box-sizing:border-box; font-size:14px; line-height:1.45; min-width:0;\n}\n/* Native Slider behalten das originale FHEMWEB-Boxmodell, auch nach dem Verschieben. */\n#msw-modern-root *:where(:not(.msw-modern-native-overview .slider, .msw-modern-native-overview .slider *)) {box-sizing:border-box}\n#msw-modern-root .msw-modern-header {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}\n#msw-modern-root .msw-modern-title {font-size:23px;font-weight:650;line-height:1.2}\n#msw-modern-root .msw-modern-sub {font-size:12px;color:var(--msw-muted);margin-top:5px}\n#msw-modern-root .msw-modern-header > div:first-child {flex:1 1 270px;min-width:0;overflow-wrap:anywhere}\n#msw-modern-root .msw-header-tools {display:flex;align-items:stretch;justify-content:flex-end;gap:7px;flex:0 1 auto;max-width:100%;margin-left:auto}\n#msw-modern-root .msw-header-config {\n appearance:none;box-sizing:border-box;min-height:44px;margin:0;border:1px solid var(--msw-border);border-radius:7px;\n font:inherit;line-height:1.2;background:var(--msw-card);color:var(--msw-ink);\n}\n#msw-modern-root .msw-header-config {display:flex;align-items:center;gap:9px;padding:7px 12px;text-align:left;cursor:pointer;min-width:0}\n#msw-modern-root .msw-header-config.is-installed {background:var(--msw-soft);color:var(--msw-accent);border-color:var(--msw-border)}\n#msw-modern-root .msw-header-config:hover {background:var(--msw-soft);border-color:var(--msw-accent)}\n#msw-modern-root .msw-header-config:focus-visible {outline:2px solid var(--msw-accent);outline-offset:2px}\n#msw-modern-root .msw-header-config-icon {font-size:24px;line-height:1;flex:0 0 auto}\n#msw-modern-root .msw-header-config-text {display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}\n#msw-modern-root .msw-header-config-text strong {font-weight:650;font-size:13px}\n#msw-modern-root .msw-header-config-text small {font-size:10px;font-weight:400;overflow-wrap:anywhere}\n#msw-modern-root .msw-header-disabled {color:#b91c1c;background:#fef2f2;border:1px solid #fca5a5;border-radius:6px;padding:4px 8px;margin-top:7px;display:inline-block;font-size:12px;font-weight:650}\n#msw-modern-root .msw-header-disabled[hidden] {display:none!important}\n#msw-modern-root .msw-header-safemode {max-width:320px;min-width:0;background:color-mix(in srgb,var(--msw-card) 84%,#d89c2b);border-color:#b98525;color:var(--msw-ink)}\n#msw-modern-root .msw-header-safemode .msw-header-config-icon {color:#b98525}\n#msw-modern-root .msw-header-safemode[data-stage=\"1\"] {background:color-mix(in srgb,var(--msw-card) 84%,#dc5555);border-color:#b91c1c}\n#msw-modern-root .msw-header-safemode[data-stage=\"1\"] .msw-header-config-icon {color:#b91c1c}\n#msw-modern-root .msw-header-safemode:disabled {opacity:.7;cursor:wait}\n#msw-modern-root .msw-header-safe-error {color:#b91c1c;font-size:12px;max-width:300px;align-self:center}\n#msw-modern-root .msw-header-safe-error[hidden] {display:none!important}\n#msw-modern-root .msw-header-undo:disabled {opacity:.5;cursor:default}\n#msw-modern-root .msw-undo-history{min-width:0;max-width:100%;display:flex;flex-direction:column;gap:4px;overflow-wrap:anywhere;align-self:center}\n#msw-modern-root > .msw-undo-history{margin:0 0 12px}\n#msw-modern-root .msw-undo-buttons{display:flex;gap:5px;flex-wrap:nowrap;align-items:center}\n@media(max-width:720px){#msw-modern-root > .msw-undo-history{margin-bottom:8px}}\n#msw-modern-root .msw-undo-buttons button{min-height:32px;height:32px!important;box-sizing:border-box!important;display:inline-flex;align-items:center;justify-content:center;line-height:1.2;margin:0;font-size:13px;border:1px solid var(--msw-border);border-radius:6px;background:var(--msw-card);color:var(--msw-accent);padding:4px 10px;cursor:pointer;white-space:nowrap}\n#msw-modern-root .msw-undo-buttons .msw-undo-clear svg{width:16px!important;height:16px!important;max-width:16px!important;max-height:16px!important;display:block;margin:0;padding:0}#msw-modern-root .msw-undo-buttons button.msw-undo-clear{flex:0 0 36px;color:#a43429;padding:0 6px}#msw-modern-root .msw-undo-buttons button.msw-undo-clear:hover:not(:disabled){background:#ffe9e4}@media(max-width:720px){#msw-modern-root .msw-undo-buttons button.msw-undo-clear{flex-basis:44px}}\n#msw-modern-root .msw-undo-buttons button:disabled{opacity:.5;cursor:default}\n#msw-modern-root .msw-undo-history small{display:block;font-size:11px}\n#msw-modern-root .msw-undo-history ol{list-style:none;padding:0;margin:6px 0;max-height:32vh;overflow:auto}\n#msw-modern-root .msw-undo-history li{padding:5px 0;border-bottom:1px solid var(--msw-border)}\n#msw-modern-root .msw-undo-history li:last-child{border-bottom:0}\n#msw-modern-root .msw-undo-history li small{padding:2px 7px}\n#msw-modern-root .msw-undo-entry{display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;min-height:32px;font:inherit;color:var(--msw-accent);background:var(--msw-card);border:1px solid var(--msw-border);border-radius:5px;padding:5px 7px;cursor:pointer}\n#msw-modern-root .msw-undo-entry[aria-current=\"step\"]{background:var(--msw-soft);color:var(--msw-ink);border-color:var(--msw-accent);cursor:default;opacity:1}\n#msw-modern-root .msw-undo-entry:disabled:not([aria-current]){opacity:.55;cursor:default}\n@media(max-width:720px){#msw-modern-root .msw-undo-entry{min-height:44px}}\n#msw-modern-root .msw-undo-list{padding:8px;border:1px solid var(--msw-border);border-radius:7px;background:var(--msw-card)}\n#msw-modern-root .msw-undo-list[hidden],#msw-modern-root .msw-undo-note[hidden]{display:none!important}\n#msw-modern-root .msw-undo-note{font-size:12px;max-width:100%;overflow-wrap:anywhere}\n#msw-modern-root .msw-undo-note button{min-height:32px;font-size:12px;border:1px solid var(--msw-border);border-radius:6px;background:var(--msw-card);color:var(--msw-accent);padding:4px 10px;cursor:pointer;margin-top:4px}\n@media(max-width:720px){#msw-modern-root .msw-undo-note button{min-height:44px}}\n@media(max-width:720px){#msw-modern-root .msw-undo-buttons button{min-height:44px;height:44px!important;flex:1 1 0}#msw-modern-root .msw-undo-buttons .msw-undo-toggle{flex:2 1 0}#msw-modern-root .msw-undo-history{width:100%;align-self:auto}}\n#msw-modern-root .msw-header-dirty {background:color-mix(in srgb,var(--msw-card) 86%,#d89c2b);border-color:#b98525;color:var(--msw-ink)}\n#msw-modern-root .msw-header-dirty .msw-header-config-icon {color:#b98525}\n#msw-modern-root .msw-header-dirty[hidden] {display:none!important}\n/* Nur sichtbare Kopfleisten-Buttons nehmen Platz ein. Rueckmeldungen\n   schweben ausserhalb des Layouts; keine reservierten Leerfelder. */\n#msw-modern-root .msw-header-eventsave {flex:0 1 auto;max-width:300px;min-width:0}\n#msw-modern-root .msw-header-eventsave strong {overflow-wrap:anywhere}\n#msw-modern-root .msw-header-eventsave:disabled {opacity:.75;cursor:wait}\n#msw-modern-root .msw-header-tools > [hidden] {display:none!important}\n#msw-modern-root #msw-header-config-service[aria-busy=\"true\"] {cursor:wait;opacity:.85}\n#msw-modern-root .msw-header-eventsave-status[hidden] {display:none!important}\n#msw-modern-root .msw-header-tools {flex-wrap:wrap}\n@media (max-width:720px) {\n /* Handyansicht: nur sichtbare Buttons kompakt umbrechen. */\n #msw-modern-root .msw-modern-header {gap:5px;margin-bottom:8px;align-items:flex-start}\n #msw-modern-root .msw-modern-header > div:first-child {flex:1 1 100%}\n #msw-modern-root .msw-modern-title {font-size:19px;line-height:1.15}\n #msw-modern-root .msw-modern-sub {font-size:10px;line-height:1.3;margin-top:3px}\n #msw-modern-root .msw-header-tools {display:flex;flex-wrap:wrap;justify-content:flex-start;gap:5px;flex:1 1 100%;width:100%;margin-left:0;max-width:100%;align-items:stretch}\n #msw-modern-root .msw-header-config {flex:0 1 auto;max-width:100%;min-height:44px;padding:4px 6px;gap:5px;line-height:1.15}\n #msw-modern-root .msw-header-config-icon {font-size:18px}\n #msw-modern-root .msw-header-config-text {gap:2px}\n #msw-modern-root .msw-header-config-text strong {font-size:11px;overflow-wrap:anywhere}\n #msw-modern-root .msw-header-config-text small {font-size:9px;line-height:1.15}\n #msw-modern-root .msw-header-eventsave {max-width:100%;min-width:0}\n #msw-modern-root .msw-header-undo {font-size:11px}\n #msw-modern-root .msw-header-disabled {font-size:10px;margin-top:3px;padding:3px 5px}\n}\n/* Die Anzeige folgt exakt der bestehenden mobilen CSS-Breakpoint-Grenze. */\n#msw-modern-root .msw-mobile-help-notice {display:none;flex-basis:100%;font-size:12px;color:var(--msw-muted);padding:4px 0;}\n@media (max-width:900px), (pointer:coarse) {#msw-modern-root .msw-mobile-help-notice {display:block}}\n@media (max-width:720px) {#msw-modern-root .msw-mobile-help-notice {font-size:10px;line-height:1.3;padding:1px 0;}}\n#msw-modern-root .msw-view-mobile {display:none!important}\n#msw-modern-root .msw-view-desktop {display:inline}\n@media (max-width:720px) {\n #msw-modern-root .msw-view-mobile {display:inline!important}\n #msw-modern-root .msw-view-desktop {display:none!important}\n}\n#msw-modern-root .msw-modern-stats {display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}\n#msw-modern-root .msw-modern-stat {background:var(--msw-card);border:1px solid var(--msw-border);border-radius:8px;padding:8px 13px;flex:1 1 115px;min-width:0}\n#msw-modern-root .msw-modern-stat span {display:block;color:var(--msw-muted);font-size:12px}\n#msw-modern-root .msw-modern-stat strong {font-size:20px;font-weight:650;overflow-wrap:anywhere;display:block}\n#msw-modern-root .msw-modern-stat [data-msw-runtime-detail] {min-height:1.35em;overflow-wrap:anywhere;margin-top:3px}\n#msw-modern-root .msw-modern-stat [data-msw-runtime-detail][hidden]{display:none!important}\n@media(max-width:720px){\n #msw-modern-root .msw-modern-stats{gap:6px;margin-bottom:8px;align-items:stretch}\n #msw-modern-root .msw-modern-stat{padding:7px 9px;min-height:0;flex:1 1 0}\n #msw-modern-root .msw-modern-stat span{font-size:12px;line-height:1.25}\n #msw-modern-root .msw-modern-stat strong{font-size:16px;line-height:1.25;margin-top:3px}\n #msw-modern-root .msw-modern-stat [data-msw-runtime-detail]{min-height:0}\n}\n#msw-modern-root .msw-modern-tabs {display:flex;gap:5px;flex-wrap:wrap;padding:4px;background:var(--msw-card);border:1px solid var(--msw-border);border-radius:9px;margin-bottom:14px}\n#msw-modern-root .msw-modern-tabs button {flex:1 1 auto;padding:9px 14px;border:1px solid transparent;border-radius:6px;color:var(--msw-muted);background:transparent;font:inherit;cursor:pointer}\n#msw-modern-root .msw-modern-tabs button[aria-pressed=\"true\"] {color:var(--msw-accent);background:var(--msw-soft);border-color:var(--msw-border);font-weight:600}\n/* Sammelbutton: bewusst schmal und links vor den eigentlichen Ansichts-Tabs. */\n#msw-modern-root .msw-modern-tabs button.msw-tab-lock-all {\n flex:0 0 auto;min-width:48px;display:inline-flex;flex-direction:column;\n align-items:center;justify-content:center;gap:4px;padding:4px 8px;\n margin-inline-end:3px;border-color:var(--msw-border);background:var(--msw-bg);\n font-size:11px;line-height:1.2;font-weight:500;user-select:none;\n}\n#msw-modern-root .msw-modern-tabs button.msw-tab-lock-all * {pointer-events:none}\n#msw-modern-root .msw-modern-tabs button.msw-tab-lock-all:not([aria-pressed=\"true\"]):hover {background:var(--msw-soft)}\n#msw-modern-root .msw-modern-tabs button.msw-tab-lock-all[aria-pressed=\"true\"] {\n color:var(--msw-card);background:var(--msw-accent);border-color:var(--msw-accent);\n}\n#msw-modern-root .msw-modern-tabs button.msw-tab-lock-all:focus-visible {outline:2px solid var(--msw-accent);outline-offset:1px}\n#msw-modern-root .msw-modern-tabs button.msw-tab-lock-all:disabled {opacity:.55;cursor:default}\n/* Gesperrte Tabs bleiben neben dem jeweils aktiven Bereich sichtbar. */\n#msw-modern-root .msw-modern-tabs button[data-msw-tab] {position:relative;user-select:none;padding-inline:38px}\n#msw-modern-root .msw-modern-tabs button[data-msw-tab][data-msw-locked=\"true\"] {\n color:var(--msw-accent);background:var(--msw-soft);\n background:color-mix(in srgb,var(--msw-accent) 20%,var(--msw-card));\n border-color:var(--msw-accent);box-shadow:inset 0 0 0 1px var(--msw-accent);font-weight:650;\n}\n/* Kleiner, sprachneutraler Doppelklick-Hinweis. Das Schloss ist bewusst\n   monochrom und liegt rechts, ohne die zentrierte Tab-Beschriftung zu verschieben. */\n#msw-modern-root .msw-tab-lock-hint {\n position:absolute;inset-inline-end:9px;top:50%;transform:translateY(-50%);\n display:inline-flex;align-items:center;gap:4px;pointer-events:none;\n font-size:10px;font-weight:400;line-height:1;color:inherit;opacity:.60;\n}\n#msw-modern-root .msw-tab-lock-icon {\n position:relative;display:inline-block;width:10px;height:7px;\n margin-top:4px;border:1px solid currentColor;border-radius:2px;\n}\n#msw-modern-root .msw-tab-lock-icon::before {\n content:\"\";position:absolute;box-sizing:border-box;width:6px;height:5px;\n top:-5px;left:1px;border:1px solid currentColor;border-bottom:0;\n border-radius:4px 4px 0 0;transform-origin:right bottom;transform:rotate(25deg);\n}\n#msw-modern-root [data-msw-locked=\"true\"] .msw-tab-lock-hint {opacity:.85}\n#msw-modern-root [data-msw-locked=\"true\"] .msw-tab-lock-icon::before {transform:none}\n@media (max-width:480px) {\n #msw-modern-root .msw-modern-tabs button[data-msw-tab] {padding-inline:34px}\n #msw-modern-root .msw-tab-lock-hint {inset-inline-end:6px}\n}\n#msw-modern-root .msw-modern-tab-off,#msw-modern-root [data-msw-tab][hidden] {display:none!important}\n#msw-modern-root .msw-modern-section {margin-bottom:10px;min-width:0}\n#msw-modern-root .msw-modern-card {background:var(--msw-card);border:1px solid var(--msw-border);border-radius:9px;padding:12px;min-width:0;overflow-x:auto}\n#msw-modern-root .msw-modern-section-title {font-size:15px;font-weight:650;margin:0 0 10px;color:var(--msw-ink)}\n#msw-modern-root .msw-modern-heading-row {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}\n#msw-modern-root .msw-modern-heading-row .msw-modern-section-title {margin:0}\n#msw-modern-root table.block {background:transparent;color:inherit;max-width:100%;border:0}\n#msw-modern-root table.block tr.even,#msw-modern-root table.block tr.odd {background:transparent}\n#msw-modern-root table.block > tbody > tr > td {padding:5px 6px}\n#msw-modern-root input[type=\"button\"],#msw-modern-root button.msw-modern-control {\n font:inherit;font-size:12px;line-height:1.3;border-radius:5px;border:1px solid var(--msw-border);\n background:var(--msw-card);color:var(--msw-ink);padding:5px 8px;cursor:pointer;\n}\n#msw-modern-root input[type=\"button\"]:hover,#msw-modern-root button.msw-modern-control:hover {background:var(--msw-soft)}\n#msw-modern-root #mswitch-id-filter input[type=\"button\"][aria-pressed=\"true\"] {\n background-color:var(--msw-soft)!important;\n background-color:color-mix(in srgb,currentColor 14%,var(--msw-card))!important;\n}\n#msw-modern-root input[type=\"button\"]:disabled,#msw-modern-root button.msw-modern-control:disabled {opacity:.55;cursor:default}\n#msw-modern-root input[type=\"text\"],#msw-modern-root select,#msw-modern-root textarea {\n font:inherit;font-size:13px;border:1px solid var(--msw-border);border-radius:5px;padding:4px 6px;\n color:var(--msw-ink);background:var(--msw-card);max-width:100%;\n}\n/* zentrale Gestaltung aller Speicherbuttons.\n   Eindeutige IDs bzw. formsubmit verwenden, unabhaengig von Sprache und Position.\n   Auch die Speicherbuttons bei ungesicherten Aktionen behalten ihre Funktion,\n   ihren Hinweistext und ihre bisherige Sichtbarkeitssteuerung. */\n#msw-modern-root input[type=\"button\"]:is(#aw_trig,#aw_md,#aw_dist,#aw_dev,#aw_new_dev,[onclick*=\"formsubmit(\"]) {\n background:var(--msw-accent)!important;color:var(--msw-card)!important;\n border-color:var(--msw-accent)!important;padding:8px 14px;font-weight:600;\n max-width:100%;\n}\n#msw-modern-root input[type=\"button\"]:is(#aw_trig,#aw_md,#aw_dist,#aw_dev,#aw_new_dev,[onclick*=\"formsubmit(\"]):not(:disabled):hover {filter:brightness(.93)}\n#msw-modern-root input[type=\"button\"]:is(#aw_trig,#aw_md,#aw_dist,#aw_dev,#aw_new_dev,[onclick*=\"formsubmit(\"]):focus-visible {outline:2px solid var(--msw-accent);outline-offset:2px}\n@media(max-width:720px) {\n #msw-modern-root input[type=\"button\"]:is(#aw_trig,#aw_md,#aw_dist,#aw_dev,#aw_new_dev,[onclick*=\"formsubmit(\"]) {min-height:44px;font-size:14px;white-space:normal}\n}\n#msw-modern-root .msw-modern-actions {min-width:0}\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] {\n background:var(--msw-card);border:1px solid var(--msw-border);border-radius:9px;padding:10px;margin:0 0 9px;\n overflow-x:auto;min-width:0;\n}\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table {width:100%;border-collapse:separate}\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table > tbody > tr:first-child {display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0}\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table > tbody > tr:first-child > td {white-space:normal!important;text-align:left;overflow-wrap:anywhere;min-width:0;max-width:100%;padding:4px 0}\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table > tbody > tr:first-child > td:first-child {flex:1 1 100%;font-size:15px;font-weight:600}\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table > tbody > tr:first-child > td:nth-child(2) {flex:1 1 auto}\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table > tbody > tr:first-child > td:nth-child(3) {flex:1 1 auto;font-size:12px;color:var(--msw-muted)}\n#msw-modern-root .msw-modern-actions > div.msw-modern-card-ready:not(.msw-modern-expanded) > table > tbody > tr:first-child > td:nth-child(3) {display:none!important}\n#msw-modern-root .msw-modern-id-badge {display:inline-block;margin-left:10px;padding:2px 8px;border:1px solid currentColor;border-radius:12px;font-size:12px;font-weight:600;white-space:nowrap;vertical-align:middle}\n#msw-modern-root .msw-modern-actions tr[name$=\"-PLAIN\"] > td > table {width:100%;table-layout:fixed;border-spacing:5px}\n#msw-modern-root .msw-modern-actions tr[name$=\"-PLAIN\"] > td > table > tbody {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}\n#msw-modern-root .msw-modern-actions tr[name$=\"-PLAIN\"] > td > table > tbody > tr {display:block;min-width:0}\n#msw-modern-root .msw-modern-actions tr[name$=\"-PLAIN\"] > td > table > tbody > tr > td {display:block;background:var(--msw-bg);padding:8px;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}\n#msw-modern-root .msw-modern-actions table[data-msw-details] {background:var(--msw-card);border:1px solid var(--msw-border);border-radius:7px;margin-bottom:10px}\n#msw-modern-root .msw-modern-device-details > summary,\n#msw-modern-root .msw-modern-branch-details > summary,\n#msw-modern-root .msw-modern-distributor-details > summary,\n#msw-modern-root .msw-modern-trigger-details > summary {cursor:pointer;font-weight:650;color:var(--msw-accent);padding:5px 0}\n/* Nur der Reiterkopf erhaelt einen dezenten Farbton, nicht das Formular. */\n#msw-modern-root .msw-section-status {float:right; margin-inline-start:8px; color:var(--msw-section-color); opacity:var(--msw-section-opacity); font-size:.8em; font-weight:400; white-space:nowrap;}\n#msw-modern-root details:not([data-msw-configured=\"1\"]) > summary > .msw-section-status {display:none;}\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber]:has(> table.msw-branch-editor) {container-type:inline-size;height:auto!important;max-height:none!important;overflow:visible!important;position:relative;clear:both;box-sizing:border-box}\n/* Ausgeklappte Zweiginhalte im normalen Layoutfluss anzeigen; verborgene Zeilen erhalten. */\n#msw-modern-root .msw-branch-editor, #msw-modern-root .msw-branch-editor > tbody, #msw-modern-root .msw-branch-editor > tbody > tr, #msw-modern-root .msw-branch-editor > tbody > tr > td, #msw-modern-root .msw-branch-editor .msw-branch-cmd, #msw-modern-root .msw-branch-editor .msw-branch-repeat-fields {height:auto!important;max-height:none!important;box-sizing:border-box;}\n#msw-modern-root .msw-branch-editor > tbody > tr > td {float:none;position:relative;}\n#msw-modern-root .msw-branch-editor .msw-branch-repeat-fields {margin-bottom:4px;}\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber]:has(> table.msw-branch-editor)::after {content:\"\";display:block;clear:both;}\n#msw-modern-root .msw-branch-editor {width:100%;table-layout:fixed;max-width:100%}\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:first-child {padding-bottom:6px;min-width:0}\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(2) {display:flex;align-items:center;gap:4px;flex-wrap:wrap;flex:1 1 340px}\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(3) {display:flex;align-items:center;justify-content:flex-start;gap:6px;flex-wrap:nowrap;flex:1 1 620px;min-width:0}\n#msw-modern-root .msw-branch-editor .msw-branch-kv {display:flex;align-items:center;gap:4px;padding:4px 6px;border:1px solid var(--msw-border);border-radius:6px;background:var(--msw-bg);min-width:0;flex:0 1 auto;font-size:12px;color:var(--msw-muted)}\n#msw-modern-root .msw-branch-editor .msw-branch-kv select {min-height:30px;min-width:42px;width:auto;flex:0 0 auto;background:var(--msw-card)}\n#msw-modern-root .msw-branch-editor > tbody > tr[name$=\"-EDIT\"] > td {min-width:0;max-width:100%;padding:0 3px;white-space:normal!important;overflow-wrap:anywhere}\n/* Die alten Trennzeilen bleiben fuer showedit erhalten, nur die Linie entfaellt. */\n#msw-modern-root .msw-branch-editor > tbody > tr.msw-branch-divider > td {padding:3px 0}\n#msw-modern-root .msw-branch-editor .msw-branch-divider hr {margin:0;height:1px;border:0;background:transparent}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd {display:block;width:100%;max-width:100%;min-width:0;background:var(--msw-bg);border:1px solid var(--msw-border);border-radius:8px;padding:10px;border-spacing:0}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody {display:grid;gap:6px;min-width:0;width:100%}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr {display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 6px;align-items:center;min-width:0;max-width:100%}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:first-child {display:block}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr > td {padding:0;white-space:normal!important;min-width:0;max-width:100%;vertical-align:middle;overflow-wrap:anywhere}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr > td:nth-child(2) {width:100%!important;height:auto!important;min-width:0}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr > td:first-child:empty {display:none}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:not(:first-child):has(>td:first-child:empty) {grid-template-columns:0 minmax(0,1fr);column-gap:0}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:not(:first-child):has(>td:first-child:empty) > td:nth-child(2) {grid-column:2}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr > td:nth-child(n+3) {grid-column:2;min-width:0;max-width:100%}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd .msw-branch-cmd-title {display:block;padding:7px 10px;border-radius:5px;background:var(--msw-soft);color:var(--msw-accent);font-size:14px;font-weight:650;margin-bottom:3px}\n#msw-modern-root .msw-branch-editor .msw-branch-caption,\n#msw-modern-root .msw-branch-editor .msw-branch-field > span {display:block;font-size:12px;color:var(--msw-muted);font-weight:600;line-height:1.35;overflow-wrap:anywhere}\n#msw-modern-root .msw-branch-editor .msw-branch-field {display:flex;flex:1 1 150px;flex-direction:column;gap:4px;min-width:0;max-width:100%;align-items:stretch}\n#msw-modern-root .msw-branch-editor .msw-branch-field.msw-branch-kind {flex:2 1 300px}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd :is(input[type=\"text\"],input[type=\"\"],input:not([type]),select,textarea),\n#msw-modern-root .msw-branch-editor .msw-branch-repeat :is(input[type=\"text\"],select) {min-height:34px;max-width:100%;min-width:0;background:var(--msw-card);padding:6px 9px;border-radius:5px}\n#msw-modern-root .msw-branch-editor .msw-branch-field :is(input,select) {width:100%!important;min-width:0;max-width:100%}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd textarea {width:100%!important;min-height:120px;resize:vertical;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}\n#msw-modern-root .msw-branch-editor .msw-branch-cond > td:nth-child(2) {display:flex;flex-direction:column;gap:4px}\n#msw-modern-root .msw-branch-editor .msw-branch-cond input[type=\"text\"] {width:100%!important}\n#msw-modern-root .msw-branch-editor .msw-branch-time > td:nth-child(2),\n#msw-modern-root .msw-branch-editor .msw-branch-test > td:nth-child(2) {display:flex;align-items:flex-end;flex-wrap:wrap;gap:6px}\n#msw-modern-root .msw-branch-editor .msw-branch-test:not(:has(input:not([type=\"hidden\"]):not([hidden]),select:not([hidden]),textarea:not([hidden]))) {display:none}\n#msw-modern-root .msw-branch-editor .msw-branch-exit:not(:has(input[type=\"checkbox\"]:not([hidden]))) {display:none}\n#msw-modern-root .msw-branch-editor .msw-branch-tick {display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;font-size:13px;font-weight:500;overflow-wrap:anywhere}\n#msw-modern-root .msw-branch-editor input[type=\"checkbox\"] {accent-color:var(--msw-accent);width:17px;height:17px;flex:0 0 auto;margin:3px 0}\n/* Normale Device-Befehle: die Original-TDs fuer Text/Widget werden nicht ersetzt. */\n#msw-modern-root .msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table {display:block;width:100%;max-width:100%;min-width:0;border-spacing:0}\n#msw-modern-root .msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table > tbody {display:block;min-width:0;width:100%}\n#msw-modern-root .msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table > tbody > tr {display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px;min-width:0}\n#msw-modern-root .msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table > tbody > tr > td {min-width:0;max-width:100%;width:auto!important;padding:0;white-space:normal!important;overflow-wrap:anywhere;flex:0 1 auto}\n#msw-modern-root .msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table > tbody > tr > td:first-child {display:flex;flex-direction:column;gap:4px;flex:0 1 220px}\n#msw-modern-root .msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table > tbody > tr > td:is([id$=\"_on_sel\"],[id$=\"_off_sel\"],[id$=\"_on_sel_widget\"],[id$=\"_off_sel_widget\"]):has(input:not([type=\"hidden\"]):not([hidden]),select,textarea) {flex:1 1 200px}\n#msw-modern-root .msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table > tbody > tr > td :is(input[type=\"text\"],select,textarea) {max-width:100%;min-width:0}\n/* MSW_DEVICE_TIME: native Stunden- und Minutenregler nur im offenen Zeitfeld. */\n:is(#msw-modern-root:not([data-msw-device=\"MSwitch_Config\"]),#content .msw-native-command-card) .time_widget:has(> .timeSlider) {\n  display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center;\n  gap:8px;min-width:0;width:100%;max-width:100%;box-sizing:border-box;\n}\n:is(#msw-modern-root:not([data-msw-device=\"MSwitch_Config\"]),#content .msw-native-command-card) .time_widget:has(> .timeSlider) > input[type=text] {\n  grid-column:1;min-width:0;width:100%!important;max-width:100%;box-sizing:border-box;text-align:center;margin:0!important;\n}\n:is(#msw-modern-root:not([data-msw-device=\"MSwitch_Config\"]),#content .msw-native-command-card) .time_widget:has(> .timeSlider) > input[type=button] {\n  grid-column:2;width:36px!important;min-height:36px;margin:0!important;padding:0!important;\n}\n:is(#msw-modern-root:not([data-msw-device=\"MSwitch_Config\"]),#content .msw-native-command-card) div.time_widget > .timeSlider {\n  grid-column:1/-1;display:grid!important;grid-template-columns:minmax(0,1fr);\n  width:100%;min-width:0;gap:10px;padding:4px 0;\n}\n:is(#msw-modern-root:not([data-msw-device=\"MSwitch_Config\"]),#content .msw-native-command-card) div.time_widget > .timeSlider > br {display:none!important}\n:is(#msw-modern-root:not([data-msw-device=\"MSwitch_Config\"]),#content .msw-native-command-card) div.time_widget > .timeSlider > div {\n  display:block!important;float:none!important;min-width:0;width:100%;margin:0;\n}\n:is(#msw-modern-root:not([data-msw-device=\"MSwitch_Config\"]),#content .msw-native-command-card) div.time_widget > .timeSlider .slider {\n  position:relative;display:block!important;float:none!important;box-sizing:border-box;\n  width:100%!important;min-width:0!important;max-width:100%;height:30px;margin:0!important;padding:0;\n  background:var(--msw-soft,#8882);border-radius:5px;\n}\n:is(#msw-modern-root:not([data-msw-device=\"MSwitch_Config\"]),#content .msw-native-command-card) div.time_widget > .timeSlider .handle {\n  position:absolute;top:50%;transform:translateY(-50%);box-sizing:border-box;\n  width:44px;height:28px;display:grid;place-items:center;line-height:1;margin:0;padding:0;\n  background:var(--msw-card,Canvas);color:var(--msw-ink,CanvasText);border:2px solid var(--msw-accent,currentColor);border-radius:5px;\n}\n/* MSW_BRANCH_WIDGET_LAYOUT: native slider height and right-aligned mode switch. */\n#msw-modern-root .msw-branch-editor .msw-branch-command td:has(> input[id$=\"_sel_but\"]) {margin-left:auto;align-self:flex-end;text-align:right;white-space:nowrap!important}\n#msw-modern-root .msw-branch-editor .msw-branch-command input[id$=\"_sel_but\"] {min-height:34px;padding:5px 12px;border-radius:6px;border:1px solid var(--msw-border);background:var(--msw-card);color:var(--msw-accent);cursor:pointer}\n#msw-modern-root .msw-branch-editor .msw-branch-command td[id$=\"_sel_widget\"]:has(.slider) {min-height:34px;flex:1 1 200px;align-self:flex-end}\n#msw-modern-root .msw-branch-editor .msw-branch-command .slider {box-sizing:content-box;min-height:24px}\n#msw-modern-root .msw-branch-editor .msw-branch-command .slider .handle {box-sizing:content-box;min-height:20px;line-height:20px;padding-top:0;padding-bottom:0}\n#msw-modern-root .msw-branch-editor .msw-branch-repeat-fields:has(input:not([type=\"hidden\"]):not([hidden])) {display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;background:var(--msw-bg);border:1px solid var(--msw-border);border-radius:8px;padding:10px!important;height:auto!important}\n#msw-modern-root .msw-branch-editor .msw-branch-repeat-fields:not(:has(input:not([type=\"hidden\"]):not([hidden]))) {display:none}\n#msw-modern-root .msw-branch-editor .msw-branch-repeat .msw-branch-field {flex:1 1 180px}\n#msw-modern-root .msw-branch-editor .msw-branch-repeat .msw-branch-tick {flex:1 1 250px;min-height:34px}\n#msw-modern-root .msw-branch-editor :is(input,select,textarea):focus-visible {outline:2px solid var(--msw-accent);outline-offset:1px}\n@container (max-width:620px) {\n #msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(3) {justify-content:flex-start;flex-basis:100%}\n #msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(2) {flex-basis:100%}\n #msw-modern-root .msw-branch-editor .msw-branch-cmd {padding:8px}\n #msw-modern-root .msw-branch-editor .msw-branch-field,\n #msw-modern-root .msw-branch-editor .msw-branch-field.msw-branch-kind,\n #msw-modern-root .msw-branch-editor .msw-branch-repeat .msw-branch-field,\n #msw-modern-root .msw-branch-editor .msw-branch-repeat .msw-branch-tick {flex:1 1 100%}\n #msw-modern-root .msw-branch-editor .msw-branch-cmd :is(input[type=\"text\"],input[type=\"\"],input:not([type]),select,textarea),\n #msw-modern-root .msw-branch-editor .msw-branch-repeat :is(input[type=\"text\"],select),\n #msw-modern-root .msw-branch-editor .msw-branch-kv select {font-size:16px;min-height:44px}\n #msw-modern-root .msw-branch-editor input[type=\"button\"] {min-height:44px;max-width:100%;white-space:normal}\n #msw-modern-root .msw-branch-editor .msw-branch-tick {min-height:44px}\n #msw-modern-root .msw-branch-editor input[type=\"checkbox\"] {width:22px;height:22px}\n}\n@media(max-width:720px) {\n #msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(3) {justify-content:flex-start;flex-basis:100%}\n #msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(2) {flex-basis:100%}\n #msw-modern-root .msw-branch-editor .msw-branch-field,\n #msw-modern-root .msw-branch-editor .msw-branch-field.msw-branch-kind,\n #msw-modern-root .msw-branch-editor .msw-branch-repeat .msw-branch-field,\n #msw-modern-root .msw-branch-editor .msw-branch-repeat .msw-branch-tick {flex:1 1 100%}\n #msw-modern-root .msw-branch-editor .msw-branch-cmd :is(input[type=\"text\"],input[type=\"\"],input:not([type]),select,textarea),\n #msw-modern-root .msw-branch-editor .msw-branch-repeat :is(input[type=\"text\"],select),\n #msw-modern-root .msw-branch-editor .msw-branch-kv select {font-size:16px;min-height:44px}\n #msw-modern-root .msw-branch-editor input[type=\"button\"] {min-height:44px;max-width:100%;white-space:normal}\n #msw-modern-root .msw-branch-editor .msw-branch-tick {min-height:44px}\n #msw-modern-root .msw-branch-editor input[type=\"checkbox\"] {width:22px;height:22px}\n}\n#msw-modern-root .msw-branch-editor .msw-branch-kv > span {min-width:0;overflow-wrap:anywhere}\n@container (max-width:560px) {\n #msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(3) {flex-basis:100%;flex-wrap:wrap}\n #msw-modern-root .msw-branch-editor .msw-branch-kv {flex:0 0 calc((100% - 6px)/2);max-width:calc((100% - 6px)/2);justify-content:space-between}\n}\n@container (max-width:300px) {\n #msw-modern-root .msw-branch-editor .msw-branch-kv {flex-basis:100%;max-width:100%}\n}\n@media(max-width:560px) {\n #msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(3) {flex-basis:100%;flex-wrap:wrap}\n #msw-modern-root .msw-branch-editor .msw-branch-kv {flex:0 0 calc((100% - 6px)/2);max-width:calc((100% - 6px)/2);justify-content:space-between}\n}\n@media(max-width:300px) {\n #msw-modern-root .msw-branch-editor .msw-branch-kv {flex-basis:100%;max-width:100%}\n}\n#msw-modern-root .msw-branch-editor button.msw-branch-title-toggle {\n display:inline-flex;align-items:baseline;gap:7px;max-width:100%;min-width:0;\n background:transparent;border:0;border-radius:4px;padding:4px 0;color:inherit;\n font:inherit;font-weight:650;text-align:left;cursor:pointer;vertical-align:middle;\n}\n#msw-modern-root .msw-branch-editor button.msw-branch-title-toggle::before {\n content:\"\";display:inline-block;width:0;height:0;flex:0 0 auto;\n border-top:4px solid transparent;border-bottom:4px solid transparent;border-left:6px solid var(--msw-accent);\n transform:translateY(-1px);\n}\n#msw-modern-root .msw-branch-editor button.msw-branch-title-toggle[aria-expanded=\"true\"]::before {transform:translateY(-1px) rotate(90deg)}\n#msw-modern-root .msw-branch-editor button.msw-branch-title-toggle > .mswitch-id-title {min-width:0;overflow-wrap:anywhere;white-space:normal}\n#msw-modern-root .msw-branch-editor button.msw-branch-title-toggle:focus-visible {outline:2px solid var(--msw-accent);outline-offset:3px}\n#msw-modern-root .msw-branch-editor button.msw-branch-title-toggle:disabled {opacity:.55;cursor:default}\n#msw-modern-root .msw-branch-editor .msw-branch-title-ready .mswitch-id-title,\n#msw-modern-root .msw-branch-editor .msw-branch-title-ready .msw-modern-id-badge {cursor:pointer}\n/* Das Original bleibt im DOM und fuer alte JS-Abfragen/Click-Handler erreichbar. */\n#msw-modern-root .msw-branch-editor input.msw-branch-edit-proxy {\n position:absolute!important;width:1px!important;height:1px!important;min-width:1px!important;min-height:1px!important;\n max-width:1px!important;max-height:1px!important;padding:0!important;margin:-1px!important;border:0!important;\n overflow:hidden!important;clip:rect(0,0,0,0)!important;clip-path:inset(50%)!important;opacity:0!important;pointer-events:none!important;\n}\n@container (max-width:620px) {\n #msw-modern-root .msw-branch-editor button.msw-branch-title-toggle {min-height:44px;align-items:center;padding:8px 0}\n}\n@media (max-width:720px) {\n #msw-modern-root .msw-branch-editor button.msw-branch-title-toggle {min-height:44px;align-items:center;padding:8px 0}\n}\n#msw-modern-root .msw-modern-debug-details,#msw-modern-root .msw-modern-statistics-details {min-width:0;max-width:100%;container-type:inline-size}\n#msw-modern-root .msw-modern-debug-details > summary,#msw-modern-root .msw-modern-statistics-details > summary {cursor:pointer;font-weight:650;color:var(--msw-accent);padding:5px 0}\n#msw-modern-root .msw-debug-mode {display:inline-block;vertical-align:middle;margin-left:6px;border:1px solid var(--msw-border);border-radius:12px;padding:2px 8px;background:var(--msw-soft);color:var(--msw-accent);font-size:12px;font-weight:600;white-space:nowrap}\n#msw-modern-root .msw-debug-note {margin:5px 0 10px;color:var(--msw-muted);font-size:13px;overflow-wrap:anywhere;line-height:1.45}\n#msw-modern-root .msw-debug-toolbar {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 9px;min-width:0}\n#msw-modern-root .msw-debug-actions,#msw-modern-root .msw-debug-options {display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}\n#msw-modern-root .msw-scan-toggle {display:inline-flex;align-items:center;gap:6px;min-height:40px;cursor:pointer}\n#msw-modern-root .msw-scan-toggle[hidden],#msw-modern-root:not([data-msw-diag-view]) .msw-scan-toggle {display:none!important}\n#msw-modern-root .msw-scan-toggle input {width:18px;height:18px}\n#msw-modern-root .msw-diag-pair {display:flex;align-items:center;gap:4px;min-width:0}\n/* Hide until the diagnosis tab is selected, including before UI initialisation. */\n#msw-modern-root:not([data-msw-diag-view]) .msw-modern-debug-panel :is(.msw-diag-pair,[data-msw-diag8-download],[data-msw-diag8-fix],[data-msw-diag8-status],[data-msw-diag8-stop]) {display:none!important}\n#msw-modern-root .msw-diag-pair [data-msw-diag8-start] {min-width:0;flex:1}\n#msw-modern-root .msw-diag-pair input[name=\"info\"] {width:34px;flex:none;padding:0}\n#msw-modern-root #msw-diag-title {display:flex;align-items:center;gap:10px;overflow-wrap:anywhere;cursor:grab;user-select:none;touch-action:none;padding:12px 0;margin:-10px 0 0;border-bottom:1px solid currentColor}\n#msw-modern-root #msw-diag-title::before {content:\"\\283F\";font-size:20px;opacity:.75}\n#msw-modern-root #msw-diag-title:active {cursor:grabbing}\n#msw-modern-root #msw-diag-title:focus-visible {outline:2px solid currentColor}\n#msw-modern-root [data-msw-diag8-modal]::backdrop {touch-action:none}\n#msw-modern-root [data-msw-diag8-modal] code {display:block;overflow-wrap:anywhere;white-space:normal;margin:6px 0}\n#msw-modern-root [data-msw-diag8-modal] [data-batch-abort] {display:block;margin:12px 0 0;background:#9e2924!important;color:white!important}\n#msw-modern-root [data-msw-diag8-modal] [data-batch-abort][hidden] {display:none!important}\n#msw-modern-root [data-msw-diag8-modal] button {min-height:40px;padding:8px 14px;border:1px solid currentColor;border-radius:6px;cursor:pointer}\n#msw-modern-root [data-msw-diag8-start] {color:var(--msw-accent);font-weight:600;border-color:currentColor}\n#msw-modern-root .msw-debug-actions input[type=\"button\"][data-msw-diag8-fix] {background:#146438!important;color:white!important;border:2px solid #094626!important;font-weight:700!important;border-radius:6px;cursor:pointer}\n#msw-modern-root [data-msw-diag8-fix]:is(:focus-visible,:hover):enabled {outline:3px solid #146438;outline-offset:2px}\n#msw-modern-root [data-msw-diag8-fix]:disabled {opacity:.68;cursor:wait}\n#msw-modern-root [data-msw-diag8-fix][hidden] {display:none!important}\n#msw-modern-root [data-msw-diag8-download]:disabled {opacity:.55;cursor:not-allowed}\n#msw-modern-root [data-msw-diag8-download][hidden] {display:none!important}\ndialog.msw-report-reader {box-sizing:border-box;width:min(94vw,900px);max-width:96vw;max-height:92vh;padding:14px;border:1px solid #888;border-radius:10px;background:Canvas;color:CanvasText;overflow:auto}\ndialog.msw-report-reader[open] {display:flex;flex-wrap:wrap;align-items:center;gap:10px}\n#msw-modern-root .msw-find-red.msw-find-red {outline:2px solid #c12429!important;outline-offset:1px;box-shadow:inset 4px 0 #c12429!important;scroll-margin-block:90px}\n#msw-modern-root .msw-finding-links,dialog.msw-report-reader .msw-finding-links {display:grid;gap:6px;max-height:24vh;overflow:auto;flex:0 0 100%;min-width:0;margin:6px 0}\n.msw-finding-links:empty {display:none!important}\n#msw-modern-root .msw-finding-links button,dialog.msw-report-reader .msw-finding-links button {box-sizing:border-box;display:block;width:100%;height:auto!important;min-height:44px;text-align:left;white-space:normal!important;overflow-wrap:anywhere;border:1px solid #cd8d88;border-left:4px solid #b32024;border-radius:6px;background:#fff0eb!important;color:#831b1b!important;padding:9px 12px;cursor:pointer;font:inherit;line-height:1.45}\ndialog.msw-report-reader::backdrop {background:rgba(0,0,0,.52)}\ndialog.msw-report-reader strong {flex:1;min-width:0;overflow-wrap:anywhere}\ndialog.msw-report-reader textarea {flex:0 0 100%;width:100%;min-width:0;box-sizing:border-box;height:54vh;height:52dvh;resize:vertical;font:14px/1.45 monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:Canvas;color:CanvasText;padding:10px}\ndialog.msw-report-reader button {min-height:44px;padding:7px 12px;border:1px solid currentColor;border-radius:6px;color:inherit;background:transparent;cursor:pointer}\ndialog.msw-report-reader [role=status] {flex-basis:100%}\ndialog.msw-report-reader [role=status]:empty {display:none}\n/* Autokorrektur: dieselbe responsive Vorschau in allen Device-Ansichten. */\n#msw-modern-root .msw-repair-dialog {box-sizing:border-box;width:min(880px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);margin:auto;padding:0;border:1px solid var(--msw-border,currentColor);border-radius:12px;background:var(--msw-card,Canvas);color:var(--msw-ink,CanvasText);box-shadow:0 12px 45px #0005;font:inherit;overflow:hidden}\n#msw-modern-root .msw-repair-dialog:not([open]) {display:none!important}\n#msw-modern-root .msw-repair-dialog[open] {display:flex;flex-direction:column}\n#msw-modern-root .msw-missing {\n display:flex;flex-flow:row wrap;align-items:center;justify-content:space-between;\n gap:6px 12px;box-sizing:border-box;width:100%;margin:7px 0 2px;padding:6px 9px;\n border-left:3px solid #bc7718;border-radius:4px 8px 8px 4px;background:rgba(207,145,35,.11);\n font-weight:400;font-size:14px;line-height:1.35;color:var(--msw-ink,inherit);white-space:normal;\n}\n#msw-modern-root .msw-missing strong{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:600;overflow-wrap:anywhere}\n#msw-modern-root .msw-missing strong::before{content:'!';display:inline-grid;place-items:center;flex:none;width:17px;height:17px;border-radius:50%;background:#a4630c;color:white;font:700 13px/1 sans-serif}\n#msw-modern-root .msw-missing :is(button,input[type=button]){box-sizing:border-box;margin:0;padding:6px 11px;min-height:36px;width:auto;max-width:100%;font-weight:400;font-size:14px;line-height:1.3;color:var(--msw-accent,inherit);background:var(--msw-card,transparent);border:1px solid var(--msw-border,currentColor);border-radius:6px;cursor:pointer;white-space:normal}\n#msw-modern-root .msw-missing button:disabled{opacity:.65;cursor:wait}\n#msw-modern-root .msw-missing [role=status]:empty{display:none}\n#msw-modern-root .msw-missing [role=status]{flex-basis:100%;font-size:13px;font-weight:400}\n#msw-modern-root .msw-missing input[type=text]{min-width:100px;max-width:100%;flex:1 1 130px;box-sizing:border-box;margin:0;padding:6px;font-size:16px}\n#msw-modern-root #msw-known[hidden]{display:none!important}\n#msw-modern-root #msw-known{color:#8e1818;background:#ffeded;border-color:#bb4242;gap:6px;padding:6px 10px}\n#msw-modern-root #msw-header-issues[hidden]{display:none!important}\n#msw-modern-root #msw-header-issues{background:#fff2cf;color:#75420b;border-color:#c69142}\n#msw-modern-root #msw-header-issues .msw-header-config-text>*{color:inherit}\n#content .msw-event-jump,#msw-modern-root .msw-event-jump{outline:3px solid #bc720b!important;outline-offset:3px;scroll-margin-block:20px;border-radius:5px}\n#msw-modern-root .msw-missing.msw-issue-focus{outline:3px solid #bc720b;outline-offset:2px;scroll-margin-block:16px}\n#msw-modern-root .msw-missing-trigger strong{flex-basis:100%}\n@media(max-width:720px){\n #msw-modern-root .msw-missing :is(button,input){min-height:44px}\n #msw-modern-root .msw-missing{padding:5px 7px;gap:5px 8px}\n #msw-modern-root .msw-missing:not(.msw-missing-trigger){\n  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr));\n  margin:12px 0 16px;padding:12px;gap:12px;align-items:center;\n }\n #msw-modern-root .msw-missing button[data-msw-target-check]{width:100%;min-height:44px}\n #msw-modern-root .msw-missing [role=status]{grid-column:1/-1}\n}\n@container(max-width:285px){#msw-modern-root .msw-missing button{flex:1 0 100%}}\n#msw-modern-root .msw-repair-dialog::backdrop {background:#0007}\n#msw-modern-root .msw-repair-head {padding:16px 18px 12px;border-bottom:1px solid var(--msw-border);display:flex;flex-direction:column;gap:6px;min-width:0}\n#msw-modern-root .msw-repair-head h3 {font-size:20px;line-height:1.25;margin:0;color:var(--msw-accent);overflow-wrap:anywhere}\n#msw-modern-root .msw-repair-safe {align-self:flex-start;border:1px solid #278246;border-radius:5px;padding:3px 8px;font-size:12px;font-weight:650;color:var(--msw-ink);background:color-mix(in srgb,#278246 13%,var(--msw-card))}\n#msw-modern-root .msw-repair-device {font-weight:650;overflow-wrap:anywhere}\n#msw-modern-root .msw-repair-meta {display:flex;flex-wrap:wrap;gap:5px;font-size:12px;min-width:0}\n#msw-modern-root .msw-repair-meta span {border:1px solid var(--msw-border);border-radius:5px;padding:3px 7px;overflow-wrap:anywhere;max-width:100%}\n#msw-modern-root .msw-repair-body {min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px 18px;display:flex;flex-direction:column;gap:10px}\n#msw-modern-root .msw-repair-body p {margin:0;overflow-wrap:anywhere}\n#msw-modern-root .msw-repair-diff {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}\n#msw-modern-root .msw-repair-value {border:1px solid var(--msw-border);border-left:3px solid var(--msw-border);border-radius:7px;min-width:0;padding:10px}\n#msw-modern-root .msw-repair-before {border-left-color:#b54747;background:color-mix(in srgb,#b54747 7%,var(--msw-card))}\n#msw-modern-root .msw-repair-after {border-left-color:#278246;background:color-mix(in srgb,#278246 8%,var(--msw-card))}\n#msw-modern-root .msw-repair-value strong {display:block;margin-bottom:8px;font-size:14px}\n#msw-modern-root .msw-repair-value pre {margin:0;min-width:0;max-width:100%;font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;color:inherit;background:transparent;border:0;padding:0}\n#msw-modern-root .msw-repair-value mark {font:inherit;font-weight:700;color:#fff;border-radius:2px;padding:0 1px}\n#msw-modern-root .msw-repair-before mark {background:#a82d32}\n#msw-modern-root .msw-repair-after mark {background:#146438}\n#msw-modern-root .msw-repair-note {font-size:13px;color:var(--msw-muted)}\n#msw-modern-root .msw-repair-footer {display:flex;justify-content:flex-end;align-items:stretch;flex-wrap:wrap;gap:8px;padding:12px 18px;border-top:1px solid var(--msw-border)}\n#msw-modern-root .msw-repair-footer button {box-sizing:border-box;font:inherit;min-height:44px;max-width:100%;padding:8px 14px;border:1px solid var(--msw-border);border-radius:5px;background:var(--msw-card);color:var(--msw-ink);cursor:pointer;white-space:normal}\n#msw-modern-root .msw-repair-footer button:focus-visible {outline:2px solid var(--msw-accent);outline-offset:2px}\n#msw-modern-root .msw-repair-footer .msw-repair-apply {background:#146438;color:#fff;border-color:#094626;font-weight:600}\n@media (max-width:640px) {\n #msw-modern-root .msw-repair-diff {grid-template-columns:minmax(0,1fr)}\n #msw-modern-root .msw-repair-head,#msw-modern-root .msw-repair-body,#msw-modern-root .msw-repair-footer {padding:12px}\n #msw-modern-root .msw-repair-footer button {flex:1 1 auto;padding:7px 10px}\n #msw-modern-root .msw-repair-head h3 {font-size:18px}\n}\n#msw-modern-root [data-msw-diag8-status]:not(:empty) {padding:6px 0 10px;font-size:.95em;overflow-wrap:anywhere}\n#msw-modern-root .msw-debug-actions button.msw-live-tree {display:inline-flex;align-items:center;justify-content:center;gap:5px;font-weight:400;vertical-align:middle}\n#msw-modern-root .msw-debug-actions button.msw-live-tree svg {color:var(--msw-accent);flex:0 0 14px!important;width:14px!important;height:14px!important;min-width:14px!important;min-height:14px!important;max-width:14px!important;max-height:14px!important;margin:0!important;padding:0!important}\n#msw-modern-root .msw-modern-debug-panel .msw-debug-actions :is(input[type=\"button\"]:not(.msw-context-help),button.msw-live-tree) {box-sizing:border-box!important;height:34px!important;min-height:34px!important;max-height:34px!important;margin:0!important}\n#msw-modern-root .msw-modern-debug-panel .msw-diag-actions {border-top:1px solid var(--msw-border);padding-top:10px;margin-bottom:8px}\n#msw-modern-root .msw-modern-debug-panel .msw-diag-actions:empty,#msw-modern-root:not([data-msw-diag-view]) .msw-diag-actions {display:none!important}\n#msw-modern-root [data-msw-diag8-status][data-complete]:not(:empty) {color:var(--msw-accent)}\n#msw-modern-root [data-msw-diag8-status][data-complete]:not(:empty)::before {content:\"\u2713 \"}\n@media(max-width:720px){\n #msw-modern-root .msw-modern-debug-panel .msw-debug-actions :is(input[type=\"button\"]:not(.msw-context-help),button.msw-live-tree) {height:44px!important;min-height:44px!important;max-height:none!important}\n}\n#msw-modern-root .msw-debug-actions button.msw-live-tree:disabled {opacity:.55;cursor:not-allowed}\n.msw-restriction-icon{display:inline-block;position:relative;margin-inline-start:.35em;color:inherit;font-size:.95em;font-weight:600;line-height:1;vertical-align:middle;white-space:nowrap;cursor:help;flex:none}\n.msw-restriction-icon:not(.msw-restriction-dynamic)[tabindex]:focus::after{content:attr(title);position:absolute;z-index:100;inset-inline-end:0;top:calc(100% + 4px);padding:5px 8px;border-radius:4px;background:#33433a;color:#fff;font:12px/1.3 system-ui,sans-serif;white-space:nowrap;box-shadow:0 2px 6px #0002;pointer-events:none}\n.msw-restriction-icon:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:50%}\n#msw-modern-root .msw-debug-actions button.msw-live-tree[aria-expanded=\"true\"] {background:var(--msw-soft);background:color-mix(in srgb,var(--msw-card) 84%,var(--msw-accent));border-color:var(--msw-accent)}\n#msw-modern-root .msw-live-tree:focus-visible {outline:2px solid var(--msw-accent);outline-offset:2px}\n#msw-modern-root .msw-debug-actions :is(input[type=\"button\"],button.msw-live-tree) {min-height:34px;padding:6px 10px;max-width:100%;white-space:normal}\n#msw-modern-root .msw-debug-toggle {display:flex;align-items:center;gap:7px;min-height:34px;padding:5px 9px;border:1px solid var(--msw-border);border-radius:6px;background:var(--msw-bg);color:var(--msw-ink);font-size:13px;cursor:pointer;min-width:0}\n#msw-modern-root .msw-debug-toggle input[type=\"checkbox\"] {accent-color:var(--msw-accent);width:17px;height:17px;flex:0 0 auto;margin:0}\n#msw-modern-root .msw-debug-toggle:has(input:checked) {background:var(--msw-soft)}\n#msw-modern-root .msw-modern-debug-details textarea[id=\"log\"] {\n display:block;width:100%!important;max-width:100%!important;min-width:0;min-height:180px;height:clamp(210px,38vh,400px);\n resize:vertical;padding:10px 12px;border:1px solid var(--msw-border);border-radius:6px;background:var(--msw-bg);color:var(--msw-ink);\n font-family:ui-monospace,SFMono-Regular,Consolas,\"Liberation Mono\",monospace!important;font-size:13px!important;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;\n}\n#msw-modern-root .msw-modern-debug-details :is(input,textarea):focus-visible {outline:2px solid var(--msw-accent);outline-offset:1px}\n@container (max-width:600px) {\n #msw-modern-root .msw-debug-actions,#msw-modern-root .msw-debug-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}\n #msw-modern-root .msw-debug-actions :is(input[type=\"button\"],button.msw-live-tree),#msw-modern-root .msw-debug-toggle {width:100%;min-height:44px;font-size:14px}\n #msw-modern-root .msw-debug-toggle {padding:5px 6px;overflow-wrap:anywhere}\n #msw-modern-root .msw-debug-toggle input[type=\"checkbox\"] {width:22px;height:22px}\n #msw-modern-root .msw-modern-debug-details > summary,#msw-modern-root .msw-modern-statistics-details > summary {min-height:44px;padding:12px 0}\n #msw-modern-root .msw-modern-debug-details textarea[id=\"log\"] {min-height:200px;height:clamp(210px,38vh,300px);font-size:14px!important;padding:8px}\n #msw-modern-root .msw-modern-debug-details textarea[id=\"log\"]:focus {font-size:16px!important}\n}\n@media(max-width:720px) {\n #msw-modern-root .msw-debug-actions,#msw-modern-root .msw-debug-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}\n #msw-modern-root .msw-debug-actions :is(input[type=\"button\"],button.msw-live-tree),#msw-modern-root .msw-debug-toggle {width:100%;min-height:44px;font-size:14px}\n #msw-modern-root .msw-debug-toggle {padding:5px 6px;overflow-wrap:anywhere}\n #msw-modern-root .msw-debug-toggle input[type=\"checkbox\"] {width:22px;height:22px}\n #msw-modern-root .msw-modern-debug-details > summary,#msw-modern-root .msw-modern-statistics-details > summary {min-height:44px;padding:12px 0}\n #msw-modern-root .msw-modern-debug-details textarea[id=\"log\"] {min-height:200px;height:clamp(210px,38vh,300px);font-size:14px!important;padding:8px}\n #msw-modern-root .msw-modern-debug-details textarea[id=\"log\"]:focus {font-size:16px!important}\n}\n/* Handy-Hochformat: Logaktionen normaler Devices umbrechen statt stauchen. */\n@media (max-width:720px) and (orientation:portrait) {\n #msw-modern-root:not([data-msw-device=\"MSwitch_Config\"]) .msw-modern-debug-panel .msw-debug-actions {display:flex;flex-wrap:wrap;align-items:center;width:100%;gap:6px;min-width:0}\n #msw-modern-root:not([data-msw-device=\"MSwitch_Config\"]) .msw-modern-debug-panel .msw-debug-actions > :is(input[type=\"button\"],button.msw-live-tree) {flex:1 1 auto;width:auto!important;max-width:100%;min-height:44px;white-space:nowrap}\n #msw-modern-root:not([data-msw-device=\"MSwitch_Config\"]) .msw-modern-debug-panel .msw-diag-pair {flex:1 0 100%;width:100%;max-width:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center}\n /* Testdauer als kompaktes, editierbares Feld im Stil der Diagnosebuttons. */\n #msw-modern-root:not([data-msw-device=\"MSwitch_Config\"]) .msw-modern-debug-panel .msw-diag-pair > label {display:inline-grid;flex:0 0 auto;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr;align-items:center;gap:1px 3px;width:6.3em;min-height:44px;padding:3px 8px;border:1px solid var(--msw-border);border-radius:5px;background:var(--msw-card);color:var(--msw-ink);font-size:14px;line-height:1.15;white-space:nowrap;cursor:text}\n #msw-modern-root:not([data-msw-device=\"MSwitch_Config\"]) .msw-modern-debug-panel .msw-diag-pair > label::before {content:attr(data-caption);grid-column:1/-1;grid-row:1;text-align:center;font-size:10px;color:var(--msw-muted)}\n #msw-modern-root:not([data-msw-device=\"MSwitch_Config\"]) .msw-modern-debug-panel .msw-diag-pair [data-msw-duration] {grid-column:1;grid-row:2;box-sizing:border-box;width:100%!important;max-width:100%;min-width:0;min-height:0!important;height:22px;padding:0!important;font:inherit;font-size:16px;text-align:right;color:inherit!important;background:transparent!important;border:0!important;box-shadow:none!important;appearance:textfield;-moz-appearance:textfield}\n #msw-modern-root:not([data-msw-device=\"MSwitch_Config\"]) .msw-modern-debug-panel .msw-diag-pair [data-msw-duration]::-webkit-inner-spin-button,#msw-modern-root:not([data-msw-device=\"MSwitch_Config\"]) .msw-modern-debug-panel .msw-diag-pair [data-msw-duration]::-webkit-outer-spin-button {appearance:none;-webkit-appearance:none;margin:0}\n #msw-modern-root:not([data-msw-device=\"MSwitch_Config\"]) .msw-modern-debug-panel .msw-diag-pair > label:focus-within {outline:2px solid var(--msw-accent);outline-offset:1px}\n #msw-modern-root:not([data-msw-device=\"MSwitch_Config\"]) .msw-modern-debug-panel .msw-diag-pair [data-msw-duration]:focus {outline:none!important}\n #msw-modern-root:not([data-msw-device=\"MSwitch_Config\"]) .msw-modern-debug-panel .msw-diag-pair [data-msw-diag8-start] {flex:1 1 auto;width:auto!important;min-width:min(100%,10em);max-width:100%;min-height:44px;white-space:nowrap}\n}\n#msw-modern-root .msw-modern-trigger-form {width:100%;max-width:980px;table-layout:fixed;margin:8px 0 0;border-spacing:0}\n#msw-modern-root .msw-modern-trigger-form .msw-trig-helpcol {width:32px}\n#msw-modern-root .msw-modern-trigger-form .msw-trig-labelcol {width:37%}\n#msw-modern-root .msw-modern-trigger-form > tbody > tr > td {padding:5px 8px;vertical-align:middle;white-space:normal;overflow-wrap:anywhere}\n#msw-modern-root .msw-modern-trigger-form .msw-trig-heading td {font-weight:650;font-size:14px;color:var(--msw-ink);padding:10px 8px;background:var(--msw-soft);border-radius:5px}\n#msw-modern-root .msw-modern-trigger-form .msw-trig-divider td {border-top:8px solid var(--msw-card);background-clip:padding-box}\n#msw-modern-root .msw-modern-trigger-form .msw-trig-hint {font-size:12px;font-weight:400;color:var(--msw-muted);margin-left:10px}\n#msw-modern-root .msw-modern-trigger-form .msw-trig-input > br {display:none}\n#msw-modern-root .msw-modern-trigger-form .msw-trig-input input[type=\"text\"],\n#msw-modern-root .msw-modern-trigger-form #trigdevnew {width:100%!important;min-width:0;max-width:100%;height:auto;min-height:32px;background:var(--msw-bg);padding:6px 9px}\n#msw-modern-root .msw-modern-trigger-form #searchstringtrigger {max-width:320px}\n#msw-modern-root .msw-modern-trigger-form input[onclick*=\"bigwindow\"] {cursor:pointer}\n#msw-modern-root .msw-modern-trigger-form input:focus-visible,\n#msw-modern-root .msw-modern-trigger-form select:focus-visible {outline:2px solid var(--msw-accent);outline-offset:1px}\n#msw-modern-root .msw-modern-trigger-form .msw-trig-alert td:empty {display:none}\n#msw-modern-root .msw-modern-trigger-form .msw-trig-alert:has(td:empty),\n#msw-modern-root .msw-modern-trigger-form .msw-trig-optional:not(:has(input)) {display:none}\n#msw-modern-root .msw-modern-trigger-form .msw-trig-save td {padding-top:12px;text-align:right}\n@media(max-width:720px) {\n #msw-modern-root .msw-modern-trigger-form colgroup {display:none}\n #msw-modern-root .msw-modern-trigger-form,#msw-modern-root .msw-modern-trigger-form > tbody {display:block;width:100%}\n #msw-modern-root .msw-modern-trigger-form > tbody > tr {display:block}\n #msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center}\n #msw-modern-root .msw-modern-trigger-form > tbody > tr > td {display:block}\n #msw-modern-root .msw-modern-trigger-form .msw-trig-input {grid-column:1/-1}\n #msw-modern-root .msw-modern-trigger-form .msw-trig-hint {display:block;margin-left:0}\n #msw-modern-root .msw-modern-trigger-form[style*=\"collapse\"],#msw-modern-root .msw-modern-trigger-form tr[style*=\"collapse\"] {display:none}\n}\n#msw-modern-root .msw-modern-event-form,\n#msw-modern-root .msw-modern-triggerdetail-form {display:block;width:100%;max-width:980px;min-width:0;margin:8px 0 0;border-spacing:0}\n#msw-modern-root .msw-modern-event-form > tbody,\n#msw-modern-root .msw-modern-triggerdetail-form > tbody {display:block;width:100%;min-width:0}\n#msw-modern-root .msw-modern-event-form > tbody > tr,\n#msw-modern-root .msw-modern-triggerdetail-form > tbody > tr {display:grid;min-width:0;align-items:center;margin-bottom:6px}\n#msw-modern-root .msw-modern-event-form > tbody > tr > td,\n#msw-modern-root .msw-modern-triggerdetail-form > tbody > tr > td {display:block;min-width:0;max-width:100%;padding:5px 8px;white-space:normal;overflow-wrap:anywhere}\n#msw-modern-root .msw-modern-event-form .msw-evt-check,\n#msw-modern-root .msw-modern-event-form .msw-evt-manual {grid-template-columns:32px  minmax(0,37%) minmax(0,1fr);background:var(--msw-bg);border-radius:6px;min-height:42px}\n#msw-modern-root .msw-modern-event-form .msw-evt-unused {display:none}\n#msw-modern-root .msw-modern-event-form .msw-evt-label label {display:block;cursor:pointer}\n#msw-modern-root .msw-modern-event-form .msw-evt-control {display:flex;align-items:center;gap:6px;flex-wrap:wrap}\n#msw-modern-root .msw-modern-event-form .msw-evt-check input[type=\"checkbox\"] {width:20px;height:20px;accent-color:var(--msw-accent);margin:0;cursor:pointer}\n#msw-modern-root .msw-modern-event-form #add_event {flex:1 1 180px;width:100%;min-width:0;min-height:32px;background:var(--msw-card);padding:6px 9px}\n#msw-modern-root .msw-modern-event-form #aw_addevent {flex:0 1 auto}\n /* Eventliste loeschen / Event einfuegen: beide neutrale Aktionen verwenden\n    dieselbe zentrale Schriftfarbe und Button-Typografie. */\n#msw-modern-root .msw-modern-event-form :is(#aw_addevent,#aw_md20) {\n color:var(--msw-ink)!important;font-size:12px!important;font-weight:400!important;line-height:1.3;min-height:32px;\n}\n/* Dynamische Legacy-Inhalte in log/log1/log2/log3\n   unveraendert lassen und ausschliesslich die Darstellung zusammenfassen. */\n#msw-modern-root .msw-modern-event-form .msw-evt-log {\n grid-template-columns:minmax(0,1fr);align-items:start;gap:6px;\n background:var(--msw-bg);border:1px solid var(--msw-border);border-radius:8px;\n padding:12px;margin:10px 0;min-width:0;\n}\n#msw-modern-root .msw-modern-event-form .msw-evt-log:not(:has(> td:not(:empty))) {display:none}\n#msw-modern-root .msw-modern-event-form .msw-evt-log > td:empty {display:none}\n#msw-modern-root .msw-modern-event-form .msw-evt-log > td {\n grid-column:1/-1;width:100%;min-width:0;max-width:100%;padding:0;\n overflow:auto;text-align:left;overflow-wrap:anywhere;font-weight:600;\n color:var(--msw-ink);\n}\n#msw-modern-root .msw-modern-event-form .msw-evt-log > td:has(textarea,select[size],select[multiple],pre) {font-weight:400}\n#msw-modern-root .msw-modern-event-form :is(.msw-event-pause,.msw-event-clear) {\n appearance:none;display:inline-flex;align-items:center;vertical-align:middle;min-height:26px;\n margin:0 0 0 9px;padding:3px 8px;max-width:100%;border:1px solid #599463;border-radius:5px;\n background:color-mix(in srgb,var(--msw-card) 87%,#599463);color:var(--msw-ink);\n font:600 11px/1.3 system-ui,sans-serif;cursor:pointer;white-space:normal;\n}\n#msw-modern-root .msw-modern-event-form .msw-event-clear {border-color:var(--msw-border);background:var(--msw-card)}\n#msw-modern-root .msw-modern-event-form .msw-event-pause[aria-pressed=\"true\"] {\n border-color:#c48c29;background:color-mix(in srgb,var(--msw-card) 72%,#c48c29);\n}\n#msw-modern-root .msw-modern-event-form :is(.msw-event-pause,.msw-event-clear):focus-visible {outline:2px solid var(--msw-accent);outline-offset:2px}\n@media (max-width:720px),(pointer:coarse) {\n #msw-modern-root .msw-modern-event-form :is(.msw-event-pause,.msw-event-clear) {min-height:36px;margin-block:3px}\n}\n#msw-modern-root .msw-modern-event-form .msw-evt-log :is(center,div,span):has(textarea,select[size],select[multiple]) {\n max-width:100%;min-width:0;text-align:left;\n}\n#msw-modern-root .msw-modern-event-form .msw-evt-log > td > :is(center,div):has(textarea,select[size],select[multiple]) {width:100%!important}\n#msw-modern-root .msw-modern-event-form .msw-evt-log :is(textarea,select[multiple],select[size]:not([size=\"1\"]):not([size=\"0\"]),pre) {\n display:block;width:100%!important;max-width:100%!important;min-width:0!important;\n min-height:clamp(180px,30vh,300px)!important;max-height:70vh;\n margin:0;padding:10px 12px;box-sizing:border-box;overflow:auto;\n border:1px solid var(--msw-border)!important;border-radius:6px;\n color:var(--msw-ink)!important;background:var(--msw-card)!important;\n font:400 13px/1.5 ui-monospace,SFMono-Regular,Consolas,\"Liberation Mono\",monospace!important;\n text-align:left;\n}\n#msw-modern-root .msw-modern-event-form .msw-evt-log textarea {\n white-space:pre-wrap!important;overflow-wrap:anywhere;resize:vertical;\n}\n/* Einheitliche Eventmonitor-Flaeche, ohne zusaetzlichen Kartenrahmen. */\n#msw-modern-root .msw-modern-event-form tr.msw-evt-log {background:transparent!important;border:0;padding:0;box-shadow:none!important}\n#msw-modern-root .msw-modern-event-form #lf,\n#msw-modern-root .msw-modern-event-form #lf option:not(:checked) {background:var(--msw-card)!important;color:var(--msw-ink)!important}\n#msw-modern-root .msw-modern-event-form .msw-evt-log pre {white-space:pre-wrap;overflow-wrap:anywhere}\n#msw-modern-root .msw-modern-event-form .msw-evt-log table {max-width:100%;white-space:normal}\n#msw-modern-root .msw-modern-event-form .msw-evt-log :is(textarea,select):focus-visible {\n outline:2px solid var(--msw-accent);outline-offset:-2px;\n}\n#msw-modern-root .msw-modern-event-form .msw-evt-footer {grid-template-columns:minmax(0,1fr);margin:8px 0 0}\n#msw-modern-root .msw-modern-event-form .msw-evt-footer > td {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:4px 0 0;border-top:0}\n#msw-modern-root .msw-modern-event-form .msw-evt-test {display:flex;flex:1 1 auto;min-width:0;align-items:center;gap:6px;flex-wrap:wrap}\n#msw-modern-root .msw-modern-event-form .msw-evt-test:empty {display:none}\n#msw-modern-root .msw-modern-event-form #eventtest {flex:1 1 180px;min-width:0;max-width:100%;min-height:32px}\n#msw-modern-root .msw-modern-event-form .msw-evt-save-actions {display:inline-flex;align-items:center;gap:8px;white-space:nowrap}\n#msw-modern-root .msw-modern-event-form #aw_md20 {border-color:var(--msw-border);width:auto!important;min-width:0;flex:0 0 auto}\n#msw-modern-root .msw-modern-event-form .msw-evt-footer:has(.msw-evt-test:empty) {display:none}\n#msw-modern-root .msw-modern-event-form .msw-evt-save-actions #eventsave {flex:none}\n/* Event-Zeile ohne nachtraegliche Statuszeile: Label und Bedienelemente vertikal mittig. */\n#msw-modern-root .msw-modern-event-form tr.msw-evt-check:has(#eventsave) > td {align-self:center}\n#msw-modern-root .msw-modern-event-form tr.msw-evt-check:has(#eventsave) > td.msw-evt-control {justify-content:flex-end;align-items:center;flex-wrap:nowrap}\n#msw-modern-root .msw-modern-event-form .msw-evt-save-actions {vertical-align:middle;flex-wrap:nowrap}\n.msw-feedback-stack {position:fixed;right:16px;bottom:16px;z-index:10001;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:calc(100vw - 32px);pointer-events:none}\n.msw-feedback-toast {box-sizing:border-box;max-width:min(360px,100%);padding:10px 14px;border:1px solid #b8b8b8;border-left:4px solid #777;border-radius:7px;box-shadow:0 3px 14px #0003;background:var(--msw-feedback-bg,#fff);color:var(--msw-feedback-ink,#333);font:inherit;font-size:13px;line-height:1.4;overflow-wrap:anywhere;white-space:normal}\n.msw-feedback-toast[hidden] {display:none!important}\n.msw-feedback-toast[data-tone=\"success\"] {border-left-color:#26834a}\n.msw-feedback-toast[data-tone=\"error\"] {border-left-color:#c43d3d}\n.msw-feedback-toast[data-tone=\"warning\"] {border-left-color:#b98525}\n#msw-modern-root .msw-modern-triggerdetail-form .msw-td-field {grid-template-columns:32px minmax(0,37%) minmax(0,1fr);grid-template-areas:\"help action control\" \"help source control\";gap:0;align-items:center;background:var(--msw-bg);border-radius:6px;border:1px solid var(--msw-border);padding:3px 0}\n#msw-modern-root .msw-modern-triggerdetail-form .msw-td-help {grid-area:help}\n#msw-modern-root .msw-modern-triggerdetail-form .msw-td-action {grid-area:action;font-weight:600;padding-bottom:0}\n#msw-modern-root .msw-modern-triggerdetail-form .msw-td-source {grid-area:source;font-size:12px;color:var(--msw-muted);padding-top:0}\n#msw-modern-root .msw-modern-triggerdetail-form .msw-td-control {grid-area:control;display:flex;flex-direction:column;gap:5px}\n#msw-modern-root .msw-modern-triggerdetail-form .msw-td-control select,\n#msw-modern-root .msw-modern-triggerdetail-form .msw-td-control input[readonly] {width:100%;min-width:0;max-width:100%;min-height:32px;background:var(--msw-card)!important;padding:6px 9px;border:1px solid var(--msw-border);border-radius:5px;color:var(--msw-ink)}\n#msw-modern-root .msw-modern-triggerdetail-form .msw-td-control input[readonly] {font-size:12px;color:var(--msw-muted)}\n#msw-modern-root .msw-modern-triggerdetail-form .msw-td-optional:not(:has(select)) {display:none}\n#msw-modern-root .msw-modern-triggerdetail-form .msw-td-footer {grid-template-columns:minmax(0,1fr);margin:8px 0 0}\n#msw-modern-root .msw-modern-triggerdetail-form .msw-td-footer td {padding:8px 0 0;text-align:right;border-top:1px solid var(--msw-border)}\n#msw-modern-root .msw-modern-event-form input:focus-visible,\n#msw-modern-root .msw-modern-event-form select:focus-visible,\n#msw-modern-root .msw-modern-triggerdetail-form input:focus-visible,\n#msw-modern-root .msw-modern-triggerdetail-form select:focus-visible {outline:2px solid var(--msw-accent);outline-offset:1px}\n@media(max-width:720px) {\n #msw-modern-root .msw-modern-distributor-details,\n #msw-modern-root .msw-modern-trigger-details {min-width:0;max-width:100%}\n #msw-modern-root .msw-modern-distributor-details > summary,\n #msw-modern-root .msw-modern-trigger-details > summary {min-height:44px;padding:12px 0;line-height:20px}\n #msw-modern-root .msw-modern-trigger-details input[type=\"text\"],\n #msw-modern-root .msw-modern-trigger-details input:not([type]),\n #msw-modern-root .msw-modern-trigger-details select {min-height:44px;font-size:16px;max-width:100%;min-width:0}\n #msw-modern-root .msw-modern-trigger-details input[type=\"button\"] {min-height:44px;max-width:100%;font-size:14px}\n #msw-modern-root .msw-modern-trigger-details input.msw-context-help {min-width:40px;padding:4px}\n #msw-modern-root .msw-modern-trigger-form .msw-trig-input input[type=\"text\"],\n #msw-modern-root .msw-modern-trigger-form #trigdevnew,\n #msw-modern-root .msw-modern-event-form #add_event,\n #msw-modern-root .msw-modern-event-form #eventtest {min-height:44px;font-size:16px}\n #msw-modern-root .msw-modern-event-form :is(#aw_addevent,#aw_md20) {min-height:44px;font-size:14px!important}\n #msw-modern-root .msw-modern-trigger-form #searchstringtrigger {max-width:100%}\n #msw-modern-root .msw-modern-trigger-form #aw_trig {width:100%}\n #msw-modern-root .msw-modern-event-form .msw-evt-check {grid-template-columns:auto minmax(0,1fr) 44px}\n #msw-modern-root .msw-modern-event-form .msw-evt-check .msw-evt-label label {min-height:44px;display:flex;align-items:center}\n #msw-modern-root .msw-modern-event-form .msw-evt-check input[type=\"checkbox\"] {width:24px;height:24px}\n #msw-modern-root .msw-modern-event-form .msw-evt-manual {grid-template-columns:auto minmax(0,1fr)}\n #msw-modern-root .msw-modern-event-form .msw-evt-manual .msw-evt-control {grid-column:1/-1;flex-direction:column;align-items:stretch}\n #msw-modern-root .msw-modern-event-form #add_event,\n #msw-modern-root .msw-modern-event-form #aw_addevent {flex:0 0 auto;width:100%}\n #msw-modern-root .msw-modern-event-form .msw-evt-log {padding:8px}\n #msw-modern-root .msw-modern-event-form .msw-evt-log :is(textarea,select[multiple],select[size]:not([size=\"1\"]):not([size=\"0\"]),pre) {\n  min-height:clamp(160px,35vh,260px)!important;padding:8px;\n  font-size:14px!important;\n }\n #msw-modern-root .msw-modern-event-form .msw-evt-log textarea:focus {font-size:16px!important}\n #msw-modern-root .msw-modern-event-form .msw-evt-footer > td,\n #msw-modern-root .msw-modern-event-form .msw-evt-test {flex-direction:column;align-items:stretch}\n #msw-modern-root .msw-modern-event-form .msw-evt-test,\n #msw-modern-root .msw-modern-event-form #eventtest,\n #msw-modern-root .msw-modern-event-form .msw-evt-save-actions {flex:0 0 auto;max-width:100%}\n #msw-modern-root .msw-modern-event-form #aw_md2 {width:100%}\n #msw-modern-root .msw-modern-triggerdetail-form .msw-td-field {grid-template-columns:auto minmax(0,1fr);grid-template-areas:\"help action\" \"help source\" \"control control\";padding:6px 0}\n #msw-modern-root .msw-modern-triggerdetail-form .msw-td-control select {min-height:44px;font-size:16px}\n #msw-modern-root .msw-modern-triggerdetail-form #aw_md {width:100%}\n}\n/* Geraeteauswahl (auch als Fallback fuer die Originalvorlage) */\n#msw-modern-root .msw-modern-device-details #affected_second_devices {width:min(440px,100%)!important;min-width:170px}\n#msw-modern-root .msw-modern-device-details #affected_third_devices {min-width:170px}\n#msw-modern-root .msw-modern-device-details {container-type:inline-size;min-width:0}\n#msw-modern-root .msw-modern-device-form,\n#msw-modern-root .msw-modern-device-form > tbody {display:block;width:100%;min-width:0}\n#msw-modern-root .msw-modern-device-form {max-width:1100px;margin:6px 0 0;border-spacing:0}\n#msw-modern-root .msw-modern-device-form[style*=\"collapse\"] {display:none!important}\n#msw-modern-root .msw-modern-device-form > tbody {display:grid;gap:10px}\n#msw-modern-root .msw-modern-device-form > tbody > tr > td {padding:0;min-width:0;white-space:normal}\n#msw-modern-root .msw-modern-device-form .msw-dev-status {display:block}\n#msw-modern-root .msw-modern-device-form .msw-dev-status:not(:has(input)) {display:none}\n#msw-modern-root .msw-modern-device-form .msw-dev-status td {display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px;background:var(--msw-bg);border-radius:6px}\n#msw-modern-root .msw-modern-device-form .msw-dev-tools {display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,30%);gap:10px;align-items:end}\n#msw-modern-root .msw-modern-device-form .msw-dev-tools td {display:flex;flex-direction:column;gap:4px}\n#msw-modern-root .msw-modern-device-form .msw-dev-tools label {font-size:12px;font-weight:600;color:var(--msw-muted)}\n#msw-modern-root .msw-modern-device-form #searchstring,\n#msw-modern-root .msw-modern-device-form #modtype {width:100%!important;min-width:0;max-width:100%;min-height:36px;background:var(--msw-bg);padding:7px 10px}\n/* Single table cell prevents mobile FHEMWEB column hiding from affecting either list. */\n#msw-modern-root .msw-modern-device-form .msw-dev-lists-row,\n#msw-modern-root .msw-modern-device-form .msw-dev-lists-row > td {display:block!important;width:100%;min-width:0;box-sizing:border-box}\n#msw-modern-root .msw-modern-device-form .msw-dev-lists {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:stretch}\n#msw-modern-root .msw-modern-device-form .msw-dev-list {display:flex!important;visibility:visible;min-width:0;box-sizing:border-box;flex-direction:column;gap:8px;border:1px solid var(--msw-border);border-radius:7px;background:var(--msw-bg);padding:10px}\n#msw-modern-root .msw-modern-device-form .msw-dev-list > label {font-weight:650;font-size:14px;overflow-wrap:anywhere}\n#msw-modern-root .msw-modern-device-form :is(#affected_second_devices,#affected_third_devices) {\n width:100%!important;min-width:0!important;max-width:100%;height:clamp(180px,25vh,260px)!important;\n background:var(--msw-card);color:var(--msw-ink);padding:5px;border:1px solid var(--msw-border);border-radius:5px;font-size:13px;\n}\n#msw-modern-root .msw-modern-device-form :is(#affected_second_devices,#affected_third_devices) option {padding:5px 6px;line-height:1.35}\n#msw-modern-root .msw-modern-device-form .msw-dev-transfer {display:flex;flex-direction:column;justify-content:center;gap:8px;min-width:0}\n#msw-modern-root .msw-modern-device-form .msw-dev-transfer-action {display:flex;align-items:center;gap:4px;min-height:40px;padding:4px 8px;border:1px solid var(--msw-border);border-radius:6px;background:var(--msw-card);color:var(--msw-accent);cursor:pointer;font-size:12px;font-weight:600;white-space:normal}\n#msw-modern-root .msw-modern-device-form .msw-dev-transfer-action input {padding:4px;border:0;background:transparent;color:inherit;font-weight:650;flex:0 0 auto;min-height:30px}\n#msw-modern-root .msw-modern-device-form .msw-dev-transfer-action:hover {background:var(--msw-soft)}\n#msw-modern-root .msw-modern-device-form .msw-dev-transfer-action:focus-within,\n#msw-modern-root .msw-modern-device-form :is(input,select):focus-visible {outline:2px solid var(--msw-accent);outline-offset:1px}\n#msw-modern-root .msw-modern-device-form .msw-dev-footer {display:block;margin-top:2px}\n#msw-modern-root .msw-modern-device-form .msw-dev-footer td {display:flex;justify-content:flex-end;align-items:center;border-top:1px solid var(--msw-border);padding:10px 0 0}\n/* An die Breite des FHEMWEB-Inhalts statt nur an das Browserfenster anpassen. */\n@container (max-width:620px) {\n #msw-modern-root .msw-modern-device-form .msw-dev-tools,\n #msw-modern-root .msw-modern-device-form .msw-dev-lists {grid-template-columns:minmax(0,1fr)}\n #msw-modern-root .msw-modern-device-form .msw-dev-transfer {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}\n #msw-modern-root .msw-modern-device-form .msw-dev-transfer-action {justify-content:center;min-height:44px;overflow-wrap:anywhere;padding:4px}\n #msw-modern-root .msw-modern-device-form :is(#searchstring,#modtype) {min-height:44px;font-size:16px}\n #msw-modern-root .msw-modern-device-form :is(#affected_second_devices,#affected_third_devices) {height:185px!important;font-size:16px}\n #msw-modern-root .msw-modern-device-form .msw-dev-footer :is(#aw_dev,#aw_new_dev) {width:100%;min-height:44px}\n}\n/* Fallback fuer Browser ohne Container Queries. */\n@media(max-width:720px) {\n #msw-modern-root .msw-modern-device-form .msw-dev-tools,\n #msw-modern-root .msw-modern-device-form .msw-dev-lists {grid-template-columns:minmax(0,1fr)}\n #msw-modern-root .msw-modern-device-form .msw-dev-transfer {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}\n #msw-modern-root .msw-modern-device-form .msw-dev-transfer-action {justify-content:center;min-height:44px;overflow-wrap:anywhere;padding:4px}\n #msw-modern-root .msw-modern-device-form :is(#searchstring,#modtype) {min-height:44px;font-size:16px}\n #msw-modern-root .msw-modern-device-form :is(#affected_second_devices,#affected_third_devices) {height:185px!important;font-size:16px}\n #msw-modern-root .msw-modern-device-form .msw-dev-footer :is(#aw_dev,#aw_new_dev) {width:100%;min-height:44px}\n}\n#msw-modern-root .msw-modern-route {margin-left:4px;white-space:nowrap}\n#msw-modern-root .msw-modern-diagnostic {display:grid;grid-template-columns:minmax(100px,160px) minmax(0,1fr);gap:8px 12px}\n#msw-modern-root .msw-modern-diagnostic dt {color:var(--msw-muted)}\n#msw-modern-root .msw-modern-diagnostic .msw-learn-file {overflow-wrap:anywhere}\n#msw-modern-root .msw-modern-diagnostic [data-msw-learn][data-state=\"error\"] {color:#b51c30;font-weight:bold}\n#msw-modern-root .msw-modern-diagnostic [data-msw-learn][data-state=\"saved\"] {color:var(--msw-accent,#206837)}\n@media(max-width:600px){#msw-modern-root .msw-modern-diagnostic .msw-learn-file,#msw-modern-root .msw-modern-diagnostic .msw-learn-file+dd {grid-column:1/-1}\n#msw-modern-root .msw-modern-diagnostic .msw-learn-file+dd {margin-top:-5px;margin-bottom:5px}}\n#msw-modern-root .msw-modern-diagnostic dd {margin:0;overflow-wrap:anywhere}\n/* Diagnose: native Statistikausgabe im Kartenlayout, keine globalen Styles. */\n#msw-modern-root .msw-modern-statistics-content {overflow-x:auto;min-width:0}\n#msw-modern-root .msw-modern-statistics-content table {border-collapse:collapse;max-width:100%;font-size:inherit;color:inherit;background:transparent}\n#msw-modern-root .msw-modern-statistics-content td {padding:4px 8px 4px 0;vertical-align:middle;overflow-wrap:anywhere}\n#msw-modern-root .msw-modern-statistics-content tr:hover {background:var(--msw-soft)}\n#msw-modern-root .msw-modern-statistics-content hr {border:0;border-top:1px solid var(--msw-border);margin:7px 0}\n#msw-modern-root .msw-modern-statistics-content select {max-width:min(100%,480px);width:100%;min-width:0}\n#msw-modern-root .msw-modern-statistics-content [role='status'] {color:var(--msw-muted)}\n#msw-modern-root .msw-modern-dirty {color:var(--msw-muted);font-size:12px;font-weight:400;margin-left:10px}\n@media(max-width:720px) {\n #msw-modern-root {padding:9px}\n #msw-modern-root .msw-modern-actions tr[name$=\"-PLAIN\"] > td > table > tbody {grid-template-columns:minmax(0,1fr)}\n #msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table > tbody > tr:first-child > td {flex:1 1 100%}\n}\n/* volle Kopfzeilenbreite und FHEM-Style-Flaechen.\n   Ein Flex-TR in einer nativen, dreispaltigen Tabelle erzeugt eine anonyme\n   Tabellenzelle und kann deshalb auf ein Drittel der Breite schrumpfen.\n   Nur die Darstellung der vorhandenen Zeilen/Zellen aendern, DOM/Namen bleiben gleich. */\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor,\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody {\n display:block;width:100%;max-width:100%;min-width:0;\n}\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody > tr {\n display:block;width:100%;max-width:100%;min-width:0;\n}\n/* Das alte Javascript kann beim Aufklappen display:table-row explizit setzen.\n   Nur diesen sichtbaren Zustand umsetzen. Inline display:none niemals uebergehen. */\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody > tr:not(:first-child):is([style*=\"display:table-row\" i],[style*=\"display: table-row\" i]) {display:block!important}\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody > tr[hidden] {display:none!important}\n/* Alte Speicherzeile bleibt f\u00fcr JavaScript verf\u00fcgbar, belegt aber keinen Platz im Layout. */\n#msw-modern-root .msw-modern-actions > div.msw-modern-card-ready > table.msw-branch-editor > tbody > tr[id$=\"-SAVE-BUTTON\"] {display:none!important}\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody > tr > td {\n display:block;width:100%;max-width:100%;min-width:0;\n}\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody > tr:first-child {\n display:flex;flex-wrap:wrap;align-items:center;width:100%;gap:5px;\n}\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:first-child {flex:1 1 100%;width:100%}\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(2) {display:flex;flex:0 1 auto;width:auto;max-width:100%}\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(3) {\n display:flex;flex:1 1 650px;width:auto;max-width:100%;justify-content:flex-start;flex-wrap:wrap;gap:6px;min-width:0;\n}\n#msw-modern-root .msw-branch-editor .msw-branch-kv {flex:0 0 auto;max-width:100%;white-space:nowrap;overflow-wrap:normal;word-break:normal}\n#msw-modern-root .msw-branch-editor .msw-branch-kv > span {flex:0 0 auto;min-width:0;white-space:nowrap;overflow-wrap:normal;word-break:normal}\n/* Bei schmalem Inhalt zwei gleichmaessige Reihen mit Label oberhalb des Selektors.\n   Dadurch entstehen keine senkrechten, buchstabenweise umgebrochenen Texte. */\n@container (max-width:620px) {\n #msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(2),\n #msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(3) {flex-basis:100%}\n #msw-modern-root .msw-branch-editor .msw-branch-kv {flex:0 0 calc((100% - 6px)/2);max-width:calc((100% - 6px)/2);flex-direction:column;align-items:stretch;justify-content:flex-start;white-space:normal}\n #msw-modern-root .msw-branch-editor .msw-branch-kv > span {white-space:normal;overflow-wrap:normal;word-break:normal}\n #msw-modern-root .msw-branch-editor .msw-branch-kv select {width:100%;max-width:100%}\n}\n@container (max-width:320px) {\n #msw-modern-root .msw-branch-editor .msw-branch-kv {flex-basis:100%;max-width:100%}\n}\n@media (max-width:720px) {\n #msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(2),\n #msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] > table.msw-branch-editor > tbody > tr:first-child > td:nth-child(3) {flex-basis:100%}\n}\n@media (max-width:620px) {\n #msw-modern-root .msw-branch-editor .msw-branch-kv {flex:0 0 calc((100% - 6px)/2);max-width:calc((100% - 6px)/2);flex-direction:column;align-items:stretch;justify-content:flex-start;white-space:normal}\n #msw-modern-root .msw-branch-editor .msw-branch-kv > span {white-space:normal;overflow-wrap:normal;word-break:normal}\n #msw-modern-root .msw-branch-editor .msw-branch-kv select {width:100%;max-width:100%}\n}\n@media (max-width:320px) {\n #msw-modern-root .msw-branch-editor .msw-branch-kv {flex-basis:100%;max-width:100%}\n}\n/* Die FHEM-Tabellenstile (auch direkt auf TR/TD) duerfen nicht als fremde\n   Farbstreifen durch die Karten scheinen. Strukturzellen transparent machen.\n   Eigentliche Karten und Titel erhalten weiterhin dynamische Theme-Variablen. */\n#msw-modern-root table.msw-branch-editor,\n#msw-modern-root table.msw-branch-editor > tbody,\n#msw-modern-root table.msw-branch-editor > tbody > tr,\n#msw-modern-root table.msw-branch-editor > tbody > tr > td,\n#msw-modern-root table.msw-branch-editor .msw-branch-cmd > tbody,\n#msw-modern-root table.msw-branch-editor .msw-branch-cmd > tbody > tr,\n#msw-modern-root table.msw-branch-editor .msw-branch-cmd > tbody > tr > td,\n#msw-modern-root table.msw-branch-editor > tbody > tr > td > table:not(.msw-branch-cmd),\n#msw-modern-root table.msw-branch-editor > tbody > tr > td > table:not(.msw-branch-cmd) > tbody,\n#msw-modern-root table.msw-branch-editor > tbody > tr > td > table:not(.msw-branch-cmd) > tbody > tr,\n#msw-modern-root table.msw-branch-editor > tbody > tr > td > table:not(.msw-branch-cmd) > tbody > tr > td,\n#msw-modern-root table.msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table,\n#msw-modern-root table.msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table > tbody,\n#msw-modern-root table.msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table > tbody > tr,\n#msw-modern-root table.msw-branch-editor tr.msw-branch-command > td:nth-child(2) > table > tbody > tr > td {\n background:transparent!important;box-shadow:none!important;border:0!important;\n}\n#msw-modern-root table.msw-branch-editor .msw-branch-cmd {background:var(--msw-bg)!important;border-color:var(--msw-border)!important;box-shadow:none!important}\n#msw-modern-root table.msw-branch-editor .msw-branch-cmd > tbody > tr > td.msw-branch-cmd-title {background:var(--msw-soft)!important}\n#msw-modern-root table.msw-branch-editor > tbody > tr[name$=\"-PLAIN\"] > td > table > tbody > tr > td {background:var(--msw-bg)!important}\n#msw-modern-root table.msw-branch-editor .msw-branch-kv {background:var(--msw-bg)!important;border-color:var(--msw-border)!important}\n#msw-modern-root table.msw-branch-editor .msw-branch-repeat-fields {background:var(--msw-bg)!important;border-color:var(--msw-border)!important}\n#msw-modern-root table.msw-branch-editor .msw-branch-title-toggle {background:transparent!important;box-shadow:none!important}\n#msw-modern-root table.msw-branch-editor :is(input[type=\"text\"],input[type=\"\"],input:not([type]),textarea) {\n background:var(--msw-card)!important;color:var(--msw-ink);border-color:var(--msw-border);\n}\n#msw-modern-root table.msw-branch-editor select {background-color:var(--msw-card)!important;color:var(--msw-ink);border-color:var(--msw-border)}\n/* Auch die anderen Modern-Formulare von den alten Tabellenflaechen trennen.\n   Gezielte Akzent-/Kartenflaechen unten wiederherstellen, Widget-Inhalte unangetastet. */\n#msw-modern-root :is(table.msw-modern-trigger-form,table.msw-modern-event-form,table.msw-modern-triggerdetail-form,table.msw-modern-device-form),\n#msw-modern-root :is(table.msw-modern-trigger-form,table.msw-modern-event-form,table.msw-modern-triggerdetail-form,table.msw-modern-device-form) > tbody,\n#msw-modern-root :is(table.msw-modern-trigger-form,table.msw-modern-event-form,table.msw-modern-triggerdetail-form,table.msw-modern-device-form) > tbody > tr,\n#msw-modern-root :is(table.msw-modern-trigger-form,table.msw-modern-event-form,table.msw-modern-triggerdetail-form,table.msw-modern-device-form) > tbody > tr > td,\n#msw-modern-root #Distributor > table,\n#msw-modern-root #Distributor > table > tbody,\n#msw-modern-root #Distributor > table > tbody > tr,\n#msw-modern-root #Distributor > table > tbody > tr > td,\n#msw-modern-root .msw-modern-actions > table[data-msw-details] > tbody > tr,\n#msw-modern-root .msw-modern-actions > table[data-msw-details] > tbody > tr > td {\n background:transparent!important;box-shadow:none!important;\n}\n#msw-modern-root .msw-modern-trigger-form .msw-trig-heading > td {background:var(--msw-soft)!important}\n#msw-modern-root .msw-modern-event-form :is(.msw-evt-check,.msw-evt-manual,.msw-evt-log),\n#msw-modern-root .msw-modern-triggerdetail-form .msw-td-field,\n#msw-modern-root .msw-modern-device-form .msw-dev-status > td,\n#msw-modern-root .msw-modern-device-form .msw-dev-list {background:var(--msw-bg)!important}\n/* zwei Event-Optionen in einer Zeile.\n   Die Original-TRs, Hilfe-Buttons, Checkboxen und Eventhandler bleiben erhalten.\n   Flex-Wrap richtet sich nach der tatsaechlich verfuegbaren Inhaltsbreite. */\n#msw-modern-root .msw-modern-event-form > tbody {\n display:flex;flex-wrap:wrap;column-gap:8px;\n}\n#msw-modern-root .msw-modern-event-form > tbody > tr {\n flex:0 0 100%;max-width:100%;\n}\n#msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check {\n flex:1 1 360px;min-width:0;\n grid-template-columns:auto minmax(0,1fr) auto;\n align-items:center;\n}\n#msw-modern-root .msw-modern-event-form .msw-evt-check > .msw-evt-label label {\n overflow-wrap:normal;word-break:normal;\n}\n#msw-modern-root .msw-modern-event-form .msw-evt-check > .msw-evt-control {\n justify-content:flex-end;\n}\n@media (max-width:720px) {\n #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check {\n  flex:0 0 100%;grid-template-columns:auto minmax(0,1fr) 44px;\n }\n #msw-modern-root .msw-modern-event-form .msw-evt-check > .msw-evt-control {\n  justify-content:center;\n }\n}\n#msw-modern-root .msw-modern-native-overview {\n box-sizing:border-box;min-width:0;max-width:100%;margin:0 0 14px;padding:10px 12px;\n background:var(--msw-card);color:var(--msw-ink);border:1px solid var(--msw-border);\n border-radius:8px;overflow-x:auto;\n}\n#msw-modern-root .msw-modern-native-overview .msw-native-overview-block,\n#msw-modern-root .msw-modern-native-overview .msw-native-overview-table,\n#msw-modern-root .msw-modern-native-overview .msw-native-overview-table > tbody,\n#msw-modern-root .msw-modern-native-overview .msw-native-overview-table > tbody > tr,\n#msw-modern-root .msw-modern-native-overview .msw-native-overview-table > tbody > tr > :is(td,th) {\n background:transparent!important;color:inherit;box-shadow:none!important;border:0!important;\n}\n#msw-modern-root .msw-modern-native-overview .msw-native-overview-block {\n width:100%!important;max-width:100%;min-width:0;margin:0!important;padding:0!important;float:none;\n}\n#msw-modern-root .msw-modern-native-overview .msw-native-overview-heading {\n font:600 12px/1.4 system-ui,sans-serif;color:var(--msw-muted)!important;\n background:transparent!important;padding:0 0 6px!important;margin:0!important;border:0!important;\n}\n#msw-modern-root .msw-modern-native-overview .msw-native-overview-table {\n display:block;width:100%!important;max-width:100%;min-width:0;border-spacing:0;\n margin:0;padding:0;table-layout:auto;\n}\n#msw-modern-root .msw-modern-native-overview .msw-native-overview-table > tbody {\n display:block;min-width:0;width:100%;\n}\n#msw-modern-root .msw-modern-native-overview .msw-native-overview-row {\n display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:center;\n gap:8px;min-width:0;max-width:100%;width:100%;\n}\n#msw-modern-root .msw-modern-native-overview .msw-native-overview-row > :is(td,th) {\n display:block;flex:0 1 auto;min-width:0;max-width:100%;width:auto!important;\n padding:2px 0!important;vertical-align:middle;white-space:normal;\n}\n#msw-modern-root .msw-modern-native-overview .msw-native-overview-row > :is(td,th) > :is(div,span):not(.slider):not(:has(.slider)) {\n min-width:0;max-width:100%;\n}\n/* Native Slider nicht in die MSwitch-Flexbreite zwingen: die FHEMWEB-\n   Originalbreite und die dafuer berechnete Griffposition bleiben erhalten. */\n#msw-modern-root .msw-modern-native-overview .msw-native-overview-row > :is(td,th):has(.slider) {\n flex:0 0 auto;\n}\n#msw-modern-root .msw-modern-native-overview .msw-native-overview-row > :is(td,th) > a,\n#msw-modern-root .msw-modern-native-overview .msw-native-overview-row :is(.col1,.col2,.col3) > a {\n display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;\n padding:5px 10px;border:1px solid var(--msw-border);border-radius:6px;\n color:var(--msw-accent);background:var(--msw-bg);text-decoration:none;box-sizing:border-box;\n}\n#msw-modern-root .msw-modern-native-overview .msw-native-overview-row a:hover {color:var(--msw-accent);text-decoration:underline}\n#msw-modern-root .msw-modern-native-overview .msw-native-overview-row :is(a,input,button,select):focus-visible {\n outline:2px solid var(--msw-accent);outline-offset:2px;\n}\n#msw-modern-root .msw-modern-native-overview .msw-native-overview-row :is(input,select,button) {max-width:100%}\n@media (max-width:720px) {\n #msw-modern-root .msw-modern-native-overview {padding:8px}\n #msw-modern-root .msw-modern-native-overview .msw-native-overview-row {gap:6px}\n #msw-modern-root .msw-modern-native-overview .msw-native-overview-row > :is(td,th) > a,\n #msw-modern-root .msw-modern-native-overview .msw-native-overview-row :is(.col1,.col2,.col3) > a {\n  min-height:44px;font-size:16px;line-height:1.25;padding:6px 10px;\n }\n #msw-modern-root .msw-modern-native-overview .msw-native-overview-row :is(input[type=\"button\"],button,select) {min-height:44px;font-size:16px}\n}\n/* eigenstaendige Karte.\n   Keine speziellen Eingriffe in die frei definierten Tabellen/Widgets des Benutzers. */\n#msw-modern-root .msw-modern-systemextension {\n margin:0 0 14px;min-width:0;max-width:100%;overflow-x:auto;\n background:var(--msw-card);color:var(--msw-ink);border-color:var(--msw-border);\n}\n@media (max-width:720px) {\n #msw-modern-root .msw-modern-systemextension {padding:8px}\n}\n@media (max-width:720px) {\n #msw-modern-root .msw-modern-tabs {\n  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:7px;\n }\n #msw-modern-root .msw-modern-tabs button.msw-tab-lock-all {\n  grid-column:1/-1;flex-direction:row;min-height:44px;width:100%;margin:0;\n  gap:8px;justify-content:center;padding:7px 10px;font-size:13px;\n }\n #msw-modern-root .msw-modern-tabs button[data-msw-tab] {\n  display:flex;align-items:center;justify-content:space-between;gap:5px;\n  min-height:48px;min-width:0;width:100%;margin:0;padding:8px;\n  font-size:clamp(12px,3.8vw,14px);line-height:1.25;text-align:left;\n  white-space:normal;overflow-wrap:anywhere;border-color:var(--msw-border);\n }\n #msw-modern-root .msw-modern-tabs button[data-msw-tab=\"actions\"]:last-child {grid-column:1/-1}\n #msw-modern-root .msw-modern-tabs .msw-tab-lock-hint {\n  position:static;transform:none;flex:0 0 auto;gap:3px;white-space:nowrap;\n }\n /* Trigger-Zellen: die Breite der Zelle selbst statt nur des Eingabefelds setzen.\n    FHEMWEB-Mobilstyles koennen die Tabellenzelle sonst stark verschmaelern. */\n #msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field {\n  width:100%;min-width:0;max-width:100%;\n }\n #msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field > td.msw-trig-input {\n  display:block!important;grid-column:1/-1;width:100%!important;min-width:0!important;\n  max-width:100%!important;justify-self:stretch;box-sizing:border-box;\n }\n #msw-modern-root .msw-modern-trigger-form td.msw-trig-input :is(input[type=\"text\"],select) {\n  width:100%!important;max-width:100%!important;min-width:0!important;\n }\n #msw-modern-root .msw-modern-trigger-form[style*=\"collapse\"],\n #msw-modern-root .msw-modern-trigger-form tr[style*=\"collapse\"] {display:none!important}\n}\n@media (max-width:330px) {\n #msw-modern-root .msw-modern-tabs {grid-template-columns:minmax(0,1fr)}\n}\n@media (max-width:720px) {\n /* Die dritte und vierte Spalte fallen unter FHEMWEB-Mobilregeln.\n    Diese Zellen sind Teil des modernen Grids und muessen bedienbar bleiben. */\n #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check {\n  grid-template-columns:auto minmax(0,1fr) 44px;\n }\n #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check > td.msw-evt-control,\n #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-manual > td.msw-evt-control {\n  display:flex!important;visibility:visible!important;width:100%!important;\n  min-width:0!important;max-width:100%!important;justify-self:stretch;\n  box-sizing:border-box;\n }\n #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check > td.msw-evt-control {\n  padding:0;align-items:center;justify-content:center;grid-column:3;\n }\n #msw-modern-root .msw-modern-event-form td.msw-evt-control :is(#eventsave,#eventmonitor) {\n  display:inline-block!important;visibility:visible!important;\n  width:24px!important;height:24px!important;flex:0 0 24px;margin:0;\n }\n #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-manual > td.msw-evt-control {\n  grid-column:1/-1;flex-direction:column;align-items:stretch;\n }\n #msw-modern-root .msw-modern-event-form td.msw-evt-control :is(#add_event,#aw_addevent) {\n  width:100%!important;max-width:100%!important;min-width:0!important;\n }\n #msw-modern-root .msw-modern-triggerdetail-form > tbody > tr.msw-td-field > td.msw-td-source {\n  display:block!important;visibility:visible!important;width:100%!important;\n  min-width:0!important;max-width:100%!important;justify-self:stretch;\n }\n #msw-modern-root .msw-modern-triggerdetail-form > tbody > tr.msw-td-field > td.msw-td-control {\n  display:flex!important;visibility:visible!important;grid-area:control;\n  width:100%!important;min-width:0!important;max-width:100%!important;\n  justify-self:stretch;box-sizing:border-box;flex-direction:column;\n }\n #msw-modern-root .msw-modern-triggerdetail-form td.msw-td-control :is(select,input[readonly]) {\n  display:block!important;width:100%!important;min-width:0!important;\n  max-width:100%!important;box-sizing:border-box;\n }\n /* Elternzeilen, die zur Laufzeit ausgeblendet sind, niemals einblenden. */\n #msw-modern-root .msw-modern-event-form tr[style*=\"collapse\"],\n #msw-modern-root .msw-modern-triggerdetail-form tr[style*=\"collapse\"] {display:none!important}\n}\n@media (max-width:720px) {\n #msw-modern-root .msw-modern-actions > table[data-msw-details][name=\"noshowtask\"] {\n  width:100%!important;max-width:100%;margin:0 0 10px;border-spacing:0;\n }\n #msw-modern-root .msw-modern-actions > table[data-msw-details][name=\"noshowtask\"] > tbody,\n #msw-modern-root .msw-modern-actions > table[data-msw-details][name=\"noshowtask\"] > tbody > tr {\n  width:100%;min-width:0;\n }\n #msw-modern-root .msw-modern-actions > table[data-msw-details][name=\"noshowtask\"] > tbody > tr > td {\n  display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;\n  width:100%!important;min-width:0;max-width:100%;padding:8px!important;\n  font-size:0;line-height:0;white-space:normal!important;\n }\n #msw-modern-root .msw-modern-actions > table[data-msw-details][name=\"noshowtask\"] > tbody > tr > td > br,\n #msw-modern-root .msw-modern-actions > table[data-msw-details][name=\"noshowtask\"] + br {display:none}\n #msw-modern-root .msw-modern-actions > table[data-msw-details][name=\"noshowtask\"] > tbody > tr > td > input {\n  flex:0 0 calc((100% - 6px)/2);width:calc((100% - 6px)/2)!important;min-width:0;\n  max-width:100%;min-height:44px;margin:0 0 6px;padding:6px 5px;\n  font:inherit;font-size:13px;line-height:1.3;white-space:normal;overflow-wrap:anywhere;\n }\n #msw-modern-root .msw-modern-actions > table[data-msw-details][name=\"noshowtask\"] > tbody > tr > td > span:not(#mswitch-id-filter) {\n  flex:0 0 100%;width:100%;font-size:12px;line-height:1.4;\n  color:var(--msw-muted);font-weight:600;margin:3px 0 5px;\n }\n #msw-modern-root .msw-modern-actions > table[data-msw-details][name=\"noshowtask\"] #mswitch-id-filter {\n  display:flex;flex:0 0 100%;width:100%;min-width:0;gap:6px;\n  align-items:center;justify-content:flex-start;font-size:13px;line-height:1.3;\n }\n #msw-modern-root .msw-modern-actions > table[data-msw-details][name=\"noshowtask\"] #mswitch-id-filter input[type=\"button\"] {\n  min-height:44px;min-width:44px;max-width:100%;padding:6px 10px;margin:0;\n  border-radius:6px!important;font-size:13px;line-height:1.3;white-space:normal;\n }\n}\n@media (max-width:720px) {\n #msw-modern-root .msw-modern-actions > table[data-msw-details]:has(> tbody > tr > td > input[onclick*=\"formsubmit(\"]) {\n  width:100%!important;max-width:100%;margin:0;border-spacing:0;\n }\n #msw-modern-root .msw-modern-actions > table[data-msw-details]:has(> tbody > tr > td > input[onclick*=\"formsubmit(\"]) > tbody > tr > td {\n  display:block!important;width:100%!important;min-width:0;max-width:100%;\n  padding:8px!important;white-space:normal!important;text-align:left;\n }\n #msw-modern-root .msw-modern-actions > table[data-msw-details] > tbody > tr > td > input[onclick*=\"formsubmit(\"] {\n  display:block;width:100%!important;max-width:100%;min-height:44px;\n  margin:0 0 8px;white-space:normal;\n }\n #msw-modern-root .msw-modern-actions > table[data-msw-details] #sort {\n  display:block!important;width:100%!important;min-width:0!important;\n  max-width:100%!important;min-height:44px;font-size:16px;margin:4px 0 0;\n }\n #msw-modern-root .msw-modern-diagnostic {\n  grid-template-columns:minmax(0,40%) minmax(0,1fr);gap:8px 10px;\n }\n #msw-modern-root .msw-modern-diagnostic > dt,\n #msw-modern-root .msw-modern-diagnostic > dd {min-width:0;overflow-wrap:anywhere}\n /* last_exec_cmd ist der letzte Statuswert und kann sehr lang werden. */\n #msw-modern-root .msw-modern-diagnostic > dt:last-of-type,\n #msw-modern-root .msw-modern-diagnostic > dd:last-of-type {grid-column:1/-1}\n #msw-modern-root .msw-modern-diagnostic > dt:last-of-type {\n  border-top:1px solid var(--msw-border);padding-top:8px;margin-top:3px;\n }\n #msw-modern-root .msw-modern-diagnostic > dd:last-of-type {\n  padding:8px;border-radius:6px;background:var(--msw-bg);\n  font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;\n  white-space:pre-wrap;overflow-wrap:anywhere;\n }\n}\n#msw-modern-root .msw-modern-tabs button.msw-disclosure-all {\n flex:0 0 auto;min-width:48px;display:inline-flex;flex-direction:column;\n align-items:center;justify-content:center;gap:4px;padding:4px 8px;\n margin-inline-end:3px;border-color:var(--msw-border);background:var(--msw-bg);\n color:var(--msw-accent);font-size:11px;line-height:1.2;font-weight:600;user-select:none;\n}\n#msw-modern-root .msw-modern-tabs button.msw-disclosure-all:hover {background:var(--msw-soft)}\n#msw-modern-root .msw-modern-tabs button.msw-disclosure-all:disabled {opacity:.55;cursor:default}\n#msw-modern-root .msw-modern-tabs button.msw-disclosure-all:focus-visible {outline:2px solid var(--msw-accent);outline-offset:1px}\n#msw-modern-root .msw-disclosure-icon {position:relative;display:inline-block;width:14px;height:13px;flex:0 0 14px}\n#msw-modern-root .msw-disclosure-icon::before,\n#msw-modern-root .msw-disclosure-icon::after {\n content:\"\";position:absolute;left:4px;width:6px;height:6px;\n border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;\n transform:rotate(45deg);top:0;\n}\n#msw-modern-root .msw-disclosure-icon::after {top:5px}\n#msw-modern-root .msw-disclosure-all[data-msw-expanded=\"true\"] .msw-disclosure-icon::before,\n#msw-modern-root .msw-disclosure-all[data-msw-expanded=\"true\"] .msw-disclosure-icon::after {transform:rotate(225deg)}\n@media (max-width:720px) {\n #msw-modern-root .msw-modern-tabs button.msw-tab-lock-all,\n #msw-modern-root .msw-modern-tabs button.msw-disclosure-all {\n  grid-column:auto;display:inline-flex;flex-direction:row;align-items:center;\n  justify-content:center;gap:6px;min-height:44px;width:100%;margin:0;\n  padding:7px 6px;font-size:13px;white-space:normal;overflow-wrap:anywhere;\n }\n}\n#msw-modern-root .msw-modern-empty-note {\n margin:6px 0 2px;padding:10px 12px;border:1px solid var(--msw-border);\n border-inline-start:3px solid var(--msw-accent);border-radius:6px;\n background:var(--msw-bg);color:var(--msw-muted);font-size:13px;\n line-height:1.55;overflow-wrap:anywhere;min-width:0;max-width:100%;\n}\n/* f18: #content.slim table.block tr td:nth-child(n+3) blendet im\n   Portrait-Modus die nativen webCmd-Spalten aus. Nur die verschobene\n   DeviceOverview davon ausnehmen, ohne andere Tabellen zu beeinflussen. */\n@media (max-width:720px) {\n #content #msw-modern-root .msw-modern-native-overview table.msw-native-overview-table > tbody > tr.msw-native-overview-row > td:nth-child(n+3):not([hidden]),\n #content #msw-modern-root .msw-modern-native-overview table.msw-native-overview-table > tbody > tr.msw-native-overview-row > td:has(> .col3):not([hidden]) {\n  display:block!important;visibility:visible!important;width:auto!important;min-width:0;max-width:100%;\n }\n #content #msw-modern-root .msw-modern-native-overview tr.msw-native-overview-row > td > .col3:not([hidden]) {\n  display:block!important;visibility:visible!important;width:auto!important;max-width:100%;\n }\n}\n/* Event-Verteiler: dieselben zentralen MSwitch-Farben und Bedienelemente.\n   Die FHEMWEB-Altstyles (auch native Button-Verlaeufe) nur hier neutralisieren.\n   Selektoren greifen auch fuer aus rawcode erzeugte und per XHR nachgeladene Zeilen.\n   ID-Farbe bleibt ueber das vorhandene Inline-Attribut und onchange erhalten. */\n#msw-modern-root #Distributor {color:var(--msw-ink);min-width:0;max-width:100%}\n#msw-modern-root #Distributor > table {width:100%;margin:0;border-spacing:0}\n#msw-modern-root #Distributor > table > tbody > tr > td {vertical-align:middle}\n#msw-modern-root #Distributor :is(select,input[type=\"text\"],textarea) {\n font:inherit;font-size:13px;line-height:1.3;min-height:32px;min-width:0;max-width:100%;\n padding:6px 9px;border:1px solid var(--msw-border)!important;border-radius:5px!important;\n background:var(--msw-card)!important;color:var(--msw-ink)!important;\n box-shadow:none!important;vertical-align:middle;\n}\n#msw-modern-root #Distributor select {appearance:auto}\n#msw-modern-root #Distributor select option {background:var(--msw-card);color:var(--msw-ink)}\n#msw-modern-root #Distributor :is(input[type=\"button\"],button.msw-modern-control):not(#aw_dist,.msw-context-help) {\n appearance:none;font:inherit;font-size:12px;line-height:1.3;font-weight:400;\n min-height:32px;padding:5px 8px;max-width:100%;vertical-align:middle;\n background:var(--msw-card)!important;color:var(--msw-ink)!important;\n border:1px solid var(--msw-border)!important;border-radius:5px!important;\n box-shadow:none!important;text-shadow:none!important;cursor:pointer;\n}\n#msw-modern-root #Distributor :is(input[type=\"button\"],button.msw-modern-control):not(#aw_dist,.msw-context-help):not(:disabled):hover {\n background:var(--msw-soft)!important;\n}\n#msw-modern-root #Distributor input#aw_dist {\n appearance:none;min-height:32px;box-shadow:none!important;text-shadow:none!important;vertical-align:middle;\n}\n#msw-modern-root #Distributor :is(input[type=\"button\"],button.msw-modern-control):disabled {opacity:.55;cursor:default}\n#msw-modern-root #Distributor input[type=\"checkbox\"] {accent-color:var(--msw-accent);width:20px;height:20px;margin:0;vertical-align:middle;cursor:pointer}\n#msw-modern-root #Distributor :is(input,select,textarea,button):focus-visible {outline:2px solid var(--msw-accent);outline-offset:1px}\n#msw-modern-root #Distributor :is(.msw-dist-event-label,.msw-dist-id-label,.msw-dist-cmd-label) {color:var(--msw-muted);font-weight:600}\n#msw-modern-root #Distributor .msw-dist-header-label {font-weight:600}\n /* Mobile Event-Zuordnung: jede bestehende oder neu angelegte Zeile als Karte.\n   Originale IDs, Werte, Handler und ID-Farbe bleiben erhalten. */\n@media (max-width:720px) {\n #msw-modern-root #Distributor,\n #msw-modern-root #Distributor > table,\n #msw-modern-root #Distributor > table > tbody {\n  display:block;width:100%!important;min-width:0;max-width:100%;margin:0;padding:0;border:0;border-spacing:0;\n }\n #msw-modern-root #Distributor > table > tbody > tr {\n  display:block;width:100%;min-width:0;max-width:100%;margin:0 0 10px;padding:0;\n }\n #msw-modern-root #Distributor > table > tbody > tr > td {\n  display:block!important;width:100%!important;min-width:0;max-width:100%;padding:0!important;\n  white-space:normal!important;border:0;\n }\n #msw-modern-root #Distributor > table > tbody > tr:not(:has(input,select,button)) {display:none!important}\n #msw-modern-root #Distributor .msw-dist-gap {display:none}\n #msw-modern-root #Distributor > table > tbody > tr:has(#aw_dist1) > td {\n  display:grid!important;grid-template-columns:minmax(0,1fr);gap:8px;align-items:center;\n }\n #msw-modern-root #Distributor > table > tbody > tr:has(#aw_dist1):has(input.msw-context-help) > td {\n  grid-template-columns:auto minmax(0,1fr);\n }\n #msw-modern-root #Distributor .msw-dist-header-label {font-weight:600;min-width:0;overflow-wrap:anywhere}\n #msw-modern-root #Distributor #aw_dist1 {grid-column:1/-1;width:100%;min-height:44px}\n #msw-modern-root #Distributor > table > tbody > tr:has(> td[id^=\"line1-\"] select) {\n  border:1px solid var(--msw-border);border-radius:8px;padding:10px;background:var(--msw-bg)!important;\n }\n #msw-modern-root #Distributor > table > tbody > tr > td[id^=\"line1-\"] {\n  display:flex!important;flex-direction:column;align-items:stretch;gap:6px;margin-bottom:10px;\n }\n #msw-modern-root #Distributor > table > tbody > tr > td[id^=\"line2-\"] {\n  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px;align-items:stretch;\n }\n #msw-modern-root #Distributor :is(.msw-dist-event-label,.msw-dist-id-label,.msw-dist-cmd-label) {\n  font-size:12px;line-height:1.35;font-weight:600;color:var(--msw-muted);\n }\n #msw-modern-root #Distributor .msw-dist-id-label {grid-area:1/1}\n #msw-modern-root #Distributor .msw-dist-cmd-label {grid-area:1/2}\n #msw-modern-root #Distributor select[id^=\"ideventID\"] {grid-area:2/1}\n #msw-modern-root #Distributor select[id^=\"ideventCMD\"] {grid-area:2/2}\n #msw-modern-root #Distributor button.msw-modern-route {grid-area:3/1}\n #msw-modern-root #Distributor input[onclick^=\"deletedistributor(\"] {grid-area:3/2}\n #msw-modern-root #Distributor :is(select,input[type=\"text\"],textarea,input[type=\"button\"],button.msw-modern-route) {\n  min-height:44px;min-width:0;max-width:100%;font-size:14px;white-space:normal;\n }\n #msw-modern-root #Distributor :is(input[type=\"button\"],button.msw-modern-control):not(#aw_dist,.msw-context-help) {min-height:44px;font-size:14px}\n #msw-modern-root #Distributor :is(select,input[type=\"text\"],textarea) {font-size:16px}\n #msw-modern-root #Distributor input[type=\"checkbox\"] {width:24px;height:24px}\n #msw-modern-root #Distributor :is(select,button.msw-modern-route,input[onclick^=\"deletedistributor(\"]) {width:100%!important;margin:0!important}\n #msw-modern-root #Distributor select[id^=\"ideventNR\"] {font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n #msw-modern-root #Distributor > table > tbody > tr:has(#aw_dist) {border-top:1px solid var(--msw-border);padding-top:10px;margin-bottom:0}\n #msw-modern-root #Distributor #aw_dist {width:100%;min-height:44px}\n}\n/* DeviceOverview im Handy-Hochformat mittig ausrichten.\n   Auch bei Umbruch jede Zeile zentrieren, Slider-Geometrie unveraendert. */\n@media (max-width:720px) and (orientation:portrait) {\n #msw-modern-root .msw-modern-native-overview .msw-native-overview-row {\n  justify-content:center;\n }\n #msw-modern-root .msw-modern-native-overview .msw-native-overview-row > :is(td,th):not(:has(.slider)),\n #msw-modern-root .msw-modern-native-overview .msw-native-overview-row > :is(td,th) > :is(.col1,.col2,.col3,.dval):not(:has(.slider)) {\n  text-align:center!important;\n }\n}\n#msw-modern-root input[type=\"button\"].msw-context-help {\n box-sizing:border-box!important;flex:0 0 auto;min-width:32px!important;width:32px!important;\n max-width:32px!important;height:32px!important;min-height:32px!important;\n margin:0!important;padding:0!important;border:0!important;border-radius:8px!important;\n color:var(--msw-accent)!important;background:transparent!important;background-image:none!important;\n box-shadow:none!important;font:400 25px/1 Arial,system-ui,sans-serif!important;\n text-align:center;vertical-align:middle;cursor:pointer;\n}\n#msw-modern-root input[type=\"button\"].msw-context-help:hover {background:var(--msw-soft)!important}\n#msw-modern-root input[type=\"button\"].msw-context-help:focus-visible {outline:2px solid var(--msw-accent);outline-offset:-2px}\n#msw-modern-root .msw-modern-trigger-form .msw-trig-helpcol {width:36px}\n#msw-modern-root .msw-modern-trigger-form:not(:has(.msw-context-help)) .msw-trig-helpcol {width:0}\n#msw-modern-root .msw-modern-trigger-form .msw-trig-help {padding:0!important;text-align:right}\n#msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check {grid-template-columns:minmax(0,1fr) auto auto}\n#msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-manual {grid-template-columns:minmax(0,37%) minmax(0,1fr) auto}\n#msw-modern-root .msw-modern-event-form :is(.msw-evt-check,.msw-evt-manual) > td.msw-evt-label {grid-area:1/1}\n#msw-modern-root .msw-modern-event-form :is(.msw-evt-check,.msw-evt-manual) > td.msw-evt-control {grid-area:1/2}\n#msw-modern-root .msw-modern-event-form :is(.msw-evt-check,.msw-evt-manual) > td.msw-evt-help {grid-area:1/3;justify-self:end;padding:0!important}\n#msw-modern-root .msw-modern-triggerdetail-form .msw-td-field {grid-template-columns:minmax(0,37%) minmax(0,1fr) auto;grid-template-areas:\"action control help\" \"source control help\"}\n#msw-modern-root .msw-modern-triggerdetail-form .msw-td-help {justify-self:end;padding:0!important}\n#msw-modern-root :is(.msw-evt-help,.msw-td-help,.msw-trig-help):not(:has(input.msw-context-help)) {padding:0!important}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) {grid-template-columns:minmax(0,1fr) auto}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) > td:first-child {grid-column:2;grid-row:1;align-self:start;justify-self:end}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) > td:nth-child(2) {grid-column:1;grid-row:1}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) > td:nth-child(n+3) {grid-column:1}\n#msw-modern-root .msw-branch-repeat-fields > .msw-context-help,\n#msw-modern-root .msw-dev-status .msw-context-help {order:99;margin-left:auto!important}\n@media (max-width:720px) {\n #msw-modern-root input[type=\"button\"].msw-context-help {width:44px!important;min-width:44px!important;max-width:44px!important;height:44px!important;min-height:44px!important}\n #msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field {grid-template-columns:minmax(0,1fr) auto}\n #msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field > td:first-child {grid-area:1/1}\n #msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field > td.msw-trig-help:not(:has(input.msw-context-help)) {display:none!important}\n #msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field > td.msw-trig-help:has(input.msw-context-help) {grid-area:1/2;display:block!important;visibility:visible!important;width:auto!important;justify-self:end}\n #msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field > td.msw-trig-input {grid-row:2;grid-column:1/-1}\n #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check {grid-template-columns:minmax(0,1fr) 32px auto}\n #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check > td.msw-evt-control {grid-area:1/2}\n #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-manual {grid-template-columns:minmax(0,1fr) auto}\n #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-manual > td.msw-evt-help {grid-area:1/2}\n #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-manual > td.msw-evt-control {grid-row:2;grid-column:1/-1}\n #msw-modern-root :is(.msw-evt-help,.msw-td-help):has(input.msw-context-help) {display:block!important;visibility:visible!important;width:auto!important;min-width:0!important;max-width:100%}\n #msw-modern-root .msw-modern-triggerdetail-form .msw-td-field {grid-template-columns:minmax(0,1fr) auto;grid-template-areas:\"action help\" \"source help\" \"control control\"}\n #msw-modern-root #Distributor > table > tbody > tr:has(#aw_dist1):has(input.msw-context-help) > td {grid-template-columns:minmax(0,1fr) auto}\n #msw-modern-root #Distributor .msw-dist-header-label {grid-area:1/1}\n #msw-modern-root #Distributor #aw_dist1 {grid-row:2}\n #msw-modern-root #Distributor > table > tbody > tr:has(#aw_dist1) input.msw-context-help {grid-area:1/2;justify-self:end}\n}\n/* Context help: leading position */ \n#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) {grid-template-columns:auto minmax(0,1fr)}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) > td:first-child {grid-column:1;justify-self:start}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) > td:nth-child(2),#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) > td:nth-child(n+3) {grid-column:2}\n#msw-modern-root .msw-branch-editor input.msw-context-help {order:-1;margin-left:0!important}\n#msw-modern-root .msw-dev-status .msw-context-help {order:-1;margin-left:0!important}\n#msw-modern-root .msw-modern-device-form .msw-dev-status > td {background:transparent!important;box-shadow:none!important;border:0!important;padding:0!important;min-height:0!important;justify-content:flex-start}\n#msw-modern-root .msw-modern-device-form .msw-dev-status:not(:has(input:not(.msw-context-help))) > td {width:max-content;max-width:100%}\n@media (max-width:900px), (pointer:coarse) {\n#msw-modern-root .msw-modern-device-form .msw-dev-status:has(input.msw-context-help):not(:has(input:not(.msw-context-help))) {display:none!important}\n}\n#msw-modern-root .msw-modern-triggerdetail-form .msw-td-field {grid-template-columns:auto minmax(0,37%) minmax(0,1fr);grid-template-areas:\"help action control\" \"help source control\"}\n#msw-modern-root .msw-modern-triggerdetail-form .msw-td-help {justify-self:start}\n@media(max-width:720px) {\n#msw-modern-root .msw-modern-triggerdetail-form .msw-td-field {grid-template-columns:auto minmax(0,1fr);grid-template-areas:\"help action\" \"help source\" \"control control\"}\n}\n/* Desktop: Kontexthilfe links */\n@media (min-width:901px) and (pointer:fine) {\n#msw-modern-root .msw-modern-trigger-form colgroup {display:none}\n#msw-modern-root .msw-modern-trigger-form,#msw-modern-root .msw-modern-trigger-form > tbody {display:block;width:100%}\n#msw-modern-root .msw-modern-trigger-form > tbody > tr:not(.msw-trig-field) {display:block}\n#msw-modern-root .msw-modern-trigger-form > tbody > tr:not(.msw-trig-field) > td {display:block}\n#msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field {display:grid;grid-template-columns:36px minmax(0,35%) minmax(0,1fr);align-items:center}\n#msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field > td:first-child {grid-area:1/2}\n#msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field > td.msw-trig-input {grid-area:1/3;min-width:0}\n#msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field > td.msw-trig-help {grid-area:1/1;text-align:left;justify-self:start}\n#msw-modern-root .msw-modern-trigger-form .msw-trig-alert:has(td:empty),#msw-modern-root .msw-modern-trigger-form .msw-trig-optional:not(:has(input)) {display:none}\n#msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check {grid-template-columns:36px minmax(0,1fr) auto}\n#msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-manual {grid-template-columns:36px minmax(0,35%) minmax(0,1fr)}\n#msw-modern-root .msw-modern-event-form :is(.msw-evt-check,.msw-evt-manual) > td.msw-evt-label {grid-area:1/2}\n#msw-modern-root .msw-modern-event-form :is(.msw-evt-check,.msw-evt-manual) > td.msw-evt-control {grid-area:1/3;min-width:0}\n#msw-modern-root .msw-modern-event-form :is(.msw-evt-check,.msw-evt-manual) > td.msw-evt-help {grid-area:1/1;justify-self:start}\n}\n/* Mobil: keine Kontexthilfe, normaler Zweigfluss */\n@media (max-width:900px), (pointer:coarse) {\n#msw-modern-root input.msw-context-help,#msw-modern-root input[type=\"button\"][onclick^=\"hilfe(\"],#msw-modern-root :is(.msw-evt-help,.msw-td-help,.msw-trig-help) {display:none!important}\n#msw-modern-root .msw-modern-actions > div[t=\"1\"][idnumber] {container-type:normal;contain:none!important;height:auto!important;max-height:none!important;overflow-x:auto;position:relative;clear:both;}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) {grid-template-columns:0 minmax(0,1fr)!important;column-gap:0!important}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr > td:first-child:has(input.msw-context-help) {display:none!important}\n#msw-modern-root .msw-branch-editor .msw-branch-cmd > tbody > tr:has(>td:first-child > input.msw-context-help) > td:nth-child(n+2) {grid-column:2!important}\n#msw-modern-root .msw-modern-triggerdetail-form .msw-td-field {grid-template-columns:minmax(0,1fr)!important;grid-template-areas:\"action\" \"source\" \"control\"!important}\n#msw-modern-root .msw-modern-trigger-form > tbody > tr.msw-trig-field {grid-template-columns:minmax(0,1fr)!important}\n#msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check {grid-template-columns:minmax(0,1fr) auto!important}\n#msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-manual {grid-template-columns:minmax(0,1fr)!important}\n#msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-manual > td.msw-evt-label {grid-area:1/1/2/-1!important;min-width:0;width:100%;box-sizing:border-box;white-space:normal;word-break:normal}\n#msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-manual > td.msw-evt-control {grid-area:2/1/3/-1!important;min-width:0}\n}\n/* Eventliste: auf schmalen Displays Beschriftung und Bedienelemente im selben Feld. */\n@media(max-width:480px) {\n #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check:has(#eventsave) {grid-template-columns:minmax(0,1fr)!important}\n #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check:has(#eventsave) > td.msw-evt-label {grid-area:1/1}\n #msw-modern-root .msw-modern-event-form > tbody > tr.msw-evt-check:has(#eventsave) > td.msw-evt-control {grid-area:2/1;justify-content:flex-end}\n}\n.msw-native-settings-toggle {display:none}\n@media (max-width:720px) {\n #msw-modern-root > .msw-native-settings-toggle {\n  display:flex!important;position:static!important;float:none!important;clear:both;\n  width:100%!important;min-width:0;box-sizing:border-box;justify-content:center;\n  align-items:center;margin:-14px 0 0;padding:0;pointer-events:none;\n }\n /* Mitte 8 px unter der letzten Karte, mit freier Touchflaeche. */\n #msw-modern-root[data-msw-module-view=\"1\"]:has(> .msw-native-settings-toggle) > .msw-modern-systemextension {\n  margin-bottom:0;\n }\n #msw-modern-root > .msw-native-settings-toggle > button {\n  display:flex!important;align-items:center;justify-content:center;position:static!important;\n  float:none!important;transform:none!important;box-sizing:border-box;\n  width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;\n  pointer-events:auto;\n  border:0!important;border-radius:0!important;box-shadow:none!important;\n  color:var(--msw-muted,currentColor)!important;background:transparent!important;\n  cursor:pointer;padding:0!important;margin:0!important;line-height:1!important;\n }\n #msw-modern-root > .msw-native-settings-toggle > button svg {flex:none;width:32px;height:32px;opacity:.15}\n #msw-modern-root > .msw-native-settings-toggle > button:is(:focus-visible,[aria-expanded=\"true\"]) svg {\n  color:var(--msw-accent,currentColor);opacity:1;\n }\n @media (hover:hover) {\n  #msw-modern-root > .msw-native-settings-toggle > button:hover svg {opacity:1;color:var(--msw-accent,currentColor)}\n }\n #msw-modern-root > .msw-native-settings-toggle > button:focus-visible {outline:2px solid var(--msw-accent,currentColor);outline-offset:2px}\n .msw-native-settings-panel {\n  display:flow-root!important;position:relative!important;float:none!important;clear:both;\n  width:100%!important;box-sizing:border-box;min-width:0;max-width:100%;\n  margin:8px 0 12px!important;padding:10px 8px;border:1px solid var(--msw-border,currentColor);\n  border-radius:10px;background:var(--msw-card,transparent);color:var(--msw-ink,inherit);\n  overflow-x:auto;overflow-wrap:anywhere;\n }\n .msw-native-settings-spacer {display:none!important}\n #content .msw-native-command-card {\n  display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:0!important;\n  position:relative!important;float:none!important;clear:both;\n  width:100%!important;box-sizing:border-box;min-width:0;max-width:100%;\n  margin:8px 0 0!important;padding:7px 10px!important;\n  border:1px solid var(--msw-border,currentColor);border-radius:10px;\n  background:var(--msw-card,transparent);color:var(--msw-ink,inherit);\n  overflow-wrap:anywhere;font-family:system-ui,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;\n  font-size:12px!important;line-height:1.35!important;\n }\n #content .msw-native-command-card > :is(div,form,table) {\n  display:flow-root!important;position:relative!important;float:none!important;clear:both;\n  width:100%!important;min-width:0;max-width:100%;box-sizing:border-box;margin:0!important;\n }\n #content .msw-native-command-card > table {display:table!important}\n #content .msw-native-command-card :is(div,form)[cmd] {\n  display:flow-root!important;position:relative!important;float:none!important;clear:both;\n  width:100%!important;box-sizing:border-box;min-width:0;max-width:100%;\n  padding:7px 0!important;margin:0!important;border:0!important;border-radius:0!important;\n  background:transparent!important;overflow-wrap:anywhere;font-size:12px!important;\n  line-height:1.35!important;color:var(--msw-muted,inherit);\n }\n #content .msw-native-command-card :is(div,form)[cmd]+:is(div,form)[cmd] {\n  border-top:1px solid var(--msw-border,currentColor)!important;\n }\n #content .msw-native-command-card :is(div,form)[cmd] :is(select,textarea,input[type=\"text\"],input[type=\"number\"]):not(.slider *) {\n  box-sizing:border-box;min-width:0;max-width:100%;min-height:36px!important;\n  font-size:14px!important;line-height:1.3!important;color:var(--msw-accent,inherit)!important;\n  border:1px solid var(--msw-border,currentColor)!important;border-radius:6px!important;\n  background-color:var(--msw-bg,transparent)!important;padding:5px 8px!important;margin:3px 0!important;\n }\n #content .msw-native-command-card :is(div,form)[cmd] :is(select,textarea,input[type=\"text\"]):not(.slider *) {width:100%!important}\n #content .msw-native-command-card :is(div,form)[cmd] :is(input[type=\"submit\"],input[type=\"button\"])[value=\"set\" i],\n #content .msw-native-command-card :is(div,form)[cmd] :is(input[type=\"submit\"],input[type=\"button\"])[value=\"get\" i],\n #content .msw-native-command-card :is(div,form)[cmd] :is(input[type=\"submit\"],input[type=\"button\"])[value=\"attr\" i],\n #content .msw-native-command-card :is(div,form)[cmd] > button {\n  min-height:34px!important;min-width:48px!important;padding:4px 9px!important;\n  margin:0 6px 3px 0!important;border:1px solid var(--msw-border,currentColor)!important;\n  border-radius:6px!important;background:var(--msw-soft,transparent)!important;color:var(--msw-accent,inherit)!important;\n  font-size:13px!important;font-weight:650!important;line-height:1.25!important;\n }\n #content .msw-native-command-card :is(div,form)[cmd] a {color:var(--msw-accent,inherit);font-weight:600}\n #content .msw-native-command-card :is(div,form)[cmd] .slider input {min-height:0}\n #content .msw-native-command-card > .msw-help-toolbar-modern {\n  display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px!important;\n  border:0!important;border-top:1px solid var(--msw-border,currentColor)!important;\n  border-radius:0!important;background:transparent!important;padding:7px 0 0!important;\n }\n #content .msw-native-command-card > .msw-help-toolbar-modern input[type=\"button\"] {\n  min-height:34px!important;font-size:11px!important;padding:4px 2px!important;\n  color:var(--msw-accent,inherit)!important;border:0!important;background:transparent!important;\n }\n .msw-native-settings-panel .msw-native-footer {\n  display:flow-root!important;float:none!important;clear:both;box-sizing:border-box;\n  width:100%;margin:6px 0 0;padding:8px 0 0;border-top:1px solid var(--msw-border,currentColor);\n  font-size:13px;line-height:1.5;\n }\n .msw-native-settings-panel .msw-native-footer > :is(a,label,select) {display:block;max-width:100%;margin:4px 0}\n .msw-native-settings-panel .msw-native-footer select {min-height:36px;max-width:100%}\n .msw-native-settings-panel.msw-native-settings-closed {display:none!important}\n .msw-native-settings-panel > :is(div,form,table) {max-width:100%;min-width:0;box-sizing:border-box}\n .msw-native-settings-panel :is(input:not([type=\"checkbox\"]):not([type=\"radio\"]),select,textarea) {max-width:100%;box-sizing:border-box}\n}\n#msw-modern-root .msw-target-choice {width:min(540px,calc(100vw - 20px));max-width:calc(100vw - 20px);max-height:92dvh}\n#msw-modern-root .msw-target-choice :is(header,div,label,details,small,span){overflow-wrap:anywhere;min-width:0}\n#msw-modern-root .msw-target-choice .msw-repair-head {padding:14px 16px 10px;gap:3px}\n#msw-modern-root .msw-target-choice .msw-repair-head strong {font-weight:400;font-size:14px}\n#msw-modern-root .msw-target-choice .msw-repair-body {padding:0 14px 10px;gap:0;scroll-padding-top:62px}\n#msw-modern-root .msw-target-choice .msw-repair-body>*{flex:none}\n#msw-modern-root .msw-target-choice details{font-size:14px;line-height:1.55;padding:9px 0}\n#msw-modern-root .msw-target-choice summary{cursor:pointer;color:var(--msw-accent);font-weight:600}\n#msw-modern-root .msw-target-choice .msw-pick-search{box-sizing:border-box;position:sticky;top:0;z-index:1;align-self:stretch;width:100%;margin:0 0 6px;padding:10px 12px;min-height:44px;font-size:16px;border:1px solid var(--msw-border,#aaa);border-radius:7px;background:var(--msw-card,Canvas);color:inherit}\n#msw-modern-root .msw-target-choice .msw-pick-row{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:3px 9px;width:100%;margin:0;min-height:48px;box-sizing:border-box;padding:10px 8px;text-align:left;background:transparent;box-shadow:none;color:inherit;font:inherit;line-height:1.35;white-space:normal;border:0;border-bottom:1px solid var(--msw-border,#ddd);border-radius:0}\n#msw-modern-root .msw-target-choice .msw-pick-row::before{content:'';border:1px solid currentColor;width:15px;height:15px;border-radius:50%;opacity:.55}\n#msw-modern-root .msw-target-choice .msw-pick-row[aria-pressed=true]{background:rgba(70,140,75,.14);border-radius:7px}\n#msw-modern-root .msw-target-choice .msw-pick-row[aria-pressed=true]::before{background:var(--msw-accent,#286537);box-shadow:inset 0 0 0 3px var(--msw-card,Canvas);opacity:1;color:var(--msw-accent,#286537)}\n#msw-modern-root .msw-target-choice .msw-pick-meta{grid-column:2/-1;font-size:12px;opacity:.8}\n#msw-modern-root .msw-target-choice :is(.msw-pick-used,.msw-pick-hint){grid-column:3;font-size:11px;border-radius:5px;padding:3px 5px;background:rgba(198,140,23,.18)}\n#msw-modern-root .msw-target-choice .msw-pick-hint{background:rgba(70,140,75,.14)}\n#msw-modern-root .msw-target-choice [hidden]{display:none!important}\n#msw-modern-root .msw-target-choice .msw-target-remove{background:transparent;color:inherit;border:none;text-decoration:underline;text-underline-offset:3px;font-size:14px;margin:6px auto 0;padding:5px 12px;min-height:44px}\n#msw-modern-root .msw-target-choice .msw-repair-footer {display:grid;grid-template-columns:1fr 1.4fr;padding:10px 12px;gap:7px}\n#msw-modern-root .msw-target-choice .msw-repair-footer button{font-size:14px;min-width:0;white-space:normal;margin:0;padding:6px}\n#msw-modern-root .msw-target-choice .msw-repair-footer small {grid-column:1/-1;font-size:13px;line-height:1.35}\n#msw-modern-root .msw-target-choice .msw-repair-footer small:empty{display:none}\n#msw-modern-root .msw-target-choice button:disabled{opacity:.5}\n";
-        if(style.dataset.desktop==='1')sheet=sheet.replace(/@media\s*[^{]*(?:max-width|pointer\s*:\s*coarse)[^{]*\{/g,'@media not all {'); // MSW_RELEASE_TEMP
-        style.textContent=sheet;
-    }
     node.mswBound=true;
     (function(texts,mswReportStrings){
     var root = document.getElementById('msw-modern-root');
@@ -4616,13 +4241,37 @@ window.MSwitch_UndoMove=async function(button,action){
         var german = root.getAttribute('data-language') === 'de';
         var duration = root.querySelector('[data-msw-duration]');
         var onlyScan = root.querySelector('[data-msw-scan-only]');
-        if(onlyScan && duration)onlyScan.onchange=function(){duration.disabled=onlyScan.checked||active};
+        if(onlyScan && duration){
+            onlyScan.onchange=function(){duration.disabled=onlyScan.checked||!!active};
+            onlyScan.onchange();
+        }
         var observing=false;
         var start = root.querySelector('[data-msw-diag8-start]');
         const knownButton=root.querySelector('#msw-known');
         if(start && device!=='MSwitch_Config'){
             let timer, pending=false;
             const onDiag=()=>root.isConnected && root.hasAttribute('data-msw-diag-view');
+            // Das angeheftete F18-Menü nur während der schmalen Diagnose überlagern.
+            const narrow=window.matchMedia('(max-width: 550px)');
+            const menu=document.querySelector('#menuScrollArea #menu');
+            let restoreMenu=null;
+            function fitDiagnosis(){
+                if(narrow.matches && onDiag() && menu && document.body.classList.contains('pinnedMenu')
+                    && document.querySelector('#menuScrollArea #menuBtn')){
+                    if(restoreMenu)return;
+                    const hidden=menu.classList.contains('hidden');
+                    document.body.classList.add('msw-narrow-diagnosis');
+                    menu.classList.add('hidden');
+                    restoreMenu=()=>{
+                        document.body.classList.remove('msw-narrow-diagnosis');
+                        menu.classList.toggle('hidden',hidden);
+                        restoreMenu=null;
+                    };
+                }else if(restoreMenu)restoreMenu();
+            }
+            mswListen(narrow,'change',fitDiagnosis);
+            mswAbort.signal.addEventListener('abort',()=>{if(restoreMenu)restoreMenu()});
+            fitDiagnosis();
             function openView(action){
                 if(!onDiag() || pending)return;
                 pending=true;
@@ -4641,7 +4290,7 @@ window.MSwitch_UndoMove=async function(button,action){
                 if(log)log.open=true;
                 openView('open');
             }
-            const watch=new MutationObserver(enter);
+            const watch=new MutationObserver(()=>{fitDiagnosis();enter()});
             watch.observe(root,{attributes:true,attributeFilter:['data-msw-diag-view']});
             mswAbort.signal.addEventListener('abort',()=>{watch.disconnect();clearTimeout(timer)});
             mswListen(root,'click',e=>{
@@ -4777,7 +4426,7 @@ window.MSwitch_UndoMove=async function(button,action){
                     if(syncLive){syncLive();return}
                     if(loadingLive||liveLoadFailed||logArea.dataset.mswLevel!=='8'||logArea.dataset.mswTreeEligible!=='1')return;
                     loadingLive=true;
-                    import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230f').then(ui=>{
+                    import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20270102b8035').then(ui=>{
                         if(!logArea.isConnected)return;
                         syncLive=ui.bindLive(toolbar,logArea,liveBox,mswReportStrings);
                         syncLive();
@@ -4807,6 +4456,7 @@ window.MSwitch_UndoMove=async function(button,action){
                   /^REPEAT_/.test(f.code)?(f.code==='REPEAT_ANZAHL'?'repeatcount':'repeattime'):
                   f.code==='ZWEIG_ID_FORMAT'?'idreihe':m[3]?'cmd'+side:'';
                 field=key&&named(key)||edit;
+                if(field?.mswTimingSync)field=field.closest('.msw-branch-kind').nextElementSibling.querySelector('select');
             }else{
                 const tm=/^\.Trigger_time_([1-5])/.exec(f.where);
                 const key=tm?['','timeon','timeoff','timeononly','timeoffonly','timeonoffonly'][tm[1]]:
@@ -5110,17 +4760,36 @@ window.MSwitch_UndoMove=async function(button,action){
             if (data.status === 'running' || data.status === 'locked') {
                 setReport(null);
                 observing=data.phase==='observe';
-                if(duration && data.duration)duration.value=data.duration;
+                if(duration && +data.duration>0)duration.value=data.duration;
+                if(onlyScan && data.status==='running' && data.scanOnly!=null)onlyScan.checked=+data.scanOnly===1;
                 controls.hidden = data.status !== 'running' || !data.runId;
                 runId = controls.hidden ? null : data.runId;
                 diagnosticLive(!controls.hidden);
                 updateRepairButton(controls.hidden ? 0 : data.repairCount, true);
                 stop.disabled = !!pendingStop;
-                show(+data.supportWaiting?t('Warte auf ersten Auslöser · Zeitmessung noch nicht gestartet','Waiting for first trigger · Timer not started'):observing?t('Laufzeitbeobachtung · Konfiguration gesperrt · Restzeit ','Observing · Configuration locked · Remaining ')+Math.ceil(Number(data.remaining)||0)+' s':t('Konfigurationsprüfung läuft','Checking configuration'));
-                if (!observing && device==='MSwitch_Config' && data.batchRunId) {
-                    var panel=document.getElementById('msw-all-debug');
-                    if (panel && panel.attachAbort) panel.attachAbort(modal,data.batchRunId);
-                }
+                const progress=data.batchProgress;
+                if(progress && !observing){
+                    show('Geräteprüfung · '+progress.done+' von '+progress.total+' geprüft');
+                    if(progress.last){
+                        const label=document.createElement('strong');
+                        label.style.cssText='display:block;margin-top:8px;overflow-wrap:anywhere';
+                        label.textContent='Zuletzt geprüft · '+progress.last;
+                        modalText.append(label);
+                    }
+                    const bar=document.createElement('progress');
+                    bar.style.cssText='display:block;width:100%;margin-top:12px;accent-color:#19643e';
+                    bar.max=Number(progress.total)||1;bar.value=Number(progress.done)||0;
+                    bar.setAttribute('aria-label','Geräteprüfung');modalText.append(bar);
+                    const heading=modal.querySelector('#msw-diag-title');
+                    if(heading && device!=='MSwitch_Config' && !heading.dataset.batchTitle){
+                        heading.dataset.batchTitle=heading.textContent;
+                        heading.textContent='MSwitch · Gesamttest';
+                        modal.addEventListener('close',()=>{
+                            heading.textContent=heading.dataset.batchTitle;
+                            delete heading.dataset.batchTitle;
+                        },{once:true});
+                    }
+                }else show(+data.supportWaiting?t('Warte auf ersten Auslöser · Zeitmessung noch nicht gestartet','Waiting for first trigger · Timer not started'):observing?t('Laufzeitbeobachtung · Konfiguration gesperrt · Restzeit ','Observing · Configuration locked · Remaining ')+Math.ceil(Number(data.remaining)||0)+' s':t('Konfigurationsprüfung läuft','Checking configuration'));
                 schedule();
             } else if (data.status === 'done' || data.status === 'aborted') {
                 if (poll) clearTimeout(poll); poll=null;
@@ -5171,9 +4840,9 @@ window.MSwitch_UndoMove=async function(button,action){
             if(!start||device==='MSwitch_Config'||supportInit||supportUI||!root.isConnected)return;
             supportInit=true;
             try{
-                const gate=await request('get MSwitch_Config developerAccess');
+                const gate=await request('get '+device+' config2 access');
                 if(+gate.supportAllowed!==1)return;
-                const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230f');
+                const m=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20270102b8035');
                 const info=await request('get '+device+' diag8Support info');
                 if(+info.ok!==1||!root.isConnected)return;
                 supportUI=m.mountSupport({root,start,device,request,stopTest:(expected,mode)=>{if(!expected || expected!==runId)return false;return finish(mode)},labels:info.labels,begin:async(seconds)=>{
@@ -5527,7 +5196,7 @@ window.MSwitch_UndoMove=async function(button,action){
                     openViewer.disabled=true;
                     note.textContent='';
                     try{
-                        const viewer=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230f');
+                        const viewer=await import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20270102b8035');
                         await viewer.openReport(field.value,mswReportStrings,()=>panel.open);
                     }catch(e){
                         if(e.message==='developer-access'){setViewerAccess(false);note.textContent=mswReportStrings.locked;}
@@ -5547,7 +5216,7 @@ window.MSwitch_UndoMove=async function(button,action){
                 viewerMark.tabIndex=0;viewerMark.setAttribute('role','img');viewerMark.setAttribute('aria-label',mswReportStrings.restriction);
                 if(window.MSwitchRestricted?.viewer)openViewer.after(viewerMark); // MSW_RELEASE_TEMP
                 setViewerAccess(false);
-                import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20261230f').then(m=>m.featureAccess()).then(g=>{
+                import(FW_root+'/pgm2/MSwitch_Diagnose.js?v=20270102b8035').then(m=>m.featureAccess()).then(g=>{
                     setViewerAccess(+g?.allowed===1);
                 }).catch(()=>setViewerAccess(false));
             }
@@ -5577,6 +5246,23 @@ window.MSwitch_UndoMove=async function(button,action){
     // MSW_RUNTIME_TILES_JS BEGIN
     var runtimeTiles = root.querySelector('.msw-modern-stats');
     {
+        const pauseButton=root.querySelector('#msw-header-triggerpause');
+        if(pauseButton)pauseButton.onclick=async()=>{
+            const token=pauseButton.dataset.token;
+            if(!token||pauseButton.disabled)return;
+            if(!await MSwitch_Dialog.ask('Manuelle Diagnosepause für dieses Gerät aufheben? Andere Sperren bleiben bestehen.',{action:'Pause aufheben'}))return;
+            pauseButton.disabled=true;
+            try{
+                const device=root.dataset.mswDevice;
+                const response=await window.MSwitchTransport.request(location.pathname,{method:'POST',credentials:'same-origin',cache:'no-store',
+                    body:new URLSearchParams({cmd:'set '+device+' mswResumeTrigger '+token,XHR:'1'})});
+                const reply=await response.json();
+                if(reply.error||reply.device!==device)throw Error(reply.error||'Freigabe nicht bestätigt');
+                window.MSwitch_RuntimeTiles_Update(reply);
+                safeError.hidden=true;
+            }catch(e){safeError.hidden=false;safeError.textContent=e.message}
+            finally{pauseButton.disabled=false}
+        };
         var safeButton = root.querySelector('#msw-header-safemode');
         var safeError = root.querySelector('#msw-safemode-error');
         var safeGerman = root.getAttribute('data-language') === 'de';
@@ -5607,7 +5293,9 @@ window.MSwitch_UndoMove=async function(button,action){
             safeButton.hidden = stage === '0' || (stage === '2' && seconds === 0);
             safeButton.setAttribute('data-stage',stage);
             safeButton.querySelector('[data-safe-heading]').textContent = stage === '2' ?
-                safeText('safemode_2','Safemode 2 - temporarily blocked','Safemode 2 - Device vorübergehend gesperrt') : safeText('safemode_1','Safemode 1 - device disabled','Safemode 1 - Device deaktiviert');
+                safeText('safemode_2','Safemode 2 - temporarily blocked','Safemode 2 - Device vorübergehend gesperrt') : safeText('safemode_1','Safemode 1 - device disabled','Safemode 1 - Trigger pausiert');
+            var action=safeButton.querySelector('[data-safe-action]');
+            if(action)action.textContent=stage==='1'?safeText('safemode_register','Trigger wieder registrieren','Trigger wieder registrieren'):safeText('safemode_reset','Zurücksetzen','Zum Zurücksetzen hier klicken');
             var countdown = safeButton.querySelector('[data-safe-countdown]');
             countdown.hidden = stage !== '2';
             countdown.textContent = safeText('safemode_remaining','Automatic release in {seconds} s','Automatische Freigabe in {seconds} s').replace('{seconds}',seconds);
@@ -5615,7 +5303,26 @@ window.MSwitch_UndoMove=async function(button,action){
         }
         function safeUpdate(data) {
             if (!safeButton || typeof data.safeStage !== 'string') return;
+            if(pauseButton && data.triggerPause!=null){
+                pauseButton.hidden=!data.triggerPause;
+                pauseButton.dataset.token=data.triggerPause;
+            }
             safeSnapshot = data;
+            const info=root.querySelector('.msw-paused-source');
+            if(info){
+                info.hidden=data.safeStage!=='1'||!data.safeTrigger;
+                info.replaceChildren();
+                if(!info.hidden){
+                    const title=document.createElement('strong');
+                    title.textContent='Trigger pausiert · '+data.safeTrigger;
+                    info.append(title);
+                    if(data.safeCause||data.safeLast){
+                        const detail=document.createElement('span');
+                        detail.textContent=data.safeCause?'Auslösender Zugriff · '+data.safeCause:'Zuletzt verarbeitet · '+data.safeLast;
+                        info.append(detail);
+                    }
+                }
+            }
             safeDeadline = performance.now() + Math.max(0,(Number(data.safeUntil)-Number(data.stamp))*1000);
             var disabled = root.querySelector('.msw-header-disabled');
             if (disabled) disabled.hidden = data.disabled !== '1' || data.safeStage === '1';
@@ -5625,7 +5332,7 @@ window.MSwitch_UndoMove=async function(button,action){
         if (safeButton) safeButton.addEventListener('click',async function () {
             if (safeBusy || safeButton.hidden || !safeSnapshot) return;
             var reviewedStage=safeSnapshot.safeStage, reviewedToken=safeSnapshot.safeToken;
-            if (!(await MSwitch_Dialog.ask(safeText('safemode_confirm','Reset protection? Correct the cause first.','Safemode zurücksetzen? Bitte zuerst die Ursache beheben.'),{titleKey:'dialog_safemode',actionKey:'dialog_apply',tone:'danger'}))) return;
+            if (!(await MSwitch_Dialog.ask(reviewedStage==='1'?safeText('safemode_register_confirm','Trigger wieder registrieren?','Trigger wieder registrieren?'):safeText('safemode_confirm','Reset protection? Correct the cause first.','Safemode zurücksetzen? Bitte zuerst die Ursache beheben.'),{titleKey:'dialog_safemode',actionKey:'dialog_apply',tone:'danger'}))) return;
             if (safeBusy || safeButton.hidden || !safeSnapshot || !root.isConnected || safeSnapshot.safeStage!==reviewedStage || safeSnapshot.safeToken!==reviewedToken) return;
             safeBusy = true; safeButton.disabled = true; safeError.hidden = true;
             var url = new URL(location.pathname,location.href);
@@ -5648,43 +5355,13 @@ window.MSwitch_UndoMove=async function(button,action){
             var value = texts[key];
             return value && value !== '['+key+']' ? value : fallback;
         }
-        function runtimeTime(at) {
-            var date = new Date(Number(at)*1000), now = new Date();
-            var locale = root.getAttribute('data-language') || undefined;
-            var time = date.toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-            var day = date.toDateString() === now.toDateString() ?
-                runtimeText('runtime_today','Today') : date.toLocaleDateString(locale,{day:'2-digit',month:'2-digit',year:'numeric'});
-            return day+', '+time;
-        }
-        function runtimeDetail(cmd,id,source) {
-            var parts = [];
-            if (cmd === 'both') parts.push('CMD1 + CMD2');
-            else if (cmd === '1' || cmd === '2') parts.push('CMD'+cmd);
-            if (id !== '' && id != null) parts.push('ID '+id);
-            var fallback = {set:'Set command',event:'Event trigger',timer:'Time trigger',delay:'Delay',repeat:'Repeat'};
-            if (fallback[source]) parts.push(runtimeText('runtime_source_'+source,fallback[source]));
-            return parts.join(' · ');
-        }
         mswExports.MSwitch_RuntimeTiles_Update=window.MSwitch_RuntimeTiles_Update= function (data) {
             if (!data || data.device !== root.getAttribute('data-msw-device') || !root.isConnected ||
                 !Number.isFinite(Number(data.stamp)) || Number(data.stamp) < runtimeStamp) return;
             runtimeStamp = Number(data.stamp);
             safeUpdate(data);
             if (!runtimeTiles) return;
-            ['last','next'].forEach(function (kind) {
-                var value = runtimeTiles.querySelector('[data-msw-runtime-value="'+kind+'"]');
-                var detail = runtimeTiles.querySelector('[data-msw-runtime-detail="'+kind+'"]');
-                var at = Number(data[kind+'At']);
-                if (at > 0) {
-                    value.textContent = runtimeTime(at);
-                    detail.textContent = runtimeDetail(data[kind+'Cmd'],data[kind+'Id'],data[kind+'Source']) || '\u00a0';
-                } else {
-                    value.textContent = kind === 'last' ? runtimeText('runtime_no_last','Not yet recorded') :
-                        data.disabled === '1' ? runtimeText('runtime_disabled','Disabled') : runtimeText('runtime_no_next','No scheduled action');
-                    detail.textContent = '\u00a0';
-                }
-                detail.hidden=!detail.textContent.trim();
-            });
+            if(root.mswRenderRuntime)root.mswRenderRuntime(data);
         };
         try {window.MSwitch_RuntimeTiles_Update(JSON.parse(root.getAttribute('data-msw-runtime')));} catch (e) {}
         // Kein Polling: einmalige Synchronisation beim Laden, nach Rueckkehr zum
@@ -5715,141 +5392,13 @@ window.MSwitch_UndoMove=async function(button,action){
         });
     }
     function applyFhemTheme() {
-        if (!window.getComputedStyle || !root.parentElement || !root.style) return;
-        function style(el) { return el ? window.getComputedStyle(el) : null; }
-        function rgba(value) {
-            var match = String(value || '').trim().match(/^rgba?\(\s*([\d.]+%?)[,\s]+([\d.]+%?)[,\s]+([\d.]+%?)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/i);
-            if (!match) return null;
-            function channel(v) { return Math.max(0,Math.min(255,parseFloat(v)*(v.endsWith('%')?2.55:1))); }
-            var alpha = match[4] === undefined ? 1 : Math.max(0,Math.min(1,parseFloat(match[4])*(match[4].endsWith('%')?.01:1)));
-            return [channel(match[1]),channel(match[2]),channel(match[3]),alpha];
-        }
-        function mix(from,to,amount) {
-            return [0,1,2].map(function (i) { return from[i]*(1-amount)+to[i]*amount; });
-        }
-        function rgb(value) { return 'rgb('+value.map(function (v) { return Math.round(v); }).join(', ')+')'; }
-        function luminance(value) {
-            var c = value.map(function (v) { v=v/255; return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4); });
-            return .2126*c[0]+.7152*c[1]+.0722*c[2];
-        }
-        function contrast(a,b) { var x=luminance(a), y=luminance(b); return (Math.max(x,y)+.05)/(Math.min(x,y)+.05); }
-        function readable(value,bg,toward) {
-            for (var step=0;step<=10;step++) {
-                var candidate=mix(value,toward,step/10);
-                if (contrast(candidate,bg)>=4.5) return candidate;
-            }
-            return contrast([0,0,0],bg)>=contrast([255,255,255],bg)?[0,0,0]:[255,255,255];
-        }
-        // Transparente und halbtransparente FHEM-Flaechen auf den
-        // tatsaechlichen Hintergrund des Elternbaumes verrechnen.
-        var parentStyle=style(root.parentElement);
-        var parentInk=rgba(parentStyle && parentStyle.color);
-        var fallback=parentInk && luminance(parentInk.slice(0,3))>.5?[20,20,20]:[255,255,255];
-        function effectiveBackground(el) {
-            var layers=[];
-            for (var node=el;node;node=node.parentElement) {
-                var cs=style(node), layer=rgba(cs && cs.backgroundColor);
-                // Vollstaendig transparente Farben ueberspringen.
-                if (layer && layer[3]>0) {
-                    layers.push(layer);
-                    if (layer[3]>=1) break;
-                }
-            }
-            var out=fallback.slice();
-            for (var i=layers.length-1;i>=0;i--) out=mix(out,layers[i],layers[i][3]);
-            return out;
-        }
-        var page=effectiveBackground(root.parentElement);
-        var preferredInk=parentInk ? parentInk.slice(0,3) : (luminance(page)>.45?[0,0,0]:[255,255,255]);
-        var ink=readable(preferredInk,page,preferredInk);
-        // FHEM-eigene Tabellen ausserhalb des neuen Blocks verwenden;
-        // die eigenen CSS-Variablen duerfen NICHT zur Farbquelle werden.
-        var content=root.closest('#content') || document.body || document.documentElement;
-        function outside(el) { return !root.contains(el) && !el.contains(root); }
-        // MSW_THEME_STABLE_SAMPLE: feste native FHEM-Referenz, unabhaengig von sichtbaren Tabellen.
-        var probe=document.createElement('table');
-        probe.className='block';
-        probe.setAttribute('aria-hidden','true');
-        probe.style.cssText='position:absolute;visibility:hidden;pointer-events:none;width:1px;height:1px;overflow:hidden';
-        var probeRow=probe.insertRow();
-        probeRow.className='even';
-        var probeCell=probeRow.insertCell();
-        var sample=page;
-        try {
-            content.appendChild(probe);
-            sample=effectiveBackground(probeCell);
-        } finally { if (probe.parentNode) probe.parentNode.removeChild(probe); }
-        var card=mix(page,sample,.65);
-        // Auch bei monochromen Styles eine dezente Abgrenzung beibehalten.
-        var minimumCard=mix(page,ink,.06);
-        if (Math.abs(luminance(page)-luminance(card))<Math.abs(luminance(page)-luminance(minimumCard))) card=minimumCard;
-        ink=readable(ink,card,ink);
-        // Die native Akzentfarbe muss unabhaengig vom mobilen Klappzustand
-        // bleiben. Keine Farben aus unseren bereits gestalteten Karten lesen.
-        // Ein neutraler Textlink darf eine vorhandene native Akzentfarbe
-        // nicht verdraengen (z.B. schwarzer Link, gruene FHEM-Selects).
-        function nativeAccent() {
-            function isNative(el) {
-                return outside(el) && !el.closest('.msw-native-command-card,.msw-native-settings-toggle,.msw-help-toolbar-modern');
-            }
-            function chromatic(c) {
-                return c && c[3]>.05 && Math.max(c[0],c[1],c[2])-Math.min(c[0],c[1],c[2])>=12;
-            }
-            function getColor(el) {
-                var cs=style(el);
-                return rgba(cs && cs.color);
-            }
-            var candidates=[], nativeSelectors=['table.block a[href]','a[href]','select'];
-            nativeSelectors.forEach(function (selector) {
-                Array.from(content.querySelectorAll(selector)).filter(isNative).forEach(function (el) {
-                    var c=getColor(el);
-                    if (c && c[3]>.05) candidates.push(c);
-                });
-            });
-            // FHEMWEB kann die einzigen nativen Controls in das Modul
-            // verschieben. Die unsichtbare, kurzlebige Probe erhaelt den
-            // echten FHEM-Style ausserhalb aller MSwitch-CSS-Karten.
-            var probe=document.createElement('span');
-            probe.style.cssText='position:absolute!important;visibility:hidden!important;pointer-events:none!important;left:0;top:0;width:0;height:0;overflow:hidden;';
-            probe.setAttribute('aria-hidden','true');
-            try {
-                var a=document.createElement('a');
-                a.setAttribute('href','#msw-native-accent-probe');
-                a.textContent='x';
-                a.tabIndex=-1;
-                var select=document.createElement('select');
-                select.tabIndex=-1;
-                var option=document.createElement('option');
-                option.textContent='x';
-                select.appendChild(option);
-                probe.appendChild(a);probe.appendChild(select);
-                content.appendChild(probe);
-                [a,select].forEach(function(el) {
-                    var c=getColor(el);
-                    if (c && c[3]>.05) candidates.push(c);
-                });
-            } finally { if (probe.parentNode) probe.remove(); }
-            return candidates.find(chromatic) || candidates[0] || null;
-        }
-        var linkColor=nativeAccent();
-        var accent=readable(linkColor ? linkColor.slice(0,3) : ink,card,ink);
-        var soft=mix(card,accent,.13);
-        accent=readable(accent,soft,ink);
-        var muted=readable(mix(ink,card,.30),card,ink);
-        var palette={
-            '--msw-bg':page, '--msw-card':card, '--msw-ink':ink,
-            '--msw-muted':muted, '--msw-border':mix(card,ink,.27),
-            '--msw-accent':accent, '--msw-soft':soft
-        };
-        Object.keys(palette).forEach(function (key) { root.style.setProperty(key,rgb(palette[key])); });
-        // Auch bereits versetzte mobile FHEM-Bloecke synchronisieren.
-        Array.from(content.querySelectorAll('.msw-help-toolbar-modern,.msw-native-command-card,.msw-native-settings-panel,.msw-native-settings-toggle')).forEach(function (block) {
-            Object.keys(palette).forEach(function (key) {
-                block.style.setProperty(key,rgb(palette[key]));
-            });
-        });
+        if(!root.mswApplyTheme)return;
+        root.mswApplyTheme();
+        if(root.mswSavePalette)root.mswSavePalette();
     }
 
+    // Nur lesen, damit ein Abgleich keine gegenseitigen Schreibvorgänge auslöst.
+    if(root.mswReadPalette)mswListen(window,'storage',root.mswReadPalette);
     var themePending=false;
     function scheduleFhemTheme() {
         if (themePending) return;
@@ -5860,17 +5409,52 @@ window.MSwitch_UndoMove=async function(button,action){
     // Normaler FHEM-Stylewechsel laedt die Seite neu. Auch dynamisch
     // geladene / gewechselte Stylesheets und Theme-Klassen werden erfasst.
     applyFhemTheme();
+    if(window.matchMedia){
+        var scheme=window.matchMedia('(prefers-color-scheme: dark)');
+        if(scheme.addEventListener)mswListen(scheme,'change',scheduleFhemTheme);
+    }
+    mswListen(window,'pageshow',scheduleFhemTheme);
     if (window.addEventListener) mswListen(window,'load',scheduleFhemTheme);
     if (document.addEventListener) mswListen(document,'load',function (event) {
         if (event.target && event.target.tagName === 'LINK') scheduleFhemTheme();
     },true);
     if (typeof MutationObserver !== 'undefined' && document.head) {
         var themeObserver=new MutationObserver(scheduleFhemTheme);
-        themeObserver.observe(document.head,{childList:true,subtree:true,attributes:true,attributeFilter:['href','disabled','media','class','style']});
+        themeObserver.observe(document.head,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['href','disabled','media','class','style']});
         if (document.documentElement) themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['class','style','data-theme','data-bs-theme']});
         if (document.body) themeObserver.observe(document.body,{attributes:true,attributeFilter:['class','style','data-theme','data-bs-theme']});
     }
+    // FHEMWEB initialisiert native Widgets bei DOM-ready. Nur fehlende Elemente beobachten.
+    function bindNativeLayout(content,apply,done,media){
+        let pending=null;
+        function stop(){if(pending){pending.disconnect();pending=null;}}
+        function update(){
+            stop();
+            if(mswAbort.signal.aborted || !root.isConnected)return;
+            apply();
+            if(done() || (media && !media.matches) || !window.MutationObserver)return;
+            pending=new MutationObserver(records=>{
+                if(records.some(r=>!root.contains(r.target) && Array.from(r.addedNodes).some(n=>
+                    n.nodeType===1 && (n.matches('table,tr,td,form,select,.makeTable') ||
+                    n.querySelector('table,tr,form,select,.makeTable')))))update();
+            });
+            pending.observe(content,{childList:true,subtree:true});
+        }
+        mswAbort.signal.addEventListener('abort',stop,{once:true});
+        if(media){
+            if(media.addEventListener)mswListen(media,'change',update);
+            else if(media.addListener){media.addListener(update);mswAbort.signal.addEventListener('abort',()=>media.removeListener(update));}
+        }
+        update();
+        if(document.readyState!=='complete')mswListen(window,'load',update,{once:true});
+    }
     (function integrateNativeDeviceOverview() {
+        if(root.mswUndoSimpleOverview){
+            root.mswFinishOverview();
+            safeOverview();
+            mswExports.MSwitch_Modern_Restore_DeviceOverview=window.MSwitch_Modern_Restore_DeviceOverview=root.mswUndoSimpleOverview;
+            return;
+        }
         if (root.getAttribute('data-msw-native-overview') !== '1') return;
         var device = root.getAttribute('data-msw-device');
         var content = root.closest('#content');
@@ -6082,15 +5666,7 @@ window.MSwitch_UndoMove=async function(button,action){
                 undo();
             }
         }
-        // Erst nach den nativen FHEMWEB-Load-Handlern / Widget-Initialisierungen.
-        // Kurze Wiederholungen nur fuer verzoegert aufgebaute Uebersichten.
-        function afterLoad() {
-            [0,200,800,1800].forEach(function (delay) {
-                window.setTimeout(tryMove,delay);
-            });
-        }
-        if (document.readyState === 'complete') afterLoad();
-        else mswListen(window,'load',afterLoad,{once:true});
+        bindNativeLayout(content,tryMove,()=>integrated || stopped);
     })();
     // Nur Original-Elemente der eigenen FHEMWEB-Detailseite, keine Kopien.
     (function integrateMobileSettings() {
@@ -6289,7 +5865,6 @@ window.MSwitch_UndoMove=async function(button,action){
         function sync() {
             if (stopped || !root.isConnected) {restore();return;}
             if (!media.matches) {restore();return;}
-            if (document.readyState!=='complete') return;
             if (dock) {relocateNativeFooter();refreshTheme();return;}
             var group=locate();
             if (!group || !group.nodes.length) return;
@@ -6361,14 +5936,7 @@ window.MSwitch_UndoMove=async function(button,action){
                 update();
             } catch (ignore) {restore();stopped=true;}
         }
-        function afterLoad() {
-            // Erst nach nativer Widget-Initialisierung einklappen.
-            [0,200,800,1800].forEach(function (delay) {window.setTimeout(sync,delay);});
-        }
-        if (document.readyState==='complete') afterLoad();
-        else mswListen(window,'load',afterLoad,{once:true});
-        if (media.addEventListener) mswListen(media,'change',sync);
-        else if (media.addListener) {media.addListener(sync);mswAbort.signal.addEventListener('abort',function(){media.removeListener(sync)});}
+        bindNativeLayout(content,sync,()=>!!dock || stopped,media);
         // Sofortiger Ruecksetzpunkt fuer die laufende Seite.
         mswExports.MSwitch_Modern_Restore_Mobile_FhemSettings=window.MSwitch_Modern_Restore_Mobile_FhemSettings=function () {stopped=true;restore();};
     })();
@@ -6816,8 +6384,60 @@ window.MSwitch_UndoMove=async function(button,action){
         toggle.title = expanded ? (texts.branch_collapse)
             : (texts.branch_expand);
     }
+    // Der benannte Select bleibt die einzige Quelle für Speichern, Undo und Info.
+    function bindBranchTiming(row) {
+        const modes = {delay:{now:'delay0',later:'delay2',both:'delay1'},at:{now:'at1',later:'at2',both:'at0'}};
+        row.querySelectorAll('.msw-branch-kind > select[name^="onatdelay"],.msw-branch-kind > select[name^="offatdelay"]').forEach(function(source) {
+            if(source.mswTimingSync){source.mswTimingSync();return;}
+            const original=source.parentElement;
+            const options=Array.from(source.options);
+            if(!Object.values(modes).every(group=>Object.values(group).every(code=>options.some(o=>o.value===code))))return;
+            const field=(title,items,kind)=>{
+                const label=document.createElement('label'),caption=document.createElement('span'),select=document.createElement('select');
+                label.className='msw-branch-field msw-timing-'+kind;
+                caption.textContent=MSwitch_UI_Text(title);
+                for(const [key,text] of items)select.add(new Option(MSwitch_UI_Text(text),key));
+                label.append(caption,select);
+                return {label,select};
+            };
+            const time=field('timing_mode',[['delay','timing_delay'],['at','timing_clock']],'mode');
+            const check=field('timing_check',[['now','timing_now'],['later','timing_later'],['both','timing_both']],'check');
+            const note=document.createElement('small');
+            check.label.append(note);
+            function sync(){
+                const mode=source.value.startsWith('at')?'at':'delay';
+                const phase=Object.keys(modes[mode]).find(k=>modes[mode][k]===source.value);
+                if(!phase)return false;
+                time.select.value=mode;
+                check.select.value=phase;
+                time.select.disabled=check.select.disabled=source.disabled;
+                note.textContent=MSwitch_UI_Text('branch_'+phase);
+                return true;
+            }
+            if(!sync())return;
+            function change(){
+                const value=modes[time.select.value]?.[check.select.value];
+                if(source.disabled||!value||value===source.value){sync();return;}
+                source.value=value;
+                sync();
+                source.dispatchEvent(new Event('input',{bubbles:true}));
+                source.dispatchEvent(new Event('change',{bubbles:true}));
+            }
+            for(const select of [time.select,check.select]){
+                select.addEventListener('input',change);
+                select.addEventListener('change',change);
+            }
+            source.addEventListener('change',sync);
+            source.addEventListener('input',sync);
+            source.mswTimingSync=sync;
+            original.after(time.label,check.label);
+            original.hidden=true;
+            original.style.setProperty('display','none','important');
+        });
+    }
     function refreshActionCards() {
         actions().forEach(function (row) {
+            bindBranchTiming(row);
             var editRow = row.querySelector('tr[name$="-EDIT"]');
             var table = row.querySelector('table');
             var header = table && table.querySelector('tbody > tr:first-child > td:first-child');

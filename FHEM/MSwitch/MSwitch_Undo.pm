@@ -27,7 +27,7 @@ my $unpack=sub {
 my %rkey=map {$_=>1} qw(.V_Check .First_init .Trigger_device .Trigger_Whitelist .Trigger_on .Trigger_off .Trigger_cmd_on .Trigger_cmd_off .Trigger_condition .Trigger_time_1 .Trigger_time_2 .Trigger_time_3 .Trigger_time_4 .Trigger_time_5 .Trigger_log .Device_Affected .Device_Affected_Details_new .Device_Affected_Details .Distributor .sortby .sysconf);
 my $attrkey=sub {
     my $k=shift;
-    return defined($k) && $k=~/\A(?:MSwitch_[A-Za-z0-9_]+|MSwitchcmd|disable|disabledForIntervals|readingList|setList)\z/
+    return defined($k) && $k=~/\A(?:MSwitch_[A-Za-z0-9_]+|disable|disabledForIntervals|readingList|setList)\z/
        && $k!~/\AMSwitch_(?:Debug|LogLevel|LogMaxMB|LogFile|Statistic|INIT|Reset_EVT_CMD[12]_COUNT|Read_Log|DeleteCMDs|Undo.*)\z/
        && !MSwitch_UI_RetiredAttr($k);
 };
@@ -99,6 +99,7 @@ my $read=sub {
     die 'Undo-Datei unvollständig' unless length($blob// '')==$st[7];
     my $env=$json->decode($blob);
     die 'Undo-Prüfsumme ungültig' unless ref($env) eq 'HASH' && ref($env->{journal}) eq 'HASH' && ($env->{sha256}//'') eq $sha->($env->{journal});
+    MSwitch_LegacyCmdUndo($env->{journal}); # MSW_TEMP_CMDATTR nach Pruefsumme
     my $j=$validate->($env->{journal},$uuid);
     for my $step (@{$j->{steps}}) { $canonicalRows->($step->{before});$canonicalRows->($step->{after}) }
     $canonicalRows->($j->{pending}{before}) if $j->{pending};

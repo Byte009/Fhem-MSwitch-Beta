@@ -25,14 +25,68 @@ sub mswLabReceive {
 sub mswLabStep {
     my ($step)=@_;
     my ($a,$b)=@defs{qw(LabA LabB)};
+    my $manual=$defs{LabManual};
+    my $checkManual=sub {
+        my ($paused,$event)=@_;
+        die "Diagnosepause: Status" unless !!$manual->{helper}{mswTriggerPause} == $paused;
+        die "Diagnosepause: disable" if exists $attr{LabManual}{disable};
+        die "Diagnosepause: Trigger" unless ReadingsVal('LabManual','.Trigger_device','') eq 'LabSafeSrc';
+        die "Diagnosepause: Registrierung" unless ($manual->{NOTIFYDEV}//'') eq ($paused?'no_trigger':'LabSafeSrc');
+        die "Diagnosepause: Event erwartet $event" unless ReadingsVal('LabManual','EVENT','') eq $event;
+    };
+    my $safe=$defs{LabSafe};
+    my $checkSafe=sub {
+        my ($paused)=@_;
+        my %status=MSwitch_Safemode_Status($safe);
+        die "Safemode: Stufe $status{safeStage} statt $paused" unless $status{safeStage} eq "$paused";
+        die "Safemode: disable gesetzt" if exists $attr{LabSafe}{disable};
+        die "Safemode: Trigger verloren" unless ReadingsVal('LabSafe','.Trigger_device','') eq 'LabSafeSrc';
+        die "Safemode: falsche Registrierung" unless ($safe->{NOTIFYDEV}//'') eq ($paused?'no_trigger':'LabSafeSrc');
+        die "Safemode: Sperre gespeichert" if exists $safe->{READINGS}{'.mswSafeTrip'} || exists $safe->{READINGS}{Safemode};
+    };
     my $ok=eval {
         if ($step==0) {
+            for my $n(qw(LabToggle LabPaused LabLegacy)){
+                my $h=$defs{$n};
+                my %r=('.First_init'=>'done','.V_Check'=>'V6.3','.Trigger_device'=>'LabToggleSrc','.Trigger_on'=>'LabToggleSrc:state:on',
+                    state=>($n eq 'LabPaused'?'inactive':$n eq 'LabLegacy'?'active':'on'));
+                my @row=('LabToggleOut-AbsCmd1','on','off','','','delay0','delay0','00:00:00','00:00:00','','',0,0,1,0,'',0,0,1,0,0,'','');
+                $r{'.Device_Affected'}=$row[0];
+                $r{'.Device_Affected_Details_new'}=MSwitch_Hex(join('#[NF]',@row));
+                $r{'.Device_Events'}='LabToggleSrc:state:on';
+                $r{'.Toggle_before_inactive'}='on' if $n eq 'LabPaused';
+                readingsSingleUpdate($h,$_,$r{$_},0) for keys %r;
+            }
             for my $h ($a,$b) {
                 my %r=('.First_init'=>'done','.V_Check'=>'V6.3','.Trigger_on'=>'no_trigger',
                     '.Trigger_device'=>($h==$a?'LabSrc':'all_events'),'.Trigger_Whitelist'=>($h==$a?'':'[LabSrc:list]'));
                 readingsSingleUpdate($h,$_, $r{$_},0) for keys %r;
             }
+            # Vor dem Shutdown die echte Schutzroutine auslösen. Keine Freigabe aufrufen.
+            my %cfg=('.First_init'=>'done','.V_Check'=>'V6.3','.Trigger_device'=>'LabSafeSrc',
+                '.Trigger_on'=>'no_trigger','.Trigger_off'=>'no_trigger','.Device_Affected'=>'no_device',state=>'off');
+            readingsSingleUpdate($safe,$_,$cfg{$_},0) for keys %cfg;
+            MSwitch_Notify_SetDevice($safe);
+            $checkSafe->(0);
+            MSwitch_Safemode_Track($safe,'Notify: LabSafeSrc',['probe: trip']) for 1..62;
+            $checkSafe->(1);
+            readingsSingleUpdate($manual,$_,$cfg{$_},0) for keys %cfg;
+            MSwitch_Notify_SetDevice($manual);
+            readingsSingleUpdate($manual,'EVENT','vorher',0);
+            $checkManual->(0,'vorher');
+            MSwitch_TriggerPause($manual,1);
+            $checkManual->(1,'vorher');
+            readingsSingleUpdate($safe,'EVENT','vorher',0);
+            DoTrigger('LabSafeSrc','probe: gesperrt');
+            $checkManual->(1,'vorher');
+            die "Safemode: Ereignis vor Neustart verarbeitet" unless ReadingsVal('LabSafe','EVENT','') eq 'vorher';
+            $checkSafe->(1);
         } elsif ($step==1) {
+            $checkSafe->(0);
+            $checkManual->(0,'vorher');
+            die "Safemode: Zustandsdatei nicht eingelesen" unless ReadingsVal('LabSafe','EVENT','') eq 'vorher';
+            my $states=sub {join('/',map {ReadingsVal($_,'state','-')} qw(LabToggle LabPaused LabLegacy))};
+            die "Toggle Start ".$states->() unless $states->() eq 'on/inactive/off';
             die "Readings" unless ReadingsVal('LabA','.Trigger_device','') eq 'LabSrc'
                 && ReadingsVal('LabB','.Trigger_Whitelist','') eq '[LabSrc:list]'
                 && ReadingsVal('LabB','.Trigger_device','') eq 'all_events'
@@ -48,6 +102,18 @@ sub mswLabStep {
             die "Event A" unless $seen{LabA}==1 && !$seen{LabB};
             readingsSingleUpdate($defs{LabSrc},'list','LabSrc',0);
         } else {
+            my $states=sub {join('/',map {ReadingsVal($_,'state','-')} qw(LabToggle LabPaused LabLegacy))};
+            die "Toggle vor Impuls" unless $states->() eq 'on/inactive/off';
+            CommandSet(undef,'LabToggleSrc on');
+            die "Toggle Impuls ".$states->() unless $states->() eq 'off/inactive/on';
+            CommandSet(undef,'LabPaused active');
+            die "Toggle Reaktivierung ".$states->() unless $states->() eq 'off/on/on';
+            $checkSafe->(0);
+            DoTrigger('LabSafeSrc','probe: freigegeben');
+            $checkManual->(0,'probe:freigegeben');
+            my $got=ReadingsVal('LabSafe','EVENT','-');
+            die "Safemode: Ereignis nach Neustart fehlt ($got)" unless $got eq 'probe:freigegeben';
+            $checkSafe->(0);
             die "30s" unless ($b->{NOTIFYDEV}//'') eq 'LabSrc' && !$data{MSwitch}{notifyStartup};
             DoTrigger('LabSrc','state: off');
             die "Event B" unless $seen{LabA}==2 && $seen{LabB}==1;
@@ -74,6 +140,12 @@ my $bootSpawn=sub {
             open STDOUT,'>>','lab.log' or die;
             open STDERR,'>&',\*STDOUT or die;
             for (glob('/proc/self/fd/*')) { POSIX::close($1) if m{/(\d+)$} && $1>2 }
+            if(my $v=$j->{versions}){
+                $SIG{CHLD}='DEFAULT';
+                POSIX::setpgid(0,0);
+                exec '/usr/bin/python3',"$j->{base}/FHEM/MSwitch/MSwitch_Versions.py",$j->{base},$j->{base},"$j->{base}/backup/MSwitch-Versionstests",$j->{dir},$v;
+                die "Versionsprüfung: $!";
+            }
             exec {$^X} $^X,"-I$j->{base}/FHEM","-I$j->{base}/lib","$j->{base}/fhem.pl",'lab.cfg';
         };
         POSIX::_exit(127);
@@ -90,6 +162,7 @@ $bootPoll=sub {
     my $err=$j->{error};
     if (!$wait) {
         if ($j->{cancel} || time>$j->{deadline}) {
+            kill 9,-$pid if $j->{versions};
             kill 9,$pid;
             $j->{error}='Zeitlimit überschritten';
         }
@@ -100,6 +173,13 @@ $bootPoll=sub {
     my $result='';
     if ($j->{dir} && open(my $fh,'<',"$j->{dir}/result")) {local $/; $result=<$fh>//'';close $fh}
     $err||=$1 if $result=~/FAIL ([^\n]+)/;
+    if($j->{versions}){
+        $err||='Versionsprüfung unvollständig' unless $result eq 'PASS' && ($autoReaped || ($wait>0 && !$code));
+        File::Path::remove_tree($j->{dir}) if $j->{dir};
+        my $done=delete $j->{done};
+        $done->($err?'FAIL':'PASS',$err||'Versionswechsel mit und ohne Config-Device, Schaltung und Rückimport geprüft') if $done && !$j->{cancel};
+        return;
+    }
     # FHEM verwendet SIGCHLD=IGNORE. Dann sind Protokoll und Shutdown-Meldung erforderlich.
     if ($autoReaped && $j->{dir} && open(my $log,'<',"$j->{dir}/lab.log")) {
         my $ends=grep {/Server shutdown/} <$log>; close $log;
@@ -119,16 +199,19 @@ $bootPoll=sub {
         $err||='Testverzeichnis nicht entfernt' if @$errors;
     }
     my $done=delete $j->{done};
-    $done->($err?'FAIL':'PASS',$err||'Readings, INITIALIZED, 5/30 s, Whitelist und Eventzustellung geprüft') if $done && !$j->{cancel};
+    $done->($err?'FAIL':'PASS',$err||'Readings, INITIALIZED, 5/30 s, Whitelist, Eventzustellung und automatische Triggerfreigabe nach Safemode 1 und Diagnosepause geprüft') if $done && !$j->{cancel};
 };
 $api->{Boot}=sub {
-    my ($done)=@_;
-    my $j={poll=>$bootPoll,done=>$done,deadline=>time+75};
+    my ($done,$version)=@_;
+    my $j={poll=>$bootPoll,done=>$done,deadline=>time+($version?260:75),versions=>$version};
     eval {
         require File::Temp; require File::Path; require Cwd; require POSIX;
         my $base=$j->{base}=Cwd::abs_path(AttrVal('global','modpath','.'));
         die unless -f "$base/fhem.pl" && -d '/proc/self/fd';
         my $dir=$j->{dir}=File::Temp::tempdir('mswboot-XXXXXXXX',TMPDIR=>1,CLEANUP=>0);
+        if($version){
+            die unless $version=~/^[78]$/ && -f "$base/backup/MSwitch-Versionstests/v$version/FHEM/98_MSwitch.pm";
+        }else{
         mkdir "$dir/FHEM" or die;
         mkdir "$dir/log" or die;
         for my $file (qw(98_MSwitch.pm 98_dummy.pm 01_FHEMWEB.pm 99_Utils.pm)) {
@@ -146,11 +229,26 @@ attr global sendStatistics never
 attr global statefile ./state.save
 {LoadModule("FHEMWEB");; undef}
 define LabSrc dummy
+define LabSafeSrc dummy
+define LabSafe MSwitch
+attr LabSafe MSwitch_Mode Full
+define LabManual MSwitch
+attr LabManual MSwitch_Mode Full
+attr LabSafe MSwitch_Safemode 1
 define LabA MSwitch
 define LabB MSwitch
+define LabToggleSrc dummy
+define LabToggleOut dummy
+define LabToggle MSwitch
+attr LabToggle MSwitch_Mode Toggle
+define LabPaused MSwitch
+attr LabPaused MSwitch_Mode Toggle
+define LabLegacy MSwitch
+attr LabLegacy MSwitch_Mode Toggle
 {do "./lab.pl";; undef}
 MSW_CFG
         close $cfg or die;
+        }
         $bootSpawn->($j);
         1;
     } or $j->{error}='Start der isolierten Testinstanz fehlgeschlagen';
@@ -494,7 +592,7 @@ $api->{Plan}=sub {
     # Sollkatalog je Modus, unabhaengig von der zur Laufzeit geladenen Attributliste.
     # Spalten: normal, Dummy, aktiver Dummy. "-" fehlt, "*" freies Feld.
     my $specs=<<'CATALOG';
-MSwitch_Activate_MSwitchcmds 0,1 - -
+MSwitch_Activate_MSwitchcmds - - -
 MSwitch_CMD_processing block,line block,line block,line
 MSwitch_Comment_to_Room 0,1 0,1 0,1
 MSwitch_Comments 0,1 - -
@@ -523,8 +621,8 @@ MSwitch_Help 0,1 0,1 0,1
 MSwitch_INIT save,cfg save,cfg save,cfg
 MSwitch_Ignore_Types textField-long - textField-long
 MSwitch_Include_Devicecmds 0,1 - -
-MSwitch_Include_MSwitchcmds 0,1 - -
-MSwitch_Include_Webcmds 0,1 - -
+MSwitch_Include_MSwitchcmds - - -
+MSwitch_Include_Webcmds - - -
 MSwitch_Language * * *
 MSwitch_Mode Full,Notify,Toggle,Dummy Full,Notify,Toggle,Dummy Full,Notify,Toggle,Dummy
 MSwitch_Modul_Mode 0,1 - 0,1
@@ -561,6 +659,17 @@ CATALOG
     $specs.="MSwitch_EventLimit 100,500,1000,2000,5000,10000 - 100,500,1000,2000,5000,10000\nMSwitch_HistoryLimit 100,500,1000,2000,5000,10000 - 100,500,1000,2000,5000,10000\nMSwitch_EventCollect value,reading - value,reading\nMSwitch_LogMaxMB 0,1,2,5,10,20,50 0,1,2,5,10,20,50 0,1,2,5,10,20,50\n";
     for my $row (split /\n/,$specs) {
         my ($key,@spec)=split / /,$row;
+        if(join(' ',@spec) eq '- - -'){
+            $probe->('Attribute',"$key - Migration",'OK',sub {
+                my $map=MSwitch_ConfigAttr_CatalogMap();
+                return 'Migration fehlt' unless MSwitch_UI_RetiredAttr($key);
+                my $v={defaults=>{enabled=>'on',attrs=>{$key=>1,MSwitch_Include_Devicecmds=>1}}};
+                MSwitch_LegacyCmdDefaults($v);
+                return 'Vorgaben' if exists $v->{defaults}{attrs}{$key} || !$v->{defaults}{attrs}{MSwitch_Include_Devicecmds};
+                return exists($map->{$key}) || MSwitch_ConfigAttr_Defaultable($key) ? 'Altattribut aktiv' : 'OK';
+            });
+            next;
+        }
         $known{$key}=1;
         $next=969 if $key eq 'MSwitch_EventLimit';
         $probe->('Attribute',"$key - Modi und Eingabewerte",'OK',sub {
@@ -592,6 +701,10 @@ CATALOG
     });
     $next=999;
     for my $key (qw(MSwitch_Readings MSwitch_Sequenz MSwitch_Device_Groups MSwitch_ExtraktfromHTTP MSwitch_Reset_EVT_CMD1_COUNT MSwitch_Reset_EVT_CMD2_COUNT MSwitchcmd MSwitch_Mode MSwitch_Debug MSwitch_Expert MSwitch_Help)) {
+        if($key eq 'MSwitchcmd'){
+            $probe->('Vorgaben','Alte Befehlserweiterung aus Katalog entfernt','0',sub {my $m=MSwitch_ConfigAttr_CatalogMap();return exists($m->{$key})?1:0});
+            next;
+        }
         my $want=$key=~/_(Expert|Help)$/?'1/0':$key=~/_(Mode|Debug)$/?'1/1':'0/1';
         $probe->('Vorgaben',"$key Vorgabe/Risiko",$want,sub {
             return MSwitch_ConfigAttr_Defaultable($key).'/'.MSwitch_ConfigAttr_Risky($key);
@@ -705,7 +818,7 @@ CATALOG
             my ($h)=@_;
             my %x=(MSwitch_Mode=>$mode,MSwitch_Help=>1,MSwitch_Expert=>9,MSwitch_Readings=>'x{1}');
             $h->{READINGS}{$_}{VAL}=$x{$_} for keys %x;
-            my $r=MSwitch_ConfigAttr_Inherited($n);
+            my $r=MSwitch_ConfigAttr_Inherited(\%x);
             return join '/',map {$r->{$_}//'-'} qw(MSwitch_Mode MSwitch_Help MSwitch_Expert MSwitch_Readings);
         });
     }
@@ -1169,7 +1282,7 @@ CATALOG
     }
     for my $name (qw(Style Futurelevel)) {
         for my $cfg (0,1) {
-            $probe->('Konfiguration',"Altattribut $name Config=$cfg",$cfg?'0/0':'0/1',sub {
+            $probe->('Konfiguration',"Altattribut $name Config=$cfg",'0/1',sub {
                 my ($h)=@_;my $key="MSwitch_$name";
                 $h->{READINGS}{'.msconfig'}{VAL}=$cfg;$attr{$n}{$key}=1;$attr{$n}{setList}="$key:0,1 test";
                 MSwitch_UI_RemoveRetiredAttrs($n);
@@ -1305,8 +1418,8 @@ CATALOG
     $probe->('Web','Gleiche Zweig-ID erlaubt','OK',sub {
         $unique->(q{<div id="a" data-id="7"></div><div id="b" data-id="7"></div>},qw(a b));
     });
-    $probe->('Web','Config Debug HTML-IDs','OK',sub {
-        $unique->(MSwitch_Config_DebugTab(''),'msw-all-debug');
+    $probe->('Web','MSw Global ohne Hilfsgerät aktiv','OK',sub {
+        my $state=JSON->new->decode(main::MSwitch_Config2($defs{$n},'get'));die unless $state->{active} && ref($state->{values}) eq 'HASH';return 'OK';
     });
     $probe->('Web','Assistent HTML-IDs','OK',sub {
         $unique->(MSwitch_Generator_HTML($n,MSwitch_UI_Language($n),1),'msw-device-generator');
@@ -1607,7 +1720,7 @@ CATALOG
     }
     # Nur bei vorhandenem Speicher und im geladenen Testmodul.
     our $mswLearningLabPath;
-    if((exists($defs{MSwitch_Config}) && ReadingsVal('MSwitch_Config','MSwitch_Learning','off') eq 'on') && -f ($mswLearningLabPath // (AttrVal('global','modpath','.').'/log/MSwitch_Diag8_Rules.json'))){
+    if((main::MSwitch_C2Learning("mode",'off') eq 'on') && -f ($mswLearningLabPath // (AttrVal('global','modpath','.').'/log/MSwitch_Diag8_Rules.json'))){
         my $cases=eval {MSwitch_Diag_Load()->{Audit}->('fixtures')};
         if(!$cases){$probe->('Level 8','Regelspeicher',1,sub {0})}
         else{
@@ -1620,8 +1733,8 @@ CATALOG
         }
     }
     # Neu: Perl-Replays nach den normalen Fällen, deren IDs stabil bleiben.
-    if(!$main::mswIsolatedLearningTest && ReadingsVal('MSwitch_Config','MSwitch_PerlLearning','off') eq 'on'
-        && ReadingsVal('MSwitch_Config','MSwitch_Learning','off') eq 'on'){
+    if(!$main::mswIsolatedLearningTest && main::MSwitch_C2Learning("perl",'off') eq 'on'
+        && main::MSwitch_C2Learning('mode','off') eq 'on'){
         my $fixtures=MSwitch_Diag_Load()->{Audit}->('fixtures');
         $next=4299;
         for my $item(@$fixtures){
@@ -1908,9 +2021,12 @@ CATALOG
         my $a=MSwitch_FileStatus(); my $b=MSwitch_FileStatus();
         my %file=map {$_->{path}=>$_} @{$a->{files}};
         my @module=grep {$_->{where} ne 'data'} @{$a->{files}};
-        return 0 unless @module==15 && keys(%file)==@{$a->{files}}
+        return 0 unless $file{'FHEM/MSwitch/MSwitch_Config2.pm'} && $file{'FHEM/MSwitch/MSwitch_Config2Tools.pm'}
+            && !exists($file{'www/MSwitch/MSwitch_Conf.txt'}) && keys(%file)==@{$a->{files}}
             && $file{'FHEM/98_MSwitch.pm'}{state} eq 'permanent'
             && $file{'FHEM/MSwitch/MSwitch_Regression.pm'}{state} eq ($old->{test} eq 'active' ? 'active' : 'loaded')
+            && $file{'www/pgm2/MSwitch_Web.css'}{state} eq 'browser'
+            && $file{'www/pgm2/MSwitch_Config2.js'}{state} eq 'browser'
             && $file{'www/pgm2/MSwitch_Diagnose.js'}{state} eq 'browser'
             && $file{'www/MSwitch/MSwitch_Language_DE.txt'}{state} eq 'language'
             && !grep {!$_->{present}} @module;
@@ -1921,6 +2037,87 @@ CATALOG
         my %before=map {$_->{path}=>($_->{until}//'')} @{$a->{files}};
         return !grep {($before{$_->{path}}//'') ne ($_->{until}//'')} @{$b->{files}};
     });
+    $probe->('Dateipakete','Vollsicherung mit einstelligem Tag','01012027_120304',sub {
+        require Time::Local; MSwitch_FullStamp(Time::Local::timelocal(4,3,12,1,0,2027))
+    });
+    $probe->('Dateipakete','Leeres Neugerät im Export',1,sub {MSwitch_BackupFresh({state=>{VAL=>'off'}})?1:0});
+    $probe->('Dateipakete','Keine Umversionierung alter Daten',0,sub {MSwitch_BackupFresh({'.Device_Affected'=>{}})?1:0});
+    $probe->('Dateipakete','Frühes Layout für Detail, Assistenten, Diagnose und MSw Global',1,sub {
+        my $base=AttrVal('global','modpath','.');
+        open my $in,'<:raw',"$base/www/pgm2/MSwitch_Web.css" or return 0;
+        local $/;my $css=<$in>;
+        return 0 if grep {index($css,$_)<0} qw(msw-modern-root msw-device-generator msw-config2 msw-reg msw-import-card);
+        local $main::FW_ME='/test-fhem';
+        my $html=MSwitch_UI_Styles();
+        return 1 if $html =~ /<style .*msw-modern-root/s;
+        return 0 unless $html =~ m{href="/test-fhem/pgm2/MSwitch_Web\.css\?v=};
+        local $main::FW_ME='/fhem/';
+        return MSwitch_UI_Styles() =~ m{href="/fhem/pgm2/MSwitch_Web\.css\?v=} ? 1:0;
+    });
+    $probe->('Dateipakete','Detail neu laden erhält den FHEMWEB-Pfad',1,sub {
+        my $base=AttrVal('global','modpath','.');
+        open my $in,'<:raw',"$base/www/pgm2/MSwitch_Web.js" or return 0;
+        local $/;my $js=<$in>;
+        my ($body)=$js=~/function reload\(\)\s*\{(.*?)\n\}/s;
+        return 0 unless defined $body && $body=~/window\.location\.pathname/ && $body=~/searchParams\.set\('detail', devicename\)/;
+        return index($body,'/fhem')<0 ? 1:0;
+    });
+    $probe->('Dateipakete','Update-Dateiliste: vollständige Pfade und Bytegrößen',1,sub {
+        my $base=AttrVal('global','modpath','.');
+        open my $in,'<:raw',"$base/FHEM/controls_mswitch.txt" or return 0;
+        my %seen;
+        while(my $line=<$in>){
+            next unless $line=~/^UPD\b/;
+            return 0 unless $line=~m{^UPD\s+\S+\s+([0-9]+)\s+((?:FHEM|www)/[\w./-]+)\s*$};
+            my ($size,$path)=($1,$2);
+            return 0 if $path=~/\.\./ || $seen{$path}++ || !-f "$base/$path" || (-s "$base/$path")!=$size;
+        }
+        for my $file (@{MSwitch_FileStatus()->{files}}){
+            my $p=$file->{path};
+            next if $p eq 'FHEM/controls_mswitch.txt' || $p!~m{^(?:www|FHEM)/};
+            return 0 unless $seen{$p};
+        }
+        return 1;
+    });
+    $probe->('Dateipakete','Frühe Palette vor Kopfzeile und erneute Theme-Prüfung',1,sub {
+        my $base=AttrVal('global','modpath','.');
+        open my $in,'<:raw',"$base/FHEM/98_MSwitch.pm" or return 0;
+        local $/;my $pm=<$in>;
+        my $start=index($pm,'MSW_THEME_START');
+        return $start>=0 && index($pm,'msw-modern-header',$start)>$start &&
+            $pm=~/id===signature\(\)/ && $pm=~/localStorage\.setItem/ ? 1:0;
+    });
+    $probe->('Dateipakete','Native Übersicht und Mobilfelder ohne zeitgesteuerte Wiederholungen',1,sub {
+        my $base=AttrVal('global','modpath','.');
+        open my $in,'<:raw',"$base/www/pgm2/MSwitch_Web.js" or return 0;
+        local $/;my $js=<$in>;
+        return $js=~/bindNativeLayout\(content,tryMove/ && $js=~/bindNativeLayout\(content,sync/ &&
+            $js=~/root\.mswSavePalette\(\)/ && $js=~/prefers-color-scheme/ &&
+            $js!~/\[0,\s*200,\s*800,\s*1800\]/ ? 1:0;
+    });
+    $probe->('Dateipakete','Dauerhafte Farbpalette: Stylebindung, Prüfung und Tababgleich',1,sub {
+        my $base=AttrVal('global','modpath','.');
+        local $/;
+        open my $in,'<:raw',"$base/FHEM/98_MSwitch.pm" or return 0;
+        my $pm=<$in>;
+        open my $web,'<:raw',"$base/www/pgm2/MSwitch_Web.js" or return 0;
+        my $js=<$web>;
+        return $pm=~/MSwitch\.theme\.v2:/ && $pm=~/event\.key!==slot/ && $pm=~/event\.newValue!==raw/ &&
+            $pm=~/Number\(v\)<=255/ && $js=~/mswListen\(window,'storage',root\.mswReadPalette\)/ ? 1:0;
+    });
+    for my $case (
+        ['Eine gemeinsame Zielauswahl',sub {my $js=shift; my @n=$js=~/3\. Zielger/g; return @n==1 && $js!~/data-target|targetList/}],
+        ['Gespeicherte und bearbeitete Vorgaben getrennt',sub {$_[0]=~/key==='draft'\?defs\.currentDefaults\(\):savedAttrs\(\)/ && $_[0]=~/if\(name===id\)continue/}],
+        ['Kachelbezogen speichern, ohne globale Aktionsleiste',sub {$_[0]=~/const obj=\{\.\.\.state\.values\}/ && $_[0]=~/localActions\(defs/ && $_[0]!~/c2actions/}],
+        ['Zielauswahl erst nach Feldwahl und Bestätigung vor Kopie',sub {$_[0]=~/pickTargets\.hidden=pickAttrs\.hidden\|\|!selectedFields\(\)\.length/ && $_[0]=~/await ask\(question\).*?api\('copy'/s}]
+    ){
+        $probe->('Dateipakete',$case->[0],1,sub {
+            my $base=AttrVal('global','modpath','.');
+            open my $in,'<:raw',"$base/www/pgm2/MSwitch_Config2.js" or return 0;
+            local $/;my $js=<$in>;
+            return $case->[1]->($js)?1:0;
+        });
+    }
     $next=5600;
     $probe->('Undo/Redo','Persistenz, Limit, zwei Rück- und Vorwärtsschritte, Neuverzweigung, Absturzprüfung und Archivlöschung',1,sub {
         my $api=MSwitch_Undo_Load() or return 0;
@@ -2313,7 +2510,161 @@ CATALOG
     }
 
     $next=6016;
-    $case->('Isolierter FHEM-Neustart mit Zustandsdatei',{group=>'Startprüfung',action=>'boot',expected=>'PASS',count=>0,wait=>36});
+    $case->('Isolierter FHEM-Neustart mit Zustandsdatei, Toggle und automatischer Freigabe der Triggersperren (Safemode 1 und Diagnosepause)',{group=>'Startprüfung',action=>'boot',expected=>'PASS',count=>0,wait=>36});
+    for my $old (qw(on off)){
+        my $want=$old eq 'on'?'off':'on';
+        $case->("Toggle nach inactive und active aus $old",{group=>'Toggle',mode=>'Toggle',action=>'eventToggle',rowid=>0,initial=>$old,expected=>$want,deviceState=>$want});
+    }
+    for my $expert (0,1) {
+        for my $mode (qw(Notify Full Toggle)) {
+            $probe->('Modusschutz',"$mode mit Trigger, Expert $expert",1,sub {
+                my $h=shift;
+                @{$attr{$n}}{qw(MSwitch_Mode MSwitch_Expert)}=($mode,$expert);
+                $h->{READINGS}{'.Trigger_device'}{VAL}=$in;
+                $h->{NOTIFYDEV}=$in;
+                my $error=MSwitch_Attr('set',$n,'MSwitch_Mode','Dummy');
+                return ($error//'') =~ /^MSwitch_Mode:/ && ReadingsVal($n,'.Trigger_device','') eq $in && $h->{NOTIFYDEV} eq $in ? 1:0;
+            });
+        }
+        $case->("Toggle Doppelimpuls mit Wait, Expert $expert",{group=>'Toggle',mode=>'Toggle',action=>'eventToggle',rowid=>0,initial=>'off',expected=>'on',deviceState=>'on',double=>1,expert=>$expert});
+    }
+    $probe->('Modusschutz','Dummy bleibt Dummy',1,sub {
+        my $h=shift;
+        $attr{$n}{MSwitch_Mode}='Dummy';
+        $h->{READINGS}{'.Trigger_device'}{VAL}=$in;
+        return 0 if MSwitch_Attr('set',$n,'MSwitch_Mode','Dummy');
+        return 0 unless MSwitch_Attr('del',$n,'MSwitch_Mode') && MSwitch_Attr('set',$n,'MSwitch_Mode','Full');
+        return ReadingsVal($n,'.Trigger_device','') eq $in ? 1:0;
+    });
+    for my $delay ('Standard',0,30) {
+        $probe->('Modusschutz',"Startverzögerung $delay",$delay eq 'Standard'?10:$delay,sub {
+            $attr{$n}{MSwitch_Startdelay}=$delay unless $delay eq 'Standard';
+            return MSwitch_StartSeconds($n);
+        });
+    }
+    $probe->('Modusschutz','Leeres Gerät erlaubt Dummy','OK',sub {
+        return MSwitch_ModeError($_[0],'set','Dummy') || 'OK';
+    });
+    for my $field (qw(.Trigger_time_1 .Trigger_time_5 .Trigger_condition .Device_Affected .Distributor)) {
+        $probe->('Modusschutz',"Dummy gesperrt bei $field",1,sub {
+            $_[0]{READINGS}{$field}{VAL}='Test';
+            return MSwitch_ModeError($_[0],'set','Dummy') ? 1:0;
+        });
+    }
+    $probe->('Modusschutz','Transfer vor Änderung weiterer Attribute abbrechen',1,sub {
+        my $h=shift;
+        $h->{READINGS}{'.Trigger_device'}{VAL}=$in;
+        my $answer=MSwitch_ConfigAttr_Transfer($h,{devices=>[$n],confirmed=>'yes',
+            fields=>[{name=>'disable',value=>'1'},{name=>'MSwitch_Mode',value=>'Dummy'}]});
+        return ($answer->{error}//'') =~ /^MSwitch_Mode:/ && !$attr{$n}{disable} ? 1:0;
+    });
+    $next=6499;
+    for my $v (
+        ['Einzelfolge','A B A','A B A',5,'001'],
+        ['Falsche Reihenfolge','A B','B A',5,'00'],
+        ['Doppelklick','A A','A A A A',5,'0101'],
+        ['Andere Ereignisse','A B','A X B',5,'001'],
+        ['Alternativen','A B /C D','C D A B',5,'0201'],
+        ['Leerzeichen','A B / C D','C D',5,'02'],
+        ['Dritte Folge','A/B/C','C',5,'3'],
+        ['Erste hat Vorrang','A/A','A',5,'1'],
+        ['Keine Teiltreffer','on off','on offsite',5,'00'],
+        ['Explizites Muster','on off.*','on offsite',5,'01'],
+        ['Ablauf','A B','A B',0.5,'00'],
+        ['Grenzwert','A B','A B',1,'01'],
+        ['Gesamtdauer','A B C','A B C',1.5,'000'],
+        ['Null Sekunden','A B','A B',0,'00'],
+        ['Überschneidung','A A B','A A A B',5,'0001'],
+        ['Neue Folge','A B','A B X',5,'010'],
+        ['Unabhängige Puffer','A B /C D','A C B D',5,'0012']
+    ) {
+        my ($label,$spec,$events,$span,$want)=@$v;
+        $probe->('Sequenz',$label,$want,sub {
+            my $h=shift; my $time=1; my $got='';
+            for my $e (split ' ',$events) {
+                my $num=MSwitch_SeqFeed($h,$spec,$span,$e,$time++);
+                die 'Reading' unless ReadingsVal($n,'SEQUENCE_Number','-') eq "$num"
+                    && ReadingsVal($n,'SEQUENCE','-') eq ($num?'match':'no_match');
+                $got.=$num;
+            }
+            return $got;
+        });
+    }
+    for my $limit (0,1,3,10) {
+        $probe->('Sequenz',"Eventlog maximal $limit",$limit,sub {
+            my $h=shift;
+            for (1..12) { MSwitch_SeqRecord($h,"T:state:$_",1,$limit) }
+            return scalar keys %{$h->{helper}{eventlog}};
+        });
+    }
+    for my $key (qw(MSwitch_Sequenz MSwitch_Sequenz_time)) {
+        for my $cmd (qw(set del)) {
+            $probe->('Sequenz',"$cmd $key löscht Zustand",'no_match/0/0',sub {
+                my $h=shift;
+                MSwitch_SeqFeed($h,'A',5,'A',1);
+                MSwitch_Attr_Core($cmd,$n,$key,$key eq 'MSwitch_Sequenz'?'A B':2);
+                return join '/',ReadingsVal($n,'SEQUENCE','-'),ReadingsVal($n,'SEQUENCE_Number','-'),exists($h->{helper}{sequenz})?1:0;
+            });
+        }
+    }
+    $probe->('Sequenz','Vorschau fehlt','alt/7',sub {
+        my $h=shift;@{$attr{$n}}{qw(MSwitch_Sequenz MSwitch_Sequenz_time)}=('alt',7);
+        return 'Fehler fehlt' unless MSwitch_Sequence_Write($h);
+        return join '/',@{$attr{$n}}{qw(MSwitch_Sequenz MSwitch_Sequenz_time)};
+    });
+    $probe->('Sequenz','Vorschau, Schreiben, Wiedergabe','2/01',sub {
+        my $h=shift;
+        MSwitch_SeqRecord($h,'T:x:a.b',1,10);
+        MSwitch_SeqRecord($h,'T:x:off',2.2,10);
+        MSwitch_Eventlog($h,'sequenzformated');
+        return 'Übernahme' if MSwitch_Sequence_Write($h);
+        return 'Doppelt' unless MSwitch_Sequence_Write($h);
+        my $q=$attr{$n}{MSwitch_Sequenz};
+        return 'Teiltreffer' if MSwitch_SeqFeed($h,$q,2,'T:x:axb',1) || MSwitch_SeqFeed($h,$q,2,'T:x:off',2);
+        return $attr{$n}{MSwitch_Sequenz_time}.'/'.MSwitch_SeqFeed($h,$q,2,'T:x:a.b',3).MSwitch_SeqFeed($h,$q,2,'T:x:off',4);
+    });
+    $probe->('Sequenz','Alte Teilfolge beim Schreiben verwerfen',0,sub {
+        my $h=shift;MSwitch_SeqFeed($h,'A B',5,'A',1);
+        $h->{helper}{tmp}={sequenz=>'A B',sequenztime=>5};
+        MSwitch_Sequence_Write($h);
+        return MSwitch_SeqFeed($h,'A B',5,'B',2);
+    });
+    $probe->('Sequenz','Ungültiges Muster abweisen',1,sub {
+        return !MSwitch_SeqCompile('A [') && !MSwitch_SeqCompile('A //B') ? 1:0;
+    });
+    $probe->('Sequenz','Trigger und alter Hilfetext','on/on/undef',sub {
+        my $h=shift;
+        $attr{$n}{MSwitch_Sequenz}='A';
+        $h->{helper}{evtparts}={evtfull=>'T:x:A',parts=>3,device=>'T'};
+        MSwitch_SeqFeed($h,'A',5,'A',1);
+        my @v=map {MSwitch_Trigger_Check($h,$_,'on')} qw(match_sequenz match-sequenz);
+        delete $attr{$n}{MSwitch_Sequenz};
+        return join '/',@v,MSwitch_Trigger_Check($h,'match_sequenz','on');
+    });
+    $probe->('Sequenz','Timeline löschen und Vorschau erneuern','1/2/A C',sub {
+        my $h=shift;
+        for my $e (qw(A B C)) { MSwitch_SeqRecord($h,$e,1,3) }
+        MSwitch_Eventlog($h,'timeline');MSwitch_Eventlog($h,'sequenzformated');
+        MSwitch_Log_DeleteSingle($h,'2,');
+        my $blocked=MSwitch_Sequence_Write($h)?1:0;
+        MSwitch_Eventlog($h,'sequenzformated');
+        return join '/',$blocked,scalar(keys %{$h->{helper}{eventlog}}),$h->{helper}{tmp}{sequenz};
+    });
+    $probe->('Sequenz','Leeren löscht Teilfolge und Vorschau','0/1',sub {
+        my $h=shift;
+        MSwitch_SeqFeed($h,'A B',5,'A',1);
+        MSwitch_SeqRecord($h,'A',1,10);
+        MSwitch_Eventlog($h,'sequenzformated');
+        MSwitch_Eventlog($h,'clear');
+        return MSwitch_SeqFeed($h,'A B',5,'B',2).'/'.(MSwitch_Sequence_Write($h)?1:0);
+    });
+    for my $key (qw(SEQUENCE_Number SEQUENCE_NUMBER)) {
+        $probe->('Sequenz',"Bedingung $key",'true',sub {
+            my $h=shift;local $modules{MSwitch}{defptr}{$n}=$h;
+            MSwitch_SeqFeed($h,'A',5,'A',1);
+            return MSwitch_Condition_Check('[$SELF:'.$key."] eq '1'",$n,'T:state:A','Sequenz');
+        });
+    }
     $next=5800;
     for my $pair (['1 == 2','FALSCH'],['1 == 1','WAHR'],['-2 > 3','FALSCH'],['"on" eq "off"','FALSCH'],['[A:x:d] > 25 AND [A:x:d] < 20','FALSCH'],['[A:x:d] > 25 OR [A:x:d] <= 25','WAHR'],['[A:x] eq "on" AND [A:x] eq "off"','FALSCH'],['[A:x:d] >= 2 AND [A:x:d] <= 2',''],['[A:x:d] > 2 AND [B:x:d] < 1',''],['1 == 2 OR [A:x:d] > 1',''],['([A:x:d] > 1 OR [B:x:d] < 3) AND 1 == 2','FALSCH'],['{ die }',''],['[A:x:d] > 2 AND [A:x:d] > 2','DOPPELT']){
         my ($x,$want)=@$pair;
@@ -2321,6 +2672,241 @@ CATALOG
     }
     for my $p (['duration','1:2:3','01:02:03'],['duration','500ms','0.5'],['duration','2 min','120'],['duration','1 h 2 min 3 s','3723'],['duration','1:02:03,5','3723.5'],['duration','-1',''],['duration','1:60:00',''],['repeat','1,5','1.5'],['repeat','00:01:30','90'],['count','3.0','3'],['clock','6:5','06:05:00'],['clock','24:01',''],['clock','7:2:9','07:02:09']){
         my ($k,$x,$want)=@$p;$probe->('Regelpruefung',"$k $x",$want||'offen',sub {my $v=$audit->('baseFix',$k,$x);return $v?$v->[1]:'offen'});
+    }
+    # Eigener Nummernbereich, damit gespeicherte Testnummern stabil bleiben.
+    $next=6599;
+    for my $scenario (
+        ['pause','Stufe 1: nur Laufzeitsperre, kein disable oder persistenter Schutzstatus'],
+        ['events','Stufe 1: externe und interne Ereignisse sowie Neuanmeldung blockieren'],
+        ['button','Kopfzeile: Trigger wieder registrieren und Ereignis empfangen'],
+        ['save','Trigger speichern: unveränderte Quelle wieder registrieren'],
+        ['change','Trigger speichern: nur die neu gewählte Quelle empfangen'],
+        ['invalid','Fehler beim Speichern löst die Sperre nicht'],
+        ['stale','Alte Bestätigung löst keine neuere Sperre'],
+        ['whitelist','Kopfzeile: all_events mit eingeschränkter Whitelist wiederherstellen']
+    ) {
+        my ($kind,$title)=@$scenario;
+        $probe->('Safemode',$title,'OK',sub {
+            no warnings qw(once redefine prototype);
+            my ($h)=@_;
+            local %defs=(global=>{NAME=>'global',TYPE=>'Global'},$n=>$h);
+            for my $src ($in,$gate) {
+                $defs{$src}={NAME=>$src,TYPE=>'dummy',STATE=>'off',READINGS=>{}};
+            }
+            local %attr=(global=>{verbose=>0},$n=>{MSwitch_Safemode=>1,MSwitch_Debug=>0,
+                MSwitch_Mode=>'Full',MSwitch_generate_Events=>0});
+            $attr{$n}{disable}=0 if $kind eq 'save';
+            local %main::ntfyHash;
+            local %main::inform;
+            local %main::FW_webArgs;
+            local $main::init_done=1;
+            local $data{MSwitch}={warning=>{debug=>1}};
+            local *main::InternalTimer=sub {};
+            local *main::RemoveInternalTimer=sub {};
+            local *main::Log3=sub {};
+            local *main::MSwitch_Log_Enabled=sub {0};
+            local *main::MSwitch_Runtime_Queue=sub {};
+            local *main::MSwitch_Timer_Create=sub {};
+            local *main::MSwitch_UpdateAssociations=sub {};
+            my $clock=time;
+            local *main::gettimeofday=sub {return $clock+=0.001};
+            my $source=$kind eq 'whitelist'?'all_events':$in;
+            $h->{NTFY_ORDER}="50-$n";
+            my %r=('.V_Check'=>'V6.3','.First_init'=>'done',state=>'on',
+                '.Trigger_device'=>$source,'.Trigger_Whitelist'=>($source eq 'all_events'?$in:''));
+            $h->{READINGS}{$_}={VAL=>$r{$_}} for keys %r;
+            $h->{STATE}='on';
+            my (@seen,$dispatch);
+            my $allowed=\&MSwitch_Notify_SourceAllowed;
+            local *main::MSwitch_Notify_SourceAllowed=sub {
+                ++$dispatch;
+                push @seen,$_[1] if $allowed->(@_);
+                return 0; # Keine Aktionen ausführen.
+            };
+            my $trip=sub {
+                MSwitch_Safemode_Track($h,'Regression') for 1..61;
+                die 'Sperre zu früh' if MSwitch_Safemode_Is1($h);
+                MSwitch_Safemode_Track($h,'Regression');
+                my %s=MSwitch_Safemode_Status($h);
+                die 'Stufe 1 fehlt' unless $s{safeStage} eq '1' && length $s{safeToken};
+                return $s{safeToken};
+            };
+            MSwitch_Notify_SetDevice($h);
+            DoTrigger($in,'probe: vorher');
+            return 'Ausgangsregistrierung fehlt' unless "@seen" eq $in;
+            @seen=(); $dispatch=0;
+            my $token=$trip->();
+            my $intact=sub {
+                return 'disable verändert' unless ($attr{$n}{disable}//'-') eq ($kind eq 'save'?'0':'-');
+                return 'Status verändert' unless $h->{STATE} eq 'on' && ReadingsVal($n,'state','') eq 'on';
+                return 'Schutzstatus gespeichert' if grep {exists $h->{READINGS}{$_}} qw(Safemode .mswSafeTrip);
+                return 'OK';
+            };
+            my $paused=sub {
+                my %s=MSwitch_Safemode_Status($h);
+                return 'Sperre verloren' unless $s{safeStage} eq '1' && $s{safeToken} eq $token;
+                return 'Empfang aktiv' unless ($h->{NOTIFYDEV}//'') eq 'no_trigger';
+                return 'Trigger verloren' unless ReadingsVal($n,'.Trigger_device','') eq $source;
+                return $intact->();
+            };
+            my $check=$paused->();
+            return $check if $check ne 'OK' || $kind eq 'pause';
+            my $set=sub {MSwitch_Set_DiagImpl($h,$n,@_)};
+            if ($kind eq 'events') {
+                MSwitch_Notify_SetDevice($h);
+                MSwitch_NotifyDev_Set($h,undef);
+                DoTrigger($in,'probe: gesperrt');
+                MSwitch_Check_Event($h,'probe:test');
+                MSwitch_Notify_Dispatch($h,$h,1);
+                MSwitch_Log_Event($h,'probe:log',$n);
+                return 'Ereignis verarbeitet' if $dispatch || @seen;
+                return $paused->();
+            }
+            if ($kind eq 'invalid') {
+                return 'Fehlende Ablehnung' unless $set->('set_trigger_ajax','v2.zz') eq 'MSW_TRIGGER_INVALID';
+                return $paused->();
+            }
+            my $want=$kind eq 'change'?$gate:$in;
+            if ($kind eq 'save' || $kind eq 'change') {
+                my $wire='v2.'.join('.',map {unpack('H*',$_)} ($want,('NoTimer')x5,'NoCondition',''));
+                my $ack=$set->('set_trigger_ajax',$wire);
+                return "Speicherfehler: $ack" unless ($ack//'') eq 'MSW_TRIGGER_OK';
+            } else {
+                my $reply=JSON->new->decode($set->('safemodeReset',1,$token));
+                return 'Freigabe nicht bestätigt' unless ($reply->{safeStage}//'-') eq '0';
+                if ($kind eq 'stale') {
+                    my $old=$token;
+                    $token=$trip->();
+                    my $answer=JSON->new->decode($set->('safemodeReset',1,$old));
+                    return 'Alte Bestätigung akzeptiert' unless ($answer->{error}//'') eq 'MSW_SAFE_STALE';
+                    return $paused->();
+                }
+            }
+            my %after=MSwitch_Safemode_Status($h);
+            return 'Sperre noch aktiv' unless $after{safeStage} eq '0' && !$after{safeToken};
+            return 'Falsche Registrierung' unless ($h->{NOTIFYDEV}//'') eq $want;
+            return 'Zähler nicht geleert' if keys %{$h->{helper}{savemode}//{}};
+            DoTrigger($in,'probe: nachher');
+            DoTrigger($gate,'probe: nachher');
+            return "Ereigniszustellung: @seen" unless "@seen" eq $want;
+            return $intact->();
+        });
+    }
+    $next=6607;
+    for my $stage (0,1,2) {
+        $probe->('Safemode',"Level 8: tatsächliche Schutzstufe $stage in Einzel- und Gesamtprüfung",'OK',sub {
+            my ($h)=@_;
+            MSwitch_Diag_Load() or die 'Diag8 fehlt';
+            $attr{$n}{MSwitch_Safemode}=$stage||1;
+            $h->{READINGS}{'.V_Check'}{VAL}='V6.3';
+            $h->{READINGS}{'.First_init'}{VAL}='done';
+            $h->{helper}{mswNotifyPaused}='123' if $stage==1;
+            if ($stage==2) {
+                my $until=time+60;
+                $h->{helper}{mswSafemodeUntil}=$until;
+                $h->{READINGS}{waiting}{VAL}="$until";
+            }
+            my ($r,$a)=MSwitch_Diag_ConfigSnapshot($h);
+            my %meta;
+            my (undef,$lines)=MSwitch_Diag_ConfigScan($h,$r,$a,undef,\%meta);
+            my @codes=map {$_->{code}} grep {$_->{severity} eq 'FEHLER' && $_->{code}=~/^SAFEMODE_/} @{$meta{issues}||[]};
+            my @single=map {/^FEHLER \| (SAFEMODE_\d+) \|/} @$lines;
+            my $want=$stage?"SAFEMODE_$stage":'';
+            return "Befund @single / @codes" unless "@single" eq $want && "@codes" eq $want;
+            my $run={batch=>{$n=>'ok'}};
+            MSwitch_Diag_SafeScan($run);
+            return 'Fehlergruppe falsch' unless $run->{batch}{$n} eq ($stage?'error':'ok');
+            return 'Stufe falsch' unless ($run->{safeHits}{$n}//0)==$stage;
+            return 'OK';
+        });
+    }
+    $next=6699;
+    for my $spec (
+        ['Einzelgerät','only','A','A'],
+        ['Mehrfachauswahl','only','AC','AC'],
+        ['Alle außer einem','except','B','AC'],
+        ['Alle außer mehreren','except','AB','C'],
+        ['Alle Geräte','all','','ABC'],
+        ['Gerätebutton und veraltete Freigabe','button','AB','AB'],
+        ['Leere Auswahl','only','','-'],
+        ['Leere Ausnahmeliste','except','','-'],
+        ['Unbekanntes Gerät','only','AX','-'],
+        ['Alle ausgenommen','except','ABC','-'],
+    ) {
+        my ($label,$scope,$pick,$want)=@$spec;
+        $probe->('Diagnosepause',$label,'OK',sub {
+            no warnings qw(once redefine prototype);
+            my $base=AttrVal('global','modpath','.');
+            my $tools=do "$base/FHEM/MSwitch/MSwitch_Config2Tools.pm" or die $@||$!;
+            # Sämtliche Sammelaktionen sehen nur diese lokalen Geräte.
+            local %defs=(global=>{NAME=>'global',TYPE=>'Global'},PauseSrc=>{NAME=>'PauseSrc',TYPE=>'dummy'});
+            local %attr=(global=>{modpath=>$base,verbose=>0});
+            local %main::ntfyHash; local %main::inform; local %main::FW_webArgs;
+            local $main::init_done=1;
+            local $data{MSwitch}={warning=>{debug=>1}};
+            local *main::MSwitch_Undo_Blocked=sub {0};
+            local *main::InternalTimer=sub {}; local *main::RemoveInternalTimer=sub {};
+            local *main::Log3=sub {}; local *main::MSwitch_Log_Enabled=sub {0};
+            local *main::MSwitch_Runtime_Queue=sub {};
+            for my $n (qw(PauseA PauseB PauseC MSwitch_Config)) {
+                $defs{$n}={NAME=>$n,TYPE=>'MSwitch',FUUID=>$n,NTFY_ORDER=>"50-$n",
+                    STATE=>'on',helper=>{},NOTIFYDEV=>'PauseSrc',READINGS=>{
+                    '.V_Check'=>{VAL=>'V6.3'},'.First_init'=>{VAL=>'done'},
+                    '.Trigger_device'=>{VAL=>'PauseSrc'},state=>{VAL=>'on'}}};
+            }
+            my $cfg=$defs{MSwitch_Config};
+            my $list=$tools->($cfg,undef,'get',{action=>'triggerList'});
+            die 'Geräteliste' unless join(' ',map {$_->{name}} @{$list->{items}}) eq 'PauseA PauseB PauseC';
+            my $apply=sub {
+                return $tools->($cfg,undef,'set',{action=>'triggerPause',arg=>$_[0],
+                    scope=>$scope eq 'button'?'only':$scope,proof=>$list->{proof},
+                    selected=>[map {"Pause$_"} split //,$pick]});
+            };
+            my $check=sub {
+                my ($expected)=@_;
+                my $now=$tools->($cfg,undef,'get',{action=>'triggerList'});
+                die 'Statusliste' unless join('',map {substr($_->{name},-1)} grep {$_->{paused}} @{$now->{items}}) eq $expected;
+                for my $key (qw(A B C)) {
+                    my $n="Pause$key"; my $h=$defs{$n};
+                    my $paused=index($expected,$key)>=0;
+                    die "$n Registrierung" unless ($h->{NOTIFYDEV}//'') eq ($paused?'no_trigger':'PauseSrc');
+                    die "$n Quelle" if !!MSwitch_Notify_SourceAllowed($h,'PauseSrc',0)==!!$paused;
+                    die "$n Konfiguration" if exists $attr{$n}{disable} || ReadingsVal($n,'.Trigger_device','') ne 'PauseSrc';
+                }
+            };
+            if ($want eq '-') {
+                eval {$apply->('pause')};
+                die 'Auswahl akzeptiert' unless $@ =~ /^C2:/;
+                $check->('');
+                return 'OK';
+            }
+            $list=$apply->('pause');
+            die 'Anzahl pausiert' unless $list->{changed}==length $want;
+            $check->($want);
+            if ($scope eq 'button') {
+                my $h=$defs{PauseA};
+                my $token=MSwitch_Runtime_Snapshot($h)->{triggerPause} or die 'Button fehlt';
+                my $send=sub { MSwitch_Set_Checked($h,'PauseA','mswResumeTrigger',$_[0]) };
+                die 'Falscher Token akzeptiert' unless $send->($token.'0') =~ /"error"/;
+                $check->('AB');
+                my $reply=$send->($token);
+                die "Gerätebutton $reply" unless $reply =~ /"triggerPause"\s*:\s*""/;
+                $check->('B');
+                eval {$apply->('resume')};
+                die 'Veraltete Liste akzeptiert' unless $@ =~ /^C2:/;
+                $check->('B');
+            } else {
+                $list=$apply->('resume');
+                die 'Anzahl freigegeben' unless $list->{changed}==length $want;
+                $check->('');
+            }
+            return 'OK';
+        });
+    }
+    $next=6719;
+    for my $v (7,8){
+        my $target=$v==7?'7.8':'8.0.33';
+        $case->("Versionswechsel auf $target und zurück (mit und ohne Config-Device)",{group=>'Versionswechsel',action=>'boot',versions=>$v,expected=>'PASS',count=>0,wait=>110});
     }
     return (\@cases,\@rows);
 };
@@ -2353,6 +2939,11 @@ $api->{Config}=sub {
        '.Trigger_cmd_off'=>($event && !$route)?"$in:probe:stop".'\z':'no_trigger',
        '.Trigger_condition'=>MSwitch_Hex($c->{triggercond}//''),
        '.Trigger_log'=>'off','.Distributor'=>($route?"$in:probe:go=>".($action eq 'eventRouteOff'?'cmd2':'cmd1')." ID ".$c->{rowid}:''), 'timer'=>'on');
+    if ($action eq 'eventToggle'){
+        $r{'.Trigger_on'}=$onpattern;
+        $r{'.Trigger_cmd_on'}=$r{'.Trigger_cmd_off'}='no_trigger';
+        $r{state}=$c->{initial};
+    }
     $r{'.Trigger_time_'.$_}='' for 1..5;
     if ($clock) {
         my $now=time;
@@ -2462,8 +3053,8 @@ $api->{Install_Impl}=sub {
             MSwitch_Test_Attr($h,'MSwitch_Expert',1);
             MSwitch_Test_Attr($h,'MSwitch_Selftrigger_always',0);
             MSwitch_Test_Attr($h,'MSwitch_Extensions',0);
-            MSwitch_Test_Attr($h,'MSwitch_Include_MSwitchcmds',0);
-            MSwitch_Test_Attr($h,'MSwitch_Include_Webcmds',0);
+
+
             MSwitch_Test_Attr($h,'MSwitch_Include_Devicecmds',1);
             my (undef,$ignoreTypes)=MSwitch_Test_ModuleDefaults();
             MSwitch_Test_Attr($h,'MSwitch_Ignore_Types',$ignoreTypes);
@@ -2694,7 +3285,7 @@ $api->{Tick}=sub {
                 return unless ($h->{helper}{mswTestRun}||{})==$r && $r->{phase} eq 'boot';
                 delete $r->{bootJob};
                 MSwitch_Test_Result($h,@_);
-            });
+            },$c->{versions});
             return;
         }
         if (my $probe=$c->{probe}) {
@@ -2760,9 +3351,26 @@ $api->{Tick}=sub {
                 my $cmd="set $n exec_cmd_$1 ID ".$c->{rowid};
                 MSwitch_Test_Cmd($cmd); MSwitch_Test_Cmd($cmd) if $c->{twice};
             } elsif ($c->{action}=~/^event/) {
+                if($c->{action} eq 'eventToggle'){
+                    MSwitch_Test_Cmd("set $n inactive");
+                    MSwitch_Test_Reading($in,'probe','go',1);
+                    die 'Toggle inaktiv' unless ReadingsVal($n,'state','') eq 'inactive' && !$r->{capture}{count};
+                    MSwitch_Test_Cmd("set $n active");
+                    die 'Toggle reaktiviert' unless ReadingsVal($n,'state','') eq $c->{initial} && !$r->{capture}{count};
+                }
                 my $sender=$c->{action}=~/Other$/?$other:$in;
                 my $value=$c->{action} eq 'eventOff'?'stop':$c->{action} eq 'eventMiss'?'miss':$c->{action} eq 'eventRegex'?'go42':'go';
-                MSwitch_Test_Reading($sender,'probe',$value,1);
+                if ($c->{double}) {
+                    local $attr{$n}{MSwitch_Wait}=10;
+                    local $attr{$n}{MSwitch_Expert}=$c->{expert};
+                    local $data{MSwitch}{$n}{setdata}{waiting};
+                    local $h->{READINGS}{waiting};
+                    delete $h->{READINGS}{waiting};
+                    MSwitch_Test_Reading($sender,'probe',$value,1);
+                    MSwitch_Test_Reading($sender,'probe',$value,1);
+                } else {
+                    MSwitch_Test_Reading($sender,'probe',$value,1);
+                }
             } elsif ($c->{action}=~/^state(On|Off)$/) {
                 MSwitch_Test_Cmd("set $n ".lc($1));
             } elsif ($c->{action}=~/^timer/) {
@@ -2885,7 +3493,7 @@ $api->{Tick}=sub {
 $api->{Set_Impl}=sub {
     # Vorher: MSwitch_Test_Set_Impl
     my ($h,$cmd,@args)=@_;
-    if (($h->{NAME}//'') eq 'MSwitch_Config' && $cmd =~ /\Aregression(?:Plan|Start)\z/) {
+    if ((($h->{NAME}//'') eq 'MSwitch_Config' || $main::MSwitch_C2Regression) && $cmd =~ /\Aregression(?:Plan|Start)\z/) {
         # FHEM separates command words. Keep the final confirmation argument distinct.
         if ($cmd eq 'regressionStart' && @args>2 && $args[0]=~/\Agroup_/){
             my $confirm=pop @args;
@@ -2965,7 +3573,7 @@ $api->{Set_Impl}=sub {
         unless MSwitch_Log_Enabled($n,8);
     @args=(join(' ',@args)) if $cmd eq 'testRun' && @args>1 && $args[0]=~/\Agroup_/;
     return 'Verwendung: testRun all, standard, group_<Gruppe> oder T<Nummer>' if $cmd eq 'testRun' && @args>1;
-    my $includeBoot=($args[0]//'') =~ /\A(?:T?6017|group_Startprüfung|allBoot|standardBoot)\z/;
+    my $includeBoot=($args[0]//'') =~ /\A(?:T?6017|T?672[01]|group_Versionswechsel|group_Startprüfung|allBoot|standardBoot)\z/;
     $args[0]=~s/Boot$// if $includeBoot;
     my @queue=grep {$_->{action} ne 'boot' || $includeBoot} @$plan;
     if ($cmd eq 'testFailed') {

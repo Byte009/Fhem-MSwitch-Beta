@@ -23,8 +23,8 @@ Dateigroesse maximal 128 KiB; maximal 64 Devices mit offenen Beobachtungen, 4 Ka
 Ablauf: Einzeltest oder abgeschlossene Geräteprüfung im Gesamttest erstellt aus eindeutig erkannten Formatfehlern hypothetische Kandidaten (maximal 8 Simulationen). ConfigScan muss exakt einen erwarteten Fehler und sonst keine Befunde veraendern. Es wird nur der Hash der erwarteten kompletten Konfiguration, der normalisierten Befundliste und des Beispieleingabewerts gespeichert. Eine spaetere erfolgreiche Einzel-Diagnose muss die erwartete Konfiguration und die Befundliste exakt treffen. Unabhaengige Aenderungen, abgebrochene Tests und doppelte Beispiele gelten nicht als neue Belege. Nach zwei unterschiedlichen Belegen ist die Regel ein Vorschlagslieferant. Bei jedem Vorschlag wird die Kandidatenkonfiguration erneut geprueft. Bestehende Signatur-/Tokenpruefung und explizite Bestaetigung sind zwingend. Alle Schritte werden protokolliert. Alternative Darstellungen einer Dauer ergeben nur einen Vorschlag pro Feld.
 Erste Regelbausteine: delay_pad_hour (fehlende Stunde-Null bei relativem HH:MM:SS), delay_seconds_short_hour (entsprechende Umrechnung in Sekunden), delay_seconds_long_hour (dreistellige Stunden in Sekunden). Die fruehere Regel delay_integer_decimal ist nicht mehr aktiv, da Dezimalsekunden gueltig sind. Nur aktive relative Delays, keine freien Regex, Perl-Auswertung oder unbeschraenkte Erzeugung von Korrekturprogrammen. Neue Regelwahl wird gelernt, nicht neue Perl-Algorithmen. Weitere Transformationen koennen spaeter in der Zusatzdatei ergaenzt werden.
 Regelfehler/Beschaedigung: keine erlernten Vorschlaege, feste Diagnose bleibt aktiv. Kein Ueberschreiben einer defekten Datei. Regelidentitaet und Anzahl der Belege erscheinen im Diagnosebericht und im Protokoll erlernter Korrekturen. Bestehender Bestaetigungsdialog zeigt Vorher/Nachher.
-Regressionstest unter MSwitch_Config → Debug → Regressionstest
-Die Oberfläche lädt www/pgm2/MSwitch_Diagnose.js bei Bedarf. Der vorhandene Loader bindet FHEM/MSwitch/MSwitch_Regression.pm erst auf Testanforderung ein. Das Ausklappen liest den Plan ohne Installation über get MSwitch_Config regressionPlan. Erst ein bestätigter Start mit regressionStart und create legt MSwitch_Test samt Dummys an. existing erlaubt nur vorhandene Testgeräte. Während eines sichtbaren, aktiven Laufs fordert testList status nur neue Ergebnisse im Abstand von zwei Sekunden an. Zuklappen beendet die Abfragen, der Lauf geht weiter. Abbrechen prüft die Lauf-ID. Kein Seitenreload.
+Regressionstest unter MSw Global → Debug → Regressionstest
+Die Oberfläche lädt www/pgm2/MSwitch_Diagnose.js bei Bedarf. Der vorhandene Loader bindet FHEM/MSwitch/MSwitch_Regression.pm erst auf Testanforderung ein. Das Ausklappen liest den Plan ohne Installation unter MSw Global → Entwicklerfunktion. Erst ein bestätigter Start mit regressionStart und create legt MSwitch_Test samt Dummys an. existing erlaubt nur vorhandene Testgeräte. Während eines sichtbaren, aktiven Laufs fordert testList status nur neue Ergebnisse im Abstand von zwei Sekunden an. Zuklappen beendet die Abfragen, der Lauf geht weiter. Abbrechen prüft die Lauf-ID. Kein Seitenreload.
 Einrichtung nur nach Bestätigung. Es entstehen MSwitch_Test und fünf Dummys in 00_Testlauf, ohne automatisches save. Vor dem Start andere Automationen auf breite Eventfilter prüfen. Testevents bleiben im FHEM-Eventbus sichtbar. Keine parallelen Regressionstests. Während Level 8 und laufender Sicherung ist kein Teststart möglich.
 Umfang wählt den Gesamtplan (all, 970), alle Fälle ohne FreeCmd (standard, 916), nur FreeCmd (group_FreeCmd, 54), Fehler, Gruppen oder einzelne IDs. Die Gruppen Basis, Logik, Zweige, Events, Delay, Repeat, Timer und Schutz testen auch Gegenbedingungen und blockierte Aktionen. Schutz prüft Simulation und Deaktivierung. FreeCmd ergänzt FHEM- und Perl-Befehle. Die Testnummern bestehender Fälle bleiben erhalten.
 Beispiel für die Kommandozeile: set MSwitch_Test testRun group_Timer
@@ -43,9 +43,9 @@ Die synchronen Funktionsprüfungen verwenden pro Fall einen lokalen Geräteeintr
 Befehls-, Event- und Timerfälle erzeugen weiterhin echte FHEM-Ereignisse. Raumzuordnung ist keine Isolation. Für vollständige Läufe eine separate FHEM-Instanz ohne produktive Automationen verwenden. Der Filter für Fehler und übersprungene Tests verändert nur die Anzeige.
 
 Ressourcen und Performance
-Unter MSwitch_Config → Debug zeigt die Momentaufnahme beim Öffnen oder Aktualisieren den gesamten FHEM-Speicher (RSS), MSwitch-Timer, Eventlisten und Ladevorgänge. Keine periodische Abfrage. Ab 1000 Events oder am Sammellimit warnt Level 8. Doppelte Ausführungstimer und ausgelassene Historienreihen werden gemeldet.
+Unter MSw Global → Debug zeigt die Momentaufnahme beim Öffnen oder Aktualisieren den gesamten FHEM-Speicher (RSS), MSwitch-Timer, Eventlisten und Ladevorgänge. Keine periodische Abfrage. Ab 1000 Events oder am Sammellimit warnt Level 8. Doppelte Ausführungstimer und ausgelassene Historienreihen werden gemeldet.
 MSwitch_EventLimit begrenzt die automatische Sammlung je Gerät (Standard 2000). Vorhandene Einträge bleiben erhalten. MSwitch_EventCollect speichert mit value verschiedene Werte, mit reading nur das erste Beispiel je Quelle und Reading. Die Triggerauswertung bleibt unverändert. MSwitch_HistoryLimit begrenzt die Zahl der Messreihen (Standard 1000). Bestehende Reihen laufen weiter.
-get MSwitch_Config resourceStatus liefert JSON ohne Laden der Nachladedateien. Zeitsteuerung prüft die vollständige FHEM-Timerkennung ohne ARG. Regression T3000 bis T3006 prüft Speicherfreigabe, Kennungen und Grenzen.
+get <Gerät> config2 resources liefert JSON ohne Laden der Nachladedateien. Zeitsteuerung prüft die vollständige FHEM-Timerkennung ohne ARG. Regression T3000 bis T3006 prüft Speicherfreigabe, Kennungen und Grenzen.
 
 Level 8 vergleicht Eventlisten beim Start und zum Abschluss. Ab 1000 Einträgen, dem Gerätelimit oder 128 KiB erscheint eine Warnung. Auch mindestens 100 zusätzliche Einträge im Testfenster werden gemeldet. Die Messung erfasst keine zwischenzeitlich entfernten Einträge. CPU-Zeit und RSS betreffen FHEM insgesamt. Bei großen Listen mit aktiver Aufzeichnung bietet der Einzeltest nach Bestätigung das Abschalten der dauerhaften Sammlung an. Gespeicherte Einträge und Trigger bleiben erhalten. Bei ausgeschalteter Aufzeichnung erst die Konfiguration sichern und die Liste bei Bedarf manuell bereinigen. Der Gesamttest verändert keine Einstellungen.
 T3007 bis T3017 prüfen Grenzwerte, aktive und inaktive Listen, Vorschläge und Schreibschutz der Analyse.
@@ -90,7 +90,7 @@ Level 8 ist fest eingestellt. MSwitch_Debug 2 simuliert, 3 führt aus. Bei 0/1 o
 
 Debugdateien und Rotation
 Die Grenze beträgt standardmäßig 5 MiB (5.242.880 Byte) je Datei. Attribut
-MSwitch_LogMaxMB am Device hat Vorrang vor MSwitch_Config. Werte 0 (aus),
+MSwitch_LogMaxMB am Device hat Vorrang vor MSw Global. Werte 0 (aus),
 1, 2, 5, 10, 20, 50. Keine Änderung vorhandener Attribute oder Readings.
 Beim nächsten Schreibvorgang, der die Grenze überschreiten würde, wird die
 aktuelle Datei als .log.1 gesichert. Eine frühere Sicherung wird ersetzt.
@@ -118,7 +118,7 @@ Der Infobutton öffnet die Diagnose. Ein bekannter Befund aktiviert keine Protok
 Eine erfolgreiche Nachprüfung ohne Befund entfernt die Befundmarkierung. Abgebrochene Gesamttests löschen keine Befunde. Der Status liegt im Arbeitsspeicher bis zum FHEM-Neustart.
 
 Fehlende direkte Befehlsziele
-Der Gesamttest zählt je eindeutig gespeichertem fehlendem Zielzweig eine Korrektur. Erst beim Öffnen des Einzelvorschlags werden Setlisten geprüft. Beide aktiven Befehle müssen vorhanden sein. Freie Argumente sind manuell zu prüfen. Niemals automatische Auswahl. Geräteliste und Detaildaten werden gemeinsam aktualisiert, danach erfolgt eine neue Konfigurationsprüfung. Vor jeder bestätigten Zielkorrektur entsteht unter backupdir/MSwitch/Level8 ein eigenes Einzelbackup im Format MSwitch_Device_<Name>~JJJJ-MM-TT_hh-mm-ss.txt. Bei gleichen Zeitstempeln folgt eine laufende Nummer. MSwitch_Config zeigt auch frühere Dateien ohne Zeitstempel. Es erfolgt keine automatische Löschung. Das Einzelbackup umfasst alle Zweige des MSwitch-Geräts und ist unabhängig von Undo. Scheitert die Sicherung, entfällt die Änderung. Keine Bearbeitung von Gruppen, dynamischen Zielen oder anderen MSwitch-Geräten.
+Der Gesamttest zählt je eindeutig gespeichertem fehlendem Zielzweig eine Korrektur. Erst beim Öffnen des Einzelvorschlags werden Setlisten geprüft. Beide aktiven Befehle müssen vorhanden sein. Freie Argumente sind manuell zu prüfen. Niemals automatische Auswahl. Geräteliste und Detaildaten werden gemeinsam aktualisiert, danach erfolgt eine neue Konfigurationsprüfung. Vor jeder bestätigten Zielkorrektur entsteht unter backupdir/MSwitch/Level8 ein eigenes Einzelbackup im Format MSwitch_Device_<Name>~JJJJ-MM-TT_hh-mm-ss.txt. Bei gleichen Zeitstempeln folgt eine laufende Nummer. MSw Global zeigt auch frühere Dateien ohne Zeitstempel. Es erfolgt keine automatische Löschung. Das Einzelbackup umfasst alle Zweige des MSwitch-Geräts und ist unabhängig von Undo. Scheitert die Sicherung, entfällt die Änderung. Keine Bearbeitung von Gruppen, dynamischen Zielen oder anderen MSwitch-Geräten.
 
 Direkte Zielprüfung in FHEMWEB
 Die vorhandene Erkennung markiert fehlende Ziele beim Aufbau der Aktionen. „Ziel prüfen“ lädt bei Bedarf die statische Zweigprüfung aus MSwitch_Diag8.pm. Kein Laufzeittest, keine zusätzliche periodische Abfrage. Die Vorschau bindet den gewählten Zweig an Konfigurationsstand und Zielidentität. Vor dem Schreiben prüft MSwitch die Setliste erneut. Der Korrekturpfad entspricht der Einzeldiagnose. Fehlende Auslöser behalten die Namenskorrektur.
@@ -132,17 +132,17 @@ CMD1 und CMD2, delay0/1/2: nichtnegative ganze oder dezimale Sekunden mit Dezima
 Kompatibilität: Bei genau zweistelligen Zeitteilen bleibt ein Überlauf (00:01:75) arithmetisch 135 Sekunden; Level 8 meldet eine Formatwarnung und bietet die gleichwertige Normalisierung auf 00:02:15 an. Neue Werte normgerecht eintragen. Keine Rundung von gültigen Dezimalsekunden. Der Geräteassistent akzeptiert Dezimalwerte bis 86400 Sekunden (maximal sechs Nachkommastellen).
 Regression ab T3300: CMD1/CMD2, alle drei Delay-Modi, Millisekunden, 0.0, Perl-/Reading-Werte, ungültige Werte und FreeCmd. Geplante Fälligkeit, tatsächliche Ausführung, Quelle und Anzahl werden separat geprüft. Ab T3400 gemeinsame Parser- und Diagnoseprüfungen einschließlich sicherer Normalisierung bei reiner Warnung. Keine produktiven Aktionen durch die statische Diagnose.
 
-Zentrale Teststeuerung in MSwitch_Config
-Die Anzeige oberhalb der Reiter nennt laufende Einzel-, Gesamt- und Regressionstests mit Gerät und Phase. Level 8 zeigt die Restzeit. Status alle drei Sekunden bei sichtbarer Seite über get MSwitch_Config activeTests, ohne Laden der Erweiterungen. Alle Tests abbrechen verlangt eine Bestätigung und prüft beim Abbruch die angezeigten Lauf-IDs. Abgebrochene Ergebnisse sind unvollständig. Bereits ausgelöste Aktionen bleiben wirksam.
+Zentrale Teststeuerung in MSw Global
+Die Anzeige oberhalb der Reiter nennt laufende Einzel-, Gesamt- und Regressionstests mit Gerät und Phase. Level 8 zeigt die Restzeit. Status alle drei Sekunden bei sichtbarer Seite über get <Device> config2 tests, ohne Laden der Erweiterungen. Alle Tests abbrechen verlangt eine Bestätigung und prüft beim Abbruch die angezeigten Lauf-IDs. Abgebrochene Ergebnisse sind unvollständig. Bereits ausgelöste Aktionen bleiben wirksam.
 Mobile MSwitch-Auswahlfelder mit Einzelauswahl öffnen eine gruppierte Liste mit Suche ab acht Optionen. Mehrfachauswahl und dauerhaft sichtbare Listen behalten ihre Bedienung.
 
 Befundnavigation in der Geräteansicht
 Nach der Level-8-Einzelprüfung führen die anklickbaren Konfigurationsmeldungen über dem Log und im Bericht zum betroffenen Reiter und Zweig. Eindeutig zugeordnete Felder bleiben bis zum Wechsel der Diagnose oder Schließen der Ansicht rot markiert. Verdeckte Zweige können den ID-Filter auf Alle umstellen. Unklare Verweise manuell prüfen. Die Navigation führt keine Gerätebefehle aus.
 
-MSwitch_Config → Debug → Alle Testberichte löschen
-Nach Bestätigung entfernt set MSwitch_Config clearTestReports confirm die Berichte, Regressionsergebnisse, offenen Berichtskorrekturen und temporären Diagnosefreigaben. Während eines Tests ist der Vorgang gesperrt. Verbundene Ansichten erhalten eine FHEMWEB-Mitteilung. Die Logvorschau beginnt bis zum FHEM-Neustart ab der aktuellen Dateiposition. Historische Logdateien, Backups, gelernte Regeln und Lernstatistik bleiben unverändert. „Fenster leeren“ blendet nur die aktuelle Ergebnisliste aus.
+MSw Global → Debug → Alle Testberichte löschen
+Unter MSw Global → Debug löscht „Testberichte löschen“ die Berichte nach Bestätigung. Während eines Tests ist der Vorgang gesperrt.
 
-Regressionstest: MSwitch_Test und die fünf Dummys In, Gate, A, B, Other werden temporär angelegt. Nach Abschluss oder Abbruch wird der letzte Bericht mit Einzelergebnissen in log/MSwitch_Regression_Last.json verifiziert und anschließend werden nur Geräte mit passendem Namen, Typ, Raum 00_Testlauf und Eigentümerkennung entfernt. Beim FHEM-Start prüft MSwitch_Config auf verbliebene Testgeräte. Bei Speicherfehlern bleiben Geräte zur Sicherung erhalten. Der zentrale Löschbutton entfernt auch diesen Bericht. Lernstatistik und Regeln sind getrennt.
+Regressionstest: MSwitch_Test und die fünf Dummys In, Gate, A, B, Other werden temporär angelegt. Nach Abschluss oder Abbruch wird der letzte Bericht mit Einzelergebnissen in log/MSwitch_Regression_Last.json verifiziert und anschließend werden nur Geräte mit passendem Namen, Typ, Raum 00_Testlauf und Eigentümerkennung entfernt. Beim FHEM-Start prüft MSwitch auf verbliebene Testgeräte. Bei Speicherfehlern bleiben Geräte zur Sicherung erhalten. Der zentrale Löschbutton entfernt auch diesen Bericht. Lernstatistik und Regeln sind getrennt.
 
 Lösche Log entfernt das aktuelle Gerätelog und den zugehörigen Einzelbericht samt Korrekturfreigabe. Befunde, erneuter Level-8-Start, Gesamttest, Regression und Lernen bleiben erhalten. Lösche Fenster leert nur die Anzeige.
 
@@ -150,10 +150,10 @@ Mobile Backup-Auswahl: Gruppenüberschriften werden bei verschachtelten Optionen
 
 Auswahlfenster übernehmen auch Gruppentitel älterer Listen ohne Verschachtelung. Device extrahieren zeigt die Quellsicherung. Der Regressionstest trennt Testumfang, Testgruppen und Einzeltests.
 
-Pflege der eigenen Commandref von MSwitch_Config
-Bei jeder Funktionsänderung die betroffenen Abschnitte beider Sprachdateien (DE und EN) und die Befehlsliste in MSwitch_UI_ConfigRef prüfen. [configref] steht direkt vor [help]. Die 22 Zeilen enthalten Titel, Schließen, Hilfe und 19 Textzeilen für die Bereiche der Config. Nur Klartext, kein HTML. Vollständigkeit, Umlaute und Sprachwechsel prüfen. Die Versionsnummer stammt aus dem laufenden Modul. Die gespeicherte .sysconf wird nicht geändert.
+Hilfe und Beschriftungen in MSw Global
+Die deutsche Sprachdatei enthält Hilfe und Texte der MSwitch-Oberfläche. Nach einer Änderung offene Seiten vollständig neu laden.
 
-MSwitch_Config: [config] vor [configref] enthält die Texte der Config-Ansicht und des externen Regressionstestfensters. Schlüssel cNNN müssen in DE und EN übereinstimmen. Die deutschen Vorlagenbeschriftungen dienen bei älteren gespeicherten .sysconf als Zuordnung. Technische Kennungen, Befehle und Rohmeldungen bleiben unverändert. Änderungen immer in beiden Sprachen prüfen. CH, ES und RU sind bis zur späteren Übersetzung ausgesetzt.
+Technische Kennungen und gespeicherte Zuordnungen alter Config-Devices unverändert lassen.
 
 Lernstatistik im Config-Device · Debug
 Der Gesamttest liefert learning pro beobachtetem Gerät mit runs und errorRuns. Diese Zähler stehen alphabetisch im separaten Klappbereich unter den Ergebnissen. Reine Zähler und Ressourcenmesswerte lösen keine blaue Markierung aus. Wiederkehrende fehlende Event-Readings bleiben ab zwei betroffenen Tests sichtbar. Einzelbericht und persistentes Lernformat bleiben unverändert.
@@ -162,7 +162,7 @@ Zentrale Autokorrektur im Config-Device · Debug
 Nach regulärem Gesamttest öffnet diag8BatchFix preview am betroffenen Gerät den ersten aktuellen Vorschlag. Das ausgelagerte Modul bindet die Bestätigung an Test, Gerät, Konfiguration, Vorschlag, Aktion und ggf. Ersatzgerät. Keine Vorauswahl. Einzeldiagnose und Korrekturplan bleiben getrennt. Sperren gelten auch für Regressionstests. Vor jedem Schreibzugriff wird ein versioniertes Level8-Einzelbackup erstellt. Nachprüfung aktualisiert die Gerätezeile und erhält Laufzeitfehler. Die letzten 30 Schritte pro Gerät stehen im Gesamtergebnis, zusätzlich im Gerätelog. Kein erneuter Laufzeittest.
 
 Getrennte Testphasen · Einzel- und Gesamttest
-set <Device> diag8Start scan bzw. set MSwitch_Config diag8AllStart scan
+Einzelprüfung mit set <Device> diag8Start scan, Gesamtprüfung mit set <Device> config2 diag scan.
 prüft ausschließlich die Konfiguration. Ergebnisse und Korrekturvorschläge bleiben verfügbar.
 Anstelle von scan sind 60 bis 86400 ganze Sekunden möglich. Die Beobachtung beginnt erst nach dem letzten geprüften Gerät. Der Scan hat eine separate Sicherheitsabschaltung nach 600 Sekunden. Die Bedienungssperre gilt nur beim Scan, danach bleibt die Konfigurationssperre bis zum Ende der Beobachtung bestehen.
 
@@ -176,7 +176,7 @@ Lernen aus manuellen Änderungen
 Einzel- und Gesamttest vergleichen aufeinanderfolgende Geräteprüfungen. Ändere genau ein beanstandetes Feld und prüfe das Gerät erneut. Nur wenn der Befund entfällt und kein neuer entsteht, zählt das Beispiel. Zwei verschiedene Belege sind erforderlich. Vergleichsoperatoren, äußere Klammern, Referenzen, Zeitbestandteile und einfache Befehle oder Auswahlwerte von Dummys mit passender setList können kombiniert bzw. übertragen werden. Beliebige Perl-Ausdrücke bleiben ausgeschlossen.
 Die Bewertung ist keine Wahrscheinlichkeit. Unter 50 Punkten wird beobachtet, ab 50 gibt es einen Hinweis, ab 75 einen Vorschlag, ab 95 ist die Bewertung besonders hoch. Prüfe jede Vorschau. Die Übernahme erfordert Bestätigung und Gerätesicherung. OK zählt eindeutig zugeordnete statische set-Aufrufe ohne Fehlerrückgabe, keine Bestätigung des physischen Zustands. ERR zählt Fehlerläufe am betroffenen Gerät. Ohne passenden Aufruf kein positiver Laufzeitbeleg. Rücknahmen und Ablehnungen senken die Bewertung.
 Neue Muster bleiben lokal. Sie können Geräte- und Readingnamen sowie einfache Feldwerte enthalten. Der Regelspeicher ist auf 128 KiB, 48 Muster und 128 offene oder beobachtete Felder begrenzt. Alte Proben verfallen nach 30 Tagen beim Lernen. Aktive Muster mit zwei Beispielen liefern automatisch einen zusätzlichen Regressionstest. Unter Debug lassen sich Regeln sperren und löschen.
-Für Details in FHEMWEB set MSwitch_Config diag8Learning inspect ID verwenden. ID ist die Kennung R_ bis zum ersten Schrägstrich. Mit set MSwitch_Config diag8Learning perl ID preview erhältst du optional Perl-Quelltext für die Bearbeitung bereits zerlegter Werte. Nur zur externen Durchsicht. MSwitch lädt und startet diesen Code nie. Die Prüfung von Zielgerät, Kontext und Zulässigkeit bleibt Aufgabe der Diagnose.
+Details zu Lernregeln findest du unter MSw Global → Debug → Lernen und Korrekturregeln.
 
 27.12.2026 · Lernlabor und Regelansicht
 Unter Debug → Lernfunktion und Korrekturregeln siehst du vor Ort erlernte Muster und Zeitformatregeln. Öffne eine Regel für Beispiele, Quellgerät, Zweig und Bewertung. Ältere Belege oder Importe können ohne Herkunft vorliegen. Übernahmen und fehlerfreie Befehlsaufrufe werden getrennt gezählt. Fehlerläufe betreffen das Gerät und beweisen keine falsche Korrektur. Ein Strich bedeutet, dass keine Messung vorliegt. Jede Regel lässt sich einzeln sperren, aktivieren oder nach Bestätigung löschen. Die Perl-Vorschau ist für freigegebene Regeln verfügbar. Im Lernlabor liefern zwei Geräte Beispiele, ein drittes erhält einen Vorschlag. Der erzeugte Regressionstest wird sofort ausgeführt. Die Testgeräte und die lokale Testregel werden anschließend entfernt.
@@ -184,11 +184,11 @@ Lokale Herkunft umfasst bis zu sechs Musterbelege oder vier Zeitformatbelege mit
 
 Regelhilfe · Über ⓘ in den Regelkarten wird die jeweilige Prüfung erklärt. Wie funktioniert die Perl-Vorschau? Öffne ein freigegebenes Muster und wähle „Perl-Code anzeigen“. Ohne eigenes Muster kannst du „Lernlabor starten“ und danach im Ergebnis „Perl-Code anzeigen“ wählen. Die Vorschau dient nur zur Durchsicht. MSwitch erzeugt und prüft strukturierte Regeln. Du musst keinen Code einfügen. Nach zwei unterschiedlichen verifizierten Beispielen nimmt der nächste Regressionstest ein aktives neues Muster als eigenen Testfall auf. Level 8 bietet die Korrektur ab 75 Punkten bei passendem Befund und erfolgreicher Gegenprüfung an. Änderungen erfordern deine Bestätigung. Das Lernlabor prüft seine Regel separat und entfernt sie anschließend.
 
-Lernschalter · MSwitch_Config → Debug → Lernfunktion Level 8. Standard aus. Nur ein explizites on aktiviert die Lernfunktion. Der optionale Perl-Lernmodus benötigt zusätzlich MSwitch_PerlLearning=on. Beide Vorgaben gelten bei fehlenden Readings. Gespeicherte Werte bleiben erhalten. set MSwitch_Config diag8Learning switch off bzw. on. Reading MSwitch_Learning, über FHEM-Statefile gesichert. Schalter nur außerhalb aktiver Tests und Sicherungen ändern. Bei off keine produktiven Lernvorgänge, Rückmeldungen, erlernten Vorschläge oder Übernahme lokaler Muster in die Regression. Isolierte Softwaretests nutzen ausschließlich temporäre Testdaten. Kein Löschen der Lerndateien.
+MSw Global → Debug → Lernen und Korrekturregeln. Der experimentelle Perl-Lernmodus erfordert eine zusätzliche Freigabe.
 
 27.12.2026 · Optionaler Perl-Lernmodus
 Was ist der optionale Perl-Lernmodus? » Normalerweise ist er aus. Du kannst weiterhin wie gewohnt lernen und Vorschläge nutzen. Der Zusatzmodus ist für Nutzer gedacht, die eine automatisch erstellte Funktion vor der Verwendung einzeln prüfen wollen. Er programmiert keine beliebigen FHEM-Aktionen.
-Wo schalte ich ihn ein? » Öffne MSwitch_Config → Debug → Lernfunktion und Korrekturregeln. Setze den Haken bei „Optionaler Perl-Lernmodus“ und bestätige. Fehlt der Bereich, aktiviere im Debug-Reiter zuerst die Lernfunktion. Während eines laufenden Tests warte bis zum Ende.
+Wo schalte ich ihn ein? » Öffne MSw Global → Debug → Lernfunktion und Korrekturregeln. Setze den Haken bei „Optionaler Perl-Lernmodus“ und bestätige. Fehlt der Bereich, aktiviere im Debug-Reiter zuerst die Lernfunktion. Während eines laufenden Tests warte bis zum Ende.
 Wie probiere ich das aus? » Starte das Lernlabor. Zwei Testgeräte liefern Muster. Das dritte bekommt einen Vorschlag erst nach einer simulierten Freigabe. Die Testkopie wird wieder gesperrt. T4300 bezeichnet den zusätzlichen Perl-Test im leeren Testlabor. Es bleibt keine Regel für echte Geräte zurück.
 Woher kommt der Code? » Aus zwei oder mehr bestätigten Beispielen eines eigenen R_-Musters und mindestens 75 Punkten erzeugt MSwitch eine eng begrenzte Perl-Funktion. Sie kann etwa den Operator eines Textvergleichs ändern. Das Ergebnis muss zur bisherigen Regel passen. Fest eingebaute Prüfungen und die vorgegebenen Zeitformate bleiben unabhängig. Für alte Regeln ohne genügend Beispiele ist keine Perl-Freigabe möglich.
 Was bedeuten die Tests? » Der Test vergleicht jedes Beispiel mit dem erwarteten Ergebnis. Drei Gegenproben prüfen bereits korrigierte, leere und unpassende Eingaben. Nur wenn alle stimmen, ist die Freigabe möglich. Die Tests beweisen nicht, dass die Änderung fachlich zu deinem Gerät passt. Die vollständige Regression erhält zusätzlich einen Fall je geeignetem Muster.
@@ -196,10 +196,10 @@ Wie gebe ich die Funktion frei? » Öffne das Muster. Wähle „Quelltext anzeig
 Wann wird etwas geändert? » Die Freigabe erlaubt nur Vorschläge. Der Code läuft ausschließlich außerhalb des FHEM-Prozesses. Er erhält die zerlegten Werte, jedoch keinen Zugriff auf die Geräte. Du musst jede Gerätekorrektur weiterhin prüfen und bestätigen. Kein Code muss eingefügt werden.
 Wie nehme ich die Freigabe zurück? » Wähle „Freigabe widerrufen“. Das stoppt die Verwendung dieser Funktion. Bereits vorgenommene Geräteänderungen bleiben bestehen. „Deaktivieren“ sperrt auch das normale Muster. Schaltest du nur den Perl-Modus aus, gelten wieder die normalen Muster ohne Perl. Frühere Freigaben bleiben gespeichert. Zum vollständigen Abschalten nutze den Hauptschalter im Debug-Reiter.
 Was passiert während der Prüfung? » Du kannst FHEM weiter bedienen. MSwitch arbeitet die Perl-Prüfungen einzeln im Hintergrund ab. „Wartet auf freien Prüfplatz“ bedeutet, dass zuerst ein anderer Auftrag läuft. Lass die Seite für das Ergebnis geöffnet. „Prüfung abbrechen“ verwirft den laufenden Auftrag. Das Schließen des Fensters allein bricht ihn nicht ab. Bei Zeitüberschreitung oder geänderter Regel aktualisiere die Ansicht und prüfe erneut. Nur bestandene Prüfungen erlauben eine Freigabe. Für die Diagnose und die Regression verwendest du deren eigenen Abbruchknopf.
-Technik: MSwitch_DevLearning.pm wird bei Bedarf geladen. MSwitch_PerlWorker.pl wird unter Linux AArch64 mit unshare, prlimit und timeout ausgeführt. Erforderlich sind User-, Mount-, PID-, IPC-, UTS- und Netzwerk-Namespaces, seccomp, syscall.ph und eine leere temporäre Wurzel. Grenzwerte 64 MiB Adressraum, 1 s CPU, 1 s Timeout plus 0,2 s Abbruchfrist. MSwitch_PerlAsync.pm führt jeweils einen Auftrag asynchron aus. 64 Warteplätze, 45 s Wartefrist, 3 s pro Prüfauftrag, 18 s für das Lernlabor. Der Abbruch verwirft die Antwort. Der Prozess räumt noch auf. Antworten bleiben maximal 55 s abrufbar. Kein systemd-Dienst und keine sudo-Regel. MSwitch_PerlLearning ist ein Reading am Config-Device, Standard off. set MSwitch_Config diag8Learning perlmode on bzw. off. perltest, perlapprove und perlrevoke erwarten Muster-ID und aktuelle Revision. Nur Belege, Teststatus und Freigabe werden in der lokalen Regeldatei gespeichert, kein ausführbarer Quelltext.
+Perl-Prüfungen laufen in einem separaten Prozess mit MSwitch_PerlWorker.pl und MSwitch_PerlAsync.pm.
 
 
-MSwitch_Config → Entwicklerfunktion öffnet Level-8-Berichte und Device-Logs lokal im Browser (UTF-8 bis 16 MiB). Datei auswählen oder ablegen. Zweig, IDs, CMD, Event, Zeit und Freitext kombinieren. Aufruf zeigt eine ID, Ablauf verfolgen verbindet explizit verknüpfte Folgeaufrufe. Allgemeine Meldungen ergänzen den Kontext auch außerhalb der Filter. Pfeile springen zwischen Fehlern. Treffer herunterladen speichert den Ausschnitt. Originalprotokoll zeigt alle Zeilen. Datei entfernen leert die Ansicht. Fehlende oder gekürzte Einträge sind nicht rekonstruierbar. Keine Befehlsausführung, kein Upload.
+MSw Global → Entwicklerfunktion öffnet Level-8-Berichte und Device-Logs lokal im Browser (UTF-8 bis 16 MiB). Datei auswählen oder ablegen. Zweig, IDs, CMD, Event, Zeit und Freitext kombinieren. Aufruf zeigt eine ID, Ablauf verfolgen verbindet explizit verknüpfte Folgeaufrufe. Allgemeine Meldungen ergänzen den Kontext auch außerhalb der Filter. Pfeile springen zwischen Fehlern. Treffer herunterladen speichert den Ausschnitt. Originalprotokoll zeigt alle Zeilen. Datei entfernen leert die Ansicht. Fehlende oder gekürzte Einträge sind nicht rekonstruierbar. Keine Befehlsausführung, kein Upload.
 MSwitch_Diagnose.js wird erst beim Öffnen geladen. Einzelberichte enthalten einen optionalen Kopf mit Version, Device und Dauer. Bis zu 100 Einträge je Seite. Zähler beziehen sich auf Meldungen, auch bei mehreren Läufen.
 
 Umgebung (T5001–T5022) prüft Perl, Module, Worker-Dateien, JavaScript-Versionen, AJAX, CPU und RAM. Java ist optional. SKIP bedeutet ungeprüft. Beim Gruppenstart im Browser erscheinen zusätzlich lokale Browserergebnisse mit eigenen Zählern.
@@ -298,7 +298,7 @@ MSwitch_DevHardware.pm: globale Liste @MSwitch_DeveloperHardwareIDs mit SHA-256-
 Intelligente Perl-Regeln: manuelle Suche und asynchrone Erkennung nach einer abgeschlossenen Level-8-Diagnose mit neuen Belegen. Suche nach getrennt belegten Vergleichen desselben Gerätetyps, Readings und Modifikators (Text bzw. Zahl), sowie nach mehreren belegten Zeitformatkorrekturen. Nur begrenzte, geprüfte Token-Transformationen, keine frei erfundenen Aktionen. Regeln werden als Daten getrennt in log/MSwitch_PerlIntelligence.json gespeichert. Belege, Gegenproben, generierter Perl-Code, Revision und Feedback werden angezeigt. Der Worker prüft asynchron; Freigabe erst nach bestandener, wiederholter Prüfung. Änderungen der Belege oder Ablehnungen können die Freigabe zurücksetzen; fehlende oder gesperrte Quellregeln verhindern Vorschläge. Jeder konkrete Vorschlag bleibt separat bestätigungspflichtig. Keine Ausführung im normalen Ereignispfad. Ohne isolierten Worker keine Freigabe.
 Die Testregel-Simulation enthält zusätzlich TESTREGEL_INTELLIGENZ_VERGLEICH und TESTREGEL_INTELLIGENZ_ZEIT. Getrennter Speicher log/MSwitch_PerlIntelligence_Demo.json. Erst Suche, Prüfung, Freigabe und ausdrückliche Übernahme in den aktiven Bestand erlauben Vorschläge. Löschen stoppt künftige Vorschläge, ändert aber keine bereits korrigierten Geräte. Testbelege sind keine tatsächlich erlernten Regeln. Testgruppe Entwicklerfunktionen T4401–T4404.
 
-Ablauf-Viewer: Datei- und Texteingabe unter MSwitch_Config → Entwicklerfunktion und direkter Bericht-Viewer gemäß Funktionsstatus. Ist weder Viewer noch Import öffentlich oder für die Hardware freigegeben, wird die Kachel nicht angezeigt. Der Live-Baum und seine beiden Ansichten können unabhängig vom Entwickler-Viewer über die mitgelieferte Funktionsstatusdatei für alle Anwender freigegeben werden. Normale Logausgabe, Level-8-Diagnose und Bericht-Downloads bleiben verfügbar. Der Zugriff auf den lesenden Browser-Viewer ist keine manipulationssichere Lizenzprüfung; lokale Administratoren können den Quellcode ändern. T4405 prüft die Sperre.
+Ablauf-Viewer: Datei- und Texteingabe unter MSw Global → Entwicklerfunktion und direkter Bericht-Viewer gemäß Funktionsstatus. Ist weder Viewer noch Import öffentlich oder für die Hardware freigegeben, wird die Kachel nicht angezeigt. Der Live-Baum und seine beiden Ansichten können unabhängig vom Entwickler-Viewer über die mitgelieferte Funktionsstatusdatei für alle Anwender freigegeben werden. Normale Logausgabe, Level-8-Diagnose und Bericht-Downloads bleiben verfügbar. Der Zugriff auf den lesenden Browser-Viewer ist keine manipulationssichere Lizenzprüfung; lokale Administratoren können den Quellcode ändern. T4405 prüft die Sperre.
 
 Alle sichtbaren beschränkbaren Bereiche tragen ein kleines Informationssymbol „Gesperrter Bereich“, auch wenn sie aktuell nutzbar oder öffentlich freigegeben sind. Das Symbol kennzeichnet die Möglichkeit einer Beschränkung, nicht den tatsächlichen Sperrstatus. Die bisherige Zugriffskontrolle bleibt unverändert. Live-Viewer nur bei Log-Level 7 und öffentlicher Funktionsfreigabe oder freigegebener Hardware; Prüfung beim Öffnen, bei geöffneter Baumansicht Nachprüfung alle 30 Sekunden, sonst keine zusätzliche periodische Abfrage. Bei Entzug wird die Baumansicht geschlossen und der normale Logmonitor wieder eingeblendet. Testgruppe Entwicklerfunktionen T4401–T4406.
 
@@ -306,7 +306,7 @@ Alle sichtbaren beschränkbaren Bereiche tragen ein kleines Informationssymbol �
 8.0.30 – Funktionspakete, ausschließlich Deutsch. MSwitch_Diagnose.js bündelt Diagnose, Viewer, Lernoberfläche und Regression. Das optionale Perl-Paket MSwitch_DevLearning.pm wird nur nach erlaubter Anforderung geladen. MSwitch_Regression.pm bleibt separat. MSwitch_Diag8.pm (inklusive Lernpaket) und Regression werden nach 60 Sekunden ohne Nutzung freigegeben; aktive Diagnosen, Regressionen und asynchrone Prüfungen behalten ihre Laufzeit. Der Eventmonitor bleibt unabhängig. Browser-ES-Module können bis zum Schließen der Seite im Browsercache verbleiben. Der Hilfeabschnitt wird je Anfrage gelesen und nicht dauerhaft gespeichert. Ältere Sprachdateien werden ignoriert. Alte Dateien auf bestehenden Systemen sind nach Sicherung manuell entfernbar; FHEM update unterstützt kein DEL.
 Referenzkreis im Diagnose-Audit aufgelöst; der Regressionstest T3000 prüft Freigabe mittels schwacher Perl-Referenz. Die Nachlaufzeit wird durch reine Statusabfrage nicht verlängert.
 
-Dateistatus (Desktop und Handy): Unter MSwitch_Config → Dateistatus; nicht auf normalen Geräteseiten. Die Liste zeigt alle 14 Moduldateien, die Update-Liste und die separaten Laufzeitdateien. FHEM-Pakete werden anhand ihrer tatsächlichen Referenzen angezeigt. Während eines Tests oder Perl-Prüfauftrags erfolgt keine Freigabe. Die voraussichtliche Uhrzeit und Restdauer beziehen sich auf die aktuelle Nachlaufzeit; neue Verwendung kann sie verschieben. JavaScript wird nur für die aktuelle Browserseite erfasst und bleibt bis zum Seitenende geladen. Der externe Perl-Worker läuft nur bei Bedarf. Sprachbeschriftungen bleiben im Modulcache; Hilfe und Vorlagen werden bei Bedarf gelesen. Laufzeitdateien sind gespeicherte Daten, kein Nachweis dauerhaft belegten Arbeitsspeichers. get <Device> fileStatus liefert dieselbe serverseitige Momentaufnahme ohne Nachladen. Die Anzeige aktualisiert sich nur bei geöffnetem, sichtbarem Bereich alle fünf Sekunden; sie verlängert keine Frist. Entladen bedeutet Freigabe der Modulreferenzen, nicht zwingend sofort sinkender FHEM-RSS.
+Dateistatus (Desktop und Handy): Unter MSw Global → Dateistatus; nicht auf normalen Geräteseiten. Die Liste zeigt alle 14 Moduldateien, die Update-Liste und die separaten Laufzeitdateien. FHEM-Pakete werden anhand ihrer tatsächlichen Referenzen angezeigt. Während eines Tests oder Perl-Prüfauftrags erfolgt keine Freigabe. Die voraussichtliche Uhrzeit und Restdauer beziehen sich auf die aktuelle Nachlaufzeit; neue Verwendung kann sie verschieben. JavaScript wird nur für die aktuelle Browserseite erfasst und bleibt bis zum Seitenende geladen. Der externe Perl-Worker läuft nur bei Bedarf. Sprachbeschriftungen bleiben im Modulcache; Hilfe und Vorlagen werden bei Bedarf gelesen. Laufzeitdateien sind gespeicherte Daten, kein Nachweis dauerhaft belegten Arbeitsspeichers. get <Device> fileStatus liefert dieselbe serverseitige Momentaufnahme ohne Nachladen. Die Anzeige aktualisiert sich nur bei geöffnetem, sichtbarem Bereich alle fünf Sekunden; sie verlängert keine Frist. Entladen bedeutet Freigabe der Modulreferenzen, nicht zwingend sofort sinkender FHEM-RSS.
 
 Undo/Redo: optional, standardmäßig fünf Schritte pro Gerät (1–50), Config → allgemeine Einstellungen. Speicherung in privaten atomar veröffentlichten JSON-Dateien mit Prüfsumme unter backupdir/MSwitch/Undo, adressiert über FUUID. Konfigurationsänderungen statt Laufzeitreadings; bei manueller Eventliste wird der aktuelle Stand geprüft. Neue bestätigte Änderung verwirft Vorwärtszweig; No-op erzeugt keine Kopie. Bei abweichendem Zustand oder unterbrochener Änderung kein automatischer Restore; vor Neuaufbau der Historie bestätigen. Undo/Redo ist während Diagnose/Regression und bei ausstehenden Verzögerungen/Wiederholungen gesperrt. Vorherige Schaltaktionen werden nicht wiederholt. FHEM Save config bleibt erforderlich. Die neue Paketdatei wird nach 60 Sekunden Inaktivität freigegeben. Regression: Gruppe Undo/Redo.
 
@@ -322,7 +322,7 @@ Supportanfrage: Während der Beobachtung zeigt ein verschiebbares Fenster die Re
 
 Supportanfrage: Das Informationssymbol „Gesperrter Bereich“ erscheint unabhängig von der aktuellen Freigabe neben der Schaltfläche und in den Dialogtiteln. Bei fehlender Freigabe bleibt die Schaltfläche ausgegraut.
 
-Supportbericht in MSwitch_Config unter Entwicklerfunktion > Supportbericht auswerten als TXT laden oder einfügen. Der Level-8-Originalbericht öffnet sich direkt im Ablauf-Viewer. Vorschau und Original bleiben beim Umschalten bis zum Entfernen oder Verlassen der Seite erhalten. Die markierten Installationsblöcke werden unverändert in ihrer Reihenfolge zu einem einzigen kopierbaren FHEM-Definitionsblock zusammengefasst. Keine automatische Geräteanlage, keine Befehlsausführung und kein automatisches save. Es wird nur die Blockstruktur geprüft, keine fachliche Sicherheitsprüfung des Codes behauptet. Definitionen ausschließlich nach Prüfung in einer isolierten FHEM-Testinstanz manuell übernehmen; keine vorhandenen Namen überschreiben. Dummys und deaktivierte MSwitch-Kopie in 00_Usertest vor Aktivierung auf Fremdziele und Befehle prüfen.
+Supportbericht in MSw Global unter Entwicklerfunktion > Supportbericht auswerten als TXT laden oder einfügen. Der Level-8-Originalbericht öffnet sich direkt im Ablauf-Viewer. Vorschau und Original bleiben beim Umschalten bis zum Entfernen oder Verlassen der Seite erhalten. Die markierten Installationsblöcke werden unverändert in ihrer Reihenfolge zu einem einzigen kopierbaren FHEM-Definitionsblock zusammengefasst. Keine automatische Geräteanlage, keine Befehlsausführung und kein automatisches save. Es wird nur die Blockstruktur geprüft, keine fachliche Sicherheitsprüfung des Codes behauptet. Definitionen ausschließlich nach Prüfung in einer isolierten FHEM-Testinstanz manuell übernehmen; keine vorhandenen Namen überschreiben. Dummys und deaktivierte MSwitch-Kopie in 00_Usertest vor Aktivierung auf Fremdziele und Befehle prüfen.
 
 „Text kopieren“ markiert den vollständigen Supportbericht einschließlich Installationsblöcken und Level-8-Protokoll und kopiert ihn direkt in die Zwischenablage (auch bei HTTP, soweit der Browser dies erlaubt). Keine Checkbox zum Kopieren erforderlich; vor Weitergabe den Inhalt auf private Daten prüfen. Falls der Browser die Zwischenablage sperrt, bleibt der Text zur manuellen Übernahme markiert. Dieselbe Kopierfunktion gilt für den gemeinsamen FHEM-Definitionsblock. Der TXT-Download bleibt von der Inhaltsbestätigung abhängig.
 
@@ -361,7 +361,7 @@ R102 erscheint im Gesamttest als Hinweis mit Zweig, ID und CMD unter Details. Ex
 Die Gesamtliste übernimmt Konfigurationshinweise mit Fundstelle und vorhandener Regelnummer unter Details. Fehler und Warnungen behalten Vorrang. Der Gerätestatus „Deaktiviert“ wird separat angezeigt.
 
 8.0.31 – 29.12.2026
-- Die optionale Fehlerkorrektur prüft geänderte Eingaben vor dem Speichern. Aktivierung unter MSwitch_Config → Hilfseinstellungen. Standardmäßig ist sie ausgeschaltet.
+- Die optionale Fehlerkorrektur prüft geänderte Eingaben vor dem Speichern. Aktivierung unter MSw Global → Hilfseinstellungen. Standardmäßig ist sie ausgeschaltet.
 - Die Regelverwaltung enthält 101 nummerierte Regeln. Suche nach Nummer oder Name, etwa R012. Der Prüfdialog zeigt die Regelnummer beim Befund und beim passenden Vorschlag.
 - Die moderne Ansicht initialisiert den Speicherbutton für einzelne Befehlszweige wieder zuverlässig.
 - Nach dem Update die Geräteseite vollständig neu laden.
@@ -423,8 +423,8 @@ Regression – Triggerprüfung
 T6001–T6013 prüfen Einzelregeln. T6014 (INITIALIZED), T6015 (REREADCFG) und T6016 (Fallback mit Testsperre) prüfen die Timerplanung nach 5 und 30 Sekunden, die Reparatur und eine erst später verfügbare Whitelist. Die Uhr und der Timerdienst werden lokal ersetzt. FHEM verteilt Testevents mit DoTrigger an isolierte Geräte. Die Prüfung endet an der MSwitch-Quellenfreigabe vor den Aktionen. Sie prüft weder den realen Start von FHEM noch die Ladezeit der gespeicherten Readings. Enthalten in Standard und Gesamtregression, unabhängig von der Level-8-Laufzeitbeobachtung.
 
 Optionale Startprüfung T6017
-Im Debug-Reiter zusätzlich zur Geräteprüfung wählbar. Nach dem Scan folgt der isolierte Starttest, danach ggf. die Laufzeitbeobachtung. Beispiel: set MSwitch_Config diag8AllStart scan-boot oder 100-boot. get MSwitch_Config diag8AllStatus liefert bootStatus.
-Entwicklerregression: set MSwitch_Config regressionStart T6017 create (existing bei installiertem Testgerät). allBoot und standardBoot schließen T6017 ein. all und standard bleiben ohne Neustart. Das Ergebnis steht im Testbericht.
+Die isolierte Startprüfung erfolgt im Regressionstest. Die produktive FHEM-Instanz läuft weiter.
+Auf dem eingerichteten Testgerät startet set MSwitch_Test testRun T6017 die Neustartprüfung. allBoot und standardBoot schließen die optionalen Versionswechsel ein.
 Die erste Instanz schreibt eine private Zustandsdatei und endet. Eine zweite lädt sie, kontrolliert INITIALIZED und prüft nach 7 und 32 Sekunden die Korrekturen und die Eventzustellung. Keine produktive Konfiguration, keine Netzwerklistener. Erforderlich sind Linux mit /proc, fork, ein beschreibbares temporäres Verzeichnis und eine lokale FHEM-Installation. Abbruch und Zeitlimit (75 s) beenden den Testprozess. Die Prüfung deckt keine kundenspezifischen Module oder externe Hardware ab.
 
 AJAX-Speicherdiagnose für die Geräteansicht
@@ -447,3 +447,101 @@ MSW_UNDO_CONFLICT meldet einen abweichenden Undo-Stand. Keinen weiteren Schreibv
 8.0.34 Beta – 30.12.2026
 Unter Systemkorrekturen zeigt das NOTIFYDEV-Protokoll die Eventquellen je Gerät. Bei all_events die Whitelist beachten. Ausgenommene Geräte werden mit Grund getrennt aufgeführt.
 Die Regressionstests T6300 bis T6334 prüfen Konflikte beim Speichern. Bei MSW_EDIT_CONFLICT den Entwurf sichern, den aktuellen Stand in einem zweiten Fenster öffnen und die Änderungen gezielt übernehmen.
+
+
+Zeitsteuerung der Befehlszweige
+Für CMD 1 und CMD 2 werden Zeitsteuerung und Bedingungsprüfung getrennt gewählt.
+
+Zeitsteuerung
+ - Verzögerung startet eine Wartezeit ab der Auslösung. Beispiel 00:05:00 für fünf Minuten.
+ - Feste Uhrzeit gibt den Ausführungszeitpunkt an. Beispiel 20:00:00 für 20 Uhr.
+
+Bedingungsprüfung
+ - Bei Auslösung prüft MSwitch die Schaltbedingung einmal beim Auslösen. Nur bei erfüllter Bedingung plant MSwitch den Befehl ein.
+ - Bei Ausführung prüft MSwitch die Schaltbedingung erst unmittelbar vor dem geplanten Befehl.
+ - Bei Auslösung und Ausführung muss die Bedingung zu beiden Zeitpunkten erfüllt sein. Pro geplantem Aufruf wird der Befehl höchstens einmal ausgeführt.
+
+Beispiel für die doppelte Prüfung
+Um 18 Uhr löst ein Ereignis den Zweig aus. Ist das Fenster geschlossen, plant MSwitch die Ausführung für 20 Uhr ein. Um 20 Uhr prüft MSwitch erneut, ob das Fenster geschlossen ist. War es zwischenzeitlich offen, hat dies allein keinen Einfluss auf die beiden Prüfungen.
+
+Bestehende Einstellungen bleiben erhalten. Ein Wechsel zwischen Verzögerung und fester Uhrzeit lässt den Prüfzeitpunkt und die Eingabe im Feld Zeitangabe unverändert. Prüfe deshalb nach dem Wechsel, ob die Zeitangabe zur neuen Auswahl passt.
+
+Zuordnung für die Diagnose in der Reihenfolge Auslösung, Ausführung, beide
+Verzögerung   delay0, delay2, delay1
+Feste Uhrzeit   at1, at2, at0
+
+
+Bedienung von Auswahlfeldern auf Mobilgeräten
+MSw Global → Hilfseinstellungen
+Die Auswahl gilt für MSwitch auf allen Geräten. Bereits geöffnete Seiten nach einer Änderung neu laden. Maus und Tastatur bleiben unverändert.
+
+Normal verwendet das Verhalten des Browsers.
+Scrollschutz ist die Voreinstellung. MSw Global speichert die Auswahl in log/MSwitch_Config.json. Die Empfindlichkeit erscheint bei Scrollschutz, Doppeltippen und Gedrückthalten.
+Unter „Empfindlichkeit des Scrollschutzes“ gilt Hoch als Standard. Je höher die Stufe, desto ruhiger und kürzer muss der Finger beim Tippen bleiben und desto länger wartet MSwitch nach dem Scrollen. Die Werte geben Bewegung in CSS-Pixeln, maximale Tippdauer und Schutzzeit an.
+Niedrig   12 Pixel, 450 ms, 120 ms
+Normal   8 Pixel, 350 ms, 200 ms
+Hoch   3 Pixel, 250 ms, 500 ms
+Sehr hoch   2 Pixel, 200 ms, 750 ms
+Bei einer langsamen Bewegung zählt auch die zurückgelegte Strecke. Auf der doppelten zulässigen Weglänge endet die Tipperkennung, selbst wenn der Finger zum Ausgangspunkt zurückkehrt. Nach einem abgebrochenen Wischen unterdrückt MSwitch nachträgliche Touch-Klicks auf dasselbe Feld. Ein neuer Fingerkontakt wird neu bewertet.
+Im Bedienmodus Normal ist der Schutz ausgeschaltet. Beim Doppeltippen gilt die Tippdauer für jeden Kontakt. Beim langen Drücken gilt statt der Tippdauer eine Mindestdauer von 500 ms. Bewegung und Schutzzeit werden in beiden Modi berücksichtigt. Auch die ID-Filter und die Filterüberschriften im Ablauf-Viewer sind einbezogen.
+Falls gezieltes Tippen zu oft blockiert wird, wähle die Empfindlichkeit Normal oder Niedrig.
+Doppeltippen zum Öffnen verlangt zwei kurze Berührungen desselben Feldes mit höchstens 350 Millisekunden Pause.
+Langes Drücken zum Öffnen verlangt mindestens eine halbe Sekunde ruhigen Kontakt. Dann den Finger anheben.
+Die Prüfung vor dem Speichern stellst du getrennt unter „Trigger und Aktionen prüfen“ ein.
+
+
+MSw Global – Zentrale Einstellungen
+MSw Global öffnet sich über der Geräteseite. Vollbild und Verkleinern ändern nur die Darstellung. Beim Schließen bleiben Position und Inhalt der Geräteseite erhalten.
+MSw Global ist immer aktiv. Speichern übernimmt Änderungen. Werkzeugaktionen wie Gerätetausch, Import und Regeländerungen wirken direkt nach Bestätigung.
+Die automatische Sicherung verwendet einen einzelnen Modultimer. Beim Start und nach Änderungen des Plans berechnet MSwitch den nächsten gewählten Wochentag mit Uhrzeit. Der aktive Timer ist unter Sicherungen und Zeitplan abrufbar.
+Ein laufender Test oder eine Sicherung verschiebt den Sicherungsversuch um fünf Minuten, höchstens zwölfmal. Ausgefallene Termine während eines abgeschalteten Systems werden nicht nachgeholt.
+Nur vertrauenswürdige Sicherungen importieren. MSw Global speichert seine Einstellungen separat in log/MSwitch_Config.json. Diese Datei zusätzlich sichern und von einer Logbereinigung ausnehmen.
+MSw Global benötigt kein eigenes FHEM-Gerät. Der Regressionstest arbeitet nur während des Tests mit seinen eigenen Testgeräten. Vor Updates alle Moduldateien sichern.
+Für MSw Global gelten die FHEM-Zugriffsrechte. Einzelne Entwicklerfunktionen sind separat geschützt.
+Die Kacheln trennen Bedienung, Anzeige, Verlauf, Sicherungen und Übertragung.
+Die erweiterten Attribute können einzeln von einem Gerät oder aus den
+Modulvorgaben geladen und auf markierte Geräte übertragen werden. Die
+Vorgaben für neue Geräte sind auf risikoarme Attribute beschränkt.
+Ein Gerätetausch prüft die Vorschau vor dem Schreiben erneut. Er aktualisiert
+Geräteverweise in MSwitch-Triggern, Verteilern und Aktionsfeldern. Freier
+Perl-Code, dynamisch berechnete Referenzen und fremde Module müssen immer
+gesondert überprüft werden. Eine vollständige Sicherung geht dem Tausch voraus.
+Bei ausgeschalteter Sicherung läuft kein Sicherungstimer. Bei aktivem Plan wird die Ortszeit des
+FHEM-Systems verwendet. Vor der Sicherung wird der nächste Termin vorgemerkt.
+FHEM-Neustart und Modul-Reload berechnen den Termin neu. Die Anzeige des
+letzten Ergebnisses und der Wiederholungszähler gelten für die laufende Instanz.
+Sichern und Löschen ist eine gesondert bestätigte Funktion. Sie löscht reguläre
+MSwitch-Geräte nur nach einer erfolgreichen Prüfung der Sicherungsdatei.
+Für den Fall, dass kein MSwitch-Gerät mehr existiert, in der FHEM-Befehlszeile
+nach dem Laden des Moduls zunächst mswconfig2restore DATEINAME ausführen.
+Die Ausgabe listet Geräte und einen Prüfcode (proof). Erst der zweite Befehl
+mswconfig2restore DATEINAME PRÜFCODE startet die Wiederherstellung.
+Dateien dürfen ausführbare Aktionen enthalten. Bei vollständigem Restore
+FHEM-Protokoll prüfen und die Hinweise zu Speichern und Neustart beachten.
+Kein automatisches save oder Neustart durch die Bedienoberfläche.
+Level 8, Regression, Berichte, Regelprüfung und Viewer werden bei Bedarf
+geladen. Perl-Funktionen brauchen eine gesonderte Freigabe. Der private
+Funktionsstatus speichert einen Entwurf. Keine automatische Veröffentlichung.
+Die Modulversionen werden beim Öffnen des Reiters online abgefragt. Updates benutzen die
+fest hinterlegten Projektquellen und benötigen eine explizite Bestätigung.
+Ein älterer Stand kann MSw Global nicht enthalten. Vorher Rücksetzungspunkt
+anlegen. Bei unbestätigtem Download wird kein Modul-Reload ausgelöst.
+
+MSwitch 8.0.35 Beta
+02.01.2027
+
+- MSw Global ist oben rechts in der Geräteansicht erreichbar. Die Schaltfläche behält ihren Platz, wenn Warnungen erscheinen. Für die globalen Einstellungen ist kein separates Config-Device mehr erforderlich. Im Dialog wechselt „Vollbild“ zur gesamten verfügbaren Fläche und „Verkleinern“ zurück.
+- Die globalen Einstellungen liegen in log/MSwitch_Config.json. Fehlt die Datei, übernimmt MSwitch beim Start gültige Einstellungen und den Backupplan eines vorhandenen, markierten MSwitch_Config. Die JSON-Datei zusätzlich zur FHEM-Konfiguration, Zustandsdatei und den Modulen sichern.
+- Unter Debug lassen sich die Event-Trigger aller MSwitch-Geräte, ausgewählter Geräte oder aller außer der Auswahl pausieren. Für die Fehlersuche an einem einzelnen Gerät dieses auswählen und die übrigen pausieren. Die Konfiguration bleibt sichtbar. Die Pause betrifft die Ereignisregistrierung. Zeitsteuerungen und direkte Schaltbefehle können weiterhin wirken.
+- Die Diagnosepause endet über die zentrale Auswahl, die Schaltfläche am betroffenen Gerät oder einen FHEM-Neustart. Die Freigabe prüft, ob die angezeigte Pause noch aktuell ist. Eine manuelle Deaktivierung bleibt erhalten.
+- Safemode 1 unterbricht bei einer Ereignisschleife die Triggerregistrierung, ohne disable auf 1 zu setzen. Die bisherigen Auslöser bleiben zur Fehlersuche sichtbar. Nach Behebung der Ursache lassen sich die Trigger im Gerätekopf oder durch Speichern der Trigger wieder registrieren. Auch ein FHEM-Neustart hebt die Sperre auf. Bei unveränderter Ursache kann die Schleife erneut auftreten.
+- Level 8 meldet eine aktive Safemode-Sperre im Fehlerbericht. Einzel- und Gesamttest unterscheiden „Nur Geräteprüfung“ von der anschließenden Laufzeitprüfung. Dauer und Einheit stehen am Eingabefeld. Die Schaltflächen für Deaktivieren und Löschen im Bericht sind kompakter.
+- Bei schmalen Fenstern bis 550 Pixeln kann die Einzelprüfung das angeheftete F18-Menü vorübergehend einklappen. Das Menü bleibt über den Menüknopf erreichbar. Beim Verlassen der Diagnose wird der vorherige Zustand wiederhergestellt.
+- Nach dem Löschen von Sicherungen aktualisiert MSw Global die Auswahllisten für Löschen und Wiederherstellen. Bereits gelöschte Dateien sollen nicht erneut angeboten werden.
+- Unter Hilfseinstellungen haben „Handy · Auswahlfelder und Scrollschutz“ und „Trigger und Aktionen prüfen“ eigene Speicherknöpfe. Die Empfindlichkeit erscheint nur bei Scrollschutz, Doppeltippen und Gedrückthalten. Die Eingabeprüfung betrifft das Speichern von Triggern und Aktionen.
+- Unter Modulversion zeigt MSw Global den installierten Stand und die offizielle Version am Installationsbutton. „Version prüfen“ aktualisiert die Angaben. Beim Öffnen lädt der Browser die Beta-Historie von GitHub. Bis zu fünf Stände sind auswählbar. Datum und Änderungen stammen aus CHANGED, zusätzliche Update-Hinweise lassen sich aufklappen. Die interne Commit-ID muss nicht eingegeben werden.
+- Der Funktionsstatus ist als Entwicklerbereich gekennzeichnet. Ohne Hardwarefreigabe wird der Zugang ausgeblendet und direkte Anfragen werden abgewiesen. Das Bearbeiten der Freigaben erfordert zusätzlich die private Verwaltungsfreigabe.
+- Vor einem Downgrade einen vollständigen Rücksetzungspunkt anlegen. FHEM nach dem Dateiaustausch neu starten. FHEM/99_MSwitchCompat.pm, FHEM/MSwitch/Config-v7.txt und Config-v8.txt sowie log/MSwitch_Config.json beim Wechsel erhalten. Die Kompatibilitätsschicht gleicht gemeinsame Einstellungen mit dem alten Config-Device ab. Bei der Rückkehr übernimmt sie gültige Änderungen. Bei widersprüchlichen Änderungen hat die JSON-Datei Vorrang.
+- Die automatische Wiederherstellung eines fehlenden Config-Devices wurde für 7.8 und 8.0.33 mit den passenden Vorlagen geprüft. Unter 7.8 wird die Ereignisregistrierung nach dem Start neu aufgebaut. Andere Altversionen wurden nicht verifiziert. Die Kompatibilitätsschicht kann nicht arbeiten, wenn beim Zurückspielen des alten Verzeichnisses die neuen Hilfsdateien entfernt werden.
+- Regression für Entwickler. T6017 prüft den Neustart nach Safemode und Diagnosepause. T6700 bis T6709 prüfen Auswahl, Freigabe und ungültige Anfragen. T6720 und T6721 testen die Rückstufung auf 7.8 und 8.0.33 und die Rückkehr mit und ohne vorher vorhandenes Config-Device. Diese optionalen Tests benötigen Python 3 und lokale historische Testdateien.
+- Die Datenstruktur bleibt V6.3. Alle Dateien zusammen aktualisieren, FHEM neu starten und offene Browserseiten vollständig neu laden. Vor dem Umstieg von Versionen vor 8.0.24 die Hinweise zu Verzögerungen und Wiederholungen beachten.
